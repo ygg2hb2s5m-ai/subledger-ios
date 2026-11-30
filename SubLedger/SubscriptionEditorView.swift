@@ -5,7 +5,7 @@ struct SubscriptionEditorView: View {
     @Environment(\.presentationMode) private var presentationMode
     @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
-    private let subscriptionID: Subscription.ID?
+    private let original: Subscription?
     private let onSave: (Subscription) throws -> Void
     private let onDelete: ((Subscription.ID) throws -> Void)?
 
@@ -27,7 +27,7 @@ struct SubscriptionEditorView: View {
         onSave: @escaping (Subscription) throws -> Void,
         onDelete: ((Subscription.ID) throws -> Void)? = nil
     ) {
-        self.subscriptionID = subscription?.id
+        self.original = subscription
         self.onSave = onSave
         self.onDelete = onDelete
 
@@ -50,6 +50,8 @@ struct SubscriptionEditorView: View {
         _managementURL = State(initialValue: initial.managementURL)
         _notes = State(initialValue: initial.notes)
     }
+
+    private var subscriptionID: Subscription.ID? { original?.id }
 
     var body: some View {
         NavigationView {
@@ -142,9 +144,36 @@ struct SubscriptionEditorView: View {
     }
 
     private var scheduleFooter: some View {
-        Text(cycle == .once
-            ? "一次性扣费支付后可将状态设为“已完成”。提醒时间为当地时间上午 9:00。"
-            : "提醒时间为当地时间上午 9:00。")
+        VStack(alignment: .leading, spacing: 5) {
+            Text(cycle == .once
+                ? "一次性扣费支付后可将状态设为“已完成”。提醒时间为当地时间上午 9:00。"
+                : "提醒时间为当地时间上午 9:00。")
+            if let notice = reminderTimingNotice {
+                Text(notice)
+            }
+        }
+    }
+
+    private var reminderTimingNotice: String? {
+        guard status == .active, let lead = reminderDays else { return nil }
+        let calendar = LedgerCalendar.current
+        if let original = original, original.status == status, original.cycle == cycle,
+           original.reminderDays == lead, original.trialEndDate == trialEndDate,
+           calendar.isDate(original.renewalDate, inSameDayAs: renewalDate) { return nil }
+
+        let now = Date()
+        let today = calendar.startOfDay(for: now)
+        let draft = Subscription(name: "", amount: 0, cycle: cycle, renewalDate: renewalDate, calendar: calendar)
+        let events = [draft.nextRenewal(on: today, calendar: calendar), trialEndDate]
+        guard let nextEvent = events.compactMap({ $0 }).filter({ $0 >= today }).min(),
+              let reminder = RenewalNotifications.preferredReminderDate(for: nextEvent, lead: lead, calendar: calendar),
+              reminder <= now else { return nil }
+
+        if let sameDay = RenewalNotifications.preferredReminderDate(for: nextEvent, lead: 0, calendar: calendar),
+           sameDay > now {
+            return "最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。"
+        }
+        return "最近一次扣费或试用的提醒时间已过。"
     }
 
     private var trialSection: some View {

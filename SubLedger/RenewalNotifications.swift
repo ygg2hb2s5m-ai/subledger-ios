@@ -4,6 +4,8 @@ import UserNotifications
 final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private let prefix = "subledger.renewal."
+    private let planningQueue = DispatchQueue(label: "SubLedger.reminder-planning", qos: .utility)
+    private var planning: DispatchWorkItem?
     private var revision = 0
 
     override init() {
@@ -22,20 +24,31 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     // Entry points and asynchronous completions use the main queue.
     func refresh(snapshot: LedgerSnapshot?, onStatus: @escaping (UNAuthorizationStatus) -> Void) {
         revision += 1
+        planning?.cancel()
+        planning = nil
         let currentRevision = revision
         center.getNotificationSettings { [weak self] settings in
             DispatchQueue.main.async {
                 guard let self = self, self.revision == currentRevision else { return }
                 let status = settings.authorizationStatus
                 onStatus(status)
-                guard Self.canDeliver(status), let snapshot = snapshot else { return }
-                let desired = self.requests(for: snapshot)
-                self.center.getPendingNotificationRequests { pending in
-                    DispatchQueue.main.async {
-                        guard self.revision == currentRevision else { return }
-                        self.updatePending(pending, to: desired)
+                guard let snapshot = snapshot else { return }
+                let authorized = Self.canDeliver(status)
+                guard authorized || status == .denied else { return }
+
+                let task = DispatchWorkItem { [weak self] in
+                    guard let self = self else { return }
+                    let desired = authorized ? self.requests(for: snapshot) : []
+                    self.center.getPendingNotificationRequests { pending in
+                        DispatchQueue.main.async {
+                            guard self.revision == currentRevision else { return }
+                            self.planning = nil
+                            self.updatePending(pending, to: desired)
+                        }
                     }
                 }
+                self.planning = task
+                self.planningQueue.async(execute: task)
             }
         }
     }
@@ -54,6 +67,12 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     static func canDeliver(_ status: UNAuthorizationStatus) -> Bool {
         status == .authorized || status == .provisional || status == .ephemeral
+    }
+
+    static func preferredReminderDate(for date: Date, lead: Int, calendar: Calendar) -> Date? {
+        calendar.date(byAdding: .day, value: -lead, to: date).flatMap {
+            calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0)
+        }
     }
 
     private func updatePending(_ pending: [UNNotificationRequest], to desired: [UNNotificationRequest]) {
@@ -115,8 +134,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private func schedule(
         for subscription: Subscription, chargeDate: Date, lead: Int, trial: Bool, now: Date, calendar: Calendar
     ) -> Schedule? {
-        guard let day = calendar.date(byAdding: .day, value: -lead, to: chargeDate),
-              let reminderDate = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day),
+        guard let reminderDate = Self.preferredReminderDate(for: chargeDate, lead: lead, calendar: calendar),
               reminderDate > now else { return nil }
         let timestamp = Int(reminderDate.timeIntervalSince1970)
         let eventDay = Int(calendar.startOfDay(for: chargeDate).timeIntervalSince1970)

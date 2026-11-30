@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showPrivacy = false
     @State private var showImporter = false
     @State private var readingBackup = false
+    @State private var preparingExport: UTType?
     @State private var showExporter = false
     @State private var exportDocument: LedgerDocument?
     @State private var alert: SettingsAlert?
@@ -51,6 +52,9 @@ struct SettingsView: View {
             defaultFilename: exportDocument?.filename ?? "订阅账本"
         ) { result in
             if case let .failure(error) = result { alert = .error("导出失败", error.localizedDescription) }
+        }
+        .onChange(of: showExporter) { isPresented in
+            if !isPresented { exportDocument = nil }
         }
         .alert(item: $alert, content: makeAlert)
     }
@@ -130,22 +134,28 @@ struct SettingsView: View {
                     Divider().padding(.leading, 48)
                 }
                 Button { export(as: .json) } label: {
-                    SettingsRow(title: "导出 JSON 备份", symbol: "square.and.arrow.up")
+                    SettingsRow(
+                        title: preparingExport == .json ? "正在准备 JSON 备份…" : "导出 JSON 备份",
+                        symbol: "square.and.arrow.up"
+                    )
                 }
                 .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil)
+                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
                 Button { export(as: .commaSeparatedText) } label: {
-                    SettingsRow(title: "导出 CSV 表格", symbol: "tablecells")
+                    SettingsRow(
+                        title: preparingExport == .commaSeparatedText ? "正在准备 CSV 表格…" : "导出 CSV 表格",
+                        symbol: "tablecells"
+                    )
                 }
                 .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil)
+                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
                 Button { showImporter = true } label: {
                     SettingsRow(title: readingBackup ? "正在读取备份…" : "导入 JSON 备份", symbol: "square.and.arrow.down")
                 }
                 .buttonStyle(PlainButtonStyle())
-                .disabled(readingBackup)
+                .disabled(readingBackup || preparingExport != nil)
             }
             footnote("JSON 可恢复订阅和预算，也可手动转移至另一台设备。CSV 可在电子表格中打开。")
         }
@@ -193,12 +203,23 @@ struct SettingsView: View {
     }
 
     private func export(as type: UTType) {
-        do {
-            let data = try type == .json ? LedgerStorage.encodeBackup(store.snapshot) : LedgerStorage.exportCSV(store.snapshot)
-            exportDocument = LedgerDocument(data: data, type: type)
-            showExporter = true
-        } catch {
-            alert = .error("导出失败", error.localizedDescription)
+        guard preparingExport == nil, !readingBackup else { return }
+        let snapshot = store.snapshot
+        preparingExport = type
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result {
+                try type == .json ? LedgerStorage.encodeBackup(snapshot) : LedgerStorage.exportCSV(snapshot)
+            }
+            DispatchQueue.main.async {
+                preparingExport = nil
+                switch result {
+                case .success(let data):
+                    exportDocument = LedgerDocument(data: data, type: type)
+                    showExporter = true
+                case .failure(let error):
+                    alert = .error("导出失败", error.localizedDescription)
+                }
+            }
         }
     }
 
@@ -227,7 +248,7 @@ struct SettingsView: View {
         var coordinationError: NSError?
         var result: Result<LedgerSnapshot, Error>?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
-            result = Result { try LedgerStorage.decodeBackup(Data(contentsOf: file, options: .mappedIfSafe)) }
+            result = Result { try LedgerStorage.decodeBackup(from: file) }
         }
         if let result = result { return try result.get() }
         if let error = coordinationError { throw error }

@@ -244,9 +244,9 @@ struct SubscriptionListView: View {
     @State private var status: SubscriptionStatus?
     @State private var category: SubscriptionCategory?
     @State private var cycle: BillingCycle?
+    @State private var today = Date()
 
     var body: some View {
-        let today = Date()
         let renewals = Dictionary(uniqueKeysWithValues: LedgerAnalytics.upcoming(snapshot, on: today).map { ($0.subscription.id, $0) })
         let subscriptions = matchingSubscriptions(renewals: renewals)
 
@@ -286,6 +286,10 @@ struct SubscriptionListView: View {
             .frame(maxWidth: .infinity)
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
+        .onAppear { today = Date() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            today = Date()
+        }
     }
 
     private var searchField: some View {

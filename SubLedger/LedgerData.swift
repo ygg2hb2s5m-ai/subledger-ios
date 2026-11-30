@@ -11,7 +11,9 @@ private struct LedgerIssue: LocalizedError {
 }
 
 enum LedgerValidation {
-    static let currencyCodes = NSLocale.commonISOCurrencyCodes.sorted()
+    // Older system currency catalogs omit some codes used by portable ledger backups.
+    static let currencyCodes = Set(NSLocale.commonISOCurrencyCodes)
+        .union(["SLE", "VES", "XCG", "ZWG", "ZWL"]).sorted()
     private static let acceptedCurrencies = Set(currencyCodes)
     private static let maximumAmount: Decimal = 999_999_999
 
@@ -106,11 +108,12 @@ struct LedgerStorage {
 
     func load() throws -> LedgerSnapshot {
         do {
-            return try Self.decodeBackup(Data(contentsOf: destination(), options: .mappedIfSafe))
+            return try Self.decodeBackup(from: destination())
         } catch {
             let readError = error as NSError
             let missingFile = (readError.domain == NSCocoaErrorDomain
-                               && readError.code == CocoaError.fileReadNoSuchFile.rawValue)
+                               && [CocoaError.fileReadNoSuchFile.rawValue, CocoaError.fileNoSuchFile.rawValue]
+                                   .contains(readError.code))
                 || (readError.domain == NSPOSIXErrorDomain && readError.code == Int(POSIXErrorCode.ENOENT.rawValue))
             if missingFile { return LedgerSnapshot() }
             throw error
@@ -129,12 +132,31 @@ struct LedgerStorage {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot)
-        try checkBackupSize(data)
+        try checkBackupSize(data.count)
         return data
     }
 
+    static func decodeBackup(from url: URL) throws -> LedgerSnapshot {
+        let properties = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard properties.isRegularFile == true else {
+            throw LedgerIssue("请选择一个账本 JSON 文件。")
+        }
+        if let size = properties.fileSize { try checkBackupSize(size) }
+
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        let readLimit = maximumBackupSize + 1
+        while data.count < readLimit {
+            let readLength = min(64 * 1_024, readLimit - data.count)
+            guard let chunk = try file.read(upToCount: readLength), !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
+        return try decodeBackup(data)
+    }
+
     static func decodeBackup(_ data: Data) throws -> LedgerSnapshot {
-        try checkBackupSize(data)
+        try checkBackupSize(data.count)
         let decoder = JSONDecoder()
         guard let snapshot = try? decoder.decode(LedgerSnapshot.self, from: data) else {
             throw LedgerIssue("无法读取备份。请选择由订阅账本导出的 JSON 文件。")
@@ -181,8 +203,8 @@ struct LedgerStorage {
         }
     }
 
-    private static func checkBackupSize(_ data: Data) throws {
-        guard data.count <= maximumBackupSize else {
+    private static func checkBackupSize(_ size: Int) throws {
+        guard size <= maximumBackupSize else {
             throw LedgerIssue("账本文件超过 32 MB。")
         }
     }

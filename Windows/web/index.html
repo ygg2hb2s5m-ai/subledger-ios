@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>订阅账本</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到内容</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><span></span></span><span>订阅账本</span></div>
+      <nav aria-label="主要导航">
+        <button class="nav-item" type="button" data-view="dashboard" aria-current="page">总览</button>
+        <button class="nav-item" type="button" data-view="subscriptions">订阅</button>
+        <button class="nav-item" type="button" data-view="settings">设置</button>
+      </nav>
+      <div class="device-status"><span class="status-dot" aria-hidden="true"></span><span id="device-status">正在连接账本</span></div>
+    </aside>
+
+    <main id="main" tabindex="-1" aria-busy="true">
+      <div id="notice" class="notice" role="status" hidden>
+        <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示">关闭</button>
+      </div>
+      <section id="dashboard" aria-labelledby="dashboard-title">
+        <header class="page-header">
+          <h1 id="dashboard-title" tabindex="-1">订阅总览</h1>
+          <button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+        </header>
+        <div class="summary-grid">
+          <section class="panel hero" aria-labelledby="spending-title">
+            <h2 id="spending-title">月均支出</h2><div id="spending" class="metric-stack"></div>
+          </section>
+          <div class="summary-side">
+            <section class="panel" aria-labelledby="forecast-title">
+              <h2 id="forecast-title">未来 30 天</h2><div id="forecast" class="metric-stack"></div>
+            </section>
+            <section class="panel" aria-labelledby="budget-title">
+              <h2 id="budget-title">每月预算</h2><div id="budget-progress" class="metric-stack"></div>
+            </section>
+          </div>
+        </div>
+        <section aria-labelledby="reminders-title" id="reminders-section" hidden>
+          <div class="section-header"><h2 id="reminders-title">提醒</h2></div>
+          <div id="reminders" class="panel row-panel"></div>
+        </section>
+        <section aria-labelledby="upcoming-title">
+          <div class="section-header"><h2 id="upcoming-title">即将续费</h2><button class="text-button" type="button" data-view="subscriptions">查看全部</button></div>
+          <div id="upcoming" class="panel row-panel"></div>
+        </section>
+      </section>
+
+      <section id="subscriptions" aria-labelledby="subscriptions-title" hidden>
+        <header class="page-header">
+          <h1 id="subscriptions-title" tabindex="-1">全部订阅</h1>
+          <button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+        </header>
+        <div class="search-panel stack">
+          <label class="visually-hidden" for="search">搜索订阅</label>
+          <input id="search" type="search" placeholder="搜索名称和备注" autocomplete="off">
+          <div class="filters">
+            <label>状态<select id="status-filter"></select></label>
+            <label>分类<select id="category-filter"></select></label>
+            <label>周期<select id="cycle-filter"></select></label>
+            <button id="reset-filters" class="text-button" type="button" hidden>清除筛选</button>
+          </div>
+        </div>
+        <p id="list-count" class="muted list-count" aria-live="polite"></p>
+        <div id="subscription-list" class="panel row-panel"></div>
+      </section>
+
+      <section id="settings" aria-labelledby="settings-title" hidden>
+        <header class="page-header"><h1 id="settings-title" tabindex="-1">设置</h1></header>
+        <div class="settings-grid">
+          <section class="panel" aria-labelledby="settings-budget-title">
+            <div class="section-header compact"><h2 id="settings-budget-title">每月预算</h2><button id="add-budget" class="text-button" type="button" data-needs-ledger>添加预算</button></div>
+            <div id="budget-list" class="stack"></div>
+            <p class="muted">按币种设置预算，总览会比较本月预计扣费与对应预算。</p>
+          </section>
+          <section class="panel" aria-labelledby="backups-title">
+            <h2 id="backups-title">备份与恢复</h2>
+            <div class="actions">
+              <a class="secondary" href="./api/backup" download data-needs-ledger>导出 JSON</a>
+              <a class="secondary" href="./api/csv" download data-needs-ledger>导出 CSV</a>
+              <button id="import-backup" class="secondary" type="button">恢复 JSON</button>
+              <input id="backup-file" type="file" accept=".json,application/json" hidden>
+            </div>
+            <p class="muted">JSON 可在 Windows、iPhone 和 iPad 之间手动迁移。恢复会替换整个本机账本。</p>
+          </section>
+          <section class="panel" aria-labelledby="links-title">
+            <h2 id="links-title">平台与项目</h2>
+            <div class="actions">
+              <a class="secondary" href="https://apps.apple.com/account/subscriptions" rel="noopener noreferrer" target="_blank">Apple 订阅管理</a>
+              <a id="repo-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>GitHub 仓库</a>
+              <a id="actions-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>构建记录</a>
+              <a id="issues-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>查看与反馈问题</a>
+            </div>
+            <p class="muted">扣款、变更和取消由 Apple 或服务商处理。</p>
+          </section>
+          <section class="panel" aria-labelledby="privacy-title">
+            <h2 id="privacy-title">本机与隐私</h2>
+            <p>账本保存在本机，无需登录。提醒显示在打开的页面中。</p>
+            <dl id="local-details" class="local-details" hidden>
+              <div><dt>版本</dt><dd id="app-version"></dd></div>
+              <div><dt>数据目录</dt><dd id="data-directory"></dd></div>
+            </dl>
+            <p id="storage-message" class="warning-text" hidden></p>
+            <div class="actions"><button id="refresh-ledger" class="secondary" type="button">重新读取</button><button id="quit" class="text-button" type="button">退出程序</button></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <datalist id="currencies"></datalist>
+
+  <dialog id="subscription-dialog" aria-labelledby="editor-title">
+    <form id="subscription-form" class="dialog-content">
+      <header class="section-header compact"><h2 id="editor-title">添加订阅</h2><button class="text-button" type="button" data-close="subscription-dialog">关闭</button></header>
+      <div class="form-grid">
+        <label class="full">名称<input name="name" required autofocus placeholder="例如 音乐会员"></label>
+        <label>金额<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
+        <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
+        <label>分类<select name="category"></select></label>
+        <label>周期<select name="cycle"></select></label>
+        <label>状态<select name="status"></select></label>
+        <label>续费日期<input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label>试用到期<input name="trialEndDate" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label>提前提醒（天）<input name="reminderDays" type="number" min="0" max="30" step="1" placeholder="留空关闭"></label>
+        <label class="full">服务商管理网址<input name="managementURL" type="url" maxlength="2048" placeholder="https://"></label>
+        <label class="full">备注<textarea name="notes" rows="2"></textarea></label>
+      </div>
+      <p id="subscription-error" role="alert" class="form-error" hidden></p>
+      <footer class="dialog-actions">
+        <button id="delete-subscription" class="danger" type="button" hidden>删除</button>
+        <a id="editor-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>打开服务商</a>
+        <button class="primary" type="submit">保存订阅</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="budget-dialog" aria-labelledby="budget-editor-title">
+    <form id="budget-form" class="dialog-content">
+      <header class="section-header compact"><h2 id="budget-editor-title">添加预算</h2><button class="text-button" type="button" data-close="budget-dialog">关闭</button></header>
+      <div class="form-grid">
+        <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY" autofocus></label>
+        <label>每月预算<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
+      </div>
+      <p id="budget-error" role="alert" class="form-error" hidden></p>
+      <footer class="dialog-actions"><button id="delete-budget" class="danger" type="button" hidden>删除</button><button class="primary" type="submit">保存预算</button></footer>
+    </form>
+  </dialog>
+
+  <noscript><p class="notice">请在浏览器中启用 JavaScript 以打开本机账本。</p></noscript>
+</body>
+</html>

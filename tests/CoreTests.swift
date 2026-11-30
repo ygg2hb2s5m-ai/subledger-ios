@@ -47,6 +47,17 @@ struct CoreTests {
         try expect(weekly.nextRenewal(on: day(2025, 3, 1, in: china), calendar: china) == day(2025, 3, 2, in: china),
                    "Billing dates retain their Gregorian day when changing time zones")
 
+        let saoPaulo = calendar("America/Sao_Paulo")
+        let gapDay = saoPaulo.startOfDay(for: day(2018, 11, 4, in: saoPaulo))
+        let afterGap = day(2018, 11, 5, in: saoPaulo)
+        let followingSunday = day(2018, 11, 11, in: saoPaulo)
+        let lastSunday = day(2018, 11, 18, in: saoPaulo)
+        let onGapDay = Subscription(name: "每周提醒", amount: 3, cycle: .weekly, renewalDate: gapDay, calendar: saoPaulo)
+        try expect(onGapDay.nextRenewal(on: afterGap, calendar: saoPaulo) == followingSunday,
+                   "A weekly anchor on a midnight daylight saving gap does not return a past charge")
+        try expect(onGapDay.renewalDates(from: gapDay, through: lastSunday, calendar: saoPaulo) == [gapDay, followingSunday, lastSunday],
+                   "A midnight daylight saving gap does not truncate weekly forecasts")
+
         let once = Subscription(name: "单次", amount: 10, cycle: .once, renewalDate: anchor, calendar: utc)
         let today = day(2024, 2, 1, in: utc)
         try expect(once.isOverdue(on: today, calendar: utc), "Outstanding one-time charges become overdue")
@@ -118,6 +129,12 @@ struct CoreTests {
         let snapshot = LedgerSnapshot(subscriptions: [record], budgets: ["CNY": 90])
         let backup = try LedgerStorage.encodeBackup(snapshot)
         try expect(try LedgerStorage.decodeBackup(backup) == snapshot, "Backup round trip preserves civil dates and exact amounts")
+        var newerCurrencyRecord = record
+        newerCurrencyRecord.currencyCode = "XCG"
+        let portableSnapshot = LedgerSnapshot(subscriptions: [newerCurrencyRecord], budgets: ["XCG": 20])
+        let portableBackup = try LedgerStorage.encodeBackup(portableSnapshot)
+        try expect(try LedgerStorage.decodeBackup(portableBackup) == portableSnapshot,
+                   "A portable backup retains currency codes absent from older system catalogs")
         try rejects { _ = try LedgerStorage.decodeBackup(Data("{".utf8)) }
         try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(subscriptions: [record, record])) }
         try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(budgets: ["CNY": -1])) }
@@ -141,8 +158,19 @@ struct CoreTests {
         let store = LedgerStorage(fileURL: file)
         try expect(try store.load() == LedgerSnapshot(), "A fresh installation has an empty ledger")
         try store.save(snapshot)
+        try expect(try LedgerStorage.decodeBackup(from: file) == snapshot, "A file-backed backup round trips")
+        try rejects { _ = try LedgerStorage.decodeBackup(from: directory) }
         try rejects { try store.save(LedgerSnapshot(budgets: ["CNY": -1])) }
         try expect(try store.load() == snapshot, "An invalid save leaves a previously persisted snapshot intact")
+        let writer = try FileHandle(forWritingTo: file)
+        defer { try? writer.close() }
+        try writer.truncate(atOffset: 32 * 1_024 * 1_024 + 1)
+        do {
+            _ = try LedgerStorage.decodeBackup(from: file)
+            throw Failure(message: "An oversized backup was accepted")
+        } catch {
+            try expect(error.localizedDescription.contains("32 MB"), "An oversized backup is rejected before decoding")
+        }
         try Data("not JSON".utf8).write(to: file, options: .atomic)
         try rejects { _ = try store.load() }
     }

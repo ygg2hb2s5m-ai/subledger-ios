@@ -1,0 +1,157 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Windows
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache: false
+
+      - name: Run Windows tests
+        run: go test ./...
+
+      - name: Verify startup, data, exports and restart
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'subledger-smoke'
+          $data = Join-Path $scratch 'data'
+          $exe = Join-Path $scratch 'SubLedgerConsole.exe'
+          $stdout = Join-Path $scratch 'stdout.txt'
+          $stderr = Join-Path $scratch 'stderr.txt'
+          New-Item -Path $scratch -ItemType Directory -Force | Out-Null
+          go build -trimpath -o $exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          function Invoke-WithSubLedger([scriptblock] $check) {
+            $subledger = Start-Process -FilePath $exe `
+              -ArgumentList @('--headless', '--data-dir', "`"$data`"") `
+              -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+            try {
+              $url = $null
+              $deadline = [DateTime]::UtcNow.AddSeconds(30)
+              while ([DateTime]::UtcNow -lt $deadline) {
+                if ($subledger.HasExited) { throw 'SubLedger exited before startup' }
+                $url = Get-Content -LiteralPath $stdout -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($url) { break }
+                Start-Sleep -Milliseconds 200
+              }
+              if (-not $url) { throw 'SubLedger did not report a URL before the startup deadline' }
+              $base = [uri]$url
+              if (-not $base.IsLoopback -or $base.Scheme -ne 'http' -or -not $url.EndsWith('/')) {
+                throw 'SubLedger reported an invalid loopback URL'
+              }
+              $httpHeaders = @{ Origin = $base.GetLeftPart([UriPartial]::Authority) }
+              & $check $url $httpHeaders
+              $quit = Invoke-WebRequest -Uri "${url}api/quit" -Headers $httpHeaders -Method Post -TimeoutSec 8
+              if ($quit.StatusCode -ne 204 -or -not $subledger.WaitForExit(10000)) {
+                throw 'SubLedger did not shut down cleanly'
+              }
+            } finally {
+              if (-not $subledger.HasExited) { Stop-Process -Id $subledger.Id -Force }
+              if (Test-Path $stderr) { Get-Content -LiteralPath $stderr }
+            }
+          }
+
+          Invoke-WithSubLedger {
+            param($url, $headers)
+            $page = Invoke-WebRequest -Uri $url -TimeoutSec 8
+            if ($page.StatusCode -ne 200 -or $page.Content -notmatch '订阅账本') { throw 'Dashboard did not load' }
+            $status = Invoke-RestMethod -Uri "${url}api/status" -Headers $headers -TimeoutSec 8
+            if ($status.storageState -ne 'ready') { throw 'Storage is not ready for a new ledger' }
+
+            $read = Invoke-WebRequest -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
+            $etag = [string]($read.Headers['ETag'] | Select-Object -First 1)
+            if (-not $etag) { throw 'Ledger did not return a revision' }
+            $ledger = $read.Content | ConvertFrom-Json -AsHashtable
+            if ($null -eq $ledger['budgets']) { $ledger['budgets'] = @{} }
+            $ledger['budgets']['CNY'] = 123
+            $writeHeaders = $headers.Clone()
+            $writeHeaders['If-Match'] = $etag
+            $body = $ledger | ConvertTo-Json -Depth 10 -Compress
+            Invoke-WebRequest -Uri "${url}api/ledger" -Headers $writeHeaders -Method Put `
+              -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 8 | Out-Null
+            $stale = Invoke-WebRequest -Uri "${url}api/ledger" -Headers $writeHeaders -Method Put `
+              -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 8 -SkipHttpErrorCheck
+            if ($stale.StatusCode -notin @(409, 412)) { throw 'A stale ledger write did not report a conflict' }
+
+            $backupResponse = Invoke-WebRequest -Uri "${url}api/backup" -Headers $headers -TimeoutSec 8
+            $backup = $backupResponse.Content | ConvertFrom-Json -AsHashtable
+            if ($backup['budgets']['CNY'] -ne 123) { throw 'Backup does not contain the saved budget' }
+            $csv = Invoke-WebRequest -Uri "${url}api/csv" -Headers $headers -TimeoutSec 8
+            if (-not $csv.Content -or ($csv.Headers['Content-Type'] -join '') -notlike 'text/csv*') {
+              throw 'CSV export returned an invalid response'
+            }
+
+            $backup['budgets']['CNY'] = 456
+            $writeHeaders['If-Match'] = [string]($backupResponse.Headers['ETag'] | Select-Object -First 1)
+            $body = $backup | ConvertTo-Json -Depth 10 -Compress
+            Invoke-WebRequest -Uri "${url}api/backup" -Headers $writeHeaders -Method Post `
+              -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 8 | Out-Null
+          }
+
+          Invoke-WithSubLedger {
+            param($url, $headers)
+            $ledger = Invoke-RestMethod -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
+            if ($ledger.budgets.CNY -ne 456) { throw 'Restored budget did not survive a restart' }
+          }
+
+      - name: Build portable Windows ZIPs
+        run: |
+          $env:GOOS = 'windows'
+          $env:CGO_ENABLED = '0'
+          $version = "1.0.0+$($env:GITHUB_SHA.Substring(0, 12))"
+          $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
+          foreach ($architecture in $architectures.Keys) {
+            $env:GOARCH = $architectures[$architecture]
+            $name = "SubLedger-Windows-$architecture"
+            $package = Join-Path $env:RUNNER_TEMP $name
+            New-Item -Path $package -ItemType Directory -Force | Out-Null
+            go build -trimpath -ldflags "-s -w -H=windowsgui -X main.appVersion=$version" -o (Join-Path $package 'SubLedger.exe') .
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            @(
+              '订阅账本 Windows 便携版',
+              '解压整个 ZIP 后，双击 SubLedger.exe。应用会在默认浏览器中打开。',
+              '订阅账本资料保存在这台电脑上，可在应用中导出 JSON 备份。',
+              '使用应用设置中的“退出程序”关闭本机服务。',
+              "源代码版本 $env:GITHUB_SHA"
+            ) | Set-Content -Path (Join-Path $package '使用说明.txt') -Encoding utf8
+            Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:RUNNER_TEMP "$name.zip")
+          }
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/SubLedger-Windows-x64.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Windows ARM64 package
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/SubLedger-Windows-arm64.zip
+          archive: false
+          if-no-files-found: error

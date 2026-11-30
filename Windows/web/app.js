@@ -1,0 +1,663 @@
+"use strict";
+
+const categories = {
+  entertainment: "影音娱乐", productivity: "效率办公", storage: "云存储", education: "学习教育",
+  health: "健康运动", utilities: "生活服务", other: "其他",
+};
+const cycles = { weekly: "每周", monthly: "每月", quarterly: "每季度", yearly: "每年", once: "仅一次" };
+const statuses = { active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" };
+const chargesPerYear = { weekly: 52n, monthly: 12n, quarterly: 4n, yearly: 1n, once: 0n };
+const intervalMonths = { monthly: 1, quarterly: 3, yearly: 12 };
+const dayMilliseconds = 86400000;
+const scale = 10000n;
+const lastSupportedDay = serialDay({ year: 9999, month: 12, day: 31 });
+
+function serialDay(parts) {
+  const date = new Date(0);
+  date.setUTCFullYear(parts.year, parts.month - 1, parts.day);
+  return date.getTime() / dayMilliseconds;
+}
+
+function dateParts(day) {
+  const date = new Date(day * dayMilliseconds);
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+function todaySerial() {
+  const now = new Date();
+  return serialDay({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() });
+}
+
+function dateString(day) {
+  const { year, month, day: number } = dateParts(day);
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(number).padStart(2, "0")}`;
+}
+
+function parseDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) throw new Error("请输入有效的日期。");
+  const [, year, month, day] = match.map(Number);
+  const result = { year, month, day };
+  if (year < 1 || dateString(serialDay(result)) !== value) throw new Error("请输入有效的日期。");
+  return result;
+}
+
+function anchoredDay(anchor, offset) {
+  const target = dateParts(serialDay({ year: anchor.year, month: anchor.month + offset, day: 1 }));
+  const end = dateParts(serialDay({ year: target.year, month: target.month + 1, day: 0 }));
+  return serialDay({ ...target, day: Math.min(anchor.day, end.day) });
+}
+
+function nextCharge(record, from) {
+  if (record.status !== "active") return null;
+  const anchor = serialDay(record.renewalDate);
+  if (record.cycle === "once" || from <= anchor) return anchor;
+  if (record.cycle === "weekly") {
+    const date = anchor + Math.ceil((from - anchor) / 7) * 7;
+    return date <= lastSupportedDay ? date : null;
+  }
+  const current = dateParts(from);
+  const interval = intervalMonths[record.cycle];
+  const elapsed = (current.year - record.renewalDate.year) * 12 + current.month - record.renewalDate.month;
+  const offset = Math.floor(elapsed / interval) * interval;
+  const candidate = anchoredDay(record.renewalDate, offset);
+  const result = candidate < from ? anchoredDay(record.renewalDate, offset + interval) : candidate;
+  return result <= lastSupportedDay ? result : null;
+}
+
+function forecast(subscriptions, from, through) {
+  const totals = new Map();
+  let count = 0;
+  for (const record of subscriptions) {
+    let charge = nextCharge(record, from);
+    if (charge === null || charge < from) continue;
+    while (charge !== null && charge <= through) {
+      increment(totals, record.currencyCode, units(record.amount));
+      count++;
+      charge = record.cycle === "once" ? null : nextCharge(record, charge + 1);
+    }
+  }
+  return { count, totals };
+}
+
+function monthForecast(subscriptions, today) {
+  const { year, month } = dateParts(today);
+  const first = serialDay({ year, month, day: 1 });
+  const last = serialDay({ year, month: month + 1, day: 0 });
+  return forecast(subscriptions, first, last);
+}
+
+function annualized(subscriptions) {
+  const totals = new Map();
+  for (const record of subscriptions) {
+    if (record.status === "active" && record.cycle !== "once") {
+      increment(totals, record.currencyCode, units(record.amount) * chargesPerYear[record.cycle]);
+    }
+  }
+  return totals;
+}
+
+function units(amount) { return BigInt(Math.round(amount * Number(scale))); }
+function increment(totals, currency, amount) { totals.set(currency, (totals.get(currency) || 0n) + amount); }
+
+const amountFormatters = new Map();
+function money(amount, currency) {
+  if (!amountFormatters.has(currency)) {
+    amountFormatters.set(currency, new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: 4 }));
+  }
+  const formatter = amountFormatters.get(currency);
+  const fraction = String(amount % scale).padStart(4, "0").replace(/0+$/, "");
+  const digits = Math.max(formatter.resolvedOptions().minimumFractionDigits, fraction.length);
+  if (!digits) return formatter.format(amount / scale);
+  const parts = formatter.formatToParts(amount / scale);
+  const decimal = parts.find(part => part.type === "fraction");
+  if (decimal) {
+    decimal.value = fraction.padEnd(digits, "0");
+    return parts.map(part => part.value).join("");
+  }
+  return `${formatter.format(amount / scale)}.${fraction}`;
+}
+
+function usableURL(value, secureOnly = false) {
+  if (!value || /[\\\s\u0000-\u001f\u007f]/u.test(value)) return null;
+  if (!/^https?:\/\//i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    const allowed = url.protocol === "https:" || (!secureOnly && url.protocol === "http:");
+    return allowed && url.hostname && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function readAmount(value) {
+  const normalized = value.trim().replace("．", ".");
+  if (!/^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/.test(normalized) || Number(normalized) > 999999999) {
+    throw new Error("金额须介于 0 和 999,999,999 之间，最多 4 位小数。");
+  }
+  return Number(normalized);
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, annualized, units, money, usableURL, readAmount };
+}
+
+if (typeof document !== "undefined") startApp();
+
+function startApp() {
+  const find = id => document.getElementById(id);
+  const all = selector => Array.from(document.querySelectorAll(selector));
+  const subscriptionForm = find("subscription-form");
+  const subscriptionDialog = find("subscription-dialog");
+  const budgetForm = find("budget-form");
+  const budgetDialog = find("budget-dialog");
+  const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+  const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
+  const views = ["dashboard", "subscriptions", "settings"];
+  const empty = { subscriptions: [], budgets: {} };
+  let snapshot = empty;
+  let etag = null;
+  let storage = "loading";
+  let busy = false;
+  let today = todaySerial();
+  let editingRecord = null;
+  let editingBudget = null;
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function optionList(select, entries, blank) {
+    if (blank) select.append(new Option(blank, ""));
+    for (const [value, label] of Object.entries(entries)) select.append(new Option(label, value));
+  }
+
+  function navigate(view) {
+    for (const name of views) find(name).hidden = name !== view;
+    for (const item of all(".nav-item")) {
+      if (item.dataset.view === view) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    }
+    find(`${view}-title`).focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  function notify(message, isError = false) {
+    const notice = find("notice");
+    notice.hidden = !message;
+    notice.classList.toggle("error", isError);
+    find("notice-text").textContent = message;
+  }
+
+  function formError(id, message) {
+    const error = find(id);
+    error.hidden = !message;
+    error.textContent = message;
+  }
+
+  function updateControls() {
+    for (const control of all("[data-needs-ledger]")) {
+      const disabled = storage !== "ready" || busy;
+      if (control instanceof HTMLButtonElement) control.disabled = disabled;
+      else if (disabled) {
+        control.setAttribute("aria-disabled", "true");
+        control.tabIndex = -1;
+      } else {
+        control.removeAttribute("aria-disabled");
+        control.removeAttribute("tabindex");
+      }
+    }
+    for (const id of ["import-backup", "refresh-ledger", "quit"]) {
+      find(id).disabled = busy || storage === "loading" || storage === "closed";
+    }
+    for (const form of [subscriptionForm, budgetForm]) {
+      for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
+    }
+    find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
+    const local = find("device-status");
+    local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
+    local.parentElement.classList.toggle("warn", storage !== "ready" && storage !== "loading");
+  }
+
+  async function api(path, options) {
+    const response = await fetch(`./api/${path}`, { cache: "no-store", ...options });
+    if (response.ok) return response;
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(typeof body.message === "string" ? body.message : "本机服务无法完成操作。");
+    error.status = response.status;
+    throw error;
+  }
+
+  async function acceptLedger(response) {
+    const data = await response.json();
+    const revision = response.headers.get("ETag");
+    if (!Array.isArray(data.subscriptions) || !data.budgets || !revision) {
+      throw new Error("本机服务返回了无效的账本数据。");
+    }
+    snapshot = data;
+    etag = revision;
+    storage = "ready";
+    render();
+  }
+
+  async function refresh() {
+    try {
+      await acceptLedger(await api("ledger"));
+      find("storage-message").hidden = true;
+    } catch (error) {
+      etag = null;
+      storage = error.status === 409 ? "unreadable" : "disconnected";
+      if (storage === "unreadable") snapshot = empty;
+      const message = storage === "unreadable" ? `${error.message} 可在设置中恢复 JSON 备份。` : "无法连接本机账本。请确认应用仍在运行，然后重新读取。";
+      find("storage-message").textContent = message;
+      find("storage-message").hidden = false;
+      notify(message, true);
+      render();
+    } finally {
+      updateControls();
+    }
+  }
+
+  async function operation(action, onError) {
+    if (busy) return;
+    busy = true;
+    updateControls();
+    try {
+      await action();
+    } catch (error) {
+      if (error.status === 412 || error.status === 409) await refresh();
+      const message = error.status === 412
+        ? "账本在另一个窗口发生了变化。已重新读取，请核对后再提交。"
+        : error instanceof TypeError ? "本机服务连接中断，请重新读取账本。" : error.message;
+      onError(message);
+    } finally {
+      busy = false;
+      updateControls();
+    }
+  }
+
+  async function saveLedger(next) {
+    if (storage !== "ready" || !etag) throw new Error("请先重新读取账本。");
+    await acceptLedger(await api("ledger", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "If-Match": etag },
+      body: JSON.stringify(next),
+    }));
+  }
+
+  function setLink(id, address, secureOnly = false) {
+    const element = find(id);
+    const url = usableURL(address, secureOnly);
+    element.hidden = !url;
+    if (url) element.href = url.href;
+    else element.removeAttribute("href");
+  }
+
+  async function loadStatus() {
+    try {
+      const status = await (await api("status")).json();
+      find("app-version").textContent = status.appVersion || "—";
+      find("data-directory").textContent = status.dataDirectory || "—";
+      find("local-details").hidden = false;
+      setLink("repo-link", status.repositoryURL, true);
+      setLink("actions-link", status.actionsURL, true);
+      setLink("issues-link", status.issuesURL, true);
+    } catch {
+      find("local-details").hidden = true;
+    }
+  }
+
+  async function loadCurrencies() {
+    try {
+      const currencies = await (await api("currencies")).json();
+      find("currencies").replaceChildren(...currencies.map(code => new Option(code, code)));
+    } catch {
+      find("currencies").replaceChildren(...["CNY", "USD", "EUR", "HKD", "JPY"].map(code => new Option(code, code)));
+    }
+  }
+
+  function emptyPanel(title, message) {
+    const box = node("div", "empty");
+    box.append(node("strong", "", title), node("p", "muted", message));
+    return box;
+  }
+
+  function metric(label, value) {
+    const row = node("div", "metric-row");
+    row.append(node("span", "muted", label), node("span", "metric-amount", value));
+    return row;
+  }
+
+  function dueText(day, label) {
+    const difference = day - today;
+    if (difference < 0) return `${label}逾期 ${-difference} 天`;
+    if (difference === 0) return `今天${label}`;
+    if (difference === 1) return `明天${label}`;
+    if (difference <= 6) return `${difference} 天后${label}`;
+    return `${dateString(day)} ${label}`;
+  }
+
+  function compareRecords(first, second) {
+    return nameCollator.compare(first.name, second.name) || first.id.localeCompare(second.id);
+  }
+
+  function compareDates(first, second) {
+    return first.date - second.date || compareRecords(first.record, second.record);
+  }
+
+  function row(record, date, kind = "续费") {
+    const button = node("button", "row");
+    button.type = "button";
+    button.disabled = storage !== "ready";
+    const identity = node("span", "row-identity");
+    identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}`));
+    const price = node("span", "row-cost");
+    const detail = date === null ? statuses[record.status] : dueText(date, kind);
+    price.append(node("span", "metric-amount", money(units(record.amount), record.currencyCode)));
+    price.append(node("span", date !== null && date < today ? "warning-text" : "row-meta", detail));
+    button.append(identity, price);
+    button.addEventListener("click", () => openRecord(record));
+    return button;
+  }
+
+  function renderDashboard() {
+    const annual = annualized(snapshot.subscriptions);
+    const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
+    const spending = find("spending");
+    if (codes.length) {
+      spending.replaceChildren(...codes.map((code, index) => {
+        const yearly = annual.get(code);
+        const monthly = (yearly + 6n) / 12n;
+        const group = node("div", "hero-group");
+        group.append(node("span", "currency-caption", code));
+        group.append(index ? metric("月均支出", money(monthly, code)) : node("span", "hero-figure metric-amount", money(monthly, code)));
+        group.append(metric("年均支出", money(yearly, code)));
+        return group;
+      }), node("p", "muted", "按有效的定期订阅估算"));
+    } else {
+      spending.replaceChildren(node("strong", "", "暂无定期支出"), node("p", "muted", "添加定期订阅后，即可查看月均和年均支出。"));
+    }
+
+    const upcomingForecast = forecast(snapshot.subscriptions, today, today + 29);
+    find("forecast").replaceChildren(
+      node("p", "muted", upcomingForecast.count ? `预计扣费 ${upcomingForecast.count} 笔` : "没有计划扣费"),
+      ...[...upcomingForecast.totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, total]) => metric(code, money(total, code))),
+    );
+
+    const budgets = Object.keys(snapshot.budgets).sort();
+    const budgetPanel = find("budget-progress");
+    if (budgets.length) {
+      const month = monthForecast(snapshot.subscriptions, today).totals;
+      budgetPanel.replaceChildren(node("p", "muted", "本月预计扣费 / 预算"), ...budgets.map(code => {
+        const amount = month.get(code) || 0n;
+        const limit = units(snapshot.budgets[code]);
+        const group = node("div", "budget-row");
+        const chart = node("progress", amount > limit ? "over" : "");
+        chart.max = 1;
+        chart.value = amount >= limit ? Number(amount > 0n || limit > 0n) : Number(amount) / Number(limit);
+        chart.setAttribute("aria-label", `${code} 本月预计扣费占预算比例`);
+        group.append(metric(code, `${money(amount, code)} / ${money(limit, code)}`), chart);
+        if (amount > limit) group.append(node("span", "warning-text", `预计超预算 ${money(amount - limit, code)}`));
+        return group;
+      }));
+    } else {
+      budgetPanel.replaceChildren(node("p", "muted", "可在设置中按币种添加预算。"));
+    }
+
+    const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextCharge(record, today) }))
+      .filter(item => item.date !== null).sort(compareDates);
+    find("upcoming").replaceChildren(...(upcoming.length ? upcoming.slice(0, 6).map(item => row(item.record, item.date))
+      : [emptyPanel("没有待续费的订阅", "有效订阅的下次扣费会显示在这里。")]));
+
+    const reminders = [];
+    for (const { record, date } of upcoming) {
+      if (record.reminderDays == null) continue;
+      if (date - today <= record.reminderDays) reminders.push({ record, date, kind: "续费" });
+      if (record.trialEndDate) {
+        const trial = serialDay(record.trialEndDate);
+        if (trial >= today && trial - today <= record.reminderDays) reminders.push({ record, date: trial, kind: "试用到期" });
+      }
+    }
+    find("reminders-section").hidden = !reminders.length;
+    find("reminders").replaceChildren(...reminders.sort(compareDates).map(item => row(item.record, item.date, item.kind)));
+  }
+
+  function renderSubscriptions() {
+    const search = find("search").value.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
+    const status = find("status-filter").value;
+    const category = find("category-filter").value;
+    const cycle = find("cycle-filter").value;
+    find("reset-filters").hidden = !status && !category && !cycle;
+
+    const matches = snapshot.subscriptions.filter(record => (!status || status === record.status)
+      && (!category || category === record.category) && (!cycle || cycle === record.cycle)
+      && (!search || `${record.name}\n${record.notes}`.normalize("NFKC").toLocaleLowerCase("zh-CN").includes(search)));
+    const sorted = matches.map(record => ({ record, date: nextCharge(record, today) }))
+      .sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record));
+    find("list-count").textContent = `共 ${sorted.length} 项`;
+    find("subscription-list").replaceChildren(...(sorted.length ? sorted.map(item => row(item.record, item.date))
+      : [snapshot.subscriptions.length ? emptyPanel("没有匹配的订阅", "试试其他关键词或清除筛选条件。")
+        : emptyPanel("还没有订阅", "添加第一个订阅，记录价格和下次扣费日期。")]));
+  }
+
+  function renderSettings() {
+    const entries = Object.entries(snapshot.budgets).sort(([a], [b]) => a.localeCompare(b));
+    find("budget-list").replaceChildren(...entries.map(([currency, amount]) => {
+      const line = node("div", "budget-setting");
+      const edit = node("button", "text-button", "编辑");
+      edit.type = "button";
+      edit.disabled = storage !== "ready";
+      edit.setAttribute("aria-label", `编辑 ${currency} 预算`);
+      edit.addEventListener("click", () => openBudget(currency));
+      line.append(node("span", "metric-amount", `${currency} ${money(units(amount), currency)}`), edit);
+      return line;
+    }));
+  }
+
+  function render() {
+    renderDashboard();
+    renderSubscriptions();
+    renderSettings();
+  }
+
+  function recordInput(name) { return subscriptionForm.elements.namedItem(name); }
+  function budgetInput(name) { return budgetForm.elements.namedItem(name); }
+
+  function updateManagementLink() {
+    setLink("editor-link", recordInput("managementURL").value.trim());
+  }
+
+  function openRecord(record = null) {
+    if (storage !== "ready" || busy) return;
+    editingRecord = record;
+    const values = record ? {
+      ...record,
+      reminderDays: record.reminderDays ?? "",
+      renewalDate: dateString(serialDay(record.renewalDate)),
+      trialEndDate: record.trialEndDate ? dateString(serialDay(record.trialEndDate)) : "",
+    } : { name: "", amount: "", currencyCode: "CNY", category: "other", cycle: "monthly", status: "active",
+      renewalDate: dateString(today), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "" };
+    for (const input of subscriptionForm.querySelectorAll("[name]")) input.value = values[input.name];
+    find("editor-title").textContent = record ? "编辑订阅" : "添加订阅";
+    find("delete-subscription").hidden = !record;
+    formError("subscription-error", "");
+    updateManagementLink();
+    subscriptionDialog.showModal();
+  }
+
+  function openBudget(currency = null) {
+    if (storage !== "ready" || busy) return;
+    editingBudget = currency ? { currency, amount: snapshot.budgets[currency] } : null;
+    budgetInput("currencyCode").value = currency || "CNY";
+    budgetInput("currencyCode").readOnly = Boolean(currency);
+    budgetInput("amount").value = currency ? snapshot.budgets[currency] : "";
+    find("budget-editor-title").textContent = currency ? "编辑预算" : "添加预算";
+    find("delete-budget").hidden = !currency;
+    formError("budget-error", "");
+    budgetDialog.showModal();
+    if (currency) budgetInput("amount").focus();
+  }
+
+  function uniqueID() {
+    if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function ensureRecordUnchanged() {
+    if (editingRecord && JSON.stringify(snapshot.subscriptions.find(record => record.id === editingRecord.id)) !== JSON.stringify(editingRecord)) {
+      throw new Error("此订阅已在其他窗口修改或删除。请关闭编辑框后重新打开记录。");
+    }
+  }
+
+  function ensureBudgetUnchanged() {
+    if (editingBudget && snapshot.budgets[editingBudget.currency] !== editingBudget.amount) {
+      throw new Error("此预算已在其他窗口修改或删除。请关闭编辑框后重新打开预算。");
+    }
+  }
+
+  function exceedsTextLimit(text, limit) {
+    if (!characters || text.length <= limit) return false;
+    let count = 0;
+    for (const _ of characters.segment(text)) {
+      if (++count > limit) return true;
+    }
+    return false;
+  }
+
+  subscriptionForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(subscriptionForm);
+    operation(async () => {
+      ensureRecordUnchanged();
+      const name = values.get("name").trim();
+      const managementAddress = values.get("managementURL").trim();
+      const managementURL = usableURL(managementAddress);
+      const trial = values.get("trialEndDate");
+      const reminder = values.get("reminderDays");
+      const notes = values.get("notes");
+      if (!name) throw new Error("请输入订阅名称。");
+      if (exceedsTextLimit(name, 100)) throw new Error("订阅名称最多 100 个字符。");
+      if (exceedsTextLimit(notes, 2000)) throw new Error("备注最多 2,000 个字符。");
+      if (managementAddress && !managementURL) throw new Error("请输入有效的 HTTP 或 HTTPS 管理网址。");
+      const record = {
+        id: editingRecord?.id || uniqueID(), name, amount: readAmount(values.get("amount")),
+        currencyCode: values.get("currencyCode").trim().toUpperCase(), category: values.get("category"),
+        cycle: values.get("cycle"), status: values.get("status"), renewalDate: parseDate(values.get("renewalDate")),
+        managementURL: managementAddress === editingRecord?.managementURL ? managementAddress : managementURL?.href || "",
+        notes,
+      };
+      if (trial) record.trialEndDate = parseDate(trial);
+      if (reminder !== "") record.reminderDays = Number(reminder);
+      const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
+        : [...snapshot.subscriptions, record];
+      await saveLedger({ ...snapshot, subscriptions });
+      subscriptionDialog.close();
+      notify("订阅已保存。");
+    }, message => formError("subscription-error", message));
+  });
+
+  find("delete-subscription").addEventListener("click", () => {
+    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？`)) return;
+    operation(async () => {
+      ensureRecordUnchanged();
+      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== editingRecord.id) });
+      subscriptionDialog.close();
+      notify("订阅已删除。");
+    }, message => formError("subscription-error", message));
+  });
+
+  budgetForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const currency = budgetInput("currencyCode").value.trim().toUpperCase();
+    const amount = budgetInput("amount").value;
+    operation(async () => {
+      ensureBudgetUnchanged();
+      if (!editingBudget && Object.hasOwn(snapshot.budgets, currency)) throw new Error("该币种已有预算，请编辑现有预算。");
+      await saveLedger({ ...snapshot, budgets: { ...snapshot.budgets, [currency]: readAmount(amount) } });
+      budgetDialog.close();
+      notify("预算已保存。");
+    }, message => formError("budget-error", message));
+  });
+
+  find("delete-budget").addEventListener("click", () => {
+    if (!editingBudget || !window.confirm(`删除 ${editingBudget.currency} 预算？`)) return;
+    operation(async () => {
+      ensureBudgetUnchanged();
+      const budgets = { ...snapshot.budgets };
+      delete budgets[editingBudget.currency];
+      await saveLedger({ ...snapshot, budgets });
+      budgetDialog.close();
+      notify("预算已删除。");
+    }, message => formError("budget-error", message));
+  });
+
+  find("backup-file").addEventListener("change", event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || !window.confirm(`用「${file.name}」替换整个本机账本？`)) return;
+    operation(async () => {
+      const revision = storage === "unreadable" ? "*" : etag;
+      if (!revision) throw new Error("请先重新读取账本。");
+      if (file.size > 32 * 1024 * 1024) throw new Error("备份不能超过 32 MB。");
+      const body = await file.text();
+      try { JSON.parse(body); } catch { throw new Error("无法读取此 JSON 备份。"); }
+      await acceptLedger(await api("backup", { method: "POST", headers: { "Content-Type": "application/json", "If-Match": revision }, body }));
+      find("storage-message").hidden = true;
+      notify("备份已恢复。");
+    }, message => notify(message, true));
+  });
+
+  optionList(find("status-filter"), statuses, "全部状态");
+  optionList(find("category-filter"), categories, "全部分类");
+  optionList(find("cycle-filter"), cycles, "全部周期");
+  optionList(recordInput("status"), statuses);
+  optionList(recordInput("category"), categories);
+  optionList(recordInput("cycle"), cycles);
+  for (const button of all("[data-view]")) button.addEventListener("click", () => navigate(button.dataset.view));
+  for (const button of all("[data-add]")) button.addEventListener("click", () => openRecord());
+  for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
+  for (const dialog of [subscriptionDialog, budgetDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  for (const id of ["search", "status-filter", "category-filter", "cycle-filter"]) find(id).addEventListener("input", renderSubscriptions);
+  find("reset-filters").addEventListener("click", () => {
+    for (const id of ["status-filter", "category-filter", "cycle-filter"]) find(id).value = "";
+    renderSubscriptions();
+  });
+  recordInput("managementURL").addEventListener("input", updateManagementLink);
+  find("add-budget").addEventListener("click", () => openBudget());
+  find("notice-close").addEventListener("click", () => notify(""));
+  find("import-backup").addEventListener("click", () => find("backup-file").click());
+  find("refresh-ledger").addEventListener("click", () => operation(async () => {
+    await Promise.all([refresh(), loadStatus()]);
+    if (storage === "ready") notify("已重新读取账本。");
+  }, message => notify(message, true)));
+  find("quit").addEventListener("click", () => {
+    if (!window.confirm("退出本机订阅账本？")) return;
+    operation(async () => {
+      await api("quit", { method: "POST" });
+      storage = "closed";
+      snapshot = empty;
+      etag = null;
+      render();
+      notify("订阅账本已退出，可以关闭此窗口。");
+    }, message => notify(message, true));
+  });
+
+  function refreshDate() {
+    const fresh = todaySerial();
+    if (today === fresh) return;
+    today = fresh;
+    render();
+  }
+
+  window.setInterval(refreshDate, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDate(); });
+  updateControls();
+  Promise.all([refresh(), loadStatus(), loadCurrencies()]);
+}

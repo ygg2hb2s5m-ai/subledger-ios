@@ -3,7 +3,17 @@ name: iOS and iPadOS
 on:
   push:
     branches: [main]
+    paths:
+      - 'SubLedger/**'
+      - 'SubLedger.xcodeproj/**'
+      - 'tests/**'
+      - '.github/workflows/ios.yml'
   pull_request:
+    paths:
+      - 'SubLedger/**'
+      - 'SubLedger.xcodeproj/**'
+      - 'tests/**'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 permissions:

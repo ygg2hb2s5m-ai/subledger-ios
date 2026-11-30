@@ -35,7 +35,7 @@ final class LedgerStore: ObservableObject {
         }
         try apply(updated)
         if subscription.status == .active, subscription.reminderDays != nil,
-           previous == nil || previous?.reminderDays != subscription.reminderDays {
+           previous?.status != .active || previous?.reminderDays != subscription.reminderDays {
             requestNotificationAccess()
         }
     }
@@ -61,7 +61,7 @@ final class LedgerStore: ObservableObject {
 
     func refreshNotifications() {
         reminders.refresh(snapshot: loadError == nil ? snapshot : nil) { [weak self] status in
-            self?.authorizationStatus = status
+            if self?.authorizationStatus != status { self?.authorizationStatus = status }
         }
     }
 

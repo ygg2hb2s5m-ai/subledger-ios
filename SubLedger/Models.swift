@@ -188,8 +188,11 @@ struct Subscription: Codable, Equatable, Identifiable {
 
         if cycle == .weekly {
             guard let elapsedDays = calendar.dateComponents([.day], from: anchor, to: day).day else { return nil }
-            let fullWeeks = (elapsedDays + 6) / 7
-            return calendar.date(byAdding: .day, value: fullWeeks * 7, to: anchor).map {
+            let fullWeeks = elapsedDays / 7
+            guard let candidate = calendar.date(byAdding: .day, value: fullWeeks * 7, to: anchor) else { return nil }
+            let candidateDay = calendar.startOfDay(for: candidate)
+            if candidateDay >= day { return candidateDay }
+            return calendar.date(byAdding: .day, value: (fullWeeks + 1) * 7, to: anchor).map {
                 calendar.startOfDay(for: $0)
             }
         }
