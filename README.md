@@ -1,0 +1,30 @@
+# 订阅账本 · SubLedger
+
+在 iPhone 和 iPad 上集中记录 App Store、网站与其他渠道的订阅。查看下一次续费、试用到期和持续支出，提前决定要保留哪些服务。
+
+- 为订阅记录价格、货币、扣费周期、试用日期、备注和管理链接，按状态、分类和周期查找。
+- 在总览查看月均与年均支出、未来 30 天续费，并将本月预计扣费与预算对比。不同货币分别统计。
+- 选择本地提醒，在续费和试用到期前收到通知。
+- 在系统订阅页管理 App Store 订阅，或前往相应服务商管理其他渠道的订阅。
+- 通过 JSON 备份及恢复订阅，或导出 CSV 供电子表格使用。
+
+订阅记录由用户录入或通过账本备份导入。实际扣款、变更及取消由 Apple 或相应服务商处理。Apple 的交易接口以调用方应用的内购为范围。 [Apple 订阅管理](https://support.apple.com/zh-cn/118428) · [StoreKit 交易接口](https://developer.apple.com/documentation/storekit/transaction)
+
+## 在 Xcode 中运行
+
+1. 在 macOS 上打开 `SubLedger.xcodeproj`，选择 `SubLedger` scheme。
+2. 选择 iPhone 或 iPad 模拟器，按 `⌘R`。在真机上运行前，在 `Signing & Capabilities` 中选择有权限的开发团队，使用该团队注册的 Bundle ID。
+
+项目的最低部署版本为 iOS / iPadOS 14.0。可用 Xcode 15.4 在 iOS / iPadOS 14 真机验证。当前工具链的模拟器可验证新系统上的启动和布局。发行工具链、签名和旧系统的上架要求详见 [App Store 上架资料](Docs/AppStore.md)。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+
+## 验证构建
+
+```sh
+swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+  -o /tmp/subledger-core-tests
+/tmp/subledger-core-tests
+```
+
+GitHub Actions 运行核心逻辑测试，构建通用模拟器应用和未签名的归档，并检查归档的最低系统版本和设备类型。工作流还在 iPhone 和 iPad 模拟器启动应用并截取屏幕。带签名的 TestFlight 和 App Store 构建通过 App Store Connect 管理。
+
+[隐私政策](Docs/privacy.html) · [使用帮助](Docs/support.html)
