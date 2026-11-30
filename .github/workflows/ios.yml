@@ -73,50 +73,84 @@ jobs:
           if-no-files-found: error
 
       - name: Launch on iPhone and iPad simulators
-        timeout-minutes: 10
+        timeout-minutes: 18
         run: |
           app="$RUNNER_TEMP/SubLedgerDerived/Build/Products/Debug-iphonesimulator/SubLedger.app"
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
           mkdir -p "$screenshots"
-          xcrun simctl list -j devices available > "$RUNNER_TEMP/subledger-simulators.json"
 
-          python3 - "$RUNNER_TEMP/subledger-simulators.json" > "$RUNNER_TEMP/subledger-devices.tsv" <<'PY'
+          python3 -u - "$app" "$bundle_id" "$screenshots" <<'PYTHON'
           import json
+          import pathlib
           import re
+          import subprocess
           import sys
+          import time
 
-          with open(sys.argv[1]) as source:
-              devices = json.load(source)['devices']
-          ios_runtimes = sorted(
+          app, bundle_id, screenshots = sys.argv[1:]
+
+          def simctl(*arguments, timeout):
+              return subprocess.run(
+                  ['xcrun', 'simctl', *arguments],
+                  check=True, text=True, capture_output=True, timeout=timeout,
+              ).stdout
+
+          def retry(arguments, *, budget, attempt_timeout):
+              deadline = time.monotonic() + budget
+              last_report = float('-inf')
+              while True:
+                  remaining = max(1, deadline - time.monotonic())
+                  try:
+                      return simctl(*arguments, timeout=min(attempt_timeout, remaining))
+                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                      now = time.monotonic()
+                      detail = (error.stderr or str(error)).strip()
+                      if now >= deadline:
+                          raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from error
+                      if now - last_report >= 45:
+                          print(f'Retrying {arguments[0]}: {detail}')
+                          last_report = now
+                      time.sleep(min(8, deadline - now))
+
+          print('Discovering installed iOS simulators')
+          devices = json.loads(simctl('list', '-j', 'devices', 'available', timeout=180))['devices']
+          runtimes = sorted(
               (runtime for runtime in devices if '.iOS-' in runtime),
               key=lambda runtime: tuple(map(int, runtime.split('.iOS-')[1].split('-'))),
               reverse=True,
           )
-          for family, preferred in [('iPhone', r' Pro$'), ('iPad', r'13-inch')]:
-              for runtime in ios_runtimes:
-                  matches = [device for device in devices[runtime] if device['name'].startswith(family)]
-                  if matches:
-                      selected = next((device for device in matches if re.search(preferred, device['name'])), matches[0])
-                      print(f"{family}\t{selected['udid']}\t{selected['name']}")
-                      break
-              else:
-                  raise SystemExit(f'No available {family} simulator')
-          PY
 
-          while IFS=$'\t' read -r family device name; do
-            echo "Launching $name ($device)"
-            xcrun simctl boot "$device"
-            xcrun simctl bootstatus "$device" -b
-            xcrun simctl install "$device" "$app"
-            launch_output=$(xcrun simctl launch "$device" "$bundle_id")
-            pid=${launch_output##*: }
-            sleep 3
-            xcrun simctl spawn "$device" launchctl list | awk -v pid="$pid" \
-              '$1 == pid { running = 1 } END { exit !running }'
-            xcrun simctl io "$device" screenshot "$screenshots/$family.png"
-            xcrun simctl shutdown "$device"
-          done < "$RUNNER_TEMP/subledger-devices.tsv"
+          for family, preferred in [('iPhone', r' Pro$'), ('iPad', r'13-inch')]:
+              matches = next((
+                  available for runtime in runtimes
+                  if (available := [device for device in devices[runtime] if device['name'].startswith(family)])
+              ), [])
+              if not matches:
+                  raise SystemExit(f'No available {family} simulator')
+              selected = next((device for device in matches if re.search(preferred, device['name'])), matches[0])
+              device = selected['udid']
+              print(f"Preparing {selected['name']} ({device})")
+              if selected['state'] == 'Shutdown':
+                  simctl('boot', device, timeout=150)
+
+              # CoreSimulator can accept install and launch while bootstatus still waits on system apps.
+              retry(('install', device, app), budget=320, attempt_timeout=45)
+              launch = retry(('launch', device, bundle_id), budget=120, attempt_timeout=30).strip()
+              print(launch)
+              pid = launch.rsplit(': ', 1)[-1]
+              if not pid.isdecimal():
+                  raise SystemExit(f'Could not read the launched app PID: {launch}')
+              time.sleep(3)
+              processes = simctl('spawn', device, 'launchctl', 'list', timeout=35)
+              if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
+                  raise SystemExit(f'SubLedger stopped immediately after launch on {selected["name"]}')
+
+              screenshot = str(pathlib.Path(screenshots, f'{family}.png'))
+              retry(('io', device, 'screenshot', screenshot), budget=60, attempt_timeout=25)
+              print(f'SubLedger launched on {selected["name"]}. Screenshot captured.')
+              simctl('shutdown', device, timeout=45)
+          PYTHON
 
       - name: Upload simulator screenshots
         uses: actions/upload-artifact@v4
