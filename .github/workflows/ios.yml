@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   build:
+    name: Build and archive
     runs-on: macos-26-intel
     timeout-minutes: 30
 
@@ -45,6 +46,9 @@ jobs:
             -project SubLedger.xcodeproj -scheme SubLedger -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/SubLedgerDerived" CODE_SIGNING_ALLOWED=NO
+
+          app="$RUNNER_TEMP/SubLedgerDerived/Build/Products/Debug-iphonesimulator/SubLedger.app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/SubLedger-simulator.zip"
 
       - name: Build an unsigned release archive
         run: |
@@ -82,15 +86,42 @@ jobs:
           path: ${{ runner.temp }}/SubLedger-unsigned.zip
           if-no-files-found: error
 
-      - name: Launch on iPhone and iPad simulators
-        timeout-minutes: 18
+      - name: Upload the simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: SubLedger-simulator-app
+          path: ${{ runner.temp }}/SubLedger-simulator.zip
+          if-no-files-found: error
+
+  smoke:
+    name: Launch on ${{ matrix.device }}
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+
+    steps:
+      - name: Download the simulator app
+        uses: actions/download-artifact@v4
+        with:
+          name: SubLedger-simulator-app
+          path: ${{ runner.temp }}/subledger-simulator
+
+      - name: Launch and capture the app
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
         run: |
-          app="$RUNNER_TEMP/SubLedgerDerived/Build/Products/Debug-iphonesimulator/SubLedger.app"
+          simulator_dir="$RUNNER_TEMP/subledger-simulator"
+          ditto -x -k "$simulator_dir/SubLedger-simulator.zip" "$simulator_dir"
+          app="$simulator_dir/SubLedger.app"
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
           mkdir -p "$screenshots"
 
-          python3 -u - "$app" "$bundle_id" "$screenshots" <<'PYTHON'
+          python3 -u - "$app" "$bundle_id" "$DEVICE_FAMILY" "$screenshots" <<'PYTHON'
           import json
           import pathlib
           import re
@@ -98,7 +129,7 @@ jobs:
           import sys
           import time
 
-          app, bundle_id, screenshots = sys.argv[1:]
+          app, bundle_id, family, screenshots = sys.argv[1:]
 
           def simctl(*arguments, timeout):
               return subprocess.run(
@@ -106,22 +137,25 @@ jobs:
                   check=True, text=True, capture_output=True, timeout=timeout,
               ).stdout
 
+          def error_detail(error):
+              output = error.stderr or error.stdout or str(error)
+              if isinstance(output, bytes):
+                  output = output.decode(errors='replace')
+              return output.strip()[-600:]
+
           def retry(arguments, *, budget, attempt_timeout):
               deadline = time.monotonic() + budget
-              last_report = float('-inf')
               while True:
-                  remaining = max(1, deadline - time.monotonic())
                   try:
+                      remaining = max(1, deadline - time.monotonic())
                       return simctl(*arguments, timeout=min(attempt_timeout, remaining))
                   except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-                      now = time.monotonic()
-                      detail = (error.stderr or str(error)).strip()
-                      if now >= deadline:
+                      detail = error_detail(error)
+                      remaining = deadline - time.monotonic()
+                      if remaining <= 0:
                           raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from error
-                      if now - last_report >= 45:
-                          print(f'Retrying {arguments[0]}: {detail}')
-                          last_report = now
-                      time.sleep(min(8, deadline - now))
+                      print(f'Retrying {arguments[0]}: {detail}')
+                      time.sleep(min(8, remaining))
 
           print('Discovering installed iOS simulators')
           devices = json.loads(simctl('list', '-j', 'devices', 'available', timeout=180))['devices']
@@ -131,40 +165,52 @@ jobs:
               reverse=True,
           )
 
-          for family, preferred in [('iPhone', r' Pro$'), ('iPad', r'13-inch')]:
-              matches = next((
-                  available for runtime in runtimes
-                  if (available := [device for device in devices[runtime] if device['name'].startswith(family)])
-              ), [])
-              if not matches:
-                  raise SystemExit(f'No available {family} simulator')
-              selected = next((device for device in matches if re.search(preferred, device['name'])), matches[0])
-              device = selected['udid']
-              print(f"Preparing {selected['name']} ({device})")
-              if selected['state'] == 'Shutdown':
-                  simctl('boot', device, timeout=150)
+          matches = next((
+              available for runtime in runtimes
+              if (available := [device for device in devices[runtime] if device['name'].startswith(family)])
+          ), [])
+          if not matches:
+              raise SystemExit(f'No available {family} simulator')
+          preferred = {'iPhone': r' Pro$', 'iPad': r'13-inch'}[family]
+          selected = next((device for device in matches if re.search(preferred, device['name'])), matches[0])
+          device = selected['udid']
+          print(f"Preparing {selected['name']} ({device})")
+          if selected['state'] == 'Shutdown':
+              simctl('boot', device, timeout=120)
 
-              # CoreSimulator can accept install and launch while bootstatus still waits on system apps.
-              retry(('install', device, app), budget=320, attempt_timeout=45)
-              launch = retry(('launch', device, bundle_id), budget=120, attempt_timeout=30).strip()
-              print(launch)
-              pid = launch.rsplit(': ', 1)[-1]
-              if not pid.isdecimal():
-                  raise SystemExit(f'Could not read the launched app PID: {launch}')
-              time.sleep(3)
-              processes = simctl('spawn', device, 'launchctl', 'list', timeout=35)
-              if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
-                  raise SystemExit(f'SubLedger stopped immediately after launch on {selected["name"]}')
+          # System-app migration on hosted runners can outlast the boot status wait.
+          print('Waiting for simulator data migration')
+          try:
+              simctl('bootstatus', device, timeout=300)
+          except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+              print(f'Boot status did not finish. Continuing with an actual app install: {error_detail(error)}')
 
-              screenshot = str(pathlib.Path(screenshots, f'{family}.png'))
-              retry(('io', device, 'screenshot', screenshot), budget=60, attempt_timeout=25)
-              print(f'SubLedger launched on {selected["name"]}. Screenshot captured.')
-              simctl('shutdown', device, timeout=45)
+          print('Installing SubLedger')
+          retry(('install', device, app), budget=420, attempt_timeout=180)
+          print('Launching SubLedger')
+          launch = retry(('launch', '--terminate-running-process', device, bundle_id),
+                         budget=300, attempt_timeout=120).strip()
+          print(launch)
+          pid = launch.rsplit(': ', 1)[-1]
+          if not pid.isdecimal():
+              raise SystemExit(f'Could not read the launched app PID: {launch}')
+
+          time.sleep(5)
+          screenshot = pathlib.Path(screenshots, f'{family}.png')
+          retry(('io', device, 'screenshot', str(screenshot)), budget=120, attempt_timeout=45)
+          processes = retry(('spawn', device, 'launchctl', 'list'), budget=90, attempt_timeout=45)
+          if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
+              raise SystemExit(f'SubLedger stopped after launch on {selected["name"]}')
+
+          with screenshot.open('rb') as image:
+              if image.read(8) != b'\x89PNG\r\n\x1a\n':
+                  raise SystemExit(f'Simulator did not produce a PNG screenshot: {screenshot}')
+          print(f'SubLedger launched on {selected["name"]}. Screenshot captured.')
           PYTHON
 
       - name: Upload simulator screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: SubLedger-simulator-screenshots
+          name: SubLedger-${{ matrix.device }}-screenshot
           path: ${{ runner.temp }}/subledger-screenshots
           if-no-files-found: error

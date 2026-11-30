@@ -6,10 +6,23 @@ const categories = {
 };
 const cycles = { weekly: "每周", monthly: "每月", quarterly: "每季度", yearly: "每年", once: "仅一次" };
 const statuses = { active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" };
+const servicePresets = {
+  "腾讯视频": "entertainment",
+  "哔哩哔哩大会员": "entertainment",
+  "网易云音乐": "entertainment",
+  "Apple Music": "entertainment",
+  "iCloud+": "storage",
+  Netflix: "entertainment",
+  Spotify: "entertainment",
+  "Microsoft 365": "productivity",
+  "Google One": "storage",
+  "YouTube Premium": "entertainment",
+};
 const chargesPerYear = { weekly: 52n, monthly: 12n, quarterly: 4n, yearly: 1n, once: 0n };
 const intervalMonths = { monthly: 1, quarterly: 3, yearly: 12 };
 const dayMilliseconds = 86400000;
 const scale = 10000n;
+const firstSupportedDay = serialDay({ year: 1, month: 1, day: 1 });
 const lastSupportedDay = serialDay({ year: 9999, month: 12, day: 31 });
 
 function serialDay(parts) {
@@ -65,26 +78,63 @@ function nextCharge(record, from) {
   return result <= lastSupportedDay ? result : null;
 }
 
+function* scheduledCharges(subscriptions, from, through) {
+  for (const record of subscriptions) {
+    let date = nextCharge(record, from);
+    if (date === null || date < from) continue;
+    while (date !== null && date <= through) {
+      yield { record, date };
+      date = record.cycle === "once" ? null : nextCharge(record, date + 1);
+    }
+  }
+}
+
 function forecast(subscriptions, from, through) {
   const totals = new Map();
   let count = 0;
-  for (const record of subscriptions) {
-    let charge = nextCharge(record, from);
-    if (charge === null || charge < from) continue;
-    while (charge !== null && charge <= through) {
-      increment(totals, record.currencyCode, units(record.amount));
-      count++;
-      charge = record.cycle === "once" ? null : nextCharge(record, charge + 1);
-    }
+  for (const { record } of scheduledCharges(subscriptions, from, through)) {
+    increment(totals, record.currencyCode, units(record.amount));
+    count++;
   }
   return { count, totals };
 }
 
-function monthForecast(subscriptions, today) {
-  const { year, month } = dateParts(today);
+function monthBounds(date) {
+  const { year, month } = dateParts(date);
   const first = serialDay({ year, month, day: 1 });
   const last = serialDay({ year, month: month + 1, day: 0 });
+  return { first, last };
+}
+
+function monthForecast(subscriptions, today) {
+  const { first, last } = monthBounds(today);
   return forecast(subscriptions, first, last);
+}
+
+function calendarMonth(subscriptions, selectedDay) {
+  const { first, last } = monthBounds(selectedDay);
+  const days = new Map();
+  const totals = new Map();
+
+  function add(date, kind, record) {
+    if (!days.has(date)) days.set(date, { charges: [], trials: [] });
+    days.get(date)[kind].push(record);
+  }
+
+  for (const { record, date } of scheduledCharges(subscriptions, first, last)) {
+    add(date, "charges", record);
+    increment(totals, record.currencyCode, units(record.amount));
+  }
+  for (const record of subscriptions) {
+    if (record.status !== "active" || !record.trialEndDate) continue;
+    const date = serialDay(record.trialEndDate);
+    if (date >= first && date <= last) add(date, "trials", record);
+  }
+  return { first, last, days, totals };
+}
+
+function weekday(date) {
+  return (new Date(date * dayMilliseconds).getUTCDay() + 6) % 7;
 }
 
 function annualized(subscriptions) {
@@ -139,7 +189,7 @@ function readAmount(value) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, annualized, units, money, usableURL, readAmount };
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, calendarMonth, annualized, units, money, usableURL, readAmount };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -149,17 +199,20 @@ function startApp() {
   const all = selector => Array.from(document.querySelectorAll(selector));
   const subscriptionForm = find("subscription-form");
   const subscriptionDialog = find("subscription-dialog");
+  const preset = find("subscription-preset");
   const budgetForm = find("budget-form");
   const budgetDialog = find("budget-dialog");
+  const calendarGrid = find("calendar-grid");
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
-  const views = ["dashboard", "subscriptions", "settings"];
+  const views = ["dashboard", "subscriptions", "calendar", "settings"];
   const empty = { subscriptions: [], budgets: {} };
   let snapshot = empty;
   let etag = null;
   let storage = "loading";
   let busy = false;
   let today = todaySerial();
+  let calendarDay = today;
   let editingRecord = null;
   let editingBudget = null;
 
@@ -181,6 +234,7 @@ function startApp() {
       if (item.dataset.view === view) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     }
+    if (view === "calendar") renderCalendar();
     find(`${view}-title`).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -349,15 +403,19 @@ function startApp() {
   }
 
   function row(record, date, kind = "续费") {
+    const detail = date === null ? statuses[record.status] : dueText(date, kind);
+    return recordRow(record, detail, { overdue: date !== null && date < today });
+  }
+
+  function recordRow(record, detail, { overdue = false, showAmount = true } = {}) {
     const button = node("button", "row");
     button.type = "button";
     button.disabled = storage !== "ready";
     const identity = node("span", "row-identity");
     identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}`));
     const price = node("span", "row-cost");
-    const detail = date === null ? statuses[record.status] : dueText(date, kind);
-    price.append(node("span", "metric-amount", money(units(record.amount), record.currencyCode)));
-    price.append(node("span", date !== null && date < today ? "warning-text" : "row-meta", detail));
+    if (showAmount) price.append(node("span", "metric-amount", money(units(record.amount), record.currencyCode)));
+    price.append(node("span", overdue ? "warning-text" : "row-meta", detail));
     button.append(identity, price);
     button.addEventListener("click", () => openRecord(record));
     return button;
@@ -443,6 +501,113 @@ function startApp() {
         : emptyPanel("还没有订阅", "添加第一个订阅，记录价格和下次扣费日期。")]));
   }
 
+  function calendarDateLabel(day) {
+    const { year, month, day: number } = dateParts(day);
+    return `${year} 年 ${month} 月 ${number} 日`;
+  }
+
+  function calendarCell(day, events, inMonth) {
+    const cell = node("div");
+    cell.setAttribute("role", "gridcell");
+    if (!inMonth) {
+      cell.setAttribute("aria-hidden", "true");
+      return cell;
+    }
+
+    const selected = calendarDay === day;
+    const chargeCount = events?.charges.length || 0;
+    const trialCount = events?.trials.length || 0;
+    const description = [calendarDateLabel(day)];
+    const button = node("button", "calendar-day");
+    const marks = node("span", "calendar-day-marks");
+    marks.setAttribute("aria-hidden", "true");
+    if (chargeCount) {
+      description.push(`预计扣费 ${chargeCount} 笔`);
+      marks.append(node("span", "calendar-mark charge"));
+    }
+    if (trialCount) {
+      description.push(`试用到期 ${trialCount} 项`);
+      marks.append(node("span", "calendar-mark trial"));
+    }
+
+    cell.setAttribute("aria-selected", String(selected));
+    button.type = "button";
+    button.dataset.day = String(day);
+    button.tabIndex = selected ? 0 : -1;
+    button.setAttribute("aria-label", description.join("，"));
+    if (day === today) button.setAttribute("aria-current", "date");
+    button.append(node("span", "calendar-number", dateParts(day).day), marks);
+    cell.append(button);
+    return cell;
+  }
+
+  function renderCalendar(moveFocus = false) {
+    const { year, month } = dateParts(calendarDay);
+    const title = `${year} 年 ${month} 月`;
+    const monthTitle = find("calendar-month");
+    if (monthTitle.textContent !== title) monthTitle.textContent = title;
+    find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
+    const schedule = calendarMonth(snapshot.subscriptions, calendarDay);
+    find("calendar-previous").disabled = schedule.first === firstSupportedDay;
+    find("calendar-next").disabled = schedule.last === lastSupportedDay;
+    const focus = moveFocus || calendarGrid.contains(document.activeElement);
+    const headings = node("div", "calendar-week");
+    headings.setAttribute("role", "row");
+    for (const day of ["一", "二", "三", "四", "五", "六", "日"]) {
+      const heading = node("span", "calendar-weekday", day);
+      heading.setAttribute("role", "columnheader");
+      heading.setAttribute("aria-label", `星期${day}`);
+      headings.append(heading);
+    }
+    const grid = document.createDocumentFragment();
+    grid.append(headings);
+    for (let week = schedule.first - weekday(schedule.first); week <= schedule.last; week += 7) {
+      const weekRow = node("div", "calendar-week");
+      weekRow.setAttribute("role", "row");
+      for (let day = week; day < week + 7; day++) {
+        weekRow.append(calendarCell(day, schedule.days.get(day), day >= schedule.first && day <= schedule.last));
+      }
+      grid.append(weekRow);
+    }
+    calendarGrid.replaceChildren(grid);
+    if (focus) calendarGrid.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+
+    const totals = [...schedule.totals].sort(([a], [b]) => a.localeCompare(b));
+    find("calendar-totals").replaceChildren(...(totals.length ? totals.map(([code, amount]) => metric(code, money(amount, code)))
+      : [node("p", "muted", "当月没有预计扣费。") ]));
+
+    const events = schedule.days.get(calendarDay);
+    const details = events ? [
+      ...events.charges.sort(compareRecords).map(record => recordRow(record, "预计扣费")),
+      ...events.trials.sort(compareRecords).map(record => recordRow(record, "试用到期", { showAmount: false })),
+    ] : [emptyPanel("当日没有计划事项", "选择其他日期查看扣费和试用到期。")];
+    find("calendar-events").replaceChildren(...details);
+  }
+
+  function selectCalendarDay(day, focus = false) {
+    calendarDay = Math.max(firstSupportedDay, Math.min(lastSupportedDay, day));
+    renderCalendar(focus);
+  }
+
+  function onCalendarKey(event) {
+    if (!event.target.matches(".calendar-day") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const day = Number(event.target.dataset.day);
+    let target;
+    switch (event.key) {
+      case "ArrowLeft": target = day - 1; break;
+      case "ArrowRight": target = day + 1; break;
+      case "ArrowUp": target = day - 7; break;
+      case "ArrowDown": target = day + 7; break;
+      case "Home": target = day - weekday(day); break;
+      case "End": target = day + 6 - weekday(day); break;
+      case "PageUp": target = anchoredDay(dateParts(day), -1); break;
+      case "PageDown": target = anchoredDay(dateParts(day), 1); break;
+      default: return;
+    }
+    event.preventDefault();
+    selectCalendarDay(target, true);
+  }
+
   function renderSettings() {
     const entries = Object.entries(snapshot.budgets).sort(([a], [b]) => a.localeCompare(b));
     find("budget-list").replaceChildren(...entries.map(([currency, amount]) => {
@@ -461,6 +626,7 @@ function startApp() {
     renderDashboard();
     renderSubscriptions();
     renderSettings();
+    if (!find("calendar").hidden) renderCalendar();
   }
 
   function recordInput(name) { return subscriptionForm.elements.namedItem(name); }
@@ -470,7 +636,7 @@ function startApp() {
     setLink("editor-link", recordInput("managementURL").value.trim());
   }
 
-  function openRecord(record = null) {
+  function openRecord(record = null, renewalDay = today) {
     if (storage !== "ready" || busy) return;
     editingRecord = record;
     const values = record ? {
@@ -479,8 +645,10 @@ function startApp() {
       renewalDate: dateString(serialDay(record.renewalDate)),
       trialEndDate: record.trialEndDate ? dateString(serialDay(record.trialEndDate)) : "",
     } : { name: "", amount: "", currencyCode: "CNY", category: "other", cycle: "monthly", status: "active",
-      renewalDate: dateString(today), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "" };
+      renewalDate: dateString(renewalDay), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "" };
     for (const input of subscriptionForm.querySelectorAll("[name]")) input.value = values[input.name];
+    preset.value = "";
+    find("preset-choice").hidden = Boolean(record);
     find("editor-title").textContent = record ? "编辑订阅" : "添加订阅";
     find("delete-subscription").hidden = !record;
     formError("subscription-error", "");
@@ -620,8 +788,23 @@ function startApp() {
   optionList(recordInput("status"), statuses);
   optionList(recordInput("category"), categories);
   optionList(recordInput("cycle"), cycles);
+  preset.append(new Option("自行填写", ""), ...Object.keys(servicePresets).map(name => new Option(name, name)));
+  preset.addEventListener("change", () => {
+    if (!preset.value || editingRecord) return;
+    recordInput("name").value = preset.value;
+    recordInput("category").value = servicePresets[preset.value];
+    recordInput("cycle").value = "monthly";
+  });
   for (const button of all("[data-view]")) button.addEventListener("click", () => navigate(button.dataset.view));
-  for (const button of all("[data-add]")) button.addEventListener("click", () => openRecord());
+  for (const button of all("[data-add]")) button.addEventListener("click", () => openRecord(null, button.dataset.add === "calendar" ? calendarDay : today));
+  find("calendar-previous").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), -1)));
+  find("calendar-next").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), 1)));
+  find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
+  calendarGrid.addEventListener("keydown", onCalendarKey);
+  calendarGrid.addEventListener("click", event => {
+    const button = event.target.closest(".calendar-day");
+    if (button) selectCalendarDay(Number(button.dataset.day), true);
+  });
   for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
   for (const dialog of [subscriptionDialog, budgetDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   for (const id of ["search", "status-filter", "category-filter", "cycle-filter"]) find(id).addEventListener("input", renderSubscriptions);

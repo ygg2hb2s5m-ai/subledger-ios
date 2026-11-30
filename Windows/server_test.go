@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -164,6 +165,25 @@ func TestLedgerDirectoryLockIsReleased(t *testing.T) {
 	_ = reopened.Close()
 }
 
+func TestLedgerDirectoryAliasKeepsTheSameInstanceIdentity(t *testing.T) {
+	base := t.TempDir()
+	directory, err := prepareDataDirectory(filepath.Join(base, "ledger"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(base, "alias")
+	if err := os.Symlink(directory, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating a directory symbolic link requires Windows permission: %v", err)
+		}
+		t.Fatal(err)
+	}
+	resolved, err := prepareDataDirectory(alias)
+	if err != nil || resolved != directory {
+		t.Fatalf("directory alias resolved differently: %q, want %q (%v)", resolved, directory, err)
+	}
+}
+
 func TestInstanceAddressRequiresCanonicalLoopback(t *testing.T) {
 	const token = "102030405060708090abcdef10203040"
 	valid := "http://127.0.0.1:34567/" + token + "/"
@@ -207,10 +227,10 @@ func TestRunningInstanceMustMatchTheDataDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, instanceFile), []byte(address+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if instanceResponds(server.Client(), address, filepath.Join(directory, "another-ledger")) {
+	if version := runningInstanceVersion(server.Client(), address, filepath.Join(directory, "another-ledger")); version != "" {
 		t.Fatal("reopened an instance attached to another ledger")
 	}
-	if found := findRunningInstance(directory); found != address {
-		t.Fatal("could not reopen the running instance")
+	if found, version := findRunningInstance(directory); found != address || version != "1.0.0" {
+		t.Fatalf("could not identify the running instance and version: %q", version)
 	}
 }

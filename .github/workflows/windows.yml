@@ -123,7 +123,7 @@ jobs:
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.0.0+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.1.0+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]

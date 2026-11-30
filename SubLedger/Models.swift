@@ -135,8 +135,12 @@ struct Subscription: Codable, Equatable, Identifiable {
     }
 
     var trialEndDate: Date? {
-        get { trialEnd?.date(in: LedgerCalendar.current) }
+        get { trialEnding(in: LedgerCalendar.current) }
         set { trialEnd = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+
+    fileprivate func trialEnding(in calendar: Calendar) -> Date? {
+        trialEnd?.date(in: calendar)
     }
 
     var hasValidDates: Bool {
@@ -263,6 +267,31 @@ struct CurrencyTotals: Identifiable {
     let budget: Decimal?
 }
 
+struct LedgerCalendarEvent: Identifiable {
+    enum Kind: String {
+        case charge, trialEnd
+    }
+
+    let id: String
+    let subscription: Subscription
+    let date: Date
+    let kind: Kind
+
+    fileprivate init(subscription: Subscription, date: Date, kind: Kind, calendar: Calendar) {
+        let day = BillingDay(date, calendar: calendar).isoString
+        id = "\(subscription.id.uuidString)-\(kind.rawValue)-\(day)"
+        self.subscription = subscription
+        self.date = date
+        self.kind = kind
+    }
+}
+
+struct LedgerMonth {
+    let interval: DateInterval
+    let events: [LedgerCalendarEvent]
+    let totals: [String: Decimal]
+}
+
 enum LedgerAnalytics {
     static func upcoming(
         _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
@@ -288,6 +317,30 @@ enum LedgerAnalytics {
         charges.reduce(into: [:]) { totals, renewal in
             totals[renewal.subscription.currencyCode, default: 0] += renewal.subscription.amount
         }
+    }
+
+    static func month(
+        _ snapshot: LedgerSnapshot, containing date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> LedgerMonth? {
+        guard let interval = calendar.dateInterval(of: .month, for: date) else { return nil }
+        let lastDay = interval.end.addingTimeInterval(-1)
+        let charges = renewals(snapshot, from: interval.start, through: lastDay, calendar: calendar)
+        let chargeEvents = charges.map {
+            LedgerCalendarEvent(subscription: $0.subscription, date: $0.date, kind: .charge, calendar: calendar)
+        }
+        let trialEvents: [LedgerCalendarEvent] = snapshot.subscriptions.compactMap { subscription in
+            guard subscription.status == .active, let end = subscription.trialEnding(in: calendar),
+                  end >= interval.start, end < interval.end else { return nil }
+            return LedgerCalendarEvent(subscription: subscription, date: end, kind: .trialEnd, calendar: calendar)
+        }
+        let events = (chargeEvents + trialEvents).sorted { left, right in
+            if left.date != right.date { return left.date < right.date }
+            if left.kind != right.kind { return left.kind == .trialEnd }
+            let names = left.subscription.name.localizedStandardCompare(right.subscription.name)
+            if names != .orderedSame { return names == .orderedAscending }
+            return left.id < right.id
+        }
+        return LedgerMonth(interval: interval, events: events, totals: expenses(for: charges))
     }
 
     static func totals(_ snapshot: LedgerSnapshot) -> [CurrencyTotals] {

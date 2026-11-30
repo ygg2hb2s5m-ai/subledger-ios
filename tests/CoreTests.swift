@@ -10,6 +10,7 @@ struct CoreTests {
     static func main() throws {
         try recurrences()
         try mixedCurrencyAnalytics()
+        try monthCalendar()
         try inputValidation()
         try storageAndExport()
         print("Core tests passed")
@@ -100,6 +101,42 @@ struct CoreTests {
         let upcoming = LedgerAnalytics.upcoming(snapshot, on: day(2026, 6, 2, in: utc), calendar: utc)
         try expect(upcoming.first?.isOverdue == true && upcoming.first?.subscription.cycle == .once,
                    "Past-due one-time charges sort before upcoming charges")
+    }
+
+    private static func monthCalendar() throws {
+        let shanghai = calendar("Asia/Shanghai")
+        let start = day(2026, 6, 1, in: shanghai)
+        let last = day(2026, 6, 30, in: shanghai)
+        let nextMonth = day(2026, 7, 1, in: shanghai)
+        let weekly = Subscription(name: "周付", amount: 5, currencyCode: "USD", cycle: .weekly,
+                                  renewalDate: start, trialEndDate: start, calendar: shanghai)
+        let oneTime = Subscription(name: "单次", amount: 25, cycle: .once, renewalDate: last, calendar: shanghai)
+        let trialOnly = Subscription(name: "试用", amount: 100, currencyCode: "EUR", renewalDate: nextMonth,
+                                     trialEndDate: last, calendar: shanghai)
+        let paused = Subscription(name: "已暂停", amount: 40, renewalDate: start, status: .paused,
+                                  trialEndDate: start, calendar: shanghai)
+        let snapshot = LedgerSnapshot(subscriptions: [weekly, oneTime, trialOnly, paused])
+        guard let month = LedgerAnalytics.month(snapshot, containing: last, calendar: shanghai) else {
+            throw Failure(message: "Calendar did not project June")
+        }
+        try expect(month.interval.start == start && month.interval.end == nextMonth, "Month interval has local boundaries")
+        try expect(month.events.filter { $0.subscription.id == weekly.id && $0.kind == .charge }.count == 5,
+                   "Every weekly occurrence appears in the month")
+        let openingEvents = month.events.filter { $0.date == start }
+        try expect(openingEvents.map(\.kind) == [.trialEnd, .charge] && Set(openingEvents.map(\.id)).count == 2,
+                   "A trial and charge on the same day remain separate events")
+        try expect(month.events.map(\.date) == month.events.map(\.date).sorted() && month.events.last?.date == last,
+                   "Month events are ordered by day and include the final day")
+        try expect(month.events.last?.subscription.id == oneTime.id && !month.events.contains { $0.subscription.id == paused.id },
+                   "A one-time charge appears, and inactive events are excluded")
+        try expect(month.totals == ["CNY": 25, "USD": 25], "Month totals separate currencies and exclude trial-only events")
+
+        let utc = calendar("UTC")
+        let utcMonth = LedgerAnalytics.month(snapshot, containing: day(2026, 6, 1, in: utc), calendar: utc)
+        try expect(utcMonth?.events.map(\.id) == month.events.map(\.id), "Event identities follow civil dates across time zones")
+        let july = LedgerAnalytics.month(snapshot, containing: nextMonth, calendar: shanghai)
+        try expect(july?.events.first?.date == nextMonth && july?.events.first?.kind == .charge,
+                   "A charge on the next month boundary belongs to the next month")
     }
 
     private static func inputValidation() throws {

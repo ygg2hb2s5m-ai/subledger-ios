@@ -24,6 +24,7 @@ struct SubscriptionEditorView: View {
 
     init(
         subscription: Subscription? = nil,
+        initialRenewalDate: Date? = nil,
         onSave: @escaping (Subscription) throws -> Void,
         onDelete: ((Subscription.ID) throws -> Void)? = nil
     ) {
@@ -36,7 +37,8 @@ struct SubscriptionEditorView: View {
             amount: 0,
             currencyCode: Locale.current.currencyCode.flatMap { code in
                 LedgerValidation.currencyCodes.contains(code) ? code : nil
-            } ?? "CNY"
+            } ?? "CNY",
+            renewalDate: initialRenewalDate ?? Date()
         )
         _name = State(initialValue: initial.name)
         _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? "")
@@ -92,6 +94,21 @@ struct SubscriptionEditorView: View {
 
     private var basicsSection: some View {
         Section(header: Text("基本信息")) {
+            if original == nil {
+                Menu {
+                    ForEach(SubscriptionPreset.allCases) { preset in
+                        Button(preset.rawValue) {
+                            name = preset.rawValue
+                            category = preset.category
+                            cycle = .monthly
+                        }
+                    }
+                } label: {
+                    Label("从常用服务添加", systemImage: "list.bullet.rectangle")
+                }
+                .accessibilityHint(Text("填入名称、分类和每月扣费周期"))
+            }
+
             TextField("订阅名称，例如 iCloud+", text: $name)
                 .accessibilityLabel(Text("订阅名称"))
 
@@ -295,6 +312,29 @@ struct SubscriptionEditorView: View {
             case .confirmDeletion: return 0
             case .error: return 1
             }
+        }
+    }
+}
+
+private enum SubscriptionPreset: String, CaseIterable, Identifiable {
+    case tencentVideo = "腾讯视频"
+    case bilibili = "哔哩哔哩大会员"
+    case netEaseMusic = "网易云音乐"
+    case appleMusic = "Apple Music"
+    case iCloud = "iCloud+"
+    case netflix = "Netflix"
+    case spotify = "Spotify"
+    case microsoft365 = "Microsoft 365"
+    case googleOne = "Google One"
+    case youtubePremium = "YouTube Premium"
+
+    var id: Self { self }
+
+    var category: SubscriptionCategory {
+        switch self {
+        case .iCloud, .googleOne: return .storage
+        case .microsoft365: return .productivity
+        default: return .entertainment
         }
     }
 }

@@ -27,7 +27,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.0.0"
+var appVersion = "1.1.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -67,25 +67,17 @@ func run(opts options) error {
 			return fmt.Errorf("无法确定账本的数据目录：%w", err)
 		}
 	}
-	directory, err := filepath.Abs(directory)
+	directory, err := prepareDataDirectory(directory)
 	if err != nil {
-		return fmt.Errorf("数据目录无效：%w", err)
-	}
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return fmt.Errorf("无法创建账本的数据目录：%w", err)
+		return err
 	}
 	lock, err := lockDataDirectory(directory)
 	if err != nil {
 		if errors.Is(err, errLedgerLocked) {
-			if !opts.headless {
-				if address := findRunningInstance(directory); address != "" {
-					if err := openDefaultBrowser(address); err != nil {
-						return fmt.Errorf("无法重新打开浏览器：%w", err)
-					}
-					return nil
-				}
+			if opts.headless {
+				return err
 			}
-			return err
+			return reopenRunningInstance(directory)
 		}
 		return fmt.Errorf("无法访问账本的数据目录：%w", err)
 	}
@@ -149,7 +141,36 @@ func run(opts options) error {
 	return nil
 }
 
-func findRunningInstance(directory string) string {
+func prepareDataDirectory(directory string) (string, error) {
+	directory, err := filepath.Abs(directory)
+	if err != nil {
+		return "", fmt.Errorf("数据目录无效：%w", err)
+	}
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return "", fmt.Errorf("无法创建账本的数据目录：%w", err)
+	}
+	// Instances reached through directory aliases share the same lock and session.
+	if resolved, err := filepath.EvalSymlinks(directory); err == nil {
+		directory = resolved
+	}
+	return directory, nil
+}
+
+func reopenRunningInstance(directory string) error {
+	address, version := findRunningInstance(directory)
+	if address == "" {
+		return errLedgerLocked
+	}
+	if err := openDefaultBrowser(address); err != nil {
+		return fmt.Errorf("无法重新打开浏览器：%w", err)
+	}
+	if version != appVersion {
+		return fmt.Errorf("订阅账本 %s 已在运行。请在打开的页面保存编辑，在设置中退出，再打开 %s。", version, appVersion)
+	}
+	return nil
+}
+
+func findRunningInstance(directory string) (address, version string) {
 	transport := &http.Transport{DisableKeepAlives: true}
 	client := &http.Client{
 		Timeout:   200 * time.Millisecond,
@@ -164,11 +185,14 @@ func findRunningInstance(directory string) string {
 			time.Sleep(125 * time.Millisecond)
 		}
 		address := readInstanceAddress(directory)
-		if address != "" && instanceResponds(client, address, directory) {
-			return address
+		if address == "" {
+			continue
+		}
+		if version := runningInstanceVersion(client, address, directory); version != "" {
+			return address, version
 		}
 	}
-	return ""
+	return "", ""
 }
 
 func readInstanceAddress(directory string) string {
@@ -206,14 +230,14 @@ func validInstanceAddress(address string) bool {
 	return err == nil && token == strings.ToLower(token)
 }
 
-func instanceResponds(client *http.Client, address, directory string) bool {
+func runningInstanceVersion(client *http.Client, address, directory string) string {
 	response, err := client.Get(address + "api/status")
 	if err != nil {
-		return false
+		return ""
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return false
+		return ""
 	}
 	var status struct {
 		AppVersion    string `json:"appVersion"`
@@ -221,13 +245,16 @@ func instanceResponds(client *http.Client, address, directory string) bool {
 		RepositoryURL string `json:"repositoryURL"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&status); err != nil {
-		return false
+		return ""
 	}
 	sameDirectory := status.DataDirectory == directory
 	if runtime.GOOS == "windows" {
 		sameDirectory = strings.EqualFold(status.DataDirectory, directory)
 	}
-	return sameDirectory && status.RepositoryURL == repositoryURL && status.AppVersion != ""
+	if !sameDirectory || status.RepositoryURL != repositoryURL {
+		return ""
+	}
+	return status.AppVersion
 }
 
 type ledgerStore struct {

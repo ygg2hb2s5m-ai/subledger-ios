@@ -16,6 +16,7 @@
       <nav aria-label="主要导航">
         <button class="nav-item" type="button" data-view="dashboard" aria-current="page">总览</button>
         <button class="nav-item" type="button" data-view="subscriptions">订阅</button>
+        <button class="nav-item" type="button" data-view="calendar">日历</button>
         <button class="nav-item" type="button" data-view="settings">设置</button>
       </nav>
       <div class="device-status"><span class="status-dot" aria-hidden="true"></span><span id="device-status">正在连接账本</span></div>
@@ -72,6 +73,42 @@
         <div id="subscription-list" class="panel row-panel"></div>
       </section>
 
+      <section id="calendar" aria-labelledby="calendar-title" hidden>
+        <header class="page-header">
+          <h1 id="calendar-title" tabindex="-1">续费日历</h1>
+          <button class="primary" type="button" data-add="calendar" data-needs-ledger>＋ 添加订阅</button>
+        </header>
+        <div class="calendar-layout">
+          <section class="panel" aria-labelledby="calendar-month">
+            <div class="section-header compact">
+              <h2 id="calendar-month" aria-live="polite"></h2>
+              <div class="calendar-controls">
+                <button id="calendar-previous" class="secondary calendar-arrow" type="button" aria-label="上个月">‹</button>
+                <button id="calendar-today" class="secondary" type="button">今天</button>
+                <button id="calendar-next" class="secondary calendar-arrow" type="button" aria-label="下个月">›</button>
+              </div>
+            </div>
+            <p id="calendar-keys" class="visually-hidden">用方向键移动日期，按 Page Up 或 Page Down 换月。</p>
+            <div id="calendar-grid" role="grid" aria-labelledby="calendar-month" aria-describedby="calendar-keys"></div>
+            <div class="calendar-legend">
+              <span><span class="calendar-mark charge" aria-hidden="true"></span>预计扣费</span>
+              <span><span class="calendar-mark trial" aria-hidden="true"></span>试用到期</span>
+            </div>
+          </section>
+          <div class="stack">
+            <section class="panel" aria-labelledby="calendar-total-title">
+              <h2 id="calendar-total-title">当月预计扣费</h2>
+              <div id="calendar-totals" class="metric-stack"></div>
+              <p class="muted">按当前订阅计划估算。</p>
+            </section>
+            <section aria-labelledby="calendar-day-title">
+              <div class="section-header"><h2 id="calendar-day-title"></h2></div>
+              <div id="calendar-events" class="panel row-panel"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
       <section id="settings" aria-labelledby="settings-title" hidden>
         <header class="page-header"><h1 id="settings-title" tabindex="-1">设置</h1></header>
         <div class="settings-grid">
@@ -121,6 +158,7 @@
     <form id="subscription-form" class="dialog-content">
       <header class="section-header compact"><h2 id="editor-title">添加订阅</h2><button class="text-button" type="button" data-close="subscription-dialog">关闭</button></header>
       <div class="form-grid">
+        <label id="preset-choice" class="full">从常用服务添加<select id="subscription-preset"></select></label>
         <label class="full">名称<input name="name" required autofocus placeholder="例如 音乐会员"></label>
         <label>金额<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
         <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>

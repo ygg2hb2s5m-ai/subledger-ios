@@ -2,7 +2,8 @@
 
 在 iPhone、iPad 和 Windows 上集中记录 App Store、网站与其他渠道的订阅。查看下一次续费、试用到期和持续支出，提前决定要保留哪些服务。
 
-- 为订阅记录价格、货币、扣费周期、试用日期、备注和管理链接，按状态、分类和周期查找。
+- 从常用服务模板开始，或直接录入名称、价格、货币、扣费周期、试用日期、备注和管理链接。可按状态、分类和周期查找。
+- 在续费日历按月查看预计扣费和试用结束日期，点选日期查看当日记录，并按币种查看月度预计支出。
 - 在总览查看月均与年均支出、未来 30 天续费，并将本月预计扣费与预算对比。不同货币分别统计。
 - 设置续费与试用到期提醒。iPhone 和 iPad 可发送本地通知，Windows 在打开的应用页面中显示提醒。
 - 在系统订阅页管理 App Store 订阅，或前往相应服务商管理其他渠道的订阅。
@@ -14,6 +15,8 @@
 
 1. 打开仓库的 Windows 工作流，进入最近一次成功的运行，在 **Artifacts** 下载与你电脑系统类型对应的 ZIP。Intel 和 AMD 电脑通常选 `SubLedger-Windows-x64.zip`，Windows ARM 电脑选 `SubLedger-Windows-arm64.zip`。 [Windows 构建下载](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/windows.yml)
 2. 解压后双击 `SubLedger.exe`。程序会在默认浏览器打开运行于本机的账本。用完后可在应用设置中选择「退出程序」。
+
+升级时先退出正在运行的旧版本，再解压并打开新包里的 `SubLedger.exe`。新版本会读取原有本机账本。
 
 账本保存在 `%LOCALAPPDATA%\SubLedger\ledger.json`。在应用内导出 JSON 备份，可手动迁移至另一台 Windows 电脑、iPhone 或 iPad。
 

@@ -22,13 +22,14 @@ struct SubLedgerApp: App {
 }
 
 private enum LedgerTab: String, CaseIterable, Identifiable {
-    case overview, subscriptions, settings
+    case overview, calendar, subscriptions, settings
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .overview: return "总览"
+        case .calendar: return "日历"
         case .subscriptions: return "订阅"
         case .settings: return "设置"
         }
@@ -37,6 +38,7 @@ private enum LedgerTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "square.grid.2x2"
+        case .calendar: return "calendar"
         case .subscriptions: return "list.bullet"
         case .settings: return "gearshape"
         }
@@ -93,8 +95,13 @@ private struct LedgerRootView: View {
         .sheet(item: $sheet) { route in
             Group {
                 switch route {
-                case .subscription(let subscription):
-                    SubscriptionEditorView(subscription: subscription, onSave: store.save, onDelete: store.delete)
+                case .subscription(let subscription, let renewalDate):
+                    SubscriptionEditorView(
+                        subscription: subscription,
+                        initialRenewalDate: renewalDate,
+                        onSave: store.save,
+                        onDelete: store.delete
+                    )
                 case .budget(let code):
                     BudgetEditorView(initialCode: code, store: store)
                 }
@@ -144,6 +151,10 @@ private struct LedgerRootView: View {
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
                 selectedTab = .subscriptions
             }
+        case .calendar:
+            BillingCalendarView(snapshot: store.snapshot, onEdit: edit) { date in
+                add(renewingOn: date)
+            }
         case .subscriptions:
             SubscriptionListView(snapshot: store.snapshot, onAdd: add, onEdit: edit)
         case .settings:
@@ -152,22 +163,26 @@ private struct LedgerRootView: View {
     }
 
     private func add() {
-        if store.loadError == nil { sheet = .subscription(nil) }
+        add(renewingOn: nil)
+    }
+
+    private func add(renewingOn date: Date?) {
+        if store.loadError == nil { sheet = .subscription(nil, renewalDate: date) }
         else { selectedTab = .settings }
     }
 
     private func edit(_ subscription: Subscription) {
-        sheet = .subscription(subscription)
+        sheet = .subscription(subscription, renewalDate: nil)
     }
 }
 
 private enum LedgerSheet: Identifiable {
-    case subscription(Subscription?)
+    case subscription(Subscription?, renewalDate: Date?)
     case budget(String?)
 
     var id: String {
         switch self {
-        case .subscription(let subscription): return "subscription-\(subscription?.id.uuidString ?? "new")"
+        case .subscription(let subscription, _): return "subscription-\(subscription?.id.uuidString ?? "new")"
         case .budget(let code): return "budget-\(code ?? "default")"
         }
     }
