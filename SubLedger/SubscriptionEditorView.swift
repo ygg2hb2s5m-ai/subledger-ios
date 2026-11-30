@@ -1,0 +1,358 @@
+import SwiftUI
+import UIKit
+
+struct SubscriptionEditorView: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
+
+    private let subscriptionID: Subscription.ID?
+    private let onSave: (Subscription) throws -> Void
+    private let onDelete: ((Subscription.ID) throws -> Void)?
+
+    @State private var name: String
+    @State private var amountText: String
+    @State private var currencyCode: String
+    @State private var category: SubscriptionCategory
+    @State private var cycle: BillingCycle
+    @State private var renewalDate: Date
+    @State private var status: SubscriptionStatus
+    @State private var reminderDays: Int?
+    @State private var trialEndDate: Date?
+    @State private var managementURL: String
+    @State private var notes: String
+    @State private var activeAlert: EditorAlert?
+
+    init(
+        subscription: Subscription? = nil,
+        onSave: @escaping (Subscription) throws -> Void,
+        onDelete: ((Subscription.ID) throws -> Void)? = nil
+    ) {
+        self.subscriptionID = subscription?.id
+        self.onSave = onSave
+        self.onDelete = onDelete
+
+        let initial = subscription ?? Subscription(
+            name: "",
+            amount: 0,
+            currencyCode: Locale.current.currencyCode.flatMap { code in
+                LedgerValidation.currencyCodes.contains(code) ? code : nil
+            } ?? "CNY"
+        )
+        _name = State(initialValue: initial.name)
+        _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? "")
+        _currencyCode = State(initialValue: initial.currencyCode)
+        _category = State(initialValue: initial.category)
+        _cycle = State(initialValue: initial.cycle)
+        _renewalDate = State(initialValue: initial.renewalDate)
+        _status = State(initialValue: initial.status)
+        _reminderDays = State(initialValue: initial.reminderDays)
+        _trialEndDate = State(initialValue: initial.trialEndDate)
+        _managementURL = State(initialValue: initial.managementURL)
+        _notes = State(initialValue: initial.notes)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                basicsSection
+                scheduleSection
+                trialSection
+                managementSection
+
+                Section(header: Text("备注（选填）")) {
+                    TextEditor(text: $notes)
+                        .frame(minHeight: notesHeight)
+                        .accessibilityLabel(Text("备注"))
+                }
+
+                if subscriptionID != nil && onDelete != nil {
+                    Section {
+                        Button("删除订阅") { activeAlert = .confirmDeletion }
+                            .foregroundColor(.red)
+                    }
+                }
+            }
+            .navigationTitle(subscriptionID == nil ? "新增订阅" : "编辑订阅")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", action: dismiss)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save)
+                        .font(.body.bold())
+                }
+            }
+            .alert(item: $activeAlert, content: alert(for:))
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private var basicsSection: some View {
+        Section(header: Text("基本信息")) {
+            TextField("订阅名称，例如 iCloud+", text: $name)
+                .accessibilityLabel(Text("订阅名称"))
+
+            HStack {
+                Text("金额")
+                    .accessibilityHidden(true)
+                TextField(LedgerAmountInput.format(0), text: $amountText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityLabel(Text("金额"))
+            }
+
+            NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
+                HStack {
+                    Text("货币")
+                    Spacer()
+                    Text(currencyCode)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Picker("分类", selection: $category) {
+                ForEach(SubscriptionCategory.allCases) { category in
+                    Text(category.title).tag(category)
+                }
+            }
+            Picker("状态", selection: $status) {
+                ForEach(SubscriptionStatus.allCases) { status in
+                    Text(status.title).tag(status)
+                }
+            }
+        }
+    }
+
+    private var scheduleSection: some View {
+        Section(header: Text("扣费与提醒"), footer: scheduleFooter) {
+            Picker("扣费周期", selection: $cycle) {
+                ForEach(BillingCycle.allCases) { cycle in
+                    Text(cycle.title).tag(cycle)
+                }
+            }
+            DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
+            Picker("到期提醒", selection: $reminderDays) {
+                Text("关闭").tag(nil as Int?)
+                ForEach(reminderChoices, id: \.self) { day in
+                    Text(day == 0 ? "扣费当天" : "提前 \(day) 天").tag(Optional(day))
+                }
+            }
+        }
+    }
+
+    private var scheduleFooter: some View {
+        Text(cycle == .once
+            ? "一次性扣费支付后可将状态设为“已完成”。提醒时间为当地时间上午 9:00。"
+            : "提醒时间为当地时间上午 9:00。")
+    }
+
+    private var trialSection: some View {
+        Section(header: Text("试用"), footer: trialFooter) {
+            Toggle("包含试用", isOn: Binding(
+                get: { trialEndDate != nil },
+                set: { trialEndDate = $0 ? trialEndDate ?? renewalDate : nil }
+            ))
+            if trialEndDate != nil {
+                DatePicker("试用结束", selection: Binding(
+                    get: { trialEndDate ?? renewalDate },
+                    set: { trialEndDate = $0 }
+                ), displayedComponents: .date)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var trialFooter: some View {
+        if trialEndDate != nil {
+            Text("若试用结束时会扣费，请将扣费日期设为试用结束日。")
+        }
+    }
+
+    private var managementSection: some View {
+        Section(header: Text("商家管理")) {
+            TextField("商家管理链接（选填）", text: $managementURL)
+                .keyboardType(.URL)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .accessibilityLabel(Text("商家管理链接"))
+
+            if let url = LedgerValidation.parseManagementURL(managementURL) {
+                Link(destination: url) {
+                    Label("打开管理页面", systemImage: "arrow.up.right.square")
+                }
+            }
+        }
+    }
+
+    private var reminderChoices: [Int] {
+        let common = [0, 1, 2, 3, 5, 7, 14, 30]
+        if let current = reminderDays, !common.contains(current) {
+            return (common + [current]).sorted()
+        }
+        return common
+    }
+
+    private func save() {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            activeAlert = .error("请输入订阅名称。")
+            return
+        }
+        guard let amount = LedgerValidation.parseAmount(amountText) else {
+            activeAlert = .error("请输入有效金额，免费项目可填 0。")
+            return
+        }
+
+        let subscription = Subscription(
+            id: subscriptionID ?? UUID(),
+            name: trimmedName,
+            amount: amount,
+            currencyCode: currencyCode,
+            category: category,
+            cycle: cycle,
+            renewalDate: renewalDate,
+            status: status,
+            reminderDays: reminderDays,
+            trialEndDate: trialEndDate,
+            managementURL: managementURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            notes: notes
+        )
+
+        do {
+            try LedgerValidation.validate(subscription)
+            try onSave(subscription)
+            dismiss()
+        } catch {
+            activeAlert = .error(error.localizedDescription)
+        }
+    }
+
+    private func delete() {
+        guard let id = subscriptionID, let onDelete = onDelete else { return }
+        do {
+            try onDelete(id)
+            dismiss()
+        } catch {
+            let message = error.localizedDescription
+            DispatchQueue.main.async { activeAlert = .error(message) }
+        }
+    }
+
+    private func dismiss() {
+        presentationMode.wrappedValue.dismiss()
+    }
+
+    private func alert(for item: EditorAlert) -> Alert {
+        switch item {
+        case .confirmDeletion:
+            return Alert(
+                title: Text("删除这条订阅？"),
+                message: Text("这会移除账本中的记录及对应提醒。请在商家页面取消实际扣费。"),
+                primaryButton: .destructive(Text("删除"), action: delete),
+                secondaryButton: .cancel(Text("保留"))
+            )
+        case .error(let message):
+            return Alert(title: Text("无法完成操作"), message: Text(message), dismissButton: .default(Text("好")))
+        }
+    }
+
+    private enum EditorAlert: Identifiable {
+        case confirmDeletion
+        case error(String)
+
+        var id: Int {
+            switch self {
+            case .confirmDeletion: return 0
+            case .error: return 1
+            }
+        }
+    }
+}
+
+enum LedgerAmountInput {
+    static func format(_ amount: Decimal, locale: Locale = .current) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.maximumFractionDigits = 4
+        let number = NSDecimalNumber(decimal: amount)
+        return formatter.string(from: number) ?? number.stringValue
+    }
+}
+
+struct SubscriptionCurrencyPicker: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @Binding var selection: String
+    @State private var query = ""
+
+    private static let chineseLocale = Locale(identifier: "zh_CN")
+    private static let commonCodes = ["CNY", "HKD", "TWD", "USD", "JPY", "EUR", "GBP", "SGD", "AUD", "CAD"]
+
+    init(selection: Binding<String>) {
+        _selection = selection
+    }
+
+    private var matchingCodes: [String] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return LedgerValidation.currencyCodes.filter { code in
+            search.isEmpty || code.localizedCaseInsensitiveContains(search) || name(for: code).localizedCaseInsensitiveContains(search)
+        }
+    }
+
+    var body: some View {
+        List {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.secondary)
+                    .accessibilityHidden(true)
+                TextField("搜索货币或货币代码", text: $query)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section(header: Text("常用货币")) {
+                    ForEach(Self.commonCodes.filter { matchingCodes.contains($0) }, id: \.self, content: row(for:))
+                }
+                Section(header: Text("其他货币")) {
+                    ForEach(matchingCodes.filter { !Self.commonCodes.contains($0) }, id: \.self, content: row(for:))
+                }
+            } else if matchingCodes.isEmpty {
+                Text("未找到匹配的货币")
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(matchingCodes, id: \.self, content: row(for:))
+            }
+        }
+        .listStyle(InsetGroupedListStyle())
+        .navigationTitle("选择货币")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func name(for code: String) -> String {
+        Self.chineseLocale.localizedString(forCurrencyCode: code) ?? code
+    }
+
+    private func row(for code: String) -> some View {
+        Button {
+            selection = code
+            presentationMode.wrappedValue.dismiss()
+        } label: {
+            HStack {
+                Text(name(for: code))
+                    .foregroundColor(.primary)
+                Spacer()
+                Text(code)
+                    .foregroundColor(.secondary)
+                if selection == code {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(.accentColor)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityAddTraits(selection == code ? .isSelected : [])
+    }
+}

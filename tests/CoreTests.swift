@@ -1,0 +1,168 @@
+import Foundation
+
+@main
+struct CoreTests {
+    private struct Failure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    static func main() throws {
+        try recurrences()
+        try mixedCurrencyAnalytics()
+        try inputValidation()
+        try storageAndExport()
+        print("Core tests passed")
+    }
+
+    private static func recurrences() throws {
+        let utc = calendar("UTC")
+        let anchor = day(2024, 1, 31, in: utc)
+        let monthly = Subscription(name: "音乐", amount: 15, renewalDate: anchor, calendar: utc)
+        try expect(monthly.nextRenewal(on: day(2024, 1, 1, in: utc), calendar: utc) == anchor,
+                   "A renewal cannot precede the first charge")
+        try expect(monthly.nextRenewal(on: day(2024, 2, 1, in: utc), calendar: utc) == day(2024, 2, 29, in: utc),
+                   "A month-end renewal clamps to leap day")
+        try expect(monthly.nextRenewal(on: day(2024, 3, 1, in: utc), calendar: utc) == day(2024, 3, 31, in: utc),
+                   "A month-end renewal recovers its original day")
+
+        let quarterly = Subscription(name: "剪辑", amount: 20, cycle: .quarterly, renewalDate: anchor, calendar: utc)
+        try expect(quarterly.nextRenewal(on: day(2024, 3, 1, in: utc), calendar: utc) == day(2024, 4, 30, in: utc),
+                   "Quarterly billing retains its three-month interval")
+
+        let yearly = Subscription(name: "云盘", amount: 40, cycle: .yearly, renewalDate: day(2024, 2, 29, in: utc), calendar: utc)
+        try expect(yearly.nextRenewal(on: day(2025, 1, 1, in: utc), calendar: utc) == day(2025, 2, 28, in: utc),
+                   "Yearly leap-day billing has a nonleap fallback")
+        try expect(yearly.nextRenewal(on: day(2028, 1, 1, in: utc), calendar: utc) == day(2028, 2, 29, in: utc),
+                   "Yearly billing returns to leap day in the next leap year")
+
+        let california = calendar("America/Los_Angeles")
+        let start = day(2025, 3, 2, in: california)
+        let end = day(2025, 3, 16, in: california)
+        let weekly = Subscription(name: "每周", amount: 3, cycle: .weekly, renewalDate: start, calendar: california)
+        try expect(weekly.renewalDates(from: start, through: end, calendar: california) == [
+            start, day(2025, 3, 9, in: california), end
+        ], "Weekly billing follows calendar days through daylight saving and includes both edges")
+        let china = calendar("Asia/Shanghai")
+        try expect(weekly.nextRenewal(on: day(2025, 3, 1, in: china), calendar: china) == day(2025, 3, 2, in: china),
+                   "Billing dates retain their Gregorian day when changing time zones")
+
+        let once = Subscription(name: "单次", amount: 10, cycle: .once, renewalDate: anchor, calendar: utc)
+        let today = day(2024, 2, 1, in: utc)
+        try expect(once.isOverdue(on: today, calendar: utc), "Outstanding one-time charges become overdue")
+        try expect(once.nextRenewal(on: today, calendar: utc) == anchor, "Upcoming summaries can include overdue charges")
+        try expect(once.renewalDates(from: today, through: today, calendar: utc).isEmpty,
+                   "Overdue charges do not enter later forecasts")
+        var completed = once
+        completed.status = .completed
+        try expect(!completed.isOverdue(on: today, calendar: utc) && completed.nextRenewal(on: today, calendar: utc) == nil,
+                   "Settled charges are no longer overdue")
+        var paused = monthly
+        paused.status = .paused
+        try expect(paused.nextRenewal(on: today, calendar: utc) == nil, "Paused subscriptions do not renew")
+    }
+
+    private static func mixedCurrencyAnalytics() throws {
+        let utc = calendar("UTC")
+        let juneFirst = day(2026, 6, 1, in: utc)
+        let juneLast = day(2026, 6, 30, in: utc)
+        let records = [
+            Subscription(name: "影音", amount: 15, renewalDate: juneFirst, calendar: utc),
+            Subscription(name: "办公年付", amount: 120, currencyCode: "USD", cycle: .yearly, renewalDate: juneFirst, calendar: utc),
+            Subscription(name: "每周服务", amount: 1, currencyCode: "USD", cycle: .weekly, renewalDate: juneFirst, calendar: utc),
+            Subscription(name: "单笔服务", amount: 5, cycle: .once, renewalDate: juneFirst, calendar: utc),
+            Subscription(name: "已取消服务", amount: 100, renewalDate: juneFirst, status: .cancelled, calendar: utc)
+        ]
+        let snapshot = LedgerSnapshot(subscriptions: records, budgets: ["CNY": 30, "EUR": 60])
+        let totals = LedgerAnalytics.totals(snapshot)
+        try expect(totals.map(\.currencyCode) == ["CNY", "EUR", "USD"], "Forecasts keep currencies and budget-only rows distinct")
+        try expect(totals[0].monthly == 15 && totals[0].yearly == 180 && totals[0].budget == 30,
+                   "Normalized costs exclude one-time and canceled entries")
+        try expect(totals[1].monthly == 0 && totals[1].budget == 60, "A budget alone still appears in forecasts")
+        try expect(totals[2].yearly == 172 && totals[2].budget == nil, "USD yearly costs sum only like currencies")
+
+        let renewals = LedgerAnalytics.renewals(snapshot, from: juneFirst, through: juneLast, calendar: utc)
+        try expect(renewals.count == 8, "Scheduled charges include every weekly and one-time occurrence")
+        try expect(Set(renewals.map(\.id)).count == renewals.count, "Every charge has its own stable view identity")
+        try expect(LedgerAnalytics.expenses(for: renewals) == ["CNY": 20, "USD": 125],
+                   "Calendar-period expenses contain actual scheduled charges per currency")
+        let upcoming = LedgerAnalytics.upcoming(snapshot, on: day(2026, 6, 2, in: utc), calendar: utc)
+        try expect(upcoming.first?.isOverdue == true && upcoming.first?.subscription.cycle == .once,
+                   "Past-due one-time charges sort before upcoming charges")
+    }
+
+    private static func inputValidation() throws {
+        let us = Locale(identifier: "en_US")
+        let de = Locale(identifier: "de_DE")
+        let ar = Locale(identifier: "ar_SA")
+        let expected = Decimal(1_234) / 100
+        try expect(LedgerValidation.parseAmount("12.34", locale: us) == expected, "A decimal point parses in English")
+        try expect(LedgerValidation.parseAmount("12,34", locale: de) == expected, "A decimal comma parses in German")
+        try expect(LedgerValidation.parseAmount("١٢٫٣٤", locale: ar) == expected, "Localized Unicode digits parse")
+        for invalid in ["1x", "NaN", "-1", "1.99999", "1,000", "1e3", "1000000000", "..", ".", ""] {
+            try expect(LedgerValidation.parseAmount(invalid, locale: us) == nil, "Invalid amount is rejected: \(invalid)")
+        }
+        try expect(LedgerValidation.parseManagementURL("https://example.com/account?tab=plans") != nil,
+                   "Valid web links are accepted")
+        try expect(LedgerValidation.parseManagementURL("javascript:alert(1)") == nil,
+                   "Unrelated URL schemes are rejected")
+        try expect(LedgerValidation.parseManagementURL("https://billing@other.example") == nil,
+                   "Management links with embedded credentials are rejected")
+    }
+
+    private static func storageAndExport() throws {
+        let utc = calendar("UTC")
+        let first = day(2026, 2, 28, in: utc)
+        let record = Subscription(name: " \t=1+1", amount: Decimal(1_005) / 100, renewalDate: first,
+                                  trialEndDate: first, notes: "第一行\n\"第二行\"", calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [record], budgets: ["CNY": 90])
+        let backup = try LedgerStorage.encodeBackup(snapshot)
+        try expect(try LedgerStorage.decodeBackup(backup) == snapshot, "Backup round trip preserves civil dates and exact amounts")
+        try rejects { _ = try LedgerStorage.decodeBackup(Data("{".utf8)) }
+        try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(subscriptions: [record, record])) }
+        try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(budgets: ["CNY": -1])) }
+
+        guard var object = try JSONSerialization.jsonObject(with: backup) as? [String: Any] else {
+            throw Failure(message: "Backup did not encode a JSON object")
+        }
+        object["version"] = 2
+        let newVersion = try JSONSerialization.data(withJSONObject: object)
+        try rejects { _ = try LedgerStorage.decodeBackup(newVersion) }
+
+        let csv = String(decoding: LedgerStorage.exportCSV(snapshot), as: UTF8.self)
+        try expect(csv.hasPrefix("\u{FEFF}"), "CSV includes a UTF-8 marker for Chinese spreadsheet text")
+        try expect(csv.contains("\"' \t=1+1\""), "CSV defuses formula prefixes even after whitespace")
+        try expect(csv.contains("\"10.05\""), "CSV amounts use dot decimals independent of device locale")
+        try expect(csv.contains("\"第一行\n\"\"第二行\"\"\""), "CSV quotes multiline notes and doubles embedded quotes")
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("ledger.json")
+        let store = LedgerStorage(fileURL: file)
+        try expect(try store.load() == LedgerSnapshot(), "A fresh installation has an empty ledger")
+        try store.save(snapshot)
+        try rejects { try store.save(LedgerSnapshot(budgets: ["CNY": -1])) }
+        try expect(try store.load() == snapshot, "An invalid save leaves a previously persisted snapshot intact")
+        try Data("not JSON".utf8).write(to: file, options: .atomic)
+        try rejects { _ = try store.load() }
+    }
+
+    private static func calendar(_ zone: String) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        return calendar
+    }
+
+    private static func day(_ year: Int, _ month: Int, _ day: Int, in calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
+    private static func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {
+        guard try condition() else { throw Failure(message: message) }
+    }
+
+    private static func rejects(_ operation: () throws -> Void) throws {
+        do { try operation() } catch { return }
+        throw Failure(message: "Invalid input was accepted")
+    }
+}

@@ -1,0 +1,415 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+import UserNotifications
+
+struct SettingsView: View {
+    @Environment(\.openURL) private var openURL
+    @ObservedObject var store: LedgerStore
+    let onEditBudget: (String?) -> Void
+    @State private var showPrivacy = false
+    @State private var showImporter = false
+    @State private var readingBackup = false
+    @State private var showExporter = false
+    @State private var exportDocument: LedgerDocument?
+    @State private var alert: SettingsAlert?
+
+    private var currencyCodes: [String] {
+        Set(store.snapshot.subscriptions.map(\.currencyCode)).union(store.snapshot.budgets.keys).sorted()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("设置")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundColor(LedgerPalette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("提醒、预算与账本文件")
+                        .font(.subheadline)
+                        .foregroundColor(LedgerPalette.muted)
+                }
+                notificationSection
+                budgetSection
+                accountSection
+                filesSection
+                privacySection
+            }
+            .frame(maxWidth: 680)
+            .padding(.horizontal, 24)
+            .padding(.top, 30)
+            .padding(.bottom, 36)
+            .frame(maxWidth: .infinity)
+        }
+        .background(LedgerPalette.canvas)
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json], onCompletion: importBackup)
+        .fileExporter(
+            isPresented: $showExporter,
+            document: exportDocument,
+            contentType: exportDocument?.type ?? .json,
+            defaultFilename: exportDocument?.filename ?? "订阅账本"
+        ) { result in
+            if case let .failure(error) = result { alert = .error("导出失败", error.localizedDescription) }
+        }
+        .alert(item: $alert, content: makeAlert)
+    }
+
+    private var notificationSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("续费提醒")
+            card {
+                Button(action: manageNotifications) {
+                    SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.requestingNotifications)
+            }
+            footnote("每项订阅可设置提醒天数，系统会在当地时间 09:00 发送。打开应用时会更新接下来的提醒。")
+        }
+    }
+
+    private var budgetSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("每月预算")
+            card {
+                ForEach(currencyCodes, id: \.self) { code in
+                    Button {
+                        onEditBudget(code)
+                    } label: {
+                        SettingsRow(
+                            title: code,
+                            detail: store.snapshot.budgets[code].map { LedgerFormatting.amount($0, currencyCode: code) } ?? "未设置",
+                            symbol: "creditcard",
+                            accessory: "chevron.right"
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Divider().padding(.leading, 48)
+                }
+                Button {
+                    onEditBudget(nil)
+                } label: {
+                    SettingsRow(title: "设置币种预算", symbol: "plus.circle", accessory: "chevron.right")
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            .disabled(store.loadError != nil)
+            footnote("按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。")
+        }
+    }
+
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("管理订阅")
+            if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                card {
+                    Link(destination: url) {
+                        SettingsRow(title: "打开 Apple 订阅管理", symbol: "person.crop.circle", accessory: "arrow.up.right")
+                    }
+                }
+            }
+            footnote("在 Apple 的页面可更改或取消由 Apple 扣费的订阅。其他服务请到该商家管理。")
+        }
+    }
+
+    private var filesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("备份与导出")
+            card {
+                if let error = store.loadError {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(error).font(.footnote).foregroundColor(LedgerPalette.ink)
+                        Button("重新读取账本") {
+                            store.reload()
+                            store.refreshNotifications()
+                        }
+                        .foregroundColor(LedgerPalette.accent)
+                    }
+                    .padding(14)
+                    Divider().padding(.leading, 48)
+                }
+                Button { export(as: .json) } label: {
+                    SettingsRow(title: "导出 JSON 备份", symbol: "square.and.arrow.up")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.loadError != nil)
+                Divider().padding(.leading, 48)
+                Button { export(as: .commaSeparatedText) } label: {
+                    SettingsRow(title: "导出 CSV 表格", symbol: "tablecells")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.loadError != nil)
+                Divider().padding(.leading, 48)
+                Button { showImporter = true } label: {
+                    SettingsRow(title: readingBackup ? "正在读取备份…" : "导入 JSON 备份", symbol: "square.and.arrow.down")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(readingBackup)
+            }
+            footnote("JSON 可恢复订阅和预算，也可手动转移至另一台设备。CSV 可在电子表格中打开。")
+        }
+    }
+
+    private var privacySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("关于")
+            card {
+                DisclosureGroup(isExpanded: $showPrivacy) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。")
+                        Text("通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。")
+                        Text("你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。")
+                    }
+                    .font(.footnote)
+                    .foregroundColor(LedgerPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10)
+                } label: {
+                    Label("隐私政策", systemImage: "lock.shield")
+                        .font(.body.weight(.medium))
+                        .foregroundColor(LedgerPalette.ink)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+            }
+        }
+    }
+
+    private var notificationStatus: String {
+        if store.requestingNotifications { return "正在请求" }
+        guard let status = store.authorizationStatus else { return "正在检查" }
+        if RenewalNotifications.canDeliver(status) { return "已启用" }
+        return status == .denied ? "已关闭" : "未授权"
+    }
+
+    private func manageNotifications() {
+        if let status = store.authorizationStatus, status != .notDetermined,
+           let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        } else {
+            store.requestNotificationAccess()
+        }
+    }
+
+    private func export(as type: UTType) {
+        do {
+            let data = try type == .json ? LedgerStorage.encodeBackup(store.snapshot) : LedgerStorage.exportCSV(store.snapshot)
+            exportDocument = LedgerDocument(data: data, type: type)
+            showExporter = true
+        } catch {
+            alert = .error("导出失败", error.localizedDescription)
+        }
+    }
+
+    private func importBackup(_ selection: Result<URL, Error>) {
+        switch selection {
+        case .failure(let error):
+            alert = .error("无法选择备份", error.localizedDescription)
+        case .success(let url):
+            readingBackup = true
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try Self.readBackup(at: url) }
+                DispatchQueue.main.async {
+                    readingBackup = false
+                    switch result {
+                    case .success(let snapshot): alert = .replace(snapshot)
+                    case .failure(let error): alert = .error("无法导入备份", error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func readBackup(at url: URL) throws -> LedgerSnapshot {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var result: Result<LedgerSnapshot, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+            result = Result { try LedgerStorage.decodeBackup(Data(contentsOf: file, options: .mappedIfSafe)) }
+        }
+        if let result = result { return try result.get() }
+        if let error = coordinationError { throw error }
+        throw CocoaError(.fileReadUnknown)
+    }
+
+    private func makeAlert(_ item: SettingsAlert) -> Alert {
+        switch item {
+        case .error(let title, let message):
+            return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
+        case .replace(let backup):
+            return Alert(
+                title: Text("用备份替换当前账本？"),
+                message: Text("备份包含 \(backup.subscriptions.count) 项订阅和 \(backup.budgets.count) 项预算。继续会替换本机账本。"),
+                primaryButton: .destructive(Text("替换账本")) {
+                    do { try store.replaceWithBackup(backup) }
+                    catch {
+                        let message = error.localizedDescription
+                        DispatchQueue.main.async { alert = .error("无法恢复账本", message) }
+                    }
+                },
+                secondaryButton: .cancel(Text("取消"))
+            )
+        }
+    }
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.headline)
+            .foregroundColor(LedgerPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func footnote(_ message: String) -> some View {
+        Text(message)
+            .font(.footnote)
+            .foregroundColor(LedgerPalette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(RoundedRectangle(cornerRadius: 16).fill(LedgerPalette.panel))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(LedgerPalette.divider, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+private struct SettingsRow: View {
+    let title: String
+    var detail: String? = nil
+    let symbol: String
+    var accessory: String? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundColor(LedgerPalette.accent)
+                .frame(width: 23)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.medium)).foregroundColor(LedgerPalette.ink)
+                if let detail = detail {
+                    Text(detail).font(.footnote).foregroundColor(LedgerPalette.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let accessory = accessory {
+                Image(systemName: accessory)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(LedgerPalette.muted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct BudgetEditorView: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @ObservedObject var store: LedgerStore
+    @State private var currencyCode: String
+    @State private var amountText: String
+    @State private var error: String?
+
+    init(initialCode: String?, store: LedgerStore) {
+        self.store = store
+        let fallback = Locale.current.currencyCode.flatMap { LedgerValidation.currencyCodes.contains($0) ? $0 : nil } ?? "CNY"
+        let code = initialCode ?? fallback
+        _currencyCode = State(initialValue: code)
+        _amountText = State(initialValue: store.snapshot.budgets[code].map { LedgerAmountInput.format($0) } ?? "")
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("每月支出上限"), footer: Text("留空并保存可移除该币种的预算。")) {
+                    NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
+                        HStack {
+                            Text("币种")
+                            Spacer()
+                            Text(currencyCode).foregroundColor(.secondary)
+                        }
+                    }
+                    TextField("金额", text: $amountText)
+                        .keyboardType(.decimalPad)
+                        .accessibilityLabel(Text("预算金额"))
+                }
+                if let error = error {
+                    Text(error).font(.footnote).foregroundColor(.red)
+                }
+            }
+            .navigationTitle("每月预算")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save)
+                }
+            }
+            .onChange(of: currencyCode) { code in
+                amountText = store.snapshot.budgets[code].map { LedgerAmountInput.format($0) } ?? ""
+                error = nil
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func save() {
+        let input = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount = LedgerValidation.parseAmount(input)
+        guard input.isEmpty || amount != nil else {
+            error = "请按系统数字格式填写有效的金额。"
+            return
+        }
+        do {
+            try store.setBudget(amount, currencyCode: currencyCode)
+            presentationMode.wrappedValue.dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private enum SettingsAlert: Identifiable {
+    case error(String, String)
+    case replace(LedgerSnapshot)
+
+    var id: String {
+        switch self {
+        case .error(let title, let message): return "\(title)-\(message)"
+        case .replace: return "replace"
+        }
+    }
+}
+
+private struct LedgerDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText]
+
+    let data: Data
+    let type: UTType
+
+    var filename: String { type == .json ? "订阅账本-备份" : "订阅账本-订阅列表" }
+
+    init(data: Data, type: UTType) {
+        self.data = data
+        self.type = type
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let contents = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        data = contents
+        type = configuration.contentType
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}

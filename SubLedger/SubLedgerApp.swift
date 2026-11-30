@@ -1,0 +1,174 @@
+import Combine
+import SwiftUI
+import UIKit
+
+@main
+struct SubLedgerApp: App {
+    @StateObject private var store = LedgerStore()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some Scene {
+        WindowGroup {
+            LedgerRootView(store: store)
+                .onAppear(perform: store.refreshNotifications)
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active { store.refreshNotifications() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    store.refreshNotifications()
+                }
+        }
+    }
+}
+
+private enum LedgerTab: String, CaseIterable, Identifiable {
+    case overview, subscriptions, settings
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .overview: return "总览"
+        case .subscriptions: return "订阅"
+        case .settings: return "设置"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: return "square.grid.2x2"
+        case .subscriptions: return "list.bullet"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+private struct LedgerRootView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @ObservedObject var store: LedgerStore
+    @State private var selectedTab: LedgerTab = .overview
+    @State private var sheet: LedgerSheet?
+
+    private var showsSidebar: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if store.loadError != nil {
+                Button {
+                    selectedTab = .settings
+                } label: {
+                    Label("账本暂时无法读取 · 前往设置", systemImage: "exclamationmark.circle")
+                        .font(.footnote.weight(.semibold))
+                        .padding(12)
+                        .frame(maxWidth: .infinity)
+                        .background(LedgerPalette.panel)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            if showsSidebar {
+                HStack(spacing: 0) {
+                    sidebar
+                    Rectangle()
+                        .fill(LedgerPalette.divider)
+                        .frame(width: 1)
+                        .accessibilityHidden(true)
+                    screen(selectedTab)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                TabView(selection: $selectedTab) {
+                    ForEach(LedgerTab.allCases) { tab in
+                        screen(tab)
+                            .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                            .tag(tab)
+                    }
+                }
+            }
+        }
+        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .accentColor(LedgerPalette.accent)
+        .sheet(item: $sheet) { route in
+            Group {
+                switch route {
+                case .subscription(let subscription):
+                    SubscriptionEditorView(subscription: subscription, onSave: store.save, onDelete: store.delete)
+                case .budget(let code):
+                    BudgetEditorView(initialCode: code, store: store)
+                }
+            }
+            .accentColor(LedgerPalette.accent)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("订阅账本", systemImage: "arrow.triangle.2.circlepath")
+                .font(.title2.weight(.semibold))
+                .foregroundColor(LedgerPalette.ink)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 20)
+                .accessibilityAddTraits(.isHeader)
+
+            ForEach(LedgerTab.allCases) { tab in
+                Button {
+                    selectedTab = tab
+                } label: {
+                    Label(tab.title, systemImage: tab.symbol)
+                        .font(.body.weight(selectedTab == tab ? .semibold : .regular))
+                        .foregroundColor(selectedTab == tab ? LedgerPalette.accent : LedgerPalette.muted)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(
+                            selectedTab == tab ? LedgerPalette.accent.opacity(0.12) : Color.clear
+                        ))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 34)
+        .frame(width: 208)
+        .background(LedgerPalette.panel.ignoresSafeArea(edges: .leading))
+    }
+
+    @ViewBuilder
+    private func screen(_ tab: LedgerTab) -> some View {
+        switch tab {
+        case .overview:
+            DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
+                selectedTab = .subscriptions
+            }
+        case .subscriptions:
+            SubscriptionListView(snapshot: store.snapshot, onAdd: add, onEdit: edit)
+        case .settings:
+            SettingsView(store: store, onEditBudget: { sheet = .budget($0) })
+        }
+    }
+
+    private func add() {
+        if store.loadError == nil { sheet = .subscription(nil) }
+        else { selectedTab = .settings }
+    }
+
+    private func edit(_ subscription: Subscription) {
+        sheet = .subscription(subscription)
+    }
+}
+
+private enum LedgerSheet: Identifiable {
+    case subscription(Subscription?)
+    case budget(String?)
+
+    var id: String {
+        switch self {
+        case .subscription(let subscription): return "subscription-\(subscription?.id.uuidString ?? "new")"
+        case .budget(let code): return "budget-\(code ?? "default")"
+        }
+    }
+}

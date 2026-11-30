@@ -1,0 +1,726 @@
+import Combine
+import SwiftUI
+import UIKit
+
+enum LedgerPalette {
+    static let canvas = adaptive(0xF6F4EE, 0x101816)
+    static let panel = adaptive(0xFFFFFB, 0x182320)
+    static let ink = adaptive(0x172B27, 0xE9F2EC)
+    static let muted = adaptive(0x50665D, 0xA6B9AE)
+    static let accent = adaptive(0x21624F, 0x98DCBA)
+    static let divider = adaptive(0xE2E8DF, 0x30413A)
+    static let accentFill = adaptive(0xE5F0E8, 0x254038)
+    static let warning = adaptive(0x9A3B23, 0xFFB49E)
+    static let heroBackground = adaptive(0x163E34, 0x214B3E)
+    static let heroForeground = Color(UIColor(rgb: 0xF2FBF3))
+
+    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { traits in
+            UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+}
+
+private extension UIColor {
+    convenience init(rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 255) / 255,
+            green: CGFloat((rgb >> 8) & 255) / 255,
+            blue: CGFloat(rgb & 255) / 255,
+            alpha: 1
+        )
+    }
+}
+
+struct DashboardView: View {
+    let snapshot: LedgerSnapshot
+    let onAdd: () -> Void
+    let onEdit: (Subscription) -> Void
+    var onShowAll: (() -> Void)? = nil
+
+    @Environment(\.sizeCategory) private var sizeCategory
+    @State private var today = Date()
+    @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 43
+
+    var body: some View {
+        GeometryReader { geometry in
+            dashboard(wide: geometry.size.width >= 760 && !sizeCategory.isAccessibilityCategory)
+        }
+        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .onAppear { today = Date() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            today = Date()
+        }
+    }
+
+    private func dashboard(wide: Bool) -> some View {
+        let calendar = LedgerCalendar.current
+        let forecastEnd = calendar.date(byAdding: .day, value: 29, to: today) ?? today
+        let totals = LedgerAnalytics.totals(snapshot)
+        let spending = totals.filter { $0.monthly != 0 || $0.yearly != 0 }
+        let charges = LedgerAnalytics.renewals(snapshot, from: today, through: forecastEnd, calendar: calendar)
+        let forecast = LedgerAnalytics.expenses(for: charges)
+        let monthForecast = currentMonthExpenses(on: today, calendar: calendar)
+        let upcoming = Array(LedgerAnalytics.upcoming(snapshot, on: today, calendar: calendar).prefix(6))
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                LedgerScreenHeader(title: "订阅总览", onAdd: onAdd)
+
+                if wide {
+                    HStack(alignment: .top, spacing: 18) {
+                        spendingCard(spending)
+                            .frame(maxWidth: .infinity)
+                        VStack(spacing: 18) {
+                            forecastCard(forecast, count: charges.count)
+                            budgetCard(monthForecast)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    spendingCard(spending)
+                    forecastCard(forecast, count: charges.count)
+                }
+
+                upcomingSection(upcoming, today: today)
+
+                if !wide {
+                    budgetCard(monthForecast)
+                }
+            }
+            .frame(maxWidth: 1040)
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func currentMonthExpenses(on date: Date, calendar: Calendar) -> [String: Decimal] {
+        guard !snapshot.budgets.isEmpty,
+              let month = calendar.dateInterval(of: .month, for: date),
+              let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end) else { return [:] }
+
+        let charges = LedgerAnalytics.renewals(snapshot, from: month.start, through: lastDay, calendar: calendar)
+        return LedgerAnalytics.expenses(for: charges)
+    }
+
+    private func spendingCard(_ totals: [CurrencyTotals]) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Label("月均支出", systemImage: "creditcard")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+
+            if let featured = totals.first(where: { $0.currencyCode == "CNY" }) ?? totals.first {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(featured.currencyCode)
+                        .font(.caption.weight(.semibold))
+                        .tracking(1.2)
+                    Text(LedgerFormatting.amount(featured.monthly, currencyCode: featured.currencyCode))
+                        .font(.system(size: heroNumberSize, weight: .semibold, design: .rounded).monospacedDigit())
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+                }
+                .accessibilityElement(children: .combine)
+
+                Rectangle()
+                    .fill(LedgerPalette.heroForeground.opacity(0.23))
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+
+                LedgerMetric(label: "年均支出", value: LedgerFormatting.amount(featured.yearly, currencyCode: featured.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+
+                ForEach(totals.filter { $0.id != featured.id }) { total in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(total.currencyCode)
+                            .font(.subheadline.weight(.semibold))
+                        LedgerMetric(label: "月均支出", value: LedgerFormatting.amount(total.monthly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+                        LedgerMetric(label: "年均支出", value: LedgerFormatting.amount(total.yearly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+
+                Text("按有效的定期订阅估算")
+                    .font(.footnote)
+                    .foregroundColor(LedgerPalette.heroForeground.opacity(0.81))
+            } else {
+                Text("暂无定期支出")
+                    .font(.title2.weight(.semibold))
+                Text("添加定期订阅后，即可查看月均和年均支出。")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.heroForeground.opacity(0.81))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundColor(LedgerPalette.heroForeground)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(LinearGradient(
+                    gradient: Gradient(colors: [LedgerPalette.heroBackground, Color(UIColor(rgb: 0x102E29))]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+        )
+    }
+
+    private func forecastCard(_ forecast: [String: Decimal], count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("未来 30 天", systemImage: "calendar")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(count == 0 ? "没有计划扣费" : "预计扣费 \(count) 笔")
+                .font(.subheadline)
+                .foregroundColor(LedgerPalette.muted)
+
+            ForEach(forecast.keys.sorted(), id: \.self) { code in
+                LedgerMetric(label: code, value: LedgerFormatting.amount(forecast[code, default: 0], currencyCode: code), muted: LedgerPalette.muted)
+            }
+        }
+        .ledgerPanel()
+    }
+
+    private func budgetCard(_ forecast: [String: Decimal]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("每月预算", systemImage: "chart.bar")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+
+            if snapshot.budgets.isEmpty {
+                Text("可在设置中按币种添加预算。")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("本月预计扣费 / 预算")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
+            }
+
+            ForEach(snapshot.budgets.keys.sorted(), id: \.self) { code in
+                if let limit = snapshot.budgets[code] {
+                    LedgerBudgetRow(currencyCode: code, forecast: forecast[code, default: 0], limit: limit)
+                }
+            }
+        }
+        .ledgerPanel()
+    }
+
+    private func upcomingSection(_ upcoming: [UpcomingRenewal], today: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LedgerSectionHeader(title: "即将续费", actionTitle: "查看全部", action: onShowAll)
+
+            if upcoming.isEmpty {
+                LedgerEmptyState(symbol: "calendar", title: "没有待续费的订阅", message: "有效订阅的下次扣费会显示在这里。")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(upcoming) { renewal in
+                        if renewal.id != upcoming.first?.id {
+                            Divider()
+                                .background(LedgerPalette.divider)
+                                .padding(.horizontal, 16)
+                        }
+
+                        LedgerSubscriptionRow(subscription: renewal.subscription, renewal: renewal, today: today) {
+                            onEdit(renewal.subscription)
+                        }
+                    }
+                }
+                .ledgerPanel(padding: 0)
+            }
+        }
+    }
+}
+
+struct SubscriptionListView: View {
+    let snapshot: LedgerSnapshot
+    let onAdd: () -> Void
+    let onEdit: (Subscription) -> Void
+
+    @Environment(\.sizeCategory) private var sizeCategory
+    @State private var query = ""
+    @State private var status: SubscriptionStatus?
+    @State private var category: SubscriptionCategory?
+    @State private var cycle: BillingCycle?
+
+    var body: some View {
+        let today = Date()
+        let renewals = Dictionary(uniqueKeysWithValues: LedgerAnalytics.upcoming(snapshot, on: today).map { ($0.subscription.id, $0) })
+        let subscriptions = matchingSubscriptions(renewals: renewals)
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                LedgerScreenHeader(title: "全部订阅", onAdd: onAdd)
+                searchField
+                filters
+
+                if subscriptions.isEmpty {
+                    if snapshot.subscriptions.isEmpty {
+                        LedgerEmptyState(symbol: "tray", title: "还没有订阅", message: "添加第一个订阅，记录价格和下次扣费日期。")
+                    } else {
+                        LedgerEmptyState(symbol: "magnifyingglass", title: "没有匹配的订阅", message: "试试其他关键词，或清除筛选条件。")
+                    }
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(subscriptions) { subscription in
+                            if subscription.id != subscriptions.first?.id {
+                                Divider()
+                                    .background(LedgerPalette.divider)
+                                    .padding(.horizontal, 16)
+                            }
+
+                            LedgerSubscriptionRow(subscription: subscription, renewal: renewals[subscription.id], today: today) {
+                                onEdit(subscription)
+                            }
+                        }
+                    }
+                    .ledgerPanel(padding: 0)
+                }
+            }
+            .frame(maxWidth: 1040)
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
+        }
+        .background(LedgerPalette.canvas.ignoresSafeArea())
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(LedgerPalette.muted)
+                .accessibilityHidden(true)
+
+            TextField("搜索订阅", text: $query)
+                .disableAutocorrection(true)
+                .foregroundColor(LedgerPalette.ink)
+                .accessibilityLabel(Text("搜索订阅"))
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(LedgerPalette.muted)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel(Text("清除搜索"))
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(minHeight: 48)
+        .ledgerPanel(padding: 0)
+    }
+
+    private var filters: some View {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 8) {
+                    filterMenus
+                }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterMenus
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var filterMenus: some View {
+        LedgerFilterMenu(title: "状态", values: SubscriptionStatus.allCases, selected: $status, titleForValue: { $0.title })
+        LedgerFilterMenu(title: "分类", values: SubscriptionCategory.allCases, selected: $category, titleForValue: { $0.title })
+        LedgerFilterMenu(title: "周期", values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
+
+        if status != nil || category != nil || cycle != nil {
+            Button("清除筛选") {
+                status = nil
+                category = nil
+                cycle = nil
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.accent)
+            .frame(minHeight: 44)
+        }
+    }
+
+    private func matchingSubscriptions(renewals: [UUID: UpcomingRenewal]) -> [Subscription] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return snapshot.subscriptions.filter { subscription in
+            (status == nil || subscription.status == status)
+                && (category == nil || subscription.category == category)
+                && (cycle == nil || subscription.cycle == cycle)
+                && (search.isEmpty || subscription.name.localizedStandardContains(search)
+                    || subscription.notes.localizedStandardContains(search))
+        }
+        .sorted { first, second in
+            let firstDate = renewals[first.id]?.date ?? .distantFuture
+            let secondDate = renewals[second.id]?.date ?? .distantFuture
+            if firstDate != secondDate { return firstDate < secondDate }
+            let order = first.name.localizedStandardCompare(second.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return first.id.uuidString < second.id.uuidString
+        }
+    }
+}
+
+private struct LedgerScreenHeader: View {
+    let title: String
+    let onAdd: () -> Void
+
+    @Environment(\.sizeCategory) private var sizeCategory
+
+    var body: some View {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 12) {
+                    heading
+                    addButton
+                }
+            } else {
+                HStack(spacing: 12) {
+                    heading
+                    Spacer(minLength: 0)
+                    addButton
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(.largeTitle.weight(.bold))
+            .foregroundColor(LedgerPalette.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var addButton: some View {
+        Button(action: onAdd) {
+            Label("添加订阅", systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .foregroundColor(LedgerPalette.heroForeground)
+                .background(Capsule().fill(LedgerPalette.heroBackground))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+private struct LedgerSectionHeader: View {
+    let title: String
+    let actionTitle: String
+    let action: (() -> Void)?
+
+    @Environment(\.sizeCategory) private var sizeCategory
+
+    var body: some View {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    actionButton
+                }
+            } else {
+                HStack {
+                    heading
+                    Spacer(minLength: 10)
+                    actionButton
+                }
+            }
+        }
+    }
+
+    private var heading: some View {
+        Text(title)
+            .font(.title2.weight(.bold))
+            .foregroundColor(LedgerPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var actionButton: some View {
+        if let action = action {
+            Button(action: action) {
+                HStack(spacing: 5) {
+                    Text(actionTitle)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(LedgerPalette.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+    }
+}
+
+private struct LedgerMetric: View {
+    let label: String
+    let value: String
+    let muted: Color
+
+    @Environment(\.sizeCategory) private var sizeCategory
+
+    var body: some View {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 4) {
+                    labelView
+                    valueView
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    labelView
+                    Spacer(minLength: 0)
+                    valueView
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var labelView: some View {
+        Text(label)
+            .font(.subheadline)
+            .foregroundColor(muted)
+    }
+
+    private var valueView: some View {
+        Text(value)
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct LedgerBudgetRow: View {
+    let currencyCode: String
+    let forecast: Decimal
+    let limit: Decimal
+
+    private var fraction: CGFloat {
+        guard forecast > 0 else { return 0 }
+        guard forecast < limit else { return 1 }
+        return CGFloat(NSDecimalNumber(decimal: forecast / limit).doubleValue)
+    }
+
+    var body: some View {
+        let estimated = LedgerFormatting.amount(forecast, currencyCode: currencyCode)
+        let budget = LedgerFormatting.amount(limit, currencyCode: currencyCode)
+        let excess = forecast > limit ? LedgerFormatting.amount(forecast - limit, currencyCode: currencyCode) : nil
+        let excessAnnouncement = excess.map { "，预计超预算 \($0)" } ?? ""
+        let fill = fraction
+
+        return VStack(alignment: .leading, spacing: 8) {
+            LedgerMetric(label: currencyCode, value: "\(estimated) / \(budget)", muted: LedgerPalette.muted)
+
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(LedgerPalette.divider)
+                    if fill > 0 && width > 0 {
+                        Capsule().fill(excess == nil ? LedgerPalette.accent : LedgerPalette.warning)
+                            .frame(width: min(width, max(1, width * fill)))
+                    }
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+
+            if let excess = excess {
+                Text("预计超预算 \(excess)")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(LedgerPalette.warning)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(currencyCode)，本月预计扣费 \(estimated)，预算 \(budget)\(excessAnnouncement)"))
+    }
+}
+
+private struct LedgerEmptyState: View {
+    let symbol: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundColor(LedgerPalette.accent)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.headline)
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(LedgerPalette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .ledgerPanel()
+    }
+}
+
+private struct LedgerFilterMenu<Value: Identifiable & Equatable>: View {
+    let title: String
+    let values: [Value]
+    @Binding var selected: Value?
+    let titleForValue: (Value) -> String
+
+    var body: some View {
+        Menu {
+            Button {
+                selected = nil
+            } label: {
+                option("全部", isSelected: selected == nil)
+            }
+
+            ForEach(values) { value in
+                Button {
+                    selected = value
+                } label: {
+                    option(titleForValue(value), isSelected: selected == value)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(selected.map(titleForValue) ?? title)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundColor(selected == nil ? LedgerPalette.muted : LedgerPalette.accent)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(selected == nil ? LedgerPalette.panel : LedgerPalette.accentFill))
+            .overlay(Capsule().strokeBorder(LedgerPalette.divider, lineWidth: 1))
+        }
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(selected.map(titleForValue) ?? "全部"))
+    }
+
+    @ViewBuilder private func option(_ name: String, isSelected: Bool) -> some View {
+        if isSelected {
+            Label(name, systemImage: "checkmark")
+        } else {
+            Text(name)
+        }
+    }
+}
+
+private struct LedgerSubscriptionRow: View {
+    let subscription: Subscription
+    let renewal: UpcomingRenewal?
+    let today: Date
+    let onEdit: () -> Void
+
+    @Environment(\.sizeCategory) private var sizeCategory
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 42
+
+    var body: some View {
+        let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
+
+        return Button(action: onEdit) {
+            Group {
+                if sizeCategory.isAccessibilityCategory {
+                    VStack(alignment: .leading, spacing: 10) {
+                        identity
+                        cost(amount, trailing: false)
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        identity
+                        Spacer(minLength: 0)
+                        cost(amount, trailing: true)
+                            .layoutPriority(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(LedgerPalette.muted)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(Text("\(subscription.name)，\(subscription.category.title)，\(subscription.cycle.title)，\(subscription.currencyCode) \(amount)，\(dateLabel)"))
+    }
+
+    private var identity: some View {
+        HStack(spacing: 12) {
+            Image(systemName: subscription.category.symbol)
+                .font(.body.weight(.semibold))
+                .foregroundColor(LedgerPalette.accent)
+                .frame(width: min(iconSize, 64), height: min(iconSize, 64))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LedgerPalette.accentFill))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(subscription.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(LedgerPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(subscription.category.title) · \(subscription.cycle.title) · \(subscription.currencyCode)")
+                    .font(.caption)
+                    .foregroundColor(LedgerPalette.muted)
+            }
+        }
+    }
+
+    private func cost(_ amount: String, trailing: Bool) -> some View {
+        VStack(alignment: trailing ? .trailing : .leading, spacing: 3) {
+            Text(amount)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundColor(LedgerPalette.ink)
+                .multilineTextAlignment(trailing ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(dateLabel)
+                .font(.caption)
+                .foregroundColor(renewal?.isOverdue == true ? LedgerPalette.warning : LedgerPalette.muted)
+                .multilineTextAlignment(trailing ? .trailing : .leading)
+        }
+    }
+
+    private var dateLabel: String {
+        guard let renewal = renewal else { return subscription.status.title }
+        let calendar = LedgerCalendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: renewal.date)).day ?? 0
+
+        if renewal.isOverdue { return "逾期 \(max(1, -days)) 天" }
+        if days == 0 { return "今天扣费" }
+        if days == 1 { return "明天扣费" }
+        if (2...6).contains(days) { return "\(days) 天后扣费" }
+        return DateFormatter.localizedString(from: renewal.date, dateStyle: .medium, timeStyle: .none)
+    }
+}
+
+private extension View {
+    func ledgerPanel(padding: CGFloat = 18) -> some View {
+        self
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundColor(LedgerPalette.ink)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LedgerPalette.panel))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(LedgerPalette.divider, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+    }
+}

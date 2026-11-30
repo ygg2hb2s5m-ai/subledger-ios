@@ -1,0 +1,11 @@
+.DS_Store
+/build/
+/DerivedData/
+*.xcarchive
+*.ipa
+xcuserdata/
+*.xcuserstate
+/private/
+/library-files/
+/scratch/
+/shared/

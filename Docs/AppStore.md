@@ -1,0 +1,41 @@
+# 订阅账本 App Store 上架资料
+
+## 商店文案（简体中文）
+
+| 字段 | 内容 |
+| --- | --- |
+| 名称 | 订阅账本 |
+| 副标题 | 续费提醒与订阅支出管理 |
+| 类别 | 财务 |
+| 关键词 | 续费提醒,账单管理,试用到期,扣费周期,每月预算,会员管理,支出统计 |
+| 版本 | 1.0.0 |
+
+把 App Store、网站和其他渠道的订阅放进一本账。打开总览即可查看即将续费的订阅、月均支出和预算，并可为试用单独记录结束日期。
+
+- 记录价格、货币、扣费周期与试用日期，按分类和状态查找。
+- 提前收到续费和试用到期提醒，按计划处理订阅。
+- 按货币查看订阅支出和未来 30 天的续费金额。
+- 可由账本跳转到 Apple 或服务商的订阅管理页面办理变更。
+- 导出 CSV 或保存 JSON 备份，在需要时恢复记录。
+
+账本资料保存在设备上，打开即可使用。
+
+## App Review 备注
+
+> SubLedger is an offline ledger for user-entered subscriptions. From the overview (总览), choose Add Subscription (添加订阅), enter a title and price, and set a future billing date. The subscription appears in the overview and list. Settings (设置) provides optional device-only notifications, per-currency budgets, JSON backup and restore, and the App Store subscription link. That link opens Apple's own management interface. Users can enter an existing provider’s management URL for other subscriptions. The app does not require sign-in or process payments.
+
+## 部署目标与上架要求
+
+截至 2026 年 11 月 30 日，App Store Connect 对新上传的 iOS / iPadOS 构建要求使用 Xcode 26 或更新的版本和 iOS / iPadOS 26 或更新的 SDK，服务端最低部署版本为 iOS 13。Apple 公布的 Xcode 26 和 27 的正式支持范围从 iOS / iPadOS 15 开始。项目保留 14.0 部署设置。以 Apple 签名构建验证和 14.0 真机安装结果确认该版本的实际覆盖范围。 [SDK 要求](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [部署目标要求](https://developer.apple.com/news/upcoming-requirements/?id=0992026a) · [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+
+Apple 已公布 2027 年 4 月起的新要求。届时上传的新构建须使用 iOS / iPadOS 27 或更新的 SDK，并以 iOS 15 或更新版本为最低部署目标。 [Apple 提交指南](https://developer.apple.com/app-store/submitting/)
+
+## 签名、验证与提审
+
+1. 使用加入 Apple Developer Program 的团队，在 Apple 开发者后台注册唯一 Bundle ID。在 Xcode 的 `Signing & Capabilities` 选择该 Team 和 Bundle ID，开启自动签名。以同一个 Bundle ID 在 App Store Connect 创建 iOS 应用记录。 [添加新 App](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app)
+2. 用 Xcode 15.4 在 iOS / iPadOS 14 真机验证源码目标的基本流程。若需要在模拟器中检查精确的 14.0 运行时，可使用配有相应运行时的 macOS Ventura 与 Xcode 14.3.1。分别检查 iPhone 和 iPad，覆盖首次启动、创建和编辑订阅、试用日期、允许和拒绝通知、预算统计、覆盖性数据操作前的确认、备份恢复和深浅色模式。iPad 还应验证横竖屏和分屏。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+3. 在符合提交要求的 Xcode 中选择 `SubLedger` 与通用 iOS 真机目标，使用 `Product → Archive` 生成签名发布归档。在 Organizer 校验签名构建，再分发至 App Store Connect。构建处理后核对最低系统版本和设备类型，并向内部测试员发放 TestFlight 版本。 [上传构建](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [查看构建元数据](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
+4. 在隐私标签中确认这份构建的实际数据行为。账本只在设备上处理订阅数据并且没有遥测，按照 Apple 的定义，这对应「未收集数据」。询问表需以最终构建为准。填写年龄分级、出口合规与审核联系人。 [App 隐私详情](https://developer.apple.com/app-store/app-privacy-details/)
+5. 将 `privacy.html`、`support.html` 和 `support.css` 发布到免登录的公开 HTTPS 站点。为支持页添加发行方真实客服邮箱或联系表单，再将正式隐私政策和支持 URL 填入 App Store Connect。可以使用有权限的静态站点。 [App Review 指南](https://developer.apple.com/app-store/review/guidelines/) · [App Store 页面字段](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
+6. 添加从真实应用界面截取的 iPhone 和 iPad 截图。Apple 当前要求至少一张中等尺寸灵动岛 iPhone 截图（如 iPhone 17 Pro，竖屏 1206 × 2622）以及一张 13 英寸 iPad 截图。使用示例订阅展示总览、续费列表、编辑和 iPad 布局。上传前核对最新设备规格。 [截图规格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+7. 选择通过测试的构建并提交审核，通过审核后按 App Store Connect 中设定的发布方式发布。 [提交审核](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)

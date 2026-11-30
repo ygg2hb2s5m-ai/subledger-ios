@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.7;
+}
+
+body {
+  margin: 0;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  width: min(42rem, calc(100% - 2.5rem));
+  margin: 3rem auto;
+}
+
+.brand {
+  color: #157044;
+  font-weight: 700;
+  margin-bottom: 0;
+}
+
+h1 {
+  margin: .1rem 0 2rem;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 1.6rem 0 .35rem;
+}
+
+p {
+  margin: 0 0 1em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .brand {
+    color: #7cdaa7;
+  }
+}
