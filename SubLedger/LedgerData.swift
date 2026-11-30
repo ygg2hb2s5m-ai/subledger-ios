@@ -11,7 +11,7 @@ private struct LedgerIssue: LocalizedError {
 }
 
 enum LedgerValidation {
-    static let currencyCodes = Locale.commonISOCurrencyCodes.sorted()
+    static let currencyCodes = NSLocale.commonISOCurrencyCodes.sorted()
     private static let acceptedCurrencies = Set(currencyCodes)
     private static let maximumAmount: Decimal = 999_999_999
 
