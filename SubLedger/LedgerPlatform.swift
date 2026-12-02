@@ -166,6 +166,7 @@ enum LedgerSimulatorSmoke {
 
     static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil) {
         guard arguments.contains("--verify-smoke") else { return }
+        FileHandle.standardError.write(Data("SubLedger smoke presenting \(route)\n".utf8))
         let fileURL: URL
         if let path = ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
             fileURL = URL(fileURLWithPath: path)

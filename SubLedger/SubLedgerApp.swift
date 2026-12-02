@@ -17,7 +17,7 @@ struct SubLedgerApp: App {
 
     var body: some Scene {
         let localization = LedgerLocalization.resolve(preference: preferredLanguage, systemLocale: systemLocale)
-        WindowGroup(Text(verbatim: LedgerLocalization.text("订阅账本", language: localization.language))) {
+        WindowGroup("订阅账本") {
             LedgerRootView(store: store, language: localization.language)
                 .environment(\.locale, localization.locale)
                 .environment(\.calendar, localization.calendar)

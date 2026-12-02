@@ -305,6 +305,14 @@ def macos_smoke(app):
                     except RuntimeError:
                         log.seek(0)
                         print(log.read()[-4000:])
+                        if process.poll() is None:
+                            report = scratch / 'app-sample.txt'
+                            try:
+                                subprocess.run(['/usr/bin/sample', str(process.pid), '2', '1', '-file', str(report)],
+                                               capture_output=True, check=True, timeout=12)
+                                print(report.read_text(encoding='utf-8', errors='replace')[:10000])
+                            except (OSError, subprocess.SubprocessError) as error:
+                                print(f'Could not sample the stalled process: {error}')
                         raise
                     finally:
                         if process.poll() is None:
