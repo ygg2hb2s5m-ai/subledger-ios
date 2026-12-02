@@ -65,6 +65,7 @@ struct DashboardView: View {
         let monthCharges = currentMonthCharges(on: today, calendar: calendar)
         let monthForecast = LedgerAnalytics.expenses(for: monthCharges)
         let upcoming = Array(LedgerAnalytics.upcoming(snapshot, on: today, calendar: calendar).prefix(6))
+        let trials = LedgerTrialEnd.upcoming(in: snapshot, on: today)
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -86,6 +87,7 @@ struct DashboardView: View {
                 }
 
                 upcomingSection(upcoming, today: today)
+                trialSection(trials)
 
                 if !wide {
                     budgetCard(monthForecast)
@@ -322,6 +324,87 @@ struct DashboardView: View {
                 }
                 .ledgerPanel(padding: 0)
             }
+        }
+    }
+
+    private func trialSection(_ trials: [LedgerTrialEnd]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("未来 30 天试用到期")
+                .font(.title2.weight(.bold))
+                .foregroundColor(LedgerPalette.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            if trials.isEmpty {
+                LedgerEmptyState(symbol: "clock", title: "暂无即将到期的试用", message: "有效订阅的试用到期日会显示在这里。")
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(trials) { trial in
+                        if trial.id != trials.first?.id {
+                            Divider()
+                                .background(LedgerPalette.divider)
+                                .padding(.horizontal, 16)
+                        }
+                        trialRow(trial)
+                    }
+                }
+                .ledgerPanel(padding: 0)
+            }
+        }
+    }
+
+    private func trialRow(_ trial: LedgerTrialEnd) -> some View {
+        let date = DateFormatter.localizedString(from: trial.date, dateStyle: .medium, timeStyle: .none)
+
+        return Button {
+            onEdit(trial.subscription)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(trial.subscription.name)
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(LedgerPalette.ink)
+                    Text(date)
+                        .font(.subheadline)
+                        .foregroundColor(LedgerPalette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(LedgerPalette.muted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(Text("\(trial.subscription.name)，\(date) 试用到期"))
+    }
+}
+
+private struct LedgerTrialEnd: Identifiable {
+    var id: UUID { subscription.id }
+    let subscription: Subscription
+    let date: Date
+
+    static func upcoming(in snapshot: LedgerSnapshot, on date: Date) -> [LedgerTrialEnd] {
+        let calendar = LedgerCalendar.current
+        let firstDay = calendar.startOfDay(for: date)
+        guard let end = calendar.date(byAdding: .day, value: 30, to: firstDay) else { return [] }
+
+        return snapshot.subscriptions.compactMap { subscription -> LedgerTrialEnd? in
+            guard subscription.status == .active, let trial = subscription.trialEndDate,
+                  trial >= firstDay, trial < end else { return nil }
+            return LedgerTrialEnd(subscription: subscription, date: trial)
+        }
+        .sorted { first, second in
+            if first.date != second.date { return first.date < second.date }
+            let names = first.subscription.name.localizedStandardCompare(second.subscription.name)
+            if names != .orderedSame { return names == .orderedAscending }
+            return first.id.uuidString < second.id.uuidString
         }
     }
 }

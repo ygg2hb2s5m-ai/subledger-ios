@@ -139,12 +139,18 @@ function calendarMonth(subscriptions, selectedDay) {
     add(date, "charges", record);
     increment(totals, record.currencyCode, units(record.amount));
   }
+  for (const { record, date } of trialsBetween(subscriptions, first, last)) add(date, "trials", record);
+  return { first, last, days, totals };
+}
+
+function trialsBetween(subscriptions, from, through) {
+  const trials = [];
   for (const record of subscriptions) {
     if (record.status !== "active" || !record.trialEndDate) continue;
     const date = serialDay(record.trialEndDate);
-    if (date >= first && date <= last) add(date, "trials", record);
+    if (date >= from && date <= through) trials.push({ record, date });
   }
-  return { first, last, days, totals };
+  return trials;
 }
 
 function weekday(date) {
@@ -203,7 +209,7 @@ function readAmount(value) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth, annualized, units, money, usableURL, readAmount };
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth, trialsBetween, annualized, units, money, usableURL, readAmount };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -517,6 +523,11 @@ function startApp() {
       .filter(item => item.date !== null).sort(compareDates);
     find("upcoming").replaceChildren(...(upcoming.length ? upcoming.slice(0, 6).map(item => row(item.record, item.date))
       : [emptyPanel("没有待续费的订阅", "有效订阅的下次扣费会显示在这里。")]));
+
+    const trials = trialsBetween(snapshot.subscriptions, today, today + 29).sort(compareDates);
+    find("trial-agenda").replaceChildren(...(trials.length
+      ? trials.map(({ record, date }) => recordRow(record, dueText(date, "试用到期"), { showAmount: false }))
+      : [emptyPanel("未来 30 天没有试用到期", "为订阅填写试用结束日期后即可查看。")]));
 
     const reminders = [];
     for (const { record, date } of upcoming) {
