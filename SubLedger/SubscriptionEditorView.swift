@@ -153,7 +153,7 @@ struct SubscriptionEditorView: View {
             DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
             Picker("到期提醒", selection: $reminderDays) {
                 Text("关闭").tag(nil as Int?)
-                ForEach(reminderChoices, id: \.self) { day in
+                ForEach(0...30, id: \.self) { day in
                     Text(day == 0 ? "扣费当天" : "提前 \(day) 天").tag(Optional(day))
                 }
             }
@@ -229,14 +229,6 @@ struct SubscriptionEditorView: View {
                 }
             }
         }
-    }
-
-    private var reminderChoices: [Int] {
-        let common = [0, 1, 2, 3, 5, 7, 14, 30]
-        if let current = reminderDays, !common.contains(current) {
-            return (common + [current]).sorted()
-        }
-        return common
     }
 
     private func save() {
