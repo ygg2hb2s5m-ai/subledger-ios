@@ -98,8 +98,14 @@ enum LedgerValidation {
     }
 }
 
+struct LedgerImportRecovery {
+    let id: UUID
+    let snapshot: LedgerSnapshot
+}
+
 struct LedgerStorage {
     private static let maximumBackupSize = 32 * 1_024 * 1_024
+    private static let maximumStoredSize = maximumBackupSize + 128
     private let fileURL: URL?
 
     init(fileURL: URL? = nil) {
@@ -107,52 +113,148 @@ struct LedgerStorage {
     }
 
     func load() throws -> LedgerSnapshot {
+        try readLedger(at: destination()).snapshot
+    }
+
+    func loadWithRecovery() throws -> (snapshot: LedgerSnapshot, recovery: LedgerImportRecovery?) {
+        let url = try destination()
+        let ledger = try readLedger(at: url)
+        let recovery = ledger.recoveryID.flatMap { id in
+            try? recoverySnapshot(id, nextTo: url)
+        }
+        return (ledger.snapshot, recovery)
+    }
+
+    func save(_ snapshot: LedgerSnapshot, discardingRecovery id: UUID? = nil) throws {
+        let data = try Self.encodeBackup(snapshot)
+        let url = try destination()
+        let manager = FileManager.default
+        try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        discardRecovery(id, nextTo: url)
+    }
+
+    func restoreBackup(_ backup: LedgerSnapshot, replacing expected: LedgerSnapshot?) throws -> LedgerImportRecovery? {
+        let url = try destination()
+        let previous: StoredLedger?
         do {
-            return try Self.decodeBackup(from: destination())
+            previous = try readLedger(at: url)
+        } catch is LedgerIssue where expected == nil {
+            previous = nil
+        }
+        guard previous?.snapshot == expected else { throw Self.changedSincePreview }
+
+        let backupData = try Self.encodeBackup(backup)
+        let recovery = previous.map { LedgerImportRecovery(id: UUID(), snapshot: $0.snapshot) }
+        let manager = FileManager.default
+        let directory = url.deletingLastPathComponent()
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let retained: URL
+        let imported: Data
+        if let recovery = recovery {
+            imported = try Self.encoder().encode(StoredLedger(snapshot: backup, recoveryID: recovery.id))
+            retained = recoveryURL(recovery.id, nextTo: url)
+            try Self.encodeBackup(recovery.snapshot).write(to: retained, options: .atomic)
+        } else {
+            imported = backupData
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw LedgerIssue("无法保留现有账本文件。")
+            }
+            retained = directory.appendingPathComponent("\(url.lastPathComponent)-unreadable-\(UUID().uuidString)")
+            try manager.copyItem(at: url, to: retained)
+        }
+        // The atomic ledger write is the commit point. The prior recovery stays valid until it succeeds.
+        do {
+            try imported.write(to: url, options: .atomic)
+        } catch {
+            try? manager.removeItem(at: retained)
+            throw error
+        }
+        discardRecovery(previous?.recoveryID, nextTo: url)
+        return recovery
+    }
+
+    func undoImport(_ id: UUID, replacing expected: LedgerSnapshot) throws -> LedgerSnapshot {
+        let url = try destination()
+        let current = try readLedger(at: url)
+        guard current.recoveryID == id, current.snapshot == expected else { throw Self.changedSincePreview }
+        let recovery = try recoverySnapshot(id, nextTo: url)
+        try Self.encodeBackup(recovery.snapshot).write(to: url, options: .atomic)
+        discardRecovery(id, nextTo: url)
+        return recovery.snapshot
+    }
+
+    private func readLedger(at url: URL) throws -> StoredLedger {
+        let data: Data
+        do {
+            data = try Self.readJSON(from: url, maximumSize: Self.maximumStoredSize)
         } catch {
             let readError = error as NSError
             let missingFile = (readError.domain == NSCocoaErrorDomain
                                && [CocoaError.fileReadNoSuchFile.rawValue, CocoaError.fileNoSuchFile.rawValue]
                                    .contains(readError.code))
                 || (readError.domain == NSPOSIXErrorDomain && readError.code == Int(POSIXErrorCode.ENOENT.rawValue))
-            if missingFile { return LedgerSnapshot() }
+            if missingFile { return StoredLedger(snapshot: LedgerSnapshot(), recoveryID: nil) }
             throw error
         }
+        guard let ledger = try? JSONDecoder().decode(StoredLedger.self, from: data) else {
+            throw LedgerIssue("无法读取账本文件。")
+        }
+        try Self.validate(ledger.snapshot)
+        if ledger.recoveryID == nil { try Self.checkBackupSize(data.count) }
+        return ledger
     }
 
-    func save(_ snapshot: LedgerSnapshot) throws {
-        let data = try Self.encodeBackup(snapshot)
-        let url = try destination()
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+    private static let changedSincePreview = LedgerIssue("确认前账本已发生变化，请重新查看当前账本。")
+
+    private func recoverySnapshot(_ id: UUID, nextTo url: URL) throws -> LedgerImportRecovery {
+        let snapshot = try Self.decodeBackup(from: recoveryURL(id, nextTo: url))
+        return LedgerImportRecovery(id: id, snapshot: snapshot)
+    }
+
+    private func recoveryURL(_ id: UUID, nextTo url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent)-before-import-\(id.uuidString)")
+    }
+
+    private func discardRecovery(_ id: UUID?, nextTo url: URL) {
+        if let id = id { try? FileManager.default.removeItem(at: recoveryURL(id, nextTo: url)) }
     }
 
     static func encodeBackup(_ snapshot: LedgerSnapshot) throws -> Data {
         try validate(snapshot)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(snapshot)
+        let data = try encoder().encode(snapshot)
         try checkBackupSize(data.count)
         return data
     }
 
+    private static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
     static func decodeBackup(from url: URL) throws -> LedgerSnapshot {
+        try decodeBackup(readJSON(from: url, maximumSize: maximumBackupSize))
+    }
+
+    private static func readJSON(from url: URL, maximumSize: Int) throws -> Data {
         let properties = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard properties.isRegularFile == true else {
             throw LedgerIssue("请选择一个账本 JSON 文件。")
         }
-        if let size = properties.fileSize { try checkBackupSize(size) }
+        if let size = properties.fileSize { try checkBackupSize(size, maximumSize: maximumSize) }
 
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var data = Data()
-        let readLimit = maximumBackupSize + 1
+        let readLimit = maximumSize + 1
         while data.count < readLimit {
             let readLength = min(64 * 1_024, readLimit - data.count)
             guard let chunk = try file.read(upToCount: readLength), !chunk.isEmpty else { break }
             data.append(chunk)
         }
-        return try decodeBackup(data)
+        try checkBackupSize(data.count, maximumSize: maximumSize)
+        return data
     }
 
     static func decodeBackup(_ data: Data) throws -> LedgerSnapshot {
@@ -203,8 +305,8 @@ struct LedgerStorage {
         }
     }
 
-    private static func checkBackupSize(_ size: Int) throws {
-        guard size <= maximumBackupSize else {
+    private static func checkBackupSize(_ size: Int, maximumSize: Int = maximumBackupSize) throws {
+        guard size <= maximumSize else {
             throw LedgerIssue("账本文件超过 32 MB。")
         }
     }
@@ -215,5 +317,32 @@ struct LedgerStorage {
         let startsWithControl = value.first.map { "\t\r\n".contains($0) || $0 == "\r\n" } ?? false
         let safeValue = isFormula || startsWithControl ? "'" + value : value
         return "\"" + safeValue.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+}
+
+// The local file may carry an undo ID. Portable exports still use LedgerSnapshot directly.
+private struct StoredLedger: Codable {
+    let snapshot: LedgerSnapshot
+    let recoveryID: UUID?
+
+    private enum CodingKeys: String, CodingKey {
+        case recoveryID = "_subledgerImportRecoveryID"
+    }
+
+    init(snapshot: LedgerSnapshot, recoveryID: UUID?) {
+        self.snapshot = snapshot
+        self.recoveryID = recoveryID
+    }
+
+    init(from decoder: Decoder) throws {
+        snapshot = try LedgerSnapshot(from: decoder)
+        let metadata = try decoder.container(keyedBy: CodingKeys.self)
+        recoveryID = try? metadata.decode(UUID.self, forKey: .recoveryID)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try snapshot.encode(to: encoder)
+        var metadata = encoder.container(keyedBy: CodingKeys.self)
+        try metadata.encodeIfPresent(recoveryID, forKey: .recoveryID)
     }
 }

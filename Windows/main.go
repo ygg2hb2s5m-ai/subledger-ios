@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -27,13 +29,17 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.1.0"
+var appVersion = "1.2.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
 	instanceFile       = "instance.url"
+	rollbackDirName    = "rollback"
+	rollbackHeader     = "X-Backup-Undo-Available"
 	unreadableMessage  = "账本文件无法读取。请保留原文件，或导入有效的 JSON 备份恢复。"
 	saveFailureMessage = "无法保存账本。请检查数据目录的写入权限和可用空间后重试。"
+	staleRevision      = "账本已更新。请重新读取最新数据后再试。"
+	undoUnavailable    = "当前没有可以撤销的导入。"
 )
 
 var errLedgerLocked = errors.New("订阅账本已经运行。请稍后重新打开。")
@@ -258,13 +264,15 @@ func runningInstanceVersion(client *http.Client, address, directory string) stri
 }
 
 type ledgerStore struct {
-	mu          sync.RWMutex
-	directory   string
-	file        string
-	ledger      Ledger
-	revision    uint64
-	unreadable  bool
-	lastMessage string
+	mu                sync.RWMutex
+	directory         string
+	file              string
+	ledger            Ledger
+	digest            string
+	revision          uint64
+	unreadable        bool
+	rollbackAvailable bool
+	lastMessage       string
 }
 
 func openLedgerStore(directory string) *ledgerStore {
@@ -274,9 +282,15 @@ func openLedgerStore(directory string) *ledgerStore {
 		ledger:    NewLedger(),
 		revision:  1,
 	}
-	ledger, err := readLedgerFile(store.file)
+	ledger, digest, err := readLedgerFile(store.file)
 	if err == nil {
 		store.ledger = ledger
+		store.digest = digest
+		if real, _ := isRollbackDirectory(filepath.Dir(store.rollbackFile(digest))); real {
+			_, _, undoError := readLedgerFile(store.rollbackFile(digest))
+			store.rollbackAvailable = undoError == nil
+		}
+		store.pruneRollbacks(digest)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		store.unreadable = true
 		store.lastMessage = unreadableMessage
@@ -284,19 +298,51 @@ func openLedgerStore(directory string) *ledgerStore {
 	return store
 }
 
-func readLedgerFile(path string) (Ledger, error) {
-	file, err := os.Open(path)
+func readLedgerFile(path string) (Ledger, string, error) {
+	data, err := readLedgerBytes(path)
 	if err != nil {
-		return Ledger{}, err
+		return Ledger{}, "", err
 	}
-	defer file.Close()
-	return DecodeBackup(file)
+	ledger, err := DecodeBackup(bytes.NewReader(data))
+	if err != nil {
+		return Ledger{}, "", err
+	}
+	return ledger, digestOf(data), nil
 }
 
-func (s *ledgerStore) current() (Ledger, string, bool) {
+func readLedgerBytes(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("账本的位置不是文件。")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxLedgerSize+1))
+	if err == nil && len(data) > maxLedgerSize {
+		return nil, errors.New("账本文件超过 32 MB。")
+	}
+	return data, err
+}
+
+func digestOf(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+type ledgerRevision struct {
+	tag               string
+	rollbackAvailable bool
+}
+
+func (s *ledgerStore) current() (Ledger, ledgerRevision, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.ledger, s.etag(), !s.unreadable
+	return s.ledger, s.currentRevision(), !s.unreadable
 }
 
 func (s *ledgerStore) etag() string {
@@ -308,49 +354,261 @@ type requestError struct {
 	message string
 }
 
-func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (string, *requestError) {
+func (s *ledgerStore) currentRevision() ledgerRevision {
+	return ledgerRevision{s.etag(), s.rollbackAvailable}
+}
+
+func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledgerRevision, *requestError) {
 	data, err := EncodeBackup(ledger)
 	if err != nil {
-		return "", &requestError{http.StatusBadRequest, err.Error()}
+		return ledgerRevision{}, &requestError{http.StatusBadRequest, err.Error()}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.unreadable {
 		if !restore || expected != "*" {
-			return "", &requestError{http.StatusConflict, unreadableMessage}
+			return ledgerRevision{}, &requestError{http.StatusConflict, unreadableMessage}
 		}
 	} else if expected != s.etag() {
-		return "", &requestError{http.StatusPreconditionFailed, "账本已更新。请重新读取最新数据后再试。"}
+		return ledgerRevision{}, &requestError{http.StatusPreconditionFailed, staleRevision}
 	}
-	if err := writeLocalFile(s.file, data); err != nil {
-		s.lastMessage = saveFailureMessage
-		return "", &requestError{http.StatusInternalServerError, saveFailureMessage}
+	digest := digestOf(data)
+	if restore && digest == s.digest {
+		// Restoring identical bytes leaves the most recent real import undo intact.
+		s.revision++
+		return s.currentRevision(), nil
 	}
-	s.ledger = ledger
-	s.unreadable = false
-	s.lastMessage = ""
-	s.revision++
-	return s.etag(), nil
+
+	undoPath := s.rollbackFile(digest)
+	keepUndo := restore && !s.unreadable
+	if keepUndo {
+		if failure := s.stageRollback(undoPath); failure != nil {
+			return ledgerRevision{}, failure
+		}
+	} else if err := removeRollback(undoPath); err != nil {
+		// Clearing the destination digest first prevents an expired undo from
+		// becoming available again if later edits recreate identical contents.
+		return ledgerRevision{}, s.storageFailure(saveFailureMessage)
+	}
+
+	var corruptArchive string
+	if s.unreadable {
+		corruptArchive, err = s.archiveUnreadableLedger()
+		if err != nil {
+			return ledgerRevision{}, s.storageFailure("无法保留原账本文件。请检查数据目录的写入权限和可用空间后重试。")
+		}
+	}
+	if digest != s.digest {
+		if err := writeLocalFile(s.file, data); err != nil {
+			if keepUndo {
+				_ = removeRollback(undoPath)
+			}
+			if corruptArchive != "" {
+				_ = removeFile(corruptArchive)
+			}
+			return ledgerRevision{}, s.storageFailure(saveFailureMessage)
+		}
+	}
+	s.finishSave(ledger, digest, keepUndo)
+	if corruptArchive != "" {
+		s.lastMessage = "账本已恢复。原文件已另存为 " + filepath.Base(corruptArchive) + "。"
+	}
+	return s.currentRevision(), nil
 }
 
-func writeLocalFile(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+func (s *ledgerStore) storageFailure(message string) *requestError {
+	s.lastMessage = message
+	return &requestError{http.StatusInternalServerError, message}
+}
+
+// The sidecar's name is the SHA-256 of the imported file's exact bytes. It is
+// staged before replacing the active file so a restart recognizes only the
+// correct version even if the process exits between the two writes.
+func (s *ledgerStore) rollbackFile(digest string) string {
+	return filepath.Join(s.directory, rollbackDirName, "before-"+digest+".json")
+}
+
+func (s *ledgerStore) stageRollback(path string) *requestError {
+	var previous []byte
+	var err error
+	if s.digest == "" {
+		previous, err = EncodeBackup(s.ledger)
+	} else {
+		previous, err = readLedgerBytes(s.file)
+		if err == nil && digestOf(previous) != s.digest {
+			return &requestError{http.StatusConflict, "账本文件在应用外部已更改。请重新打开应用后再导入。"}
+		}
+	}
+	directory := filepath.Dir(path)
+	message := "无法保留导入前的账本。当前账本已保留，请检查数据目录后重试。"
+	if err != nil || os.MkdirAll(directory, 0o700) != nil {
+		return s.storageFailure(message)
+	}
+	real, err := isRollbackDirectory(directory)
+	if err != nil || !real || writeLocalFile(path, previous) != nil {
+		return s.storageFailure(message)
+	}
+	return nil
+}
+
+func (s *ledgerStore) finishSave(ledger Ledger, digest string, rollbackAvailable bool) {
+	s.ledger = ledger
+	s.digest = digest
+	s.unreadable = false
+	s.rollbackAvailable = rollbackAvailable
+	s.lastMessage = ""
+	s.revision++
+	if rollbackAvailable {
+		s.pruneRollbacks(digest)
+	} else {
+		s.pruneRollbacks("")
+	}
+}
+
+func (s *ledgerStore) pruneRollbacks(keepDigest string) {
+	directory := filepath.Join(s.directory, rollbackDirName)
+	if real, err := isRollbackDirectory(directory); err != nil || !real {
+		return
+	}
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		digest, prefix := strings.CutPrefix(name, "before-")
+		digest, suffix := strings.CutSuffix(digest, ".json")
+		if entry.Type().IsRegular() && prefix && suffix && len(digest) == 2*sha256.Size && digest != keepDigest {
+			if _, err := hex.DecodeString(digest); err == nil {
+				_ = os.Remove(filepath.Join(directory, name))
+			}
+		}
+	}
+}
+
+func isRollbackDirectory(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir() && info.Mode()&os.ModeSymlink == 0, nil
+}
+
+func removeRollback(path string) error {
+	if real, err := isRollbackDirectory(filepath.Dir(path)); err != nil || !real {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
+	if !info.Mode().IsRegular() {
+		return errors.New("撤销文件的位置不是文件。")
+	}
+	return removeFile(path)
+}
+
+func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requestError) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.unreadable {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, undoUnavailable}
+	}
+	if expected != s.etag() {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusPreconditionFailed, staleRevision}
+	}
+	if !s.rollbackAvailable {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, undoUnavailable}
+	}
+	current, err := readLedgerBytes(s.file)
+	if err != nil || digestOf(current) != s.digest {
+		s.rollbackAvailable = false
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "导入后的账本文件已更改，无法撤销。"}
+	}
+	path := s.rollbackFile(s.digest)
+	if real, err := isRollbackDirectory(filepath.Dir(path)); err != nil || !real {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "无法读取导入前的账本。"}
+	}
+	data, err := readLedgerBytes(path)
+	if err != nil {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "无法读取导入前的账本。"}
+	}
+	ledger, err := DecodeBackup(bytes.NewReader(data))
+	if err != nil {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "导入前的账本已损坏。"}
+	}
+	digest := digestOf(data)
+	if err := removeRollback(s.rollbackFile(digest)); err != nil {
+		return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
+	}
+	if digest != s.digest {
+		if err := writeLocalFile(s.file, data); err != nil {
+			return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
+		}
+	}
+	s.finishSave(ledger, digest, false)
+	return ledger, s.currentRevision(), nil
+}
+
+func (s *ledgerStore) archiveUnreadableLedger() (string, error) {
+	info, err := os.Stat(s.file)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("账本的位置不是文件。")
+	}
+	file, err := os.Open(s.file)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	return writeTemporaryFile(s.directory, "ledger-unreadable-*.json", file)
+}
+
+func removeFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func writeLocalFile(path string, data []byte) error {
+	name, err := writeTemporaryFile(filepath.Dir(path), "."+filepath.Base(path)+"-*", bytes.NewReader(data))
+	if err != nil {
 		return err
 	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
+	defer os.Remove(name)
+	return replaceFile(name, path)
+}
+
+func writeTemporaryFile(directory, pattern string, data io.Reader) (string, error) {
+	file, err := os.CreateTemp(directory, pattern)
+	if err != nil {
+		return "", err
 	}
-	if err := file.Close(); err != nil {
-		return err
+	_, err = io.Copy(file, data)
+	if err == nil {
+		err = file.Sync()
 	}
-	return replaceFile(file.Name(), path)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
 }
 
 type appHandler struct {
@@ -399,6 +657,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.ledger(w, r, true)
 	case "api/backup/preview":
 		a.previewBackup(w, r)
+	case "api/backup/rollback":
+		a.rollbackBackup(w, r)
 	case "api/csv":
 		a.csv(w, r)
 	case "api/status":
@@ -445,12 +705,12 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 		return
 	}
 	if r.Method == http.MethodGet {
-		ledger, tag, ready := a.store.current()
+		ledger, revision, ready := a.store.current()
 		if !ready {
 			writeError(w, http.StatusConflict, unreadableMessage)
 			return
 		}
-		w.Header().Set("ETag", tag)
+		writeLedgerRevision(w, revision)
 		if backup {
 			data, err := EncodeBackup(ledger)
 			if err != nil {
@@ -476,12 +736,12 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 	if !ok {
 		return
 	}
-	tag, failure := a.store.save(ledger, expected, backup)
+	revision, failure := a.store.save(ledger, expected, backup)
 	if failure != nil {
 		writeError(w, failure.status, failure.message)
 		return
 	}
-	w.Header().Set("ETag", tag)
+	writeLedgerRevision(w, revision)
 	writeJSON(w, ledger)
 }
 
@@ -497,6 +757,29 @@ func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
 		Subscriptions int `json:"subscriptions"`
 		Budgets       int `json:"budgets"`
 	}{len(ledger.Subscriptions), len(ledger.Budgets)})
+}
+
+func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	expected := r.Header.Get("If-Match")
+	if expected == "" {
+		writeError(w, http.StatusPreconditionRequired, "请重新读取当前账本后再撤销导入。")
+		return
+	}
+	ledger, revision, failure := a.store.undoImport(expected)
+	if failure != nil {
+		writeError(w, failure.status, failure.message)
+		return
+	}
+	writeLedgerRevision(w, revision)
+	writeJSON(w, ledger)
+}
+
+func writeLedgerRevision(w http.ResponseWriter, revision ledgerRevision) {
+	w.Header().Set("ETag", revision.tag)
+	w.Header().Set(rollbackHeader, strconv.FormatBool(revision.rollbackAvailable))
 }
 
 func readLedgerRequest(w http.ResponseWriter, r *http.Request, decode func(io.Reader) (Ledger, error)) (Ledger, bool) {
@@ -546,14 +829,15 @@ func (a *appHandler) status(w http.ResponseWriter) {
 	if a.store.unreadable {
 		state = "unreadable"
 	}
-	writeJSON(w, map[string]string{
-		"appVersion":    appVersion,
-		"storageState":  state,
-		"message":       a.store.lastMessage,
-		"dataDirectory": a.store.directory,
-		"repositoryURL": repositoryURL,
-		"actionsURL":    repositoryURL + "/actions",
-		"issuesURL":     repositoryURL + "/issues",
+	writeJSON(w, map[string]any{
+		"appVersion":        appVersion,
+		"storageState":      state,
+		"message":           a.store.lastMessage,
+		"dataDirectory":     a.store.directory,
+		"repositoryURL":     repositoryURL,
+		"actionsURL":        repositoryURL + "/actions",
+		"issuesURL":         repositoryURL + "/issues",
+		"rollbackAvailable": a.store.rollbackAvailable,
 	})
 }
 

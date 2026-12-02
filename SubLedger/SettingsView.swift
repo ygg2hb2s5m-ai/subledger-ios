@@ -156,8 +156,19 @@ struct SettingsView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(readingBackup || preparingExport != nil)
+                if let recovery = store.importRecovery, let current = store.readableSnapshot {
+                    Divider().padding(.leading, 48)
+                    Button { alert = .undoImport(recovery, current: current) } label: {
+                        SettingsRow(title: "撤销最近一次导入", symbol: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(readingBackup || preparingExport != nil)
+                }
             }
             footnote("JSON 可恢复订阅和预算，也可手动转移至另一台设备。CSV 可在电子表格中打开。")
+            if store.importRecovery != nil {
+                footnote("可以恢复导入前的账本。保存后续修改后，撤销选项将失效。")
+            }
         }
     }
 
@@ -260,12 +271,11 @@ struct SettingsView: View {
         case .error(let title, let message):
             return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
         case .replace(let backup, let current):
-            let currentCounts = current.map { "当前账本有 \($0.subscriptions.count) 项订阅和 \($0.budgets.count) 项预算。" }
-                ?? "当前账本无法读取，现有订阅和预算数量未知。"
-            let backupCounts = "备份有 \(backup.subscriptions.count) 项订阅和 \(backup.budgets.count) 项预算。"
+            let currentCounts = current.map { "当前账本有 \(counts($0))。" }
+                ?? "当前账本无法读取，现有数量未知。原始文件会保留在本机。"
             return Alert(
                 title: Text("用备份替换当前账本？"),
-                message: Text("\(currentCounts)\n\(backupCounts)\n继续会替换本机账本。"),
+                message: Text("\(currentCounts)\n备份有 \(counts(backup))。\n继续会替换本机账本。"),
                 primaryButton: .destructive(Text("替换账本")) {
                     do { try store.replaceWithBackup(backup, replacing: current) }
                     catch {
@@ -275,7 +285,24 @@ struct SettingsView: View {
                 },
                 secondaryButton: .cancel(Text("取消"))
             )
+        case .undoImport(let recovery, let current):
+            return Alert(
+                title: Text("撤销最近一次导入？"),
+                message: Text("当前账本有 \(counts(current))。\n将恢复导入前的 \(counts(recovery.snapshot))。"),
+                primaryButton: .destructive(Text("恢复导入前的账本")) {
+                    do { try store.undoImport(recovery.id, replacing: current) }
+                    catch {
+                        let message = error.localizedDescription
+                        DispatchQueue.main.async { alert = .error("无法撤销导入", message) }
+                    }
+                },
+                secondaryButton: .cancel(Text("取消"))
+            )
         }
+    }
+
+    private func counts(_ snapshot: LedgerSnapshot) -> String {
+        "\(snapshot.subscriptions.count) 项订阅和 \(snapshot.budgets.count) 项预算"
     }
 
     private func sectionHeading(_ title: String) -> some View {
@@ -405,11 +432,13 @@ struct BudgetEditorView: View {
 private enum SettingsAlert: Identifiable {
     case error(String, String)
     case replace(LedgerSnapshot, current: LedgerSnapshot?)
+    case undoImport(LedgerImportRecovery, current: LedgerSnapshot)
 
     var id: String {
         switch self {
         case .error(let title, let message): return "\(title)-\(message)"
         case .replace: return "replace"
+        case .undoImport(let recovery, _): return recovery.id.uuidString
         }
     }
 }

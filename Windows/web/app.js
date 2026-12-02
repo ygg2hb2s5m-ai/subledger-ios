@@ -248,6 +248,7 @@ function startApp() {
   const budgetDialog = find("budget-dialog");
   const restoreDialog = find("restore-dialog");
   const restoreConfirm = find("restore-confirm");
+  const undoBackup = find("undo-backup");
   const calendarGrid = find("calendar-grid");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
@@ -265,6 +266,7 @@ function startApp() {
   let originalManagementURL = null;
   let editingBudget = null;
   let pendingBackup = null;
+  let undoAvailable = false;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -322,6 +324,8 @@ function startApp() {
     }
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
+    undoBackup.hidden = storage !== "ready" || !undoAvailable;
+    undoBackup.disabled = busy;
     find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
     const local = find("device-status");
     local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
@@ -345,6 +349,7 @@ function startApp() {
     }
     snapshot = data;
     etag = revision;
+    undoAvailable = response.headers.get("X-Backup-Undo-Available") === "true";
     storage = "ready";
     render();
   }
@@ -916,6 +921,17 @@ function startApp() {
     });
   });
   restoreDialog.addEventListener("close", () => { pendingBackup = null; });
+
+  undoBackup.addEventListener("click", () => {
+    if (busy || storage !== "ready" || !undoAvailable || !etag) return;
+    if (!window.confirm("撤销最近一次备份恢复，并恢复导入前的本机账本？")) return;
+    operation(async () => {
+      await acceptLedger(await api("backup/rollback", {
+        method: "POST", headers: { "If-Match": etag },
+      }));
+      notify("已恢复导入前的账本。");
+    }, message => notify(message, true));
+  });
 
   forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(`${days} 天`, String(days))));
   forecastHorizon.value = "30";

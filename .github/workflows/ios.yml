@@ -45,9 +45,12 @@ jobs:
           xcodebuild build \
             -project SubLedger.xcodeproj -scheme SubLedger -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/SubLedgerDerived" CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath "$RUNNER_TEMP/SubLedgerDerived" CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64'
 
           app="$RUNNER_TEMP/SubLedgerDerived/Build/Products/Debug-iphonesimulator/SubLedger.app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -verify_arch arm64 x86_64 "$app/$executable"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/SubLedger-simulator.zip"
 
       - name: Build an unsigned release archive
@@ -96,12 +99,16 @@ jobs:
   smoke:
     name: Launch on ${{ matrix.device }}
     needs: build
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        include:
+          - device: iPhone
+            runner: macos-26
+          - device: iPad
+            runner: macos-26-intel
 
     steps:
       - name: Download the simulator app

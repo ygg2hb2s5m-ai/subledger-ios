@@ -5,6 +5,7 @@ import UserNotifications
 final class LedgerStore: ObservableObject {
     @Published private(set) var snapshot = LedgerSnapshot()
     @Published private(set) var loadError: String?
+    @Published private(set) var importRecovery: LedgerImportRecovery?
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
 
@@ -20,9 +21,12 @@ final class LedgerStore: ObservableObject {
 
     func reload() {
         do {
-            snapshot = try storage.load()
+            let ledger = try storage.loadWithRecovery()
+            snapshot = ledger.snapshot
+            importRecovery = ledger.recovery
             loadError = nil
         } catch {
+            importRecovery = nil
             loadError = error.localizedDescription
         }
     }
@@ -56,9 +60,31 @@ final class LedgerStore: ObservableObject {
 
     func replaceWithBackup(_ backup: LedgerSnapshot, replacing expectedSnapshot: LedgerSnapshot?) throws {
         guard readableSnapshot == expectedSnapshot else { throw StoreError.changedSincePreview }
-        try storage.save(backup)
-        snapshot = backup
-        loadError = nil
+        do {
+            let recovery = try storage.restoreBackup(backup, replacing: expectedSnapshot)
+            snapshot = backup
+            importRecovery = recovery
+            loadError = nil
+        } catch {
+            reload()
+            refreshNotifications()
+            throw error
+        }
+        refreshNotifications()
+    }
+
+    func undoImport(_ id: UUID, replacing expectedSnapshot: LedgerSnapshot) throws {
+        guard importRecovery?.id == id, readableSnapshot == expectedSnapshot else {
+            throw StoreError.changedSincePreview
+        }
+        do {
+            snapshot = try storage.undoImport(id, replacing: expectedSnapshot)
+            importRecovery = nil
+        } catch {
+            reload()
+            refreshNotifications()
+            throw error
+        }
         refreshNotifications()
     }
 
@@ -79,8 +105,9 @@ final class LedgerStore: ObservableObject {
 
     private func apply(_ updated: LedgerSnapshot) throws {
         guard loadError == nil else { throw StoreError.unreadable }
-        try storage.save(updated)
+        try storage.save(updated, discardingRecovery: importRecovery?.id)
         snapshot = updated
+        importRecovery = nil
         refreshNotifications()
     }
 
@@ -91,7 +118,7 @@ final class LedgerStore: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .unreadable: return "账本无法读取。请在设置中重试，或导入备份恢复账本。"
-            case .changedSincePreview: return "确认前账本已发生变化。请重新打开备份查看最新数量。"
+            case .changedSincePreview: return "确认前账本已发生变化，请重新查看当前账本。"
             }
         }
     }

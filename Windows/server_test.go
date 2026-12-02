@@ -136,9 +136,20 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	if reply := performRequest(handler, "POST", "api/backup", "*", valid); reply.Code != 412 {
 		t.Fatalf("repeated recovery would overwrite recovered data: %d", reply.Code)
 	}
-	read, err := readLedgerFile(file)
+	read, _, err := readLedgerFile(file)
 	if err != nil || read.Budgets["CNY"].String() != "14" {
 		t.Fatalf("recovered ledger was not persisted: %+v %v", read, err)
+	}
+	archives, err := filepath.Glob(filepath.Join(directory, "ledger-unreadable-*.json"))
+	if err != nil || len(archives) != 1 {
+		t.Fatalf("original damaged file was not retained: %v %v", archives, err)
+	}
+	if raw, err := os.ReadFile(archives[0]); err != nil || string(raw) != "invalid backup" {
+		t.Fatalf("damaged file was not retained exactly: %q %v", raw, err)
+	}
+	status = performRequest(handler, "GET", "api/status", "", "")
+	if !strings.Contains(status.Body.String(), `"rollbackAvailable":false`) {
+		t.Fatalf("a damaged source must not be offered as an undo: %s", status.Body)
 	}
 }
 
@@ -172,6 +183,164 @@ func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	}
 	if raw, err := os.ReadFile(file); err != nil || string(raw) != existing {
 		t.Fatalf("preview altered the on-disk ledger: %q %v", raw, err)
+	}
+}
+
+func TestRestoreUndoRetainsThePreviousSnapshotAndWorksOnceAfterRestart(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	const original = `{"version":1,"budgets":{"CNY":41.5},"subscriptions":[]}`
+	if err := os.WriteFile(file, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	initialTag := performRequest(handler, "GET", "api/ledger", "", "").Header().Get("ETag")
+	imported := performRequest(handler, "POST", "api/backup", initialTag, iOSBackupFixture)
+	if imported.Code != 200 || imported.Header().Get(rollbackHeader) != "true" {
+		t.Fatalf("successful import did not offer undo: %d %s", imported.Code, imported.Body)
+	}
+	stale := performRequest(handler, "POST", "api/backup/rollback", initialTag, "")
+	if stale.Code != 412 {
+		t.Fatalf("released editor tab could undo the newer import: %d", stale.Code)
+	}
+	current := testHandler(directory, func() {})
+	status := performRequest(current, "GET", "api/status", "", "")
+	if !strings.Contains(status.Body.String(), `"rollbackAvailable":true`) {
+		t.Fatalf("undo availability was not persisted: %s", status.Body)
+	}
+	restartedTag := performRequest(current, "GET", "api/ledger", "", "").Header().Get("ETag")
+	undone := performRequest(current, "POST", "api/backup/rollback", restartedTag, "")
+	if undone.Code != 200 || undone.Header().Get(rollbackHeader) != "false" || undone.Header().Get("ETag") == restartedTag {
+		t.Fatalf("undo returned %d %s", undone.Code, undone.Body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != original {
+		t.Fatalf("the original file was not restored exactly: %q %v", raw, err)
+	}
+	if reply := performRequest(current, "POST", "api/backup/rollback", undone.Header().Get("ETag"), ""); reply.Code != 409 {
+		t.Fatalf("a second undo was offered: %d", reply.Code)
+	}
+	files, err := os.ReadDir(filepath.Join(directory, rollbackDirName))
+	if err != nil || len(files) != 0 {
+		t.Fatalf("undo retained inactive snapshots: %v %v", files, err)
+	}
+}
+
+func TestOrdinarySaveExpiresUndoEvenForIdenticalContents(t *testing.T) {
+	directory := t.TempDir()
+	handler := testHandler(directory, func() {})
+	initialTag := performRequest(handler, "GET", "api/ledger", "", "").Header().Get("ETag")
+	imported := performRequest(handler, "POST", "api/backup", initialTag, iOSBackupFixture)
+	if imported.Code != 200 || imported.Header().Get(rollbackHeader) != "true" {
+		t.Fatalf("import failed: %d %s", imported.Code, imported.Body)
+	}
+	const changed = `{"subscriptions":[],"budgets":{"CNY":32}}`
+	ordinary := performRequest(handler, "PUT", "api/ledger", imported.Header().Get("ETag"), changed)
+	if ordinary.Code != 200 || ordinary.Header().Get(rollbackHeader) != "false" {
+		t.Fatalf("saving after import did not expire undo: %d %s", ordinary.Code, ordinary.Body)
+	}
+	// Even if an inactive sidecar remained on disk after the successful save,
+	// recreating a previously imported snapshot must not reactivate it.
+	oldLedger, err := DecodeBackup(strings.NewReader(iOSBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldData, err := EncodeBackup(oldLedger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSidecar := filepath.Join(directory, rollbackDirName, "before-"+digestOf(oldData)+".json")
+	if err := os.WriteFile(oldSidecar, []byte(`{"version":1,"subscriptions":[],"budgets":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ordinary = performRequest(handler, "PUT", "api/ledger", ordinary.Header().Get("ETag"), imported.Body.String())
+	if ordinary.Code != 200 || ordinary.Header().Get(rollbackHeader) != "false" {
+		t.Fatalf("saving previously imported contents reactivated undo: %d %s", ordinary.Code, ordinary.Body)
+	}
+	current := testHandler(directory, func() {})
+	status := performRequest(current, "GET", "api/status", "", "")
+	if !strings.Contains(status.Body.String(), `"rollbackAvailable":false`) {
+		t.Fatalf("expired undo returned after restart: %s", status.Body)
+	}
+	initialTag = performRequest(current, "GET", "api/ledger", "", "").Header().Get("ETag")
+	imported = performRequest(current, "POST", "api/backup", initialTag, `{"version":1,"subscriptions":[],"budgets":{"CNY":9}}`)
+	if imported.Code != 200 || imported.Header().Get(rollbackHeader) != "true" {
+		t.Fatalf("second import failed: %d %s", imported.Code, imported.Body)
+	}
+	ordinary = performRequest(current, "PUT", "api/ledger", imported.Header().Get("ETag"), imported.Body.String())
+	if ordinary.Code != 200 || ordinary.Header().Get(rollbackHeader) != "false" {
+		t.Fatalf("identical ordinary save did not expire undo: %d %s", ordinary.Code, ordinary.Body)
+	}
+}
+
+func TestImportFailureKeepsEarlierUndoAndExternalChangesStopUndo(t *testing.T) {
+	directory := t.TempDir()
+	handler := testHandler(directory, func() {})
+	initialTag := performRequest(handler, "GET", "api/ledger", "", "").Header().Get("ETag")
+	imported := performRequest(handler, "POST", "api/backup", initialTag, iOSBackupFixture)
+	if imported.Code != 200 || imported.Header().Get(rollbackHeader) != "true" {
+		t.Fatalf("could not prepare original import: %d %s", imported.Code, imported.Body)
+	}
+	const replacement = `{"version":1,"subscriptions":[],"budgets":{"USD":15}}`
+	ledger, err := DecodeBackup(strings.NewReader(replacement))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory cannot be replaced by the atomic file operation on any host.
+	blocked := filepath.Join(directory, rollbackDirName, "before-"+digestOf(data)+".json")
+	if err := os.Mkdir(blocked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tag := imported.Header().Get("ETag")
+	if reply := performRequest(handler, "POST", "api/backup", tag, replacement); reply.Code != 500 {
+		t.Fatalf("import with unwritable undo returned %d", reply.Code)
+	}
+	current := performRequest(handler, "GET", "api/ledger", "", "")
+	if current.Header().Get("ETag") != tag || current.Header().Get(rollbackHeader) != "true" || current.Body.String() != imported.Body.String() {
+		t.Fatalf("failed import altered the current ledger or previous undo: %d %s", current.Code, current.Body)
+	}
+	file := filepath.Join(directory, "ledger.json")
+	if err := os.WriteFile(file, []byte(replacement), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if reply := performRequest(handler, "POST", "api/backup/rollback", tag, ""); reply.Code != 409 {
+		t.Fatalf("undo overwrote externally updated data: %d %s", reply.Code, reply.Body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != replacement {
+		t.Fatalf("external changes were not preserved: %q %v", raw, err)
+	}
+}
+
+func TestRollbackStorageLeavesAnUnrelatedLinkedDirectoryAlone(t *testing.T) {
+	directory, unrelated := t.TempDir(), t.TempDir()
+	if err := os.Symlink(unrelated, filepath.Join(directory, rollbackDirName)); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating a directory symbolic link requires Windows permission: %v", err)
+		}
+		t.Fatal(err)
+	}
+	original := []byte(`{"version":1,"subscriptions":[],"budgets":{}}`)
+	file := filepath.Join(unrelated, "before-"+digestOf(original)+".json")
+	if err := os.WriteFile(file, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "ledger.json"), original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	read := performRequest(handler, "GET", "api/ledger", "", "")
+	if read.Header().Get(rollbackHeader) != "false" {
+		t.Fatal("treated a linked external file as an undo")
+	}
+	updated := performRequest(handler, "PUT", "api/ledger", read.Header().Get("ETag"), `{"subscriptions":[],"budgets":{"CNY":3}}`)
+	if updated.Code != 200 {
+		t.Fatalf("unrelated linked directory blocked an ordinary edit: %d %s", updated.Code, updated.Body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != string(original) {
+		t.Fatalf("unrelated file was touched: %q %v", raw, err)
 	}
 }
 

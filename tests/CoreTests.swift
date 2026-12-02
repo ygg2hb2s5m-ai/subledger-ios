@@ -14,6 +14,7 @@ struct CoreTests {
         try monthCalendar()
         try inputValidation()
         try storageAndExport()
+        try importRecoveryLifecycle()
         print("Core tests passed")
     }
 
@@ -235,6 +236,56 @@ struct CoreTests {
         }
         try Data("not JSON".utf8).write(to: file, options: .atomic)
         try rejects { _ = try store.load() }
+    }
+
+    private static func importRecoveryLifecycle() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? manager.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("ledger.json")
+        let original = LedgerSnapshot(budgets: ["CNY": 90])
+        let imported = LedgerSnapshot(budgets: ["USD": 50])
+        let replacement = LedgerSnapshot(budgets: ["EUR": 40])
+        let storage = LedgerStorage(fileURL: file)
+        try storage.save(original)
+
+        guard let first = try storage.restoreBackup(imported, replacing: original) else {
+            throw Failure(message: "Import did not capture the previous valid ledger")
+        }
+        let reopened = LedgerStorage(fileURL: file)
+        let state = try reopened.loadWithRecovery()
+        try expect(state.snapshot == imported && state.recovery?.id == first.id && state.recovery?.snapshot == original,
+                   "The previous ledger remains available after reopening")
+        try rejects { _ = try storage.restoreBackup(replacement, replacing: original) }
+        try rejects { try storage.save(LedgerSnapshot(budgets: ["CNY": -1]), discardingRecovery: first.id) }
+        try expect(try reopened.loadWithRecovery().recovery?.id == first.id,
+                   "A stale import or failed edit preserves the available undo")
+
+        guard let latest = try storage.restoreBackup(replacement, replacing: imported) else {
+            throw Failure(message: "A subsequent import did not capture the prior ledger")
+        }
+        try expect(try manager.contentsOfDirectory(atPath: directory.path).count == 2,
+                   "A successful import removes the superseded recovery file")
+        try expect(try reopened.undoImport(latest.id, replacing: replacement) == imported,
+                   "Undo restores the ledger immediately before the latest import")
+        try expect(try reopened.loadWithRecovery().recovery == nil, "Undo is consumed across restarts")
+        try rejects { _ = try reopened.undoImport(latest.id, replacing: imported) }
+
+        let pending = try storage.restoreBackup(replacement, replacing: imported)
+        try storage.save(replacement, discardingRecovery: pending?.id)
+        try expect(try reopened.loadWithRecovery().recovery == nil, "Even an unchanged ordinary save expires undo")
+        try expect(try manager.contentsOfDirectory(atPath: directory.path) == ["ledger.json"],
+                   "Ordinary saves remove the discarded recovery file")
+
+        let corrupt = Data("{ unreadable original".utf8)
+        try corrupt.write(to: file, options: .atomic)
+        try expect(try storage.restoreBackup(original, replacing: nil) == nil,
+                   "A recovery import cannot offer undo into unreadable data")
+        let retained = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("ledger.json-unreadable-") }
+        try expect(retained.count == 1 && Data(contentsOf: retained[0]) == corrupt,
+                   "A recovery import retains the original unreadable bytes")
+        try expect(try reopened.load() == original, "The recovered ledger remains usable")
     }
 
     private static func calendar(_ zone: String) -> Calendar {
