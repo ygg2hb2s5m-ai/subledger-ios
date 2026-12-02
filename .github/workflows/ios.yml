@@ -1,4 +1,4 @@
-name: Apple platforms
+name: iOS and iPadOS
 
 on:
   push:
@@ -144,29 +144,3 @@ jobs:
           name: SubLedger-${{ matrix.device }}-screenshot
           path: ${{ runner.temp }}/subledger-screenshots
           if-no-files-found: warn
-
-  macos:
-    name: Build and launch the native macOS app
-    runs-on: macos-26
-    timeout-minutes: 25
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Build and verify a native macOS app
-        run: |
-          xcodebuild build \
-            -project SubLedger.xcodeproj -scheme SubLedgerMac -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/SubLedgerMac" \
-            CODE_SIGNING_ALLOWED=NO
-
-          app="$RUNNER_TEMP/SubLedgerMac/Build/Products/Debug/SubLedger.app"
-          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
-          xcrun vtool -show-build "$app/Contents/MacOS/$binary" | tee "$RUNNER_TEMP/subledger-macos-macho.txt"
-          awk '$1 == "platform" { platform = 1; if ($2 != "MACOS") invalid = 1 }
-            $1 == "minos" { minimum = 1; if ($2 != "13.0") invalid = 1 }
-            END { exit (!platform || !minimum || invalid) }' "$RUNNER_TEMP/subledger-macos-macho.txt"
-          codesign --force --sign - "$app"
-          codesign --verify --strict "$app"
-
-          python3 -u tests/app_smoke.py macos "$app"
