@@ -14,6 +14,7 @@ struct CoreTests {
         try monthCalendar()
         try iCalendarExport()
         try forecastCSVExport()
+        try forecastBoundariesAndRoundTrip()
         try inputValidation()
         try storageAndExport()
         try importRecoveryLifecycle()
@@ -210,6 +211,40 @@ struct CoreTests {
             "\"2024-02-29\",\"试用结束\",\"' \t＝账单，\"\"测试\"\"\",\"\",\"\"\r\n" +
             "\"2024-02-29\",\"预计扣费\",\"' \t＝账单，\"\"测试\"\"\",\"USD\",\"999999998.9999\"\r\n"
         try expect(text == expected, "Forecast CSV escapes values and formulas, omits private fields, and preserves exact amounts")
+    }
+
+    private static func forecastBoundariesAndRoundTrip() throws {
+        let california = calendar("America/Los_Angeles")
+        let start = day(2024, 2, 29, in: california)
+        let dates = [day(2024, 2, 28, in: california), start, day(2024, 5, 28, in: california), day(2024, 5, 29, in: california)]
+        let records = zip(["outside first", "first", "last", "outside last"], dates).map { name, date in
+            Subscription(name: name, amount: 12, cycle: .once, renewalDate: date, calendar: california)
+        }
+        let snapshot = LedgerSnapshot(subscriptions: records)
+        let ics = LedgerAnalytics.forecastICalendar(snapshot, startingOn: start, calendar: california)
+        let csv = LedgerAnalytics.forecastCSV(snapshot, startingOn: start, calendar: california)
+        let calendarText = String(decoding: ics, as: UTF8.self)
+        let datesInCalendar = calendarText.components(separatedBy: "\r\n").filter { $0.hasPrefix("DTSTART;VALUE=DATE:") }
+        try expect(datesInCalendar == ["DTSTART;VALUE=DATE:20240229", "DTSTART;VALUE=DATE:20240528"],
+                   "Calendar includes exactly the first and 90th local civil days across daylight saving")
+        let csvText = String(decoding: csv, as: UTF8.self)
+        try expect(csvText.contains("2024-02-29") && csvText.contains("2024-05-28") && !csvText.contains("outside"),
+                   "Forecast CSV uses the same inclusive 90-day window")
+
+        let utc = calendar("UTC")
+        let laterThatDay = day(2024, 2, 29, in: utc).addingTimeInterval(20 * 3_600)
+        let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(snapshot))
+        try expect(LedgerAnalytics.forecastICalendar(restored, startingOn: laterThatDay, calendar: utc) == ics &&
+                   LedgerAnalytics.forecastCSV(restored, startingOn: laterThatDay, calendar: utc) == csv,
+                   "Restored records re-export byte-for-byte from the same civil day in another time zone")
+
+        let lastSupportedDay = day(9999, 12, 31, in: utc)
+        let lastDayCharge = Subscription(name: "最终", amount: 0, cycle: .weekly, renewalDate: lastSupportedDay, calendar: utc)
+        let finalCalendar = LedgerAnalytics.forecastICalendar(LedgerSnapshot(subscriptions: [lastDayCharge]),
+                                                              startingOn: lastSupportedDay, calendar: utc)
+        let finalDates = String(decoding: finalCalendar, as: UTF8.self).components(separatedBy: "\r\n")
+            .filter { $0.hasPrefix("DTSTART;VALUE=DATE:") }
+        try expect(finalDates == ["DTSTART;VALUE=DATE:99991231"], "The export stays within four-digit RFC calendar years")
     }
 
     private static func inputValidation() throws {
