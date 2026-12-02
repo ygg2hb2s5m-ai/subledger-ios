@@ -163,6 +163,35 @@ struct LedgerDamagedOriginal {
     fileprivate let isCurrent: Bool
 }
 
+enum LedgerCheckpointRetention: Int, CaseIterable {
+    case seven = 7
+    case fifteen = 15
+    case thirty = 30
+    case ninety = 90
+}
+
+enum LedgerCheckpointKind: String {
+    case daily, manual, update
+}
+
+struct LedgerCheckpoint: Identifiable, Equatable {
+    let id: UUID
+    let createdAt: Date
+    let kind: LedgerCheckpointKind
+    let byteCount: Int
+}
+
+struct LedgerIntegrityReport {
+    let checkedAt: Date
+    let ledgerByteCount: Int?
+    let detachedPaymentCount: Int
+    let detachedReviewCount: Int
+    let detachedEventCount: Int
+    let invalidPaymentLinkCount: Int
+    let invalidEventLinkCount: Int
+    let unreadableCheckpointCount: Int
+}
+
 struct LedgerDiagnostics: Encodable {
     let appVersion: String?
     let appBuild: String?
@@ -187,8 +216,9 @@ struct LedgerDiagnostics: Encodable {
 }
 
 struct LedgerStorage {
-    private static let maximumBackupSize = 32 * 1_024 * 1_024
+    static let maximumBackupSize = 32 * 1_024 * 1_024
     private static let maximumStoredSize = maximumBackupSize + 128
+    private static let checkpointLock = NSLock()
     private let fileURL: URL?
 
     init(fileURL: URL? = nil) {
@@ -229,16 +259,18 @@ struct LedgerStorage {
         return data
     }
 
-    func save(_ snapshot: LedgerSnapshot, discardingRecovery id: UUID? = nil) throws {
+    func save(_ snapshot: LedgerSnapshot, discardingRecovery id: UUID? = nil,
+              checkpointRetention: LedgerCheckpointRetention = .fifteen) throws {
         let data = try Self.encodeBackup(snapshot)
         let url = try destination()
-        let manager = FileManager.default
-        try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try checkpointBeforeMigration(at: url, retaining: checkpointRetention)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         discardRecovery(id, nextTo: url)
     }
 
-    func restoreBackup(_ backup: LedgerSnapshot, replacing expected: LedgerSnapshot?) throws -> LedgerImportRecovery? {
+    func restoreBackup(_ backup: LedgerSnapshot, replacing expected: LedgerSnapshot?,
+                       checkpointRetention: LedgerCheckpointRetention = .fifteen) throws -> LedgerImportRecovery? {
         let url = try destination()
         let previous: StoredLedger?
         do {
@@ -249,6 +281,9 @@ struct LedgerStorage {
         guard previous?.snapshot == expected else { throw Self.changedSincePreview }
 
         let backupData = try Self.encodeBackup(backup)
+        if previous != nil {
+            try checkpointBeforeMigration(at: url, retaining: checkpointRetention)
+        }
         let recovery = previous.map { LedgerImportRecovery(id: UUID(), snapshot: $0.snapshot) }
         let manager = FileManager.default
         let directory = url.deletingLastPathComponent()
@@ -293,20 +328,224 @@ struct LedgerStorage {
         return recovery.snapshot
     }
 
+    func checkpoints() throws -> [LedgerCheckpoint] {
+        try withCheckpoints { directory in
+            try checkpointFiles(in: directory).map(\.checkpoint)
+        }
+    }
+
+    func createCheckpoint(retaining retention: LedgerCheckpointRetention, at date: Date = Date()) throws -> LedgerCheckpoint {
+        let url = try destination()
+        return try withCheckpoints { directory in
+            let source = try diskCheckpointData(at: url) ?? Self.encodeBackup(LedgerSnapshot())
+            let saved = try writeCheckpoint(source, kind: .manual, at: date, in: directory)
+            try pruneCheckpointFiles(in: directory, retaining: retention, keeping: [saved.id])
+            return saved
+        }
+    }
+
+    func checkpointOnStartup(automatic: Bool, retaining retention: LedgerCheckpointRetention,
+                             previousBuild: String?, currentBuild: String?, at date: Date = Date()) throws {
+        let url = try destination()
+        try withCheckpoints { directory in
+            guard let source = try diskCheckpointData(at: url) else { return }
+            let onDiskVersion = try JSONDecoder().decode(CheckpointVersion.self, from: source).version
+            let isUpgrade = previousBuild != nil && currentBuild != nil && previousBuild != currentBuild
+            let isMigration = onDiskVersion < LedgerSnapshot.formatVersion
+            guard automatic || isUpgrade || isMigration else { return }
+            let files = try checkpointFiles(in: directory)
+            var protected: Set<UUID> = []
+
+            if isUpgrade || isMigration {
+                let tag = isMigration ? migrationTag(onDiskVersion) : updateTag(previousBuild ?? "", currentBuild ?? "")
+                let checksum = isMigration ? CheckpointChecksum.hex(source) : nil
+                let matching = files.first { file in
+                    file.checkpoint.kind == .update && file.tag == tag && (checksum == nil || file.checksum == checksum)
+                        && (try? checkpointData(file)) != nil
+                }
+                let saved = try matching?.checkpoint ?? writeCheckpoint(source, kind: .update, tag: tag, at: date, in: directory)
+                protected.insert(saved.id)
+            }
+
+            if automatic {
+                let day = BillingDay(date, calendar: LedgerCalendar.current).isoString
+                let matching = files.contains { file in
+                    file.checkpoint.kind == .daily && file.tag == day && (try? checkpointData(file)) != nil
+                }
+                if !matching {
+                    let saved = try writeCheckpoint(source, kind: .daily, tag: day, at: date, in: directory)
+                    protected.insert(saved.id)
+                }
+            }
+            try pruneCheckpointFiles(in: directory, retaining: retention, keeping: protected)
+        }
+    }
+
+    func pruneCheckpoints(retaining retention: LedgerCheckpointRetention) throws {
+        try withCheckpoints { directory in
+            try pruneCheckpointFiles(in: directory, retaining: retention, keeping: [])
+        }
+    }
+
+    func checkpointSnapshot(_ checkpoint: LedgerCheckpoint) throws -> LedgerSnapshot {
+        try withCheckpoints { directory in
+            guard let file = try checkpointFiles(in: directory).first(where: { $0.checkpoint == checkpoint }) else {
+                throw LedgerIssue("此备份已不存在或发生变化，请刷新列表后再试。")
+            }
+            return try checkpointData(file)
+        }
+    }
+
+    func integrityReport(at date: Date = Date()) throws -> LedgerIntegrityReport {
+        let url = try destination()
+        let snapshot = try readLedger(at: url).snapshot
+        let ledgerByteCount = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        let subscriptions = Set(snapshot.subscriptions.map(\.id) + snapshot.recentlyDeleted.map(\.id))
+        let payments = Dictionary(uniqueKeysWithValues: snapshot.payments.map { ($0.id, $0.subscriptionID) })
+        let reviews = Dictionary(uniqueKeysWithValues: snapshot.billingReviews.map { ($0.id, $0.currencyCode) })
+        let linkedPayments = snapshot.payments.filter { payment in
+            guard let billingDate = payment.billingDate else { return false }
+            let day = BillingDay(billingDate, calendar: LedgerCalendar.current)
+            let key = "\(payment.subscriptionID.uuidString)-\(day.isoString)"
+            return reviews[key].map { $0 != payment.currencyCode } ?? false
+        }
+        let linkedEvents = snapshot.lifecycleEvents.filter { event in
+            guard let id = event.linkedPaymentID, let owner = payments[id] else { return false }
+            return owner != event.subscriptionID
+        }
+        let unreadable = try withCheckpoints { directory in
+            try checkpointFiles(in: directory).filter { (try? checkpointData($0)) == nil }.count
+        }
+        return LedgerIntegrityReport(
+            checkedAt: date,
+            ledgerByteCount: ledgerByteCount,
+            detachedPaymentCount: snapshot.payments.filter { !subscriptions.contains($0.subscriptionID) }.count,
+            detachedReviewCount: snapshot.billingReviews.filter { !subscriptions.contains($0.subscriptionID) }.count,
+            detachedEventCount: snapshot.lifecycleEvents.filter { !subscriptions.contains($0.subscriptionID) }.count,
+            invalidPaymentLinkCount: linkedPayments.count,
+            invalidEventLinkCount: linkedEvents.count,
+            unreadableCheckpointCount: unreadable
+        )
+    }
+
+    private func withCheckpoints<T>(_ action: (URL) throws -> T) throws -> T {
+        let ledger = try destination()
+        let directory = ledger.deletingLastPathComponent().appendingPathComponent("\(ledger.lastPathComponent)-checkpoints", isDirectory: true)
+        Self.checkpointLock.lock()
+        defer { Self.checkpointLock.unlock() }
+        return try action(directory)
+    }
+
+    private func diskCheckpointData(at url: URL) throws -> Data? {
+        do {
+            let data = try Self.readJSON(from: url, maximumSize: Self.maximumStoredSize)
+            _ = try Self.decodeStoredLedger(data)
+            // Keep the original format available before the first upgraded save.
+            return data
+        } catch where Self.isMissingFile(error) {
+            return nil
+        }
+    }
+
+    private func checkpointBeforeMigration(at url: URL, retaining retention: LedgerCheckpointRetention) throws {
+        let data: Data
+        do {
+            data = try Self.readJSON(from: url, maximumSize: Self.maximumStoredSize)
+        } catch where Self.isMissingFile(error) {
+            return
+        }
+        let version = try JSONDecoder().decode(CheckpointVersion.self, from: data).version
+        if version == LedgerSnapshot.formatVersion { return }
+        _ = try Self.decodeStoredLedger(data)
+        let tag = migrationTag(version)
+        let checksum = CheckpointChecksum.hex(data)
+        try withCheckpoints { directory in
+            let matching = try checkpointFiles(in: directory).first { file in
+                file.checkpoint.kind == .update && file.tag == tag && file.checksum == checksum
+                    && (try? checkpointData(file)) != nil
+            }
+            let saved = try matching?.checkpoint ?? writeCheckpoint(data, kind: .update, tag: tag, at: Date(), in: directory)
+            // A write can proceed once the prior bytes are recoverable, even if stale backups could not be pruned.
+            try? pruneCheckpointFiles(in: directory, retaining: retention, keeping: [saved.id])
+        }
+    }
+
+    private func migrationTag(_ version: Int) -> String {
+        updateTag("format:\(version)", "format:\(LedgerSnapshot.formatVersion)")
+    }
+
+    private func updateTag(_ previous: String, _ current: String) -> String {
+        CheckpointChecksum.hex(Data("\(previous)\u{0}\(current)".utf8))
+    }
+
+    private func checkpointFiles(in directory: URL) throws -> [CheckpointFile] {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: directory.path) else { return [] }
+        let properties = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard properties.isDirectory == true, properties.isSymbolicLink != true else {
+            throw LedgerIssue("备份目录不可用。")
+        }
+        let files = try manager.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+        return files.compactMap(CheckpointFile.init(url:)).sorted { left, right in
+            if left.checkpoint.createdAt != right.checkpoint.createdAt {
+                return left.checkpoint.createdAt > right.checkpoint.createdAt
+            }
+            return left.checkpoint.id.uuidString > right.checkpoint.id.uuidString
+        }
+    }
+
+    private func checkpointData(_ file: CheckpointFile) throws -> LedgerSnapshot {
+        guard Self.isReadableOriginal(file.url) else { throw LedgerIssue("此备份无法读取。") }
+        let data = try Self.readJSON(from: file.url, maximumSize: Self.maximumStoredSize)
+        guard CheckpointChecksum.hex(data) == file.checksum else {
+            throw LedgerIssue("备份校验失败，请选择其他版本。")
+        }
+        return try Self.decodeStoredLedger(data).snapshot
+    }
+
+    private func writeCheckpoint(_ data: Data, kind: LedgerCheckpointKind, tag: String = "-",
+                                 at date: Date, in directory: URL) throws -> LedgerCheckpoint {
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let properties = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard properties.isDirectory == true, properties.isSymbolicLink != true else {
+            throw LedgerIssue("备份目录不可用。")
+        }
+        let id = UUID()
+        let milliseconds = Int64((date.timeIntervalSince1970 * 1_000).rounded(.down))
+        let file = directory.appendingPathComponent("v1_\(milliseconds)_\(kind.rawValue)_\(id.uuidString)_\(CheckpointChecksum.hex(data))_\(tag).json")
+        try data.write(to: file, options: .atomic)
+        return LedgerCheckpoint(id: id, createdAt: Date(timeIntervalSince1970: Double(milliseconds) / 1_000),
+                                kind: kind, byteCount: data.count)
+    }
+
+    private func pruneCheckpointFiles(in directory: URL, retaining retention: LedgerCheckpointRetention,
+                                      keeping protected: Set<UUID>) throws {
+        let files = try checkpointFiles(in: directory)
+        let ordinary = files.filter { !protected.contains($0.checkpoint.id) }
+        for old in ordinary.dropFirst(retention.rawValue - protected.count) {
+            try FileManager.default.removeItem(at: old.url)
+        }
+    }
+
     private func readLedger(at url: URL) throws -> StoredLedger {
         let data: Data
         do {
             data = try Self.readJSON(from: url, maximumSize: Self.maximumStoredSize)
-        } catch {
-            let readError = error as NSError
-            let missingFile = (readError.domain == NSCocoaErrorDomain
-                               && [CocoaError.fileReadNoSuchFile.rawValue, CocoaError.fileNoSuchFile.rawValue]
-                                   .contains(readError.code))
-                || (readError.domain == NSPOSIXErrorDomain && readError.code == Int(POSIXErrorCode.ENOENT.rawValue))
-            if missingFile { return StoredLedger(snapshot: LedgerSnapshot(), recoveryID: nil) }
-            throw error
+        } catch where Self.isMissingFile(error) {
+            return StoredLedger(snapshot: LedgerSnapshot(), recoveryID: nil)
         }
         return try Self.decodeStoredLedger(data)
+    }
+
+    private static func isMissingFile(_ error: Error) -> Bool {
+        let failure = error as NSError
+        return (failure.domain == NSCocoaErrorDomain
+                && [CocoaError.fileReadNoSuchFile.rawValue, CocoaError.fileNoSuchFile.rawValue].contains(failure.code))
+            || (failure.domain == NSPOSIXErrorDomain && failure.code == Int(POSIXErrorCode.ENOENT.rawValue))
     }
 
     private static func decodeStoredLedger(_ data: Data) throws -> StoredLedger {
@@ -380,7 +619,7 @@ struct LedgerStorage {
         try decodeBackup(readJSON(from: url, maximumSize: maximumBackupSize))
     }
 
-    private static func readJSON(from url: URL, maximumSize: Int) throws -> Data {
+    static func readJSON(from url: URL, maximumSize: Int) throws -> Data {
         let properties = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard properties.isRegularFile == true else {
             throw LedgerIssue("请选择一个账本 JSON 文件。")
@@ -450,11 +689,20 @@ struct LedgerStorage {
             throw LedgerIssue("这个备份使用了其他版本的账本格式。")
         }
         let ids = Set(snapshot.subscriptions.map(\.id))
-        guard ids.count == snapshot.subscriptions.count else {
+        let deletedIDs = Set(snapshot.recentlyDeleted.map(\.id))
+        guard ids.count == snapshot.subscriptions.count, deletedIDs.count == snapshot.recentlyDeleted.count,
+              ids.isDisjoint(with: deletedIDs) else {
             throw LedgerIssue("备份含有重复的订阅记录。")
         }
         for record in snapshot.subscriptions {
             try LedgerValidation.validate(record)
+        }
+        for record in snapshot.recentlyDeleted {
+            guard record.hasValidDate else { throw LedgerIssue("备份含有无效的订阅删除日期。") }
+            try LedgerValidation.validate(record.subscription)
+        }
+        guard snapshot.actionCenter?.hasValidPreferences ?? true else {
+            throw LedgerIssue("备份含有无效的待办中心设置。")
         }
         let paymentIDs = Set(snapshot.payments.map(\.id))
         guard paymentIDs.count == snapshot.payments.count else {
@@ -482,6 +730,65 @@ struct LedgerStorage {
         guard size <= maximumSize else {
             throw LedgerIssue("账本文件超过 32 MB。")
         }
+    }
+}
+
+private struct CheckpointVersion: Decodable {
+    let version: Int
+}
+
+private struct CheckpointFile {
+    let checkpoint: LedgerCheckpoint
+    let url: URL
+    let checksum: String
+    let tag: String
+
+    init?(url: URL) {
+        guard url.pathExtension == "json" else { return nil }
+        let tokens = url.deletingPathExtension().lastPathComponent.split(separator: "_")
+        guard tokens.count == 6, tokens[0] == "v1", let milliseconds = Int64(tokens[1]),
+              let kind = LedgerCheckpointKind(rawValue: String(tokens[2])),
+              let id = UUID(uuidString: String(tokens[3])), CheckpointChecksum.isHex(tokens[4]),
+              let attributes = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              attributes.isRegularFile == true, attributes.isSymbolicLink != true, let bytes = attributes.fileSize else {
+            return nil
+        }
+        switch kind {
+        case .manual: guard tokens[5] == "-" else { return nil }
+        case .daily: guard BillingDay(isoString: String(tokens[5])) != nil else { return nil }
+        case .update: guard CheckpointChecksum.isHex(tokens[5]) else { return nil }
+        }
+        let date = Date(timeIntervalSince1970: Double(milliseconds) / 1_000)
+        checkpoint = LedgerCheckpoint(id: id, createdAt: date, kind: kind, byteCount: bytes)
+        self.url = url
+        checksum = String(tokens[4])
+        tag = String(tokens[5])
+    }
+}
+
+// CRC-32 detects an incomplete or accidentally changed local file. Password export uses authenticated encryption separately.
+private enum CheckpointChecksum {
+    private static let table: [UInt32] = (0..<256).map { index in
+        var entry = UInt32(index)
+        for _ in 0..<8 {
+            entry = (entry >> 1) ^ (entry & 1 == 1 ? 0xEDB8_8320 : 0)
+        }
+        return entry
+    }
+
+    static func hex(_ data: Data) -> String {
+        let value = data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> UInt32 in
+            var crc = UInt32.max
+            for byte in bytes {
+                crc = (crc >> 8) ^ table[Int((crc ^ UInt32(byte)) & 255)]
+            }
+            return ~crc
+        }
+        return String(format: "%08x", value)
+    }
+
+    static func isHex(_ key: Substring) -> Bool {
+        key.utf8.count == 8 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 }
 

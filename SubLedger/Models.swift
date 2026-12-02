@@ -103,7 +103,7 @@ enum LedgerCalendar {
 }
 
 // Billing dates are local calendar days and retain the same day when exported or moved across time zones.
-private struct BillingDay: Codable, Equatable {
+struct BillingDay: Codable, Equatable {
     let year: Int
     let month: Int
     let day: Int
@@ -113,6 +113,16 @@ private struct BillingDay: Codable, Equatable {
         year = components.era == 1 ? components.year ?? 0 : 0
         month = components.month ?? 0
         day = components.day ?? 0
+    }
+
+    init?(isoString: String) {
+        let parts = isoString.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].utf8.count == 4, parts[1].utf8.count == 2, parts[2].utf8.count == 2,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]) else { return nil }
+        self.year = year
+        self.month = month
+        self.day = day
+        guard self.isoString == isoString, isValid else { return nil }
     }
 
     func date(in calendar: Calendar) -> Date? {
@@ -320,6 +330,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     var renewalDateText: String { renewal.isoString }
     var trialEndDateText: String? { trialEnd?.isoString }
+    fileprivate var startDateText: String? { start?.isoString }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
@@ -596,6 +607,7 @@ struct LedgerBillingReview: Codable, Equatable, Identifiable {
 struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
         case created, edited, reviewed, paid, refund, tracking, archived, removed
+        case restored, priceChanged, planChanged, paymentMethodChanged, renewalChanged, lifecycleChanged
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -607,6 +619,12 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
             case .tracking: return "更新追踪设置"
             case .archived: return "更新归档状态"
             case .removed: return "删除本地订阅"
+            case .restored: return "恢复订阅"
+            case .priceChanged: return "调整订阅价格"
+            case .planChanged: return "修改订阅套餐"
+            case .paymentMethodChanged: return "更换支付方式"
+            case .renewalChanged: return "调整续费与提醒"
+            case .lifecycleChanged: return "更新订阅生命周期"
             }
         }
     }
@@ -666,27 +684,53 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
     }
 }
 
+struct LedgerDeletedSubscription: Codable, Equatable, Identifiable {
+    let subscription: Subscription
+    let deletedOn: String
+
+    var id: UUID { subscription.id }
+    var hasValidDate: Bool { BillingDay(isoString: deletedOn) != nil }
+
+    init(subscription: Subscription, deletedOn: String) {
+        self.subscription = subscription
+        self.deletedOn = deletedOn
+    }
+
+    init(subscription: Subscription, deletedOn date: Date, calendar: Calendar = LedgerCalendar.current) {
+        self.init(subscription: subscription, deletedOn: BillingDay(date, calendar: calendar).isoString)
+    }
+
+    func date(in calendar: Calendar = LedgerCalendar.current) -> Date? {
+        BillingDay(isoString: deletedOn)?.date(in: calendar)
+    }
+}
+
 struct LedgerSnapshot: Codable, Equatable {
-    static let formatVersion = 3
+    static let formatVersion = 4
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]
     var payments: [LedgerPayment]
     var billingReviews: [LedgerBillingReview]
     var lifecycleEvents: [LedgerLifecycleEvent]
+    var actionCenter: LedgerActionSettings?
+    var recentlyDeleted: [LedgerDeletedSubscription]
 
     private enum CodingKeys: String, CodingKey {
-        case version, subscriptions, budgets, payments, billingReviews, lifecycleEvents
+        case version, subscriptions, budgets, payments, billingReviews, lifecycleEvents, actionCenter, recentlyDeleted
     }
 
     init(subscriptions: [Subscription] = [], budgets: [String: Decimal] = [:], payments: [LedgerPayment] = [],
-         billingReviews: [LedgerBillingReview] = [], lifecycleEvents: [LedgerLifecycleEvent] = []) {
+         billingReviews: [LedgerBillingReview] = [], lifecycleEvents: [LedgerLifecycleEvent] = [],
+         actionCenter: LedgerActionSettings? = nil, recentlyDeleted: [LedgerDeletedSubscription] = []) {
         version = Self.formatVersion
         self.subscriptions = subscriptions
         self.budgets = budgets
         self.payments = payments
         self.billingReviews = billingReviews
         self.lifecycleEvents = lifecycleEvents
+        self.actionCenter = actionCenter
+        self.recentlyDeleted = recentlyDeleted
     }
 
     init(from decoder: Decoder) throws {
@@ -698,6 +742,8 @@ struct LedgerSnapshot: Codable, Equatable {
         payments = try values.decodeIfPresent([LedgerPayment].self, forKey: .payments) ?? []
         billingReviews = try values.decodeIfPresent([LedgerBillingReview].self, forKey: .billingReviews) ?? []
         lifecycleEvents = try values.decodeIfPresent([LedgerLifecycleEvent].self, forKey: .lifecycleEvents) ?? []
+        actionCenter = try values.decodeIfPresent(LedgerActionSettings.self, forKey: .actionCenter)
+        recentlyDeleted = try values.decodeIfPresent([LedgerDeletedSubscription].self, forKey: .recentlyDeleted) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -708,6 +754,8 @@ struct LedgerSnapshot: Codable, Equatable {
         if !payments.isEmpty { try values.encode(payments, forKey: .payments) }
         if !billingReviews.isEmpty { try values.encode(billingReviews, forKey: .billingReviews) }
         if !lifecycleEvents.isEmpty { try values.encode(lifecycleEvents, forKey: .lifecycleEvents) }
+        try values.encodeIfPresent(actionCenter, forKey: .actionCenter)
+        if !recentlyDeleted.isEmpty { try values.encode(recentlyDeleted, forKey: .recentlyDeleted) }
     }
 
     mutating func moveCard(_ id: UUID, to target: UUID) {
@@ -732,6 +780,7 @@ extension LedgerSnapshot {
         let timestamp = LedgerLifecycleEvent.timestamp(date)
         let oldSubscriptions = Dictionary(previous.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let subscriptionsByID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let previouslyDeleted = Set(previous.recentlyDeleted.map(\.id))
         let paymentNames = Dictionary((payments + previous.payments).map { ($0.subscriptionID, $0.subscriptionName) },
                                       uniquingKeysWith: { first, _ in first })
         var events: [LedgerLifecycleEvent] = []
@@ -747,7 +796,11 @@ extension LedgerSnapshot {
         for subscription in subscriptions {
             let id = subscription.id
             guard let old = oldSubscriptions[id] else {
-                record(id, .created, effectiveOn: subscription.startsOn, after: Self.lifecycleDescription(subscription))
+                if previouslyDeleted.contains(id) {
+                    record(id, .restored, before: "最近删除", after: Self.lifecycleDescription(subscription))
+                } else {
+                    record(id, .created, effectiveOn: subscription.startsOn, after: Self.lifecycleDescription(subscription))
+                }
                 continue
             }
             if old.isArchived != subscription.isArchived {
@@ -758,9 +811,14 @@ extension LedgerSnapshot {
                 record(id, .tracking, before: old.isTrackingPaused ? "追踪已暂停" : "追踪中",
                        after: subscription.isTrackingPaused ? "追踪已暂停" : "追踪中")
             }
-            if Self.withoutPresentation(old) != Self.withoutPresentation(subscription) {
-                record(id, .edited, effectiveOn: Self.changedEffectiveDate(from: old, to: subscription),
-                       before: Self.lifecycleDescription(old), after: Self.lifecycleDescription(subscription))
+            let changes = Self.subscriptionChanges(from: old, to: subscription)
+            if !changes.isEmpty {
+                let before = Self.lifecycleDescription(old)
+                let after = Self.lifecycleDescription(subscription)
+                for kind in changes {
+                    let effective = kind == .lifecycleChanged ? Self.changedEffectiveDate(from: old, to: subscription) : nil
+                    record(id, kind, effectiveOn: effective, before: before, after: after)
+                }
             }
         }
         for subscription in previous.subscriptions where subscriptionsByID[subscription.id] == nil {
@@ -793,13 +851,30 @@ extension LedgerSnapshot {
         lifecycleEvents.append(contentsOf: events)
     }
 
-    private static func withoutPresentation(_ subscription: Subscription) -> Subscription {
-        var entry = subscription
-        entry.archived = nil
-        entry.cardTheme = nil
-        entry.lifecycle?.trackingPaused = nil
-        if entry.lifecycle?.isEmpty == true { entry.lifecycle = nil }
-        return entry
+    private static func subscriptionChanges(from old: Subscription, to updated: Subscription) -> [LedgerLifecycleEvent.Kind] {
+        var changes: [LedgerLifecycleEvent.Kind] = []
+        if old.amount != updated.amount || old.currencyCode != updated.currencyCode { changes.append(.priceChanged) }
+        if old.planName != updated.planName { changes.append(.planChanged) }
+        if old.paymentMethod != updated.paymentMethod { changes.append(.paymentMethodChanged) }
+        if old.cycle != updated.cycle || old.renewalDateText != updated.renewalDateText || old.reminderDays != updated.reminderDays ||
+            old.renewalMode != updated.renewalMode {
+            changes.append(.renewalChanged)
+        }
+        if old.status != updated.status || old.startDateText != updated.startDateText || old.trialEndDateText != updated.trialEndDateText ||
+            serviceTerms(old.lifecycle) != serviceTerms(updated.lifecycle) {
+            changes.append(.lifecycleChanged)
+        }
+        if old.name != updated.name || old.category != updated.category || old.notes != updated.notes || old.managementURL != updated.managementURL {
+            changes.append(.edited)
+        }
+        return changes
+    }
+
+    private static func serviceTerms(_ lifecycle: SubscriptionLifecycle?) -> SubscriptionLifecycle? {
+        var terms = lifecycle
+        terms?.trackingPaused = nil
+        terms?.renewalMode = nil
+        return terms?.isEmpty == false ? terms : nil
     }
 
     private static func changedEffectiveDate(from old: Subscription, to updated: Subscription) -> Date? {
@@ -808,7 +883,7 @@ extension LedgerSnapshot {
         if before?.termination != after?.termination { return after?.terminatedOn }
         if before?.pause != after?.pause { return after?.pausedOn }
         if before?.resume != after?.resume { return after?.resumesOn }
-        if old.startsOn != updated.startsOn { return updated.startsOn }
+        if old.startDateText != updated.startDateText { return updated.startsOn }
         return nil
     }
 
@@ -818,7 +893,9 @@ extension LedgerSnapshot {
                       "\(subscription.currencyCode) \(NSDecimalNumber(decimal: subscription.amount).stringValue)"]
         if let plan = subscription.planName { fields.append(plan) }
         if let payment = subscription.paymentMethod { fields.append(payment) }
+        if let start = subscription.startDateText { fields.append("开始 \(start)") }
         if let trialEnd = subscription.trialEndDateText { fields.append("试用结束 \(trialEnd)") }
+        fields.append(subscription.reminderDays.map { "提前 \($0) 天提醒" } ?? "未设置提醒")
         if let entitlement = subscription.lifecycle?.entitlement { fields.append(entitlement.title) }
         if let life = subscription.lifecycle {
             if let verification = life.verification { fields.append(verification.title) }
@@ -945,6 +1022,12 @@ struct LedgerBillingSummary {
         fileprivate var settled: Bool {
             self == .paid || self == .skipped || self == .voided || self == .refunded || self == .partiallyRefunded
         }
+        fileprivate var isOpenReview: Bool {
+            switch self {
+            case .unconfirmed, .partiallyPaid, .failed, .retrying, .refundPending, .disputed: return true
+            default: return false
+            }
+        }
     }
 
     let state: State
@@ -954,6 +1037,18 @@ struct LedgerBillingSummary {
     let currencyCode: String
     let paid: Decimal
     let refunded: Decimal
+}
+
+struct LedgerExpectedBill: Identifiable {
+    let id: String
+    let subscription: Subscription
+    let date: Date
+    let summary: LedgerBillingSummary
+    let isScheduled: Bool
+
+    var amount: Decimal { summary.quotedAmount }
+    var currencyCode: String { summary.currencyCode }
+    var isExcludedFromForecast: Bool { !isScheduled || summary.review?.state.blocksProjection == true }
 }
 
 struct SubscriptionLifecycleState {
@@ -1155,13 +1250,19 @@ enum LedgerAnalytics {
         let through = calendar.startOfDay(for: today)
         let reviewID = LedgerBillingReview.identity(of: subscription.id, on: dueDay)
         let review = snapshot.billingReviews.first { $0.id == reviewID }
+        let linked = snapshot.payments.filter { $0.subscriptionID == subscription.id && $0.billingDay == dueDay }
+        return summarizeBill(for: subscription, on: dueDate, through: through, review: review, linked: linked, calendar: calendar)
+    }
+
+    private static func summarizeBill(for subscription: Subscription, on dueDate: Date, through asOf: Date,
+                                      review: LedgerBillingReview?, linked: [LedgerPayment], calendar: Calendar) -> LedgerBillingSummary {
         let currency = review?.currencyCode ?? subscription.currencyCode
         let quotedAmount = review?.amount ?? subscription.amount
         var paid: Decimal = 0
         var refunded: Decimal = 0
         var foundPayment = false
-        for payment in snapshot.payments where payment.subscriptionID == subscription.id && payment.billingDay == dueDay && payment.currencyCode == currency {
-            guard payment.transactionDate(in: calendar).map({ $0 <= through }) == true else { continue }
+        for payment in linked where payment.currencyCode == currency {
+            guard payment.transactionDate(in: calendar).map({ $0 <= asOf }) == true else { continue }
             if payment.kind == .paid {
                 foundPayment = true
                 paid += payment.amount
@@ -1183,7 +1284,7 @@ enum LedgerAnalytics {
             else if foundPayment && paid >= quotedAmount { state = .paid }
             else if review?.state == .retrying { state = .retrying }
             else if review?.state == .failed { state = .failed }
-            else { state = dueDate > through ? .notDue : .unconfirmed }
+            else { state = dueDate > asOf ? .notDue : .unconfirmed }
         }
         return LedgerBillingSummary(state: state, review: review, dueDate: dueDate, quotedAmount: quotedAmount,
                                     currencyCode: currency, paid: paid, refunded: refunded)
@@ -1193,6 +1294,61 @@ enum LedgerAnalytics {
                                     asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
         let bill = billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar)
         return bill.state.settled || (bill.paid > 0 && bill.paid >= bill.quotedAmount)
+    }
+
+    // Derived bills can be rebuilt from the same civil dates without adding payment or review records.
+    static func expectedBills(_ snapshot: LedgerSnapshot, from start: Date, through end: Date,
+                              asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> [LedgerExpectedBill] {
+        buildExpectedBills(snapshot, from: start, through: end, asOf: asOf, includeEarlierOpenReviews: false, calendar: calendar)
+    }
+
+    static func backfilledBills(_ snapshot: LedgerSnapshot, asOf: Date = Date(), lookbackDays: Int = 365,
+                                calendar: Calendar = LedgerCalendar.current) -> [LedgerExpectedBill] {
+        let today = calendar.startOfDay(for: asOf)
+        let days = min(366, max(1, lookbackDays))
+        guard let start = calendar.date(byAdding: .day, value: 1 - days, to: today) else { return [] }
+        return buildExpectedBills(snapshot, from: start, through: today, asOf: today, includeEarlierOpenReviews: true, calendar: calendar)
+    }
+
+    private static func buildExpectedBills(_ snapshot: LedgerSnapshot, from start: Date, through end: Date, asOf: Date,
+                                           includeEarlierOpenReviews: Bool, calendar: Calendar) -> [LedgerExpectedBill] {
+        let firstDay = calendar.startOfDay(for: start)
+        let lastDay = calendar.startOfDay(for: end)
+        let today = calendar.startOfDay(for: asOf)
+        guard firstDay <= lastDay else { return [] }
+
+        let subscriptions = Dictionary(snapshot.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var linked: [String: [LedgerPayment]] = [:]
+        for payment in snapshot.payments {
+            guard let day = payment.billingDay else { continue }
+            linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
+        }
+
+        func bill(for subscription: Subscription, date: Date, id: String, scheduled: Bool) -> LedgerExpectedBill {
+            let summary = summarizeBill(for: subscription, on: date, through: today, review: reviews[id],
+                                        linked: linked[id] ?? [], calendar: calendar)
+            return LedgerExpectedBill(id: id, subscription: subscription, date: date, summary: summary, isScheduled: scheduled)
+        }
+
+        var bills: [String: LedgerExpectedBill] = [:]
+        for subscription in snapshot.subscriptions {
+            for date in subscription.renewalDates(from: firstDay, through: lastDay, calendar: calendar) {
+                let id = reviewID(for: subscription, on: date, calendar: calendar)
+                bills[id] = bill(for: subscription, date: date, id: id, scheduled: true)
+            }
+        }
+        for review in reviews.values where bills[review.id] == nil {
+            guard let subscription = subscriptions[review.subscriptionID], let date = review.dueDay.date(in: calendar),
+                  date <= lastDay, date >= firstDay || includeEarlierOpenReviews else { continue }
+            let reviewed = bill(for: subscription, date: date, id: review.id, scheduled: false)
+            if date >= firstDay || reviewed.summary.state.isOpenReview { bills[review.id] = reviewed }
+        }
+
+        return bills.values.sorted { left, right in
+            if left.date != right.date { return left.date < right.date }
+            return left.id < right.id
+        }
     }
 
     static func lifecycleState(for subscription: Subscription, in snapshot: LedgerSnapshot, on date: Date = Date(),

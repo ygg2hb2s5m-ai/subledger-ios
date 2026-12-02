@@ -6,6 +6,8 @@ struct FinanceOverviewView: View {
     let onTimeline: () -> Void
     let onAdd: () -> Void
     var onPayments: (() -> Void)? = nil
+    var onActions: (() -> Void)? = nil
+    var actionBackupIssue: String? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.scenePhase) private var scenePhase
@@ -46,6 +48,10 @@ struct FinanceOverviewView: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(currencies: options, currency: currency)
 
+                if let onActions = onActions {
+                    actionLink(calendar: calendar, action: onActions)
+                }
+
                 if let currency = currency,
                    let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: calendar) {
                     overview(report, currency: currency, calendar: calendar, wide: wide)
@@ -66,6 +72,34 @@ struct FinanceOverviewView: View {
             .padding(.bottom, 36)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func actionLink(calendar: Calendar, action: @escaping () -> Void) -> some View {
+        let overview = LedgerActions.overview(snapshot, settings: snapshot.actionCenter ?? LedgerActionSettings(),
+                                             backupIssue: actionBackupIssue, on: today, calendar: calendar)
+        return Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: "list.bullet.rectangle")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("待办中心").font(.headline)
+                    Text(overview.visibleCount == 0 ? "暂无未处理事项" : "待处理 \(overview.pendingCount) 项 · 即将发生 \(overview.upcoming.count) 项")
+                        .font(.subheadline)
+                        .foregroundColor(LedgerPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(LedgerPalette.muted)
+                    .accessibilityHidden(true)
+            }
+            .financePanel()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private func header(currencies: [String], currency: String?) -> some View {

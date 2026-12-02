@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	backupVersion = 3
+	backupVersion = 4
 	maxLedgerSize = 32 * 1024 * 1024
 	amountScale   = 10_000
 	maxAmount     = 999_999_999 * amountScale
@@ -193,12 +193,15 @@ func (record *Subscription) UnmarshalJSON(data []byte) error {
 }
 
 type Ledger struct {
-	Subscriptions   []Subscription    `json:"subscriptions"`
-	Budgets         map[string]Amount `json:"budgets"`
-	Payments        []Payment         `json:"payments,omitempty"`
-	BillingReviews  []BillingReview   `json:"billingReviews,omitempty"`
-	LifecycleEvents []LifecycleEvent  `json:"lifecycleEvents,omitempty"`
+	Subscriptions   []Subscription        `json:"subscriptions"`
+	Budgets         map[string]Amount     `json:"budgets"`
+	Payments        []Payment             `json:"payments,omitempty"`
+	BillingReviews  []BillingReview       `json:"billingReviews,omitempty"`
+	LifecycleEvents []LifecycleEvent      `json:"lifecycleEvents,omitempty"`
+	ActionCenter    *LocalActionSettings  `json:"actionCenter,omitempty"`
+	RecentlyDeleted []DeletedSubscription `json:"recentlyDeleted,omitempty"`
 	changeReason    *string
+	purgeDeletedID  string
 }
 
 type PaymentKind string
@@ -284,12 +287,18 @@ type LifecycleEvent struct {
 }
 
 func prepareLedgerUpdate(previous, updated Ledger, recordedAt time.Time) (Ledger, error) {
+	updated.Subscriptions = slices.Clone(updated.Subscriptions)
 	if updated.Payments == nil {
 		updated.Payments = previous.Payments
 	}
 	if updated.BillingReviews == nil {
 		updated.BillingReviews = previous.BillingReviews
 	}
+	if updated.ActionCenter == nil {
+		updated.ActionCenter = previous.ActionCenter
+	}
+	updated.RecentlyDeleted = reconcileDeleted(previous, updated, billingDay(recordedAt))
+	updated.purgeDeletedID = ""
 	changes := ledgerChanges{names: make(map[string]string, len(previous.Subscriptions)+len(updated.Subscriptions))}
 	for _, record := range previous.Subscriptions {
 		changes.names[strings.ToUpper(record.ID)] = record.Name
@@ -297,7 +306,7 @@ func prepareLedgerUpdate(previous, updated Ledger, recordedAt time.Time) (Ledger
 	for _, record := range updated.Subscriptions {
 		changes.names[strings.ToUpper(record.ID)] = record.Name
 	}
-	changes.subscriptions(previous.Subscriptions, updated.Subscriptions)
+	changes.subscriptions(previous.Subscriptions, updated.Subscriptions, previous.RecentlyDeleted)
 	// A reason accompanies subscription changes only. Reviews and payments have their own notes.
 	if updated.changeReason != nil {
 		for index := range changes.events {
@@ -340,10 +349,14 @@ func (changes *ledgerChanges) add(event LifecycleEvent) {
 	changes.events = append(changes.events, event)
 }
 
-func (changes *ledgerChanges) subscriptions(previous, updated []Subscription) {
+func (changes *ledgerChanges) subscriptions(previous, updated []Subscription, deleted []DeletedSubscription) {
 	old := make(map[string]Subscription, len(previous))
 	for _, record := range previous {
 		old[strings.ToUpper(record.ID)] = record
+	}
+	recoverable := make(map[string]bool, len(deleted))
+	for _, record := range deleted {
+		recoverable[strings.ToUpper(record.Subscription.ID)] = true
 	}
 	for index, record := range updated {
 		key := strings.ToUpper(record.ID)
@@ -351,7 +364,12 @@ func (changes *ledgerChanges) subscriptions(previous, updated []Subscription) {
 		delete(old, key)
 		if !found {
 			summary := record.historySummary()
-			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "created", EffectiveOn: record.StartsOn, After: &summary})
+			kind := "created"
+			effective := record.StartsOn
+			if recoverable[key] {
+				kind, effective = "restored", nil
+			}
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: kind, EffectiveOn: effective, After: &summary})
 			continue
 		}
 		if record.Lifecycle == nil {
@@ -375,7 +393,9 @@ func (changes *ledgerChanges) subscriptions(previous, updated []Subscription) {
 		}
 		if !reflect.DeepEqual(before.withoutTracking(), record.withoutTracking()) {
 			from, to := before.historySummary(), record.historySummary()
-			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "edited", Before: &from, After: &to})
+			for _, kind := range subscriptionChangeKinds(before, record) {
+				changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: kind, Before: &from, After: &to})
+			}
 		}
 	}
 	for _, record := range previous {
@@ -950,6 +970,14 @@ func (ledger Ledger) validate() error {
 		}
 		identifiers[key] = struct{}{}
 	}
+	if err := validateDeleted(ledger.RecentlyDeleted, identifiers); err != nil {
+		return err
+	}
+	if ledger.ActionCenter != nil {
+		if err := ledger.ActionCenter.validate(); err != nil {
+			return err
+		}
+	}
 	for currency, amount := range ledger.Budgets {
 		if !validCurrency(currency) {
 			return errors.New("请选择有效的预算币种。")
@@ -1119,7 +1147,8 @@ func (event LifecycleEvent) validate() error {
 		(event.LinkedPaymentID != nil && !validIdentifier(*event.LinkedPaymentID)) {
 		return errors.New("订阅历史的记录编号或订阅名称无效。")
 	}
-	if !slices.Contains([]string{"created", "edited", "reviewed", "paid", "refund", "tracking", "archived", "removed"}, event.Kind) ||
+	if !slices.Contains([]string{"created", "edited", "reviewed", "paid", "refund", "tracking", "archived", "removed",
+		"restored", "priceChanged", "planChanged", "paymentMethodChanged", "renewalChanged", "lifecycleChanged"}, event.Kind) ||
 		(event.Source != "user" && event.Source != "imported") {
 		return errors.New("订阅历史的事件类型或来源无效。")
 	}

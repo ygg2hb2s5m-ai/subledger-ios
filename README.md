@@ -1,6 +1,6 @@
 # 订阅账本 · SubLedger
 
-订阅账本 1.7.0 在 iPhone、iPad、Mac 和 Windows 上集中管理 App Store、网站与其他渠道的订阅。首页按原币种查看已记录的实际支出、预计扣费和月均成本，卡片页管理每笔订阅及其生命周期。
+订阅账本 1.8.0 在 iPhone、iPad、Mac 和 Windows 上离线管理 App Store、网站和其他渠道的订阅。首页按原币种查看实际支出、预计扣费和月均成本。
 
 - 在「订阅卡片」添加和搜索订阅，可选择紧凑、标准或舒展的堆叠密度。点开卡片查看详情、费用分析、支付历史与生命周期，关闭时返回原来的浏览位置。卡片主题独立于订阅分类。
 - 在自定义排序下拖动卡片可预览排列，放下后保存顺序。也可在卡片菜单或使用辅助操作上移、下移。归档后的预算、日历和提醒仍按订阅本身计算。单独暂停追踪可停发提醒，保留扣费预测和历史。
@@ -16,6 +16,8 @@
 - 在系统订阅页管理 App Store 订阅，或前往相应服务商管理其他渠道的订阅。
 - 在设置导出未来 90 天的预计扣费和试用到期，可选 iCalendar 或 CSV。日历文件是导出当时的快照，账本变更后可重新导出。
 - 通过 JSON 备份及恢复订阅。导入前可比较两份账本的记录数量，并查看备份的状态和币种分布。导入后可在账本再次修改前撤销。文件无法读取时，可以先保存原始文件以便排查。
+- 在「数据与备份」查看本机完整性、手动快照和每日首次打开时生成的快照。可保留最近 7、15、30 或 90 个版本。外部备份可使用独立密码加密。删除的订阅卡片可在 30 天内恢复。
+- 在「续费日历」打开「预计账单」查看历史和未来账单。概览中的「待办中心」汇总试用结束、支付异常、待核对、预算及备份问题，可稍后处理、忽略或调整生成规则。
 
 订阅记录由用户录入或通过账本备份导入。实际扣款、变更及取消由 Apple 或相应服务商处理。Apple 的交易接口以调用方应用的内购为范围。 [Apple 订阅管理](https://support.apple.com/zh-cn/118428) · [StoreKit 交易接口](https://developer.apple.com/documentation/storekit/transaction)
 
@@ -28,7 +30,7 @@
 
 账本保存在 `%LOCALAPPDATA%\SubLedger\ledger.json`。在应用内导出 JSON 备份，可手动迁移至另一台 Windows 电脑、iPhone 或 iPad。
 
-JSON 备份会保留卡片顺序、主题、归档标记、支付历史、生命周期事件和账单核对记录。1.7.0 可读取 v1、v2 和 v3 账本，保存与导出使用 v3。请用 1.7.0 或更新版本编辑含主题的备份。
+1.8.0 可读取 v1–v4 账本，保存与导出使用 v4。备份包含主题、排序、支付历史、账单核对、生命周期、最近删除和待办规则。本机显示偏好单独保存。可以选择将加密备份导出到另一台设备或移动硬盘。
 
 Windows 版可以在项目的 `Windows/` 目录用 Go 构建。`go test ./...` 运行测试，`go build -trimpath -o SubLedger.exe .` 生成程序。
 
@@ -44,7 +46,7 @@ Windows 版可以在项目的 `Windows/` 目录用 Go 构建。`go test ./...` �
 在 macOS 13 或更新版本上，可以选择 `SubLedgerMac` scheme 构建并运行原生 Mac 版。宽窗口可同时打开侧边栏、卡片区和详情检查器。使用 `⌘1` 至 `⌘5` 切换页面，使用 `⇧⌘N` 新增订阅。
 
 ```sh
-swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```

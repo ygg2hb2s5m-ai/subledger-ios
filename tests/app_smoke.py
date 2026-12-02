@@ -160,6 +160,9 @@ def smoke_routes(subscription_id, detail_presentation):
             'route': 'detail', 'presentation': detail_presentation, 'subscriptionID': subscription_id,
         }),
         ('-lifecycle', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
+        ('-actions', ['--actions-smoke'], {'route': 'actions'}),
+        ('-bills', ['--bills-smoke'], {'route': 'bills'}),
+        ('-backup', ['--backup-smoke'], {'route': 'backup'}),
     ]
 
 

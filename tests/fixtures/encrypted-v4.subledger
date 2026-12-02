@@ -1,0 +1,9 @@
+{
+  "format": "subledger-encrypted-backup",
+  "version": 1,
+  "kdf": "pbkdf2-sha256",
+  "iterations": 600000,
+  "salt": "AAECAwQFBgcICQoLDA0ODw==",
+  "nonce": "EBESExQVFhcYGRob",
+  "ciphertext": "H4bUQ5NfLNlp1eaSrsAhSclVabDRjEtyzjgz3IWCUhHPtuL2aIZ/yIbnfdCnOBCpIqpQdOd6wh8kETdsdrSo4oDfpmFCWR797LaWWsK5+mg8umC5oMluC9Fj81g0NAFrhJlcO+oLwavOHMkaNNWFo214eAf7YbaZa+QiV6JKisBWVNFr3odAwD7w4K0="
+}

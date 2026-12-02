@@ -6,6 +6,7 @@ struct BillingCalendarView: View {
     let onEdit: (Subscription) -> Void
     let onAdd: (Date) -> Void
     var onReview: ((Subscription, Date) -> Void)? = nil
+    var onBills: (() -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.scenePhase) private var scenePhase
@@ -97,6 +98,16 @@ struct BillingCalendarView: View {
     @ViewBuilder private var filterMenus: some View {
         LedgerFilterMenu(title: "币种", values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
         LedgerFilterMenu(title: "事项", values: [.charge, .trialEnd], selected: $selectedKind, titleForValue: eventTitle)
+        if let onBills = onBills {
+            Button(action: onBills) {
+                Label("预计账单", systemImage: "doc.plaintext")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .foregroundColor(LedgerPalette.accent)
+        }
     }
 
     private var header: some View {

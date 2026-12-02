@@ -22,6 +22,8 @@ struct CoreTests {
         try paymentsAndFinanceOverview()
         try lifecycleProjections()
         try occurrenceReviewsAndTimeline()
+        try expectedBillBackfill()
+        try versionFourRecycleAndTimeline()
         try importRecoveryLifecycle()
         print("Core tests passed")
     }
@@ -366,11 +368,11 @@ struct CoreTests {
 
         let backup = try LedgerStorage.encodeBackup(snapshot)
         let restored = try LedgerStorage.decodeBackup(backup)
-        try expect(restored == snapshot && restored.version == 3 && restored.subscriptions.map(\.id) == [monthly.id, yearly.id, once.id],
-                   "Version three round-trips metadata, transactions, detached references and deck order")
+        try expect(restored == snapshot && restored.version == LedgerSnapshot.formatVersion && restored.subscriptions.map(\.id) == [monthly.id, yearly.id, once.id],
+                   "Current backups round-trip metadata, transactions, detached references and deck order")
         let old = Data(#"{"version":1,"subscriptions":[],"budgets":{}}"#.utf8)
         let migrated = try LedgerStorage.decodeBackup(old)
-        try expect(migrated == LedgerSnapshot() && migrated.version == 3 && migrated.payments.isEmpty,
+        try expect(migrated == LedgerSnapshot() && migrated.version == LedgerSnapshot.formatVersion && migrated.payments.isEmpty,
                    "Legacy backups normalize to the current format without inferred payments")
         let minimal = String(decoding: try LedgerStorage.encodeBackup(migrated), as: UTF8.self)
         try expect(!minimal.contains("\"payments\""), "An empty payment list remains optional in portable data")
@@ -466,8 +468,8 @@ struct CoreTests {
 
         let old = Data(#"{"version":2,"subscriptions":[],"budgets":{}}"#.utf8)
         let restored = try LedgerStorage.decodeBackup(old)
-        try expect(restored.version == 3 && restored.billingReviews.isEmpty && restored.lifecycleEvents.isEmpty,
-                   "V2 inputs normalize to v3 without inventing reviews or events")
+        try expect(restored.version == LedgerSnapshot.formatVersion && restored.billingReviews.isEmpty && restored.lifecycleEvents.isEmpty,
+                   "V2 inputs normalize without inventing reviews or events")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {
@@ -546,6 +548,91 @@ struct CoreTests {
         try rejects { try LedgerValidation.validate(invalidReview) }
     }
 
+    private static func expectedBillBackfill() throws {
+        let utc = calendar("UTC")
+        let jan31 = day(2024, 1, 31, in: utc)
+        let feb29 = day(2024, 2, 29, in: utc)
+        let mar31 = day(2024, 3, 31, in: utc)
+        let apr30 = day(2024, 4, 30, in: utc)
+        let oldDay = day(2023, 11, 30, in: utc)
+        let subscription = Subscription(name: "月末计划", amount: 20, currencyCode: "USD", renewalDate: jan31, calendar: utc)
+        let skipped = LedgerBillingReview(subscriptionID: subscription.id, date: feb29, amount: 15, currencyCode: "USD", state: .skipped, calendar: utc)
+        let oldReview = LedgerBillingReview(subscriptionID: subscription.id, date: oldDay, amount: 14, currencyCode: "USD", state: .failed, calendar: utc)
+        let payment = LedgerPayment(subscriptionID: subscription.id, subscriptionName: subscription.name, date: apr30,
+                                    amount: 20, currencyCode: "USD", billingDate: mar31, calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [subscription], payments: [payment], billingReviews: [skipped, oldReview])
+        let bills = LedgerAnalytics.expectedBills(snapshot, from: feb29, through: apr30, asOf: mar31, calendar: utc)
+        try expect(bills.map(\.date) == [feb29, mar31, apr30] && Set(bills.map(\.id)).count == bills.count,
+                   "Each anchored civil occurrence has one stable identity")
+        try expect(bills[0].id == skipped.id && bills[0].isExcludedFromForecast && bills[0].amount == 15 && bills[0].summary.state == .skipped,
+                   "A reviewed occurrence uses the historic quote and remains visible outside the forecast")
+        try expect(bills[1].summary.state == .unconfirmed && bills[1].summary.paid == 0 && bills[2].summary.state == .notDue,
+                   "Rebuilding historical bills never assumes that time alone or a future transaction settles them")
+        try expect(LedgerAnalytics.renewals(snapshot, from: feb29, through: apr30, calendar: utc).map(\.date) == [mar31, apr30],
+                   "Ordinary forecast continues to exclude skipped bills")
+
+        let backfilled = LedgerAnalytics.backfilledBills(snapshot, asOf: apr30, lookbackDays: 8, calendar: utc)
+        try expect(backfilled.map(\.date) == [oldDay, apr30] && !backfilled[0].isScheduled && backfilled[0].summary.state == .failed,
+                   "Backfill includes an unresolved explicit review outside the scheduling horizon")
+        let california = calendar("America/Los_Angeles")
+        let repeated = LedgerAnalytics.backfilledBills(snapshot, asOf: day(2024, 4, 30, in: california), lookbackDays: 8, calendar: california)
+        try expect(repeated.map(\.id) == backfilled.map(\.id) && snapshot.payments == [payment],
+                   "Repeated reconstruction and time-zone changes do not duplicate rows or add actual payments")
+
+        var settled = snapshot
+        settled.payments.append(LedgerPayment(subscriptionID: subscription.id, subscriptionName: subscription.name, date: oldDay,
+                                             amount: 14, currencyCode: "USD", billingDate: oldDay, calendar: utc))
+        let settledIDs = LedgerAnalytics.backfilledBills(settled, asOf: apr30, lookbackDays: 8, calendar: utc).map(\.id)
+        try expect(!settledIDs.contains(oldReview.id), "A stale old failure with a linked full payment leaves the unresolved backfill")
+    }
+
+    private static func versionFourRecycleAndTimeline() throws {
+        let utc = calendar("UTC")
+        let date = day(2024, 2, 29, in: utc)
+        let original = Subscription(name: "电影订阅", amount: 10, renewalDate: date, planName: "个人", paymentMethod: "已存卡 A", calendar: utc)
+        let payment = LedgerPayment(subscriptionID: original.id, subscriptionName: original.name, date: date, amount: 10, currencyCode: "CNY", calendar: utc)
+        let old = LedgerSnapshot(subscriptions: [original], payments: [payment])
+        var edited = old
+        edited.subscriptions[0].amount = 12
+        edited.subscriptions[0].planName = "家庭"
+        edited.subscriptions[0].paymentMethod = "已存卡 B"
+        edited.subscriptions[0].reminderDays = 5
+        edited.subscriptions[0].status = .paused
+        edited.appendLifecycleEvents(from: old, on: date, reason: "确认现有套餐变更")
+        try expect(edited.lifecycleEvents.map(\.kind) == [.priceChanged, .planChanged, .paymentMethodChanged, .renewalChanged, .lifecycleChanged],
+                   "Distinct edits produce distinguishable timeline events with independent provenance")
+        try expect(edited.lifecycleEvents.allSatisfy { $0.before != $0.after && $0.note == "确认现有套餐变更" },
+                   "Timeline retains prior and revised values with the actual editing reason")
+
+        let deletion = LedgerDeletedSubscription(subscription: edited.subscriptions[0], deletedOn: date, calendar: utc)
+        let shanghai = calendar("Asia/Shanghai")
+        try expect(deletion.id == original.id && deletion.deletedOn == "2024-02-29" && deletion.date(in: shanghai) == day(2024, 2, 29, in: shanghai),
+                   "Recently deleted entries use the same UUID and civil date across time zones")
+        try expect(!LedgerDeletedSubscription(subscription: original, deletedOn: "2023-02-29").hasValidDate &&
+                   !LedgerDeletedSubscription(subscription: original, deletedOn: "2024-2-9").hasValidDate,
+                   "Recycle dates reject impossible and noncanonical ISO days")
+
+        var deleted = edited
+        deleted.subscriptions.removeAll()
+        deleted.recentlyDeleted = [deletion]
+        deleted.actionCenter = LedgerActionSettings(disabledKinds: ["missingDetails"])
+        deleted.appendLifecycleEvents(from: edited, on: date)
+        let backup = try LedgerStorage.encodeBackup(deleted)
+        let reopened = try LedgerStorage.decodeBackup(backup)
+        try expect(reopened == deleted && reopened.version == 4 && reopened.lifecycleEvents.last?.kind == .removed,
+                   "Version four retains recyclable subscription fields, action preferences and financial history")
+        var restored = reopened
+        restored.subscriptions = [deletion.subscription]
+        restored.recentlyDeleted.removeAll()
+        restored.appendLifecycleEvents(from: reopened, on: date)
+        try expect(restored.lifecycleEvents.last?.kind == .restored && restored.payments == [payment],
+                   "Undoing deletion restores the same subscription and writes truthful restore history")
+        let prior = Data(#"{"version":3,"subscriptions":[],"budgets":{}}"#.utf8)
+        let migrated = try LedgerStorage.decodeBackup(prior)
+        try expect(migrated.version == 4 && migrated.recentlyDeleted.isEmpty && migrated.actionCenter == nil,
+                   "V3 remains readable with no invented preferences or deletions")
+    }
+
     private static func inputValidation() throws {
         let us = Locale(identifier: "en_US")
         let de = Locale(identifier: "de_DE")
@@ -586,7 +673,7 @@ struct CoreTests {
         guard var object = try JSONSerialization.jsonObject(with: backup) as? [String: Any] else {
             throw Failure(message: "Backup did not encode a JSON object")
         }
-        object["version"] = 4
+        object["version"] = LedgerSnapshot.formatVersion + 1
         let newVersion = try JSONSerialization.data(withJSONObject: object)
         try rejects { _ = try LedgerStorage.decodeBackup(newVersion) }
 
@@ -633,6 +720,9 @@ struct CoreTests {
         let imported = LedgerSnapshot(budgets: ["USD": 50], payments: [payment])
         let replacement = LedgerSnapshot(budgets: ["EUR": 40])
         let storage = LedgerStorage(fileURL: file)
+        func undoFiles() throws -> [String] {
+            try manager.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("ledger.json-before-import-") }
+        }
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(#"{"version":1,"subscriptions":[],"budgets":{"CNY":90}}"#.utf8).write(to: file, options: .atomic)
         try expect(try storage.load() == original, "A legacy local ledger opens with a canonical current-format snapshot")
@@ -644,6 +734,11 @@ struct CoreTests {
         let state = try reopened.loadWithRecovery()
         try expect(state.snapshot == imported && state.recovery?.id == first.id && state.recovery?.snapshot == original,
                    "The previous ledger remains available after reopening")
+        let migrationCheckpoints = try reopened.checkpoints().filter { $0.kind == .update }
+        guard migrationCheckpoints.count == 1, let migration = migrationCheckpoints.first else {
+            throw Failure(message: "The first import of a legacy local ledger retains a single migration checkpoint")
+        }
+        try expect(try reopened.checkpointSnapshot(migration) == original, "The migration checkpoint preserves the original ledger")
         try rejects { _ = try storage.restoreBackup(replacement, replacing: original) }
         try rejects { try storage.save(LedgerSnapshot(budgets: ["CNY": -1]), discardingRecovery: first.id) }
         try expect(try reopened.loadWithRecovery().recovery?.id == first.id,
@@ -652,18 +747,22 @@ struct CoreTests {
         guard let latest = try storage.restoreBackup(replacement, replacing: imported) else {
             throw Failure(message: "A subsequent import did not capture the prior ledger")
         }
-        try expect(try manager.contentsOfDirectory(atPath: directory.path).count == 2,
+        try expect(try undoFiles().count == 1,
                    "A successful import removes the superseded recovery file")
         try expect(try reopened.undoImport(latest.id, replacing: replacement) == imported,
                    "Undo restores the ledger and actual payments immediately before the latest import")
         try expect(try reopened.loadWithRecovery().recovery == nil, "Undo is consumed across restarts")
+        try expect(try undoFiles().isEmpty, "Undo removes its temporary recovery file")
+        try expect(try reopened.checkpoints().filter { $0.kind == .update } == [migration], "Undo retains the independent migration checkpoint")
         try rejects { _ = try reopened.undoImport(latest.id, replacing: imported) }
 
         let pending = try storage.restoreBackup(replacement, replacing: imported)
         try storage.save(replacement, discardingRecovery: pending?.id)
         try expect(try reopened.loadWithRecovery().recovery == nil, "Even an unchanged ordinary save expires undo")
-        try expect(try manager.contentsOfDirectory(atPath: directory.path) == ["ledger.json"],
+        try expect(try undoFiles().isEmpty,
                    "Ordinary saves remove the discarded recovery file")
+        try expect(try reopened.checkpoints().filter { $0.kind == .update } == [migration] && reopened.checkpointSnapshot(migration) == original,
+                   "Ordinary saves leave the original migration checkpoint intact")
 
         let corrupt = Data("{ unreadable original".utf8)
         try corrupt.write(to: file, options: .atomic)

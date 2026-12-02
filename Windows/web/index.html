@@ -76,6 +76,13 @@
           <div id="monthly-forecast" class="metric-stack"></div>
           <p id="monthly-forecast-count" class="muted" hidden></p>
         </section>
+        <section class="panel action-overview" aria-labelledby="action-overview-title">
+          <div class="section-header compact">
+            <h2 id="action-overview-title">待办事项</h2>
+            <button class="text-button" type="button" data-view="actions">打开待办中心 ›</button>
+          </div>
+          <div id="action-overview-content" aria-live="polite"></div>
+        </section>
         <section class="panel" aria-labelledby="actual-title">
           <div class="section-header compact">
             <h2 id="actual-title">本月实际净支出</h2>
@@ -126,6 +133,34 @@
         </section>
       </section>
 
+      <section id="actions" aria-labelledby="actions-title" hidden>
+        <header class="page-header action-page-header">
+          <div class="stack">
+            <button class="text-button page-back" type="button" data-view="dashboard">‹ 返回总览</button>
+            <h1 id="actions-title" tabindex="-1">待办中心</h1>
+          </div>
+          <button id="refresh-actions" class="secondary" type="button">重新检查</button>
+        </header>
+        <dl id="action-metrics" class="operation-metrics" aria-label="待办摘要"></dl>
+        <section class="panel action-panel" aria-labelledby="action-list-title">
+          <div class="section-header compact">
+            <h2 id="action-list-title">订阅待办</h2>
+            <label class="inline-select"><span class="visually-hidden">待办筛选</span><select id="action-filter">
+              <option value="open">待处理和即将发生</option><option value="snoozed">稍后处理</option>
+              <option value="done">本月已处理</option><option value="ignored">已忽略</option>
+            </select></label>
+          </div>
+          <div id="action-list" class="operation-rows" aria-live="polite"></div>
+        </section>
+        <details id="action-rule-section" class="panel operation-disclosure">
+          <summary>本地规则</summary>
+          <form id="action-rules" class="stack">
+            <div id="action-rule-list" class="operation-rows"></div>
+            <div class="actions"><button id="save-action-rules" class="primary" type="submit">保存规则</button></div>
+          </form>
+        </details>
+      </section>
+
       <section id="subscriptions" aria-labelledby="subscriptions-title" hidden>
         <header class="page-header">
           <h1 id="subscriptions-title" tabindex="-1">全部订阅</h1>
@@ -151,7 +186,10 @@
       <section id="calendar" aria-labelledby="calendar-title" hidden>
         <header class="page-header">
           <h1 id="calendar-title" tabindex="-1">续费日历</h1>
-          <button class="primary" type="button" data-add="calendar" data-needs-ledger>＋ 添加订阅</button>
+          <div class="actions">
+            <button class="secondary" type="button" data-view="bills">账单台账</button>
+            <button class="primary" type="button" data-add="calendar" data-needs-ledger>＋ 添加订阅</button>
+          </div>
         </header>
         <div class="calendar-layout">
           <section class="panel" aria-labelledby="calendar-month">
@@ -197,6 +235,32 @@
         </section>
       </section>
 
+      <section id="bills" aria-labelledby="bills-title" hidden>
+        <header class="page-header action-page-header">
+          <div class="stack">
+            <button class="text-button page-back" type="button" data-view="calendar">‹ 返回日历</button>
+            <h1 id="bills-title" tabindex="-1">账单台账</h1>
+          </div>
+          <label class="inline-select"><span class="visually-hidden">账单筛选</span><select id="bill-ledger-filter">
+            <option value="all">全部账单</option><option value="attention">需要跟进</option>
+            <option value="upcoming">即将扣费</option><option value="settled">已结或跳过</option>
+          </select></label>
+        </header>
+        <section class="panel action-panel" aria-labelledby="bill-ledger-list-title">
+          <div class="section-header compact">
+            <h2 id="bill-ledger-list-title">本机账单</h2>
+            <p id="bill-ledger-window" class="muted"></p>
+          </div>
+          <form id="bill-ledger-range" class="filters">
+            <label>起始日期<input id="bill-ledger-from" type="date" min="0001-01-01" max="9999-12-31"></label>
+            <label>截止日期<input id="bill-ledger-through" type="date" min="0001-01-01" max="9999-12-31"></label>
+            <button class="secondary" type="submit">查看日期范围</button>
+            <button class="text-button" type="reset">恢复默认范围</button>
+          </form>
+          <div id="bill-ledger-list" class="operation-rows" aria-live="polite"></div>
+        </section>
+      </section>
+
       <section id="payments" aria-labelledby="payments-title" hidden>
         <header class="page-header">
           <h1 id="payments-title" tabindex="-1">付款记录</h1>
@@ -224,13 +288,16 @@
             <p class="muted">按币种设置预算，总览会比较本月预计扣费与对应预算。</p>
           </section>
           <section class="panel" aria-labelledby="backups-title">
-            <h2 id="backups-title">备份与恢复</h2>
+            <div class="section-header compact">
+              <h2 id="backups-title">数据与备份</h2>
+              <button class="text-button" type="button" data-view="data-manager">数据管理 ›</button>
+            </div>
             <div class="actions">
               <a class="secondary" href="./api/backup" download data-needs-ledger>导出 JSON</a>
               <a class="secondary" href="./api/csv" download data-needs-ledger>导出 CSV</a>
-              <button id="import-backup" class="secondary" type="button">恢复 JSON</button>
-              <button id="undo-backup" class="secondary" type="button" hidden>撤销上次导入</button>
-              <input id="backup-file" type="file" accept=".json,application/json" hidden>
+              <button id="import-backup" class="secondary" type="button" data-import-backup>恢复备份</button>
+              <button id="undo-backup" class="secondary" type="button" data-undo-backup hidden>撤销上次导入</button>
+              <input id="backup-file" type="file" accept=".json,.subledger,application/json" hidden>
             </div>
             <p class="muted">JSON 可在 Windows、iPhone 和 iPad 之间手动迁移。恢复会替换整个本机账本。</p>
             <a class="secondary" href="./api/payments.csv" id="payments-export" download data-needs-ledger>导出付款记录（CSV）</a>
@@ -269,6 +336,50 @@
             </div>
           </section>
         </div>
+      </section>
+
+      <section id="data-manager" aria-labelledby="data-manager-title" hidden>
+        <header class="page-header action-page-header">
+          <div class="stack">
+            <button class="text-button page-back" type="button" data-view="settings">‹ 返回设置</button>
+            <h1 id="data-manager-title" tabindex="-1">数据与备份</h1>
+          </div>
+          <button id="create-local-backup" class="primary" type="button" data-needs-ledger>创建本机备份</button>
+        </header>
+        <dl id="data-metrics" class="operation-metrics" aria-label="本机账本摘要"></dl>
+        <div class="settings-grid">
+          <section class="panel" aria-labelledby="auto-backup-title">
+            <h2 id="auto-backup-title">自动备份</h2>
+            <form id="backup-settings-form" class="stack">
+              <label class="check-field"><input id="backup-auto-enabled" type="checkbox"> 每日首次运行时检查备份</label>
+              <label>保留版本数<select id="backup-retention"><option value="7">7 份</option><option value="15">15 份</option><option value="30">30 份</option><option value="90">90 份</option></select></label>
+              <div><button id="save-backup-settings" class="secondary" type="submit">保存备份设置</button></div>
+            </form>
+            <p id="backup-status" class="muted" aria-live="polite"></p>
+          </section>
+          <section class="panel" aria-labelledby="data-integrity-title">
+            <h2 id="data-integrity-title">账本完整性</h2>
+            <p id="integrity-result" class="muted" role="status" tabindex="-1"></p>
+            <div><button id="check-integrity" class="secondary" type="button">检查本机数据</button></div>
+          </section>
+        </div>
+        <section class="panel action-panel" aria-labelledby="backup-history-title">
+          <div class="section-header compact">
+            <h2 id="backup-history-title">本机备份版本</h2>
+            <div class="actions">
+              <a class="secondary" href="./api/backup" download data-needs-ledger>导出 JSON</a>
+              <button id="encrypt-backup" class="secondary" type="button" data-needs-ledger>导出加密备份</button>
+              <button class="secondary" type="button" data-import-backup>选择备份恢复</button>
+              <button class="secondary" type="button" data-undo-backup hidden>撤销上次恢复</button>
+            </div>
+          </div>
+          <p class="muted">本机备份随设备保存。可另外导出到其它设备或移动硬盘。</p>
+          <div id="backup-history" class="operation-rows" aria-live="polite"></div>
+        </section>
+        <section class="panel action-panel" aria-labelledby="deleted-subscriptions-title">
+          <div class="section-header compact"><h2 id="deleted-subscriptions-title">最近删除</h2><p class="muted">订阅记录保留 30 天</p></div>
+          <div id="deleted-subscriptions" class="operation-rows" aria-live="polite"></div>
+        </section>
       </section>
     </main>
   </div>
@@ -389,6 +500,20 @@
         <button id="restore-confirm" class="danger" type="button">替换本机账本</button>
       </footer>
     </div>
+  </dialog>
+
+  <dialog id="backup-password-dialog" aria-labelledby="backup-password-title">
+    <form id="backup-password-form" class="dialog-content">
+      <header class="section-header compact"><h2 id="backup-password-title"></h2></header>
+      <p id="backup-password-hint" class="muted"></p>
+      <label>备份密码<input name="password" type="password" autocomplete="off" required maxlength="1024"></label>
+      <label id="backup-password-confirmation">再次输入密码<input name="confirmation" type="password" autocomplete="off" maxlength="1024"></label>
+      <p id="backup-password-error" class="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <button class="secondary" type="button" data-close="backup-password-dialog">取消</button>
+        <button id="backup-password-submit" class="primary" type="submit">导出加密备份</button>
+      </footer>
+    </form>
   </dialog>
 
   <noscript><p class="notice">请在浏览器中启用 JavaScript 以打开本机账本。</p></noscript>

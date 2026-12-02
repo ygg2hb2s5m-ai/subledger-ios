@@ -1,0 +1,875 @@
+import Combine
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor struct BackupCenterView: View {
+    @ObservedObject var store: LedgerStore
+    let onBack: () -> Void
+
+    @AppStorage("automaticLedgerBackups") private var automaticBackups = true
+    @AppStorage("ledgerBackupRetention") private var retentionCount = 15
+    @AppStorage("lastLedgerIntegrityCheck") private var lastIntegrityCheck: Double = 0
+    @State private var showImporter = false
+    @State private var readingBackup = false
+    @State private var preparingExport: LedgerExport?
+    @State private var showExporter = false
+    @State private var exportDocument: LedgerDocument?
+    @State private var backupPreview: BackupPreview?
+    @State private var passwordIntent: BackupPasswordIntent?
+    @State private var passwordError: String?
+    @State private var checkpoints: [LedgerCheckpoint] = []
+    @State private var checkpointListIssue: String?
+    @State private var loadingCheckpoints = true
+    @State private var checkpointLoadID: UUID?
+    @State private var checkpointWork: BackupWork?
+    @State private var integrity: LedgerIntegrityReport?
+    @State private var alert: SettingsAlert?
+
+    init(store: LedgerStore, onBack: @escaping () -> Void) {
+        self.store = store
+        self.onBack = onBack
+    }
+
+    var body: some View {
+        Group {
+            if let preview = backupPreview {
+                BackupPreviewView(preview: preview, onCancel: { backupPreview = nil }) {
+                    try store.replaceWithBackup(preview.incoming, replacing: preview.current)
+                    backupPreview = nil
+                    integrity = nil
+                }
+            } else if let intent = passwordIntent {
+                BackupPasswordView(intent: intent, waiting: readingBackup || preparingExport != nil, issue: passwordError) {
+                    passwordIntent = nil
+                    passwordError = nil
+                } submit: { password in
+                    submitPassword(password, for: intent)
+                }
+            } else {
+                page
+            }
+        }
+        #if DEBUG
+        .onAppear { LedgerSimulatorSmoke.mark("backup") }
+        #endif
+        .onAppear(perform: refreshCheckpoints)
+        .onReceive(store.$backupIssue.dropFirst()) { _ in
+            if checkpointWork == nil { refreshCheckpoints() }
+        }
+        .onChange(of: store.readableSnapshot) { _ in integrity = nil }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.json, .encryptedLedgerBackup ?? .data],
+            onCompletion: importBackup
+        )
+        .fileExporter(
+            isPresented: $showExporter,
+            document: exportDocument,
+            contentType: exportDocument?.type ?? .json,
+            defaultFilename: exportDocument?.filename ?? "订阅账本"
+        ) { result in
+            if case let .failure(error) = result { alert = .error("导出失败", error.localizedDescription) }
+        }
+        .onChange(of: showExporter) { isPresented in
+            if !isPresented { exportDocument = nil }
+        }
+        .alert(item: $alert, content: makeAlert)
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(action: onBack) {
+                        Label("返回设置", systemImage: "chevron.left")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(LedgerPalette.accent)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Text("数据与备份")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundColor(LedgerPalette.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                integritySection
+                automaticSection
+                historySection
+                recentDeletionSection
+                filesSection
+            }
+            .frame(maxWidth: 680)
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
+            .padding(.bottom, 36)
+            .frame(maxWidth: .infinity)
+        }
+        .background(LedgerPalette.canvas)
+    }
+
+    private var retention: LedgerCheckpointRetention {
+        LedgerCheckpointRetention(rawValue: retentionCount) ?? .fifteen
+    }
+
+    private var retentionSelection: Binding<Int> {
+        Binding(get: { retention.rawValue }, set: { value in
+            guard value != retention.rawValue,
+                  let next = LedgerCheckpointRetention(rawValue: value) else { return }
+            if checkpoints.count > value { alert = .changeRetention(next) }
+            else { applyRetention(next) }
+        })
+    }
+
+    private var isWorking: Bool {
+        readingBackup || preparingExport != nil || checkpointWork != nil
+    }
+
+    private var integritySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsHeading("数据完整性")
+            settingsCard {
+                if let issue = store.loadError {
+                    SettingsRow(title: "账本无法读取", detail: issue, symbol: "exclamationmark.circle")
+                } else if let snapshot = store.readableSnapshot {
+                    SettingsRow(title: "本机账本可读取", detail: counts(snapshot), symbol: "checkmark.circle")
+                }
+                if let integrity = integrity {
+                    Divider().padding(.leading, 48)
+                    SettingsRow(title: "已完成完整性检查", detail: dateAndTime(integrity.checkedAt), symbol: "checkmark.shield")
+                    integrityDetails(integrity)
+                } else if lastIntegrityCheck > 0 {
+                    Divider().padding(.leading, 48)
+                    SettingsRow(title: "上次完整性检查", detail: dateAndTime(Date(timeIntervalSince1970: lastIntegrityCheck)), symbol: "checkmark.shield")
+                }
+                Divider().padding(.leading, 48)
+                Button(action: checkIntegrity) {
+                    SettingsRow(title: checkpointWork == .checkIntegrity ? "正在检查…" : "检查账本与备份", symbol: "checkmark.shield")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isWorking || loadingCheckpoints)
+            }
+        }
+    }
+
+    private func integrityDetails(_ report: LedgerIntegrityReport) -> some View {
+        let issues = report.invalidPaymentLinkCount + report.invalidEventLinkCount + report.unreadableCheckpointCount
+        let detached = report.detachedPaymentCount + report.detachedReviewCount + report.detachedEventCount
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(issues == 0 ? "关联记录和历史备份检查通过。" : "发现 \(issues) 项需要核查。")
+                .foregroundColor(issues == 0 ? LedgerPalette.muted : LedgerPalette.warning)
+            if let byteCount = report.ledgerByteCount {
+                Text("账本文件 \(ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .file))")
+            }
+            if report.invalidPaymentLinkCount > 0 { Text("无效支付关联 \(report.invalidPaymentLinkCount) 项") }
+            if report.invalidEventLinkCount > 0 { Text("无效事件关联 \(report.invalidEventLinkCount) 项") }
+            if report.unreadableCheckpointCount > 0 { Text("无法读取的备份 \(report.unreadableCheckpointCount) 个") }
+            if detached > 0 { Text("保留了 \(detached) 条独立历史记录，原订阅已移除。") }
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var automaticSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsHeading("本机备份")
+            settingsCard {
+                Toggle("每日自动备份", isOn: $automaticBackups)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .onChange(of: automaticBackups) { enabled in
+                        if enabled { store.refreshAutomaticBackups() }
+                    }
+                Divider().padding(.leading, 14)
+                HStack {
+                    Text("保留版本数")
+                    Spacer()
+                    Picker("保留版本数", selection: retentionSelection) {
+                        ForEach(LedgerCheckpointRetention.allCases, id: \.rawValue) { retention in
+                            Text("\(retention.rawValue) 个").tag(retention.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(MenuPickerStyle())
+                    .disabled(isWorking || loadingCheckpoints)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                Divider().padding(.leading, 48)
+                Button(action: createCheckpoint) {
+                    SettingsRow(
+                        title: checkpointWork == .create ? "正在生成备份…" : "立即备份",
+                        detail: checkpoints.first.map { "最近备份 \(dateAndTime($0.createdAt))" }, symbol: "square.and.arrow.down"
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.loadError != nil || isWorking || loadingCheckpoints)
+            }
+            settingsFootnote("每日首次打开时备份。本机保留最近的版本。")
+            if let issue = store.backupIssue { settingsFootnote(issue).foregroundColor(LedgerPalette.warning) }
+        }
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsHeading("历史版本")
+            settingsCard {
+                if loadingCheckpoints {
+                    SettingsRow(title: "正在读取版本…", symbol: "clock.arrow.circlepath")
+                } else if checkpoints.isEmpty && checkpointListIssue == nil {
+                    SettingsRow(title: "暂无本机备份版本", symbol: "tray")
+                }
+                ForEach(checkpoints) { entry in
+                    Button { openCheckpoint(entry) } label: {
+                        SettingsRow(
+                            title: dateAndTime(entry.createdAt),
+                            detail: "\(checkpointLabel(entry.kind)) · \(ByteCountFormatter.string(fromByteCount: Int64(entry.byteCount), countStyle: .file))",
+                            symbol: "clock.arrow.circlepath", accessory: "chevron.right"
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(isWorking || loadingCheckpoints)
+                    Divider().padding(.leading, 48)
+                }
+                Button(action: refreshCheckpoints) {
+                    SettingsRow(title: "刷新历史版本", symbol: "arrow.clockwise")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isWorking || loadingCheckpoints)
+            }
+            if let issue = checkpointListIssue { settingsFootnote(issue).foregroundColor(LedgerPalette.warning) }
+        }
+    }
+
+    @ViewBuilder private var recentDeletionSection: some View {
+        if store.readableSnapshot != nil {
+            let recoverable = store.snapshot.recentlyDeleted.filter(isRecentDeletion).sorted { $0.deletedOn > $1.deletedOn }
+            VStack(alignment: .leading, spacing: 10) {
+                settingsHeading("最近删除")
+                settingsCard {
+                    if recoverable.isEmpty {
+                        SettingsRow(title: "暂无可恢复的订阅", symbol: "trash")
+                    } else {
+                        ForEach(recoverable) { item in
+                            Menu {
+                                Button("恢复订阅") { alert = .restoreDeleted(item.id, item.subscription.name) }
+                                Button("永久清除") { alert = .purgeDeleted(item.id, item.subscription.name) }
+                            } label: {
+                                SettingsRow(title: item.subscription.name, detail: "删除于 \(item.deletedOn)", symbol: "trash", accessory: "ellipsis")
+                            }
+                            .disabled(isWorking)
+                        }
+                    }
+                }
+                settingsFootnote("删除的订阅可在 30 天内恢复。支付历史单独保存。")
+            }
+        }
+    }
+
+    private var filesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            settingsHeading("备份与导出")
+            settingsCard {
+                if let error = store.loadError {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(error).font(.footnote).foregroundColor(LedgerPalette.ink)
+                        Button("重新读取账本") {
+                            store.reload()
+                            store.refreshNotifications()
+                        }
+                        .foregroundColor(LedgerPalette.accent)
+                    }
+                    .padding(14)
+                    Divider().padding(.leading, 48)
+                }
+                if store.damagedOriginal != nil {
+                    Button { export(.damagedOriginal) } label: {
+                        SettingsRow(
+                            title: preparingExport == .damagedOriginal ? "正在读取原始文件…" : "保存损坏的原始账本",
+                            detail: "将原始文件保存到指定位置",
+                            symbol: "square.and.arrow.up"
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(isWorking)
+                    Divider().padding(.leading, 48)
+                }
+                Group {
+                    exportRow(.backup, title: "导出 JSON 备份", symbol: "square.and.arrow.up")
+                    Divider().padding(.leading, 48)
+                    Button {
+                        passwordError = nil
+                        passwordIntent = .encrypt
+                    } label: {
+                        SettingsRow(title: "导出加密备份", symbol: "lock.shield")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(store.loadError != nil || isWorking)
+                    Divider().padding(.leading, 48)
+                    exportRow(.subscriptions, title: "导出订阅列表（CSV）", symbol: "tablecells")
+                    Divider().padding(.leading, 48)
+                    exportRow(.payments, title: "导出支付记录（CSV）", symbol: "list.bullet.rectangle")
+                }
+                Divider().padding(.leading, 48)
+                Group {
+                    exportRow(.calendar, title: "导出未来 90 天日历（ICS）", symbol: "calendar")
+                    Divider().padding(.leading, 48)
+                    exportRow(.forecast, title: "导出未来 90 天预测（CSV）", symbol: "tablecells")
+                }
+                Divider().padding(.leading, 48)
+                Button { showImporter = true } label: {
+                    SettingsRow(title: readingBackup ? "正在读取备份…" : "从文件导入备份", symbol: "square.and.arrow.down")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isWorking)
+                if let recovery = store.importRecovery, let current = store.readableSnapshot {
+                    Divider().padding(.leading, 48)
+                    Button { alert = .undoImport(recovery, current: current) } label: {
+                        SettingsRow(title: "撤销最近一次恢复", symbol: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(isWorking)
+                }
+                Divider().padding(.leading, 48)
+                Button { export(.diagnostics) } label: {
+                    SettingsRow(
+                        title: preparingExport == .diagnostics ? "正在准备诊断摘要…" : "导出诊断摘要",
+                        detail: "包含应用版本、账本数量与读取状态", symbol: "doc.text"
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isWorking)
+            }
+            settingsFootnote("可将完整备份保存到其他位置。加密备份恢复时需输入导出时设置的密码。")
+            if store.importRecovery != nil {
+                settingsFootnote("可以恢复替换前的账本。保存后续修改后，撤销选项将失效。")
+            }
+        }
+    }
+
+    private func exportRow(_ kind: LedgerExport, title: String, symbol: String) -> some View {
+        Button { export(kind) } label: {
+            SettingsRow(title: preparingExport == kind ? "正在准备文件…" : title, symbol: symbol)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(store.loadError != nil || isWorking)
+    }
+
+    private func refreshCheckpoints() {
+        let storage = store.backupStorage
+        let loadID = UUID()
+        checkpointLoadID = loadID
+        loadingCheckpoints = true
+        checkpointListIssue = nil
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try storage.checkpoints() }
+            DispatchQueue.main.async {
+                guard checkpointLoadID == loadID else { return }
+                loadingCheckpoints = false
+                switch result {
+                case .success(let entries): checkpoints = entries
+                case .failure(let error): checkpointListIssue = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func checkIntegrity() {
+        integrity = nil
+        runBackupWork(.checkIntegrity, title: "无法检查账本") { storage in
+            try storage.integrityReport(at: Date())
+        } success: { report in
+            integrity = report
+            lastIntegrityCheck = report.checkedAt.timeIntervalSince1970
+        }
+    }
+
+    private func createCheckpoint() {
+        let keeping = retention
+        runBackupWork(.create, title: "无法生成备份") { storage in
+            _ = try storage.createCheckpoint(retaining: keeping, at: Date())
+            return try storage.checkpoints()
+        } success: { entries in
+            checkpoints = entries
+            checkpointListIssue = nil
+        }
+    }
+
+    private func openCheckpoint(_ entry: LedgerCheckpoint) {
+        runBackupWork(.open, title: "无法读取历史版本") { storage in
+            try storage.checkpointSnapshot(entry)
+        } success: { snapshot in
+            backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot, source: dateAndTime(entry.createdAt))
+        }
+    }
+
+    private func applyRetention(_ next: LedgerCheckpointRetention) {
+        runBackupWork(.retention, title: "无法更新保留设置") { storage in
+            try storage.pruneCheckpoints(retaining: next)
+            return try storage.checkpoints()
+        } success: { entries in
+            retentionCount = next.rawValue
+            checkpoints = entries
+            checkpointListIssue = nil
+        }
+    }
+
+    private func runBackupWork<T>(
+        _ work: BackupWork, title: String,
+        action: @escaping @Sendable (LedgerStorage) throws -> T, success: @escaping (T) -> Void
+    ) {
+        guard !isWorking, !loadingCheckpoints else { return }
+        let storage = store.backupStorage
+        checkpointWork = work
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try action(storage) }
+            DispatchQueue.main.async {
+                checkpointWork = nil
+                switch result {
+                case .success(let value): success(value)
+                case .failure(let error): alert = .error(title, error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func checkpointLabel(_ kind: LedgerCheckpointKind) -> String {
+        switch kind {
+        case .daily: return "自动备份"
+        case .manual: return "手动备份"
+        case .update: return "更新前备份"
+        }
+    }
+
+    private func dateAndTime(_ date: Date) -> String {
+        DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+    }
+
+    private func isRecentDeletion(_ item: LedgerDeletedSubscription) -> Bool {
+        let calendar = LedgerCalendar.current
+        guard let date = item.date(in: calendar),
+              let expiry = calendar.date(byAdding: .day, value: 30, to: date) else { return false }
+        return calendar.startOfDay(for: Date()) < expiry
+    }
+
+    private func export(_ kind: LedgerExport, password: String? = nil) {
+        guard !isWorking else { return }
+        let original = store.damagedOriginal
+        let diagnostics = kind == .diagnostics ? store.diagnostics : nil
+        guard diagnostics != nil || (kind == .damagedOriginal ? original != nil : store.readableSnapshot != nil) else { return }
+        let snapshot = store.snapshot
+        let start = Date()
+        preparingExport = kind
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result {
+                switch kind {
+                case .backup: return try LedgerStorage.encodeBackup(snapshot)
+                case .encryptedBackup:
+                    guard let password = password else { throw CocoaError(.fileWriteUnknown) }
+                    return try LedgerBackupEncryption.encode(snapshot, password: password)
+                case .subscriptions: return LedgerStorage.exportCSV(snapshot)
+                case .payments: return LedgerStorage.exportPaymentCSV(snapshot)
+                case .calendar: return LedgerAnalytics.forecastICalendar(snapshot, startingOn: start)
+                case .forecast: return LedgerAnalytics.forecastCSV(snapshot, startingOn: start)
+                case .damagedOriginal:
+                    guard let original = original else { throw CocoaError(.fileReadNoSuchFile) }
+                    return try LedgerStorage.readDamagedOriginal(original)
+                case .diagnostics:
+                    guard let diagnostics = diagnostics else { throw CocoaError(.fileReadUnknown) }
+                    return try LedgerStorage.encodeDiagnostics(diagnostics)
+                }
+            }
+            DispatchQueue.main.async {
+                preparingExport = nil
+                switch result {
+                case .success(let data):
+                    passwordIntent = nil
+                    exportDocument = LedgerDocument(data: data, type: kind.contentType, filename: kind.filename)
+                    showExporter = true
+                case .failure(let error):
+                    if kind == .encryptedBackup { passwordError = error.localizedDescription }
+                    else { alert = .error("导出失败", error.localizedDescription) }
+                }
+            }
+        }
+    }
+
+    private func importBackup(_ selection: Result<URL, Error>) {
+        guard !isWorking else { return }
+        switch selection {
+        case .failure(let error):
+            alert = .error("无法选择备份", error.localizedDescription)
+        case .success(let url):
+            readingBackup = true
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try Self.readBackup(at: url) }
+                DispatchQueue.main.async {
+                    readingBackup = false
+                    switch result {
+                    case .success(.plain(let snapshot)):
+                        backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot)
+                    case .success(.encrypted(let backup)):
+                        passwordError = nil
+                        passwordIntent = .decrypt(backup)
+                    case .failure(let error): alert = .error("无法导入备份", error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    private func submitPassword(_ password: String, for intent: BackupPasswordIntent) {
+        guard !isWorking else { return }
+        passwordError = nil
+        switch intent {
+        case .encrypt:
+            export(.encryptedBackup, password: password)
+        case .decrypt(let backup):
+            readingBackup = true
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try backup.decrypt(password: password) }
+                DispatchQueue.main.async {
+                    readingBackup = false
+                    switch result {
+                    case .success(let snapshot):
+                        passwordIntent = nil
+                        backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot, source: "已解密的文件")
+                    case .failure(let error): passwordError = error.localizedDescription
+                    }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func readBackup(at url: URL) throws -> LedgerBackupInput {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var result: Result<LedgerBackupInput, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+            result = Result { try LedgerBackupEncryption.read(from: file) }
+        }
+        if let result = result { return try result.get() }
+        if let error = coordinationError { throw error }
+        throw CocoaError(.fileReadUnknown)
+    }
+
+    private func makeAlert(_ item: SettingsAlert) -> Alert {
+        switch item {
+        case .error(let title, let message):
+            return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
+        case .undoImport(let recovery, let current):
+            return Alert(
+                title: Text("撤销最近一次恢复？"),
+                message: Text("当前账本有 \(counts(current))。\n将恢复替换前的 \(counts(recovery.snapshot))。"),
+                primaryButton: .destructive(Text("恢复替换前的账本")) {
+                    do { try store.undoImport(recovery.id, replacing: current) }
+                    catch {
+                        let message = error.localizedDescription
+                        DispatchQueue.main.async { alert = .error("无法撤销恢复", message) }
+                    }
+                },
+                secondaryButton: .cancel(Text("取消"))
+            )
+        case .restoreDeleted(let id, let name):
+            return Alert(
+                title: Text("恢复「\(name)」？"),
+                message: Text("订阅将回到账本，并按自己的设置参与扣费预测和提醒。"),
+                primaryButton: .default(Text("恢复订阅")) { manageDeletion(id, purge: false) },
+                secondaryButton: .cancel(Text("取消"))
+            )
+        case .purgeDeleted(let id, let name):
+            return Alert(
+                title: Text("永久清除「\(name)」？"),
+                message: Text("这将从最近删除中移除此订阅。支付历史单独保存。"),
+                primaryButton: .destructive(Text("永久清除")) { manageDeletion(id, purge: true) },
+                secondaryButton: .cancel(Text("取消"))
+            )
+        case .changeRetention(let count):
+            return Alert(
+                title: Text("仅保留最近 \(count.rawValue) 份备份？"),
+                message: Text("更早的本机备份将被清除。"),
+                primaryButton: .destructive(Text("更改并清理")) { applyRetention(count) },
+                secondaryButton: .cancel(Text("取消"))
+            )
+        }
+    }
+
+    private func manageDeletion(_ id: UUID, purge: Bool) {
+        do {
+            if purge { try store.purgeDeletedSubscription(id) }
+            else { try store.restoreDeletedSubscription(id) }
+        } catch {
+            let message = error.localizedDescription
+            DispatchQueue.main.async { alert = .error("无法更新最近删除", message) }
+        }
+    }
+
+    private func counts(_ snapshot: LedgerSnapshot) -> String {
+        "\(snapshot.subscriptions.count) 项订阅、\(snapshot.payments.count) 笔支付、\(snapshot.billingReviews.count) 条账单状态、\(snapshot.lifecycleEvents.count) 条生命周期记录和 \(snapshot.budgets.count) 项预算"
+    }
+
+}
+
+private struct BackupPreview {
+    let incoming: LedgerSnapshot
+    let current: LedgerSnapshot?
+    var source: String = "导入的文件"
+}
+
+private struct BackupPreviewView: View {
+    @State private var errorMessage: String?
+    let preview: BackupPreview
+    let onCancel: () -> Void
+    let replace: () throws -> Void
+
+    var body: some View {
+        LedgerSheetNavigation {
+            Form {
+                Section(header: Text("本机账本")) {
+                    if let current = preview.current {
+                        details(current)
+                    } else {
+                        Text("当前账本无法读取。确认恢复后，原始文件会保留在本机。")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Section(header: Text("将恢复的备份"), footer: Text("确认后会替换本机账本。")) {
+                    Text(preview.source).font(.subheadline).foregroundColor(.secondary)
+                    details(preview.incoming)
+                }
+                if let current = preview.current {
+                    Section(header: Text("恢复变更")) {
+                        ForEach(BackupDelta.comparing(current: current, incoming: preview.incoming)) { delta in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(delta.label).font(.body.weight(.medium))
+                                Text("新增 \(delta.added) · 覆盖 \(delta.updated) · 删除 \(delta.removed)")
+                                    .font(.subheadline)
+                                    .foregroundColor(delta.removed == 0 ? LedgerPalette.muted : LedgerPalette.warning)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                if let errorMessage = errorMessage {
+                    Section { Text(errorMessage).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle("恢复预览")
+            .ledgerInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("替换账本", action: confirm).foregroundColor(.red)
+                }
+            }
+        }
+    }
+
+    private func details(_ snapshot: LedgerSnapshot) -> some View {
+        let currencies = Set(snapshot.subscriptions.map(\.currencyCode))
+            .union(snapshot.payments.map(\.currencyCode))
+            .union(snapshot.budgets.keys)
+            .sorted()
+        let byStatus = Dictionary(grouping: snapshot.subscriptions, by: \.status).mapValues(\.count)
+        let statuses = SubscriptionStatus.allCases.map { "\($0.title) \(byStatus[$0] ?? 0)" }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(snapshot.subscriptions.count) 项订阅 · \(snapshot.budgets.count) 项预算")
+            Text("\(snapshot.payments.count) 笔支付记录")
+            Text("\(snapshot.billingReviews.count) 条账单状态 · \(snapshot.lifecycleEvents.count) 条生命周期记录")
+            Text(currencies.isEmpty ? "暂无币种" : "币种 \(currencies.joined(separator: "、"))")
+            Text(statuses.joined(separator: " · "))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func confirm() {
+        do {
+            try replace()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct BackupDelta: Identifiable {
+    let label: String
+    let added: Int
+    let updated: Int
+    let removed: Int
+    var id: String { label }
+
+    static func comparing(current: LedgerSnapshot, incoming: LedgerSnapshot) -> [Self] {
+        [
+            difference("订阅", current: keyed(current.subscriptions), incoming: keyed(incoming.subscriptions)),
+            difference("支付与退款", current: keyed(current.payments), incoming: keyed(incoming.payments)),
+            difference("账单核对", current: keyed(current.billingReviews), incoming: keyed(incoming.billingReviews)),
+            difference("生命周期记录", current: keyed(current.lifecycleEvents), incoming: keyed(incoming.lifecycleEvents)),
+            difference("预算", current: current.budgets, incoming: incoming.budgets),
+            difference("最近删除", current: keyed(current.recentlyDeleted), incoming: keyed(incoming.recentlyDeleted)),
+            difference("待办设置", current: current.actionCenter.map { ["settings": $0] } ?? [:],
+                       incoming: incoming.actionCenter.map { ["settings": $0] } ?? [:])
+        ]
+    }
+
+    private static func keyed<Value: Identifiable>(_ values: [Value]) -> [Value.ID: Value] {
+        Dictionary(values.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func difference<Key: Hashable, Value: Equatable>(
+        _ label: String, current: [Key: Value], incoming: [Key: Value]
+    ) -> Self {
+        Self(
+            label: label,
+            added: incoming.keys.filter { current[$0] == nil }.count,
+            updated: incoming.filter { key, value in current[key].map { $0 != value } ?? false }.count,
+            removed: current.keys.filter { incoming[$0] == nil }.count
+        )
+    }
+}
+
+private enum BackupWork { case create, open, checkIntegrity, retention }
+
+private enum BackupPasswordIntent {
+    case encrypt
+    case decrypt(LedgerEncryptedBackup)
+
+    var isExport: Bool {
+        if case .encrypt = self { return true }
+        return false
+    }
+}
+
+private struct BackupPasswordView: View {
+    let intent: BackupPasswordIntent
+    let waiting: Bool
+    let issue: String?
+    let cancel: () -> Void
+    let submit: (String) -> Void
+
+    @State private var password = ""
+    @State private var confirmation = ""
+
+    private var matches: Bool { password.utf8.elementsEqual(confirmation.utf8) }
+
+    var body: some View {
+        LedgerSheetNavigation {
+            Form {
+                Section(footer: Text(intent.isExport
+                    ? "请妥善保管这个独立密码。恢复此文件时需要用到它。"
+                    : "输入导出此文件时设置的密码。")) {
+                    SecureField(intent.isExport ? "设置备份密码" : "备份密码", text: $password)
+                    if intent.isExport {
+                        SecureField("再次输入密码", text: $confirmation)
+                        if !confirmation.isEmpty && !matches {
+                            Text("两次输入的密码不同。")
+                                .font(.footnote)
+                                .foregroundColor(LedgerPalette.warning)
+                        }
+                    }
+                }
+                .disabled(waiting)
+                if let issue = issue {
+                    Section { Text(issue).foregroundColor(LedgerPalette.warning) }
+                }
+                if waiting {
+                    Section { ProgressView(intent.isExport ? "正在加密…" : "正在解密…") }
+                }
+            }
+            .navigationTitle(intent.isExport ? "加密备份" : "解密备份")
+            .ledgerInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消", action: cancel).disabled(waiting)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(intent.isExport ? "导出" : "解密") {
+                        submit(password)
+                        password = ""
+                        confirmation = ""
+                    }
+                    .disabled(waiting || password.isEmpty || (intent.isExport && !matches))
+                }
+            }
+        }
+    }
+}
+
+private enum SettingsAlert: Identifiable {
+    case error(String, String)
+    case undoImport(LedgerImportRecovery, current: LedgerSnapshot)
+    case restoreDeleted(UUID, String)
+    case purgeDeleted(UUID, String)
+    case changeRetention(LedgerCheckpointRetention)
+
+    var id: String {
+        switch self {
+        case .error(let title, let message): return "\(title)-\(message)"
+        case .undoImport(let recovery, _): return recovery.id.uuidString
+        case .restoreDeleted(let id, _): return "restore-\(id.uuidString)"
+        case .purgeDeleted(let id, _): return "purge-\(id.uuidString)"
+        case .changeRetention(let count): return "retention-\(count.rawValue)"
+        }
+    }
+}
+
+private enum LedgerExport {
+    case backup, encryptedBackup, subscriptions, payments, calendar, forecast, damagedOriginal, diagnostics
+
+    var contentType: UTType {
+        switch self {
+        case .backup, .damagedOriginal, .diagnostics: return .json
+        case .encryptedBackup: return .encryptedLedgerBackup ?? .json
+        case .subscriptions, .payments, .forecast: return .commaSeparatedText
+        case .calendar: return .calendarEvent
+        }
+    }
+
+    var filename: String {
+        switch self {
+        case .backup: return "订阅账本-备份"
+        case .encryptedBackup: return "订阅账本-加密备份"
+        case .subscriptions: return "订阅账本-订阅列表"
+        case .payments: return "订阅账本-支付记录"
+        case .calendar: return "订阅账本-未来90天"
+        case .forecast: return "订阅账本-未来90天预测"
+        case .damagedOriginal: return "订阅账本-损坏原件"
+        case .diagnostics: return "订阅账本-诊断摘要"
+        }
+    }
+}
+
+private struct LedgerDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText, .calendarEvent]
+        + (UTType.encryptedLedgerBackup.map { [$0] } ?? [])
+
+    let data: Data
+    let type: UTType
+    let filename: String
+
+    init(data: Data, type: UTType, filename: String) {
+        self.data = data
+        self.type = type
+        self.filename = filename
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let contents = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        data = contents
+        type = configuration.contentType
+        filename = configuration.file.preferredFilename ?? "订阅账本"
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+private extension UTType {
+    static let encryptedLedgerBackup = UTType(filenameExtension: "subledger", conformingTo: .json)
+}

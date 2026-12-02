@@ -514,7 +514,7 @@ struct SubscriptionEditorView: View {
         case .confirmDeletion:
             return Alert(
                 title: Text("删除这条订阅？"),
-                message: Text("这会移除账本中的记录及对应提醒。请在商家页面取消实际扣费。"),
+                message: Text("订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。"),
                 primaryButton: .destructive(Text("删除"), action: delete),
                 secondaryButton: .cancel(Text("保留"))
             )

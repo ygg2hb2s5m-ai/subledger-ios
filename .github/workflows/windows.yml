@@ -84,7 +84,7 @@ jobs:
             if ($status.storageState -ne 'ready') { throw 'Storage is not ready for a new ledger' }
 
             $writeHeaders = $headers.Clone()
-            foreach ($legacyVersion in 1, 2) {
+            foreach ($legacyVersion in 1, 2, 3) {
               $current = Invoke-WebRequest -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
               $writeHeaders['If-Match'] = [string]($current.Headers['ETag'] | Select-Object -First 1)
               $legacy = @{ version = $legacyVersion; subscriptions = @(); budgets = @{ CNY = $legacyVersion } }
@@ -92,8 +92,8 @@ jobs:
                 -ContentType 'application/json; charset=utf-8' -Body ($legacy | ConvertTo-Json -Compress) `
                 -TimeoutSec 8 | Out-Null
               $migrated = Invoke-RestMethod -Uri "${url}api/backup" -Headers $headers -TimeoutSec 8
-              if ($migrated.version -ne 3 -or $migrated.budgets.CNY -ne $legacyVersion) {
-                throw "The version $legacyVersion backup did not migrate to version 3"
+              if ($migrated.version -ne 4 -or $migrated.budgets.CNY -ne $legacyVersion) {
+                throw "The version $legacyVersion backup did not migrate to version 4"
               }
             }
 
@@ -147,8 +147,8 @@ jobs:
             $backup = $backupResponse.Content | ConvertFrom-Json -AsHashtable
             if ($backup['budgets']['CNY'] -ne 123) { throw 'Backup does not contain the saved budget' }
             $refund = $backup['payments'] | Where-Object { $_.kind -eq 'refund' } | Select-Object -First 1
-            if ($backup['version'] -ne 3 -or $backup['payments'].Count -ne 2 -or $refund.currencyCode -ne 'USD') {
-              throw 'The version 3 backup did not preserve payment and refund history in the original currency'
+            if ($backup['version'] -ne 4 -or $backup['payments'].Count -ne 2 -or $refund.currencyCode -ne 'USD') {
+              throw 'The version 4 backup did not preserve payment and refund history in the original currency'
             }
             $review = $backup['billingReviews'] | Select-Object -First 1
             $reviewEvent = $backup['lifecycleEvents'] | Where-Object { $_.kind -eq 'reviewed' } | Select-Object -First 1
@@ -227,7 +227,7 @@ jobs:
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.7.0+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.8.0+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]

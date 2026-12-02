@@ -871,7 +871,7 @@ struct SubscriptionDeckView: View {
         case .delete(let record):
             return Alert(
                 title: Text("删除「\(record.name)」？"),
-                message: Text("账本会移除这张卡片及其提醒，已记录的付款和退款会保留。请到商家处取消实际订阅。"),
+                message: Text("订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。"),
                 primaryButton: .destructive(Text("删除")) {
                     DispatchQueue.main.async { delete(record) }
                 },

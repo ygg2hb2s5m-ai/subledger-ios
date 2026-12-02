@@ -36,9 +36,13 @@ jobs:
 
       - name: Test subscription logic
         run: |
-          swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+          swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
             -o "$RUNNER_TEMP/subledger-core-tests"
           "$RUNNER_TEMP/subledger-core-tests"
+
+          swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift \
+            SubLedger/LedgerBackupEncryption.swift tests/BackupEncryptionTests.swift -o "$RUNNER_TEMP/subledger-encryption-tests"
+          "$RUNNER_TEMP/subledger-encryption-tests"
 
       - name: Build the universal simulator app
         run: |

@@ -18,7 +18,14 @@ const apparentBills = {
   partiallyPaid: "部分支付", partiallyRefunded: "部分退款", refunded: "已退款", refundRecorded: "已记录退款",
 };
 const exceptionBills = new Set(["failed", "retrying", "refundPending", "disputed"]);
-const eventKinds = { created: "建立订阅", edited: "更新订阅", reviewed: "更新账单跟进", paid: "记录付款", refund: "记录退款", tracking: "调整追踪", archived: "调整归档", removed: "移除记录" };
+const actionKinds = {
+  trialEnding: "试用即将结束", billUnconfirmed: "账单待确认", paymentIssue: "扣款异常",
+  budgetExceeded: "本月预算超出", missingDetails: "订阅资料待补充", backupIssue: "备份需要检查",
+};
+const backupKinds = { daily: "每日自动备份", manual: "手动备份", upgrade: "升级前备份" };
+const eventKinds = { created: "建立订阅", edited: "更新订阅", reviewed: "更新账单跟进", paid: "记录付款", refund: "记录退款",
+  tracking: "调整追踪", archived: "调整归档", removed: "移除记录", restored: "恢复订阅", priceChanged: "调整价格",
+  planChanged: "变更套餐", paymentMethodChanged: "变更支付方式", renewalChanged: "调整续费", lifecycleChanged: "更新生命周期" };
 const lifeDates = { endsOn: "权益结束", trialStartsOn: "试用开始", pausedOn: "服务暂停", resumesOn: "服务恢复", terminatedOn: "确认终止", graceEndsOn: "宽限期结束" };
 const servicePresets = {
   "腾讯视频": "entertainment",
@@ -449,7 +456,8 @@ function startApp() {
   const budgetDialog = find("budget-dialog");
   const restoreDialog = find("restore-dialog");
   const restoreConfirm = find("restore-confirm");
-  const undoBackup = find("undo-backup");
+  const backupPasswordDialog = find("backup-password-dialog");
+  const backupPasswordForm = find("backup-password-form");
   const calendarGrid = find("calendar-grid");
   const calendarCurrency = find("calendar-currency-filter");
   const calendarKind = find("calendar-kind-filter");
@@ -472,8 +480,9 @@ function startApp() {
   const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
-  const views = ["dashboard", "deck", "subscriptions", "calendar", "payments", "settings"];
-  const empty = { subscriptions: [], budgets: {}, payments: [], billingReviews: [], lifecycleEvents: [] };
+  const views = ["dashboard", "actions", "deck", "subscriptions", "calendar", "bills", "payments", "settings", "data-manager"];
+  const primaryView = { actions: "dashboard", subscriptions: "deck", bills: "calendar", "data-manager": "settings" };
+  const empty = { subscriptions: [], budgets: {}, payments: [], billingReviews: [], lifecycleEvents: [], recentlyDeleted: [] };
   let snapshot = empty;
   let etag = null;
   let storage = "loading";
@@ -499,6 +508,22 @@ function startApp() {
   let cardDensity = "standard";
   let userNavigated = false;
   let pendingBackup = null;
+  let lockedBackup = null;
+  let actionCenter = null;
+  let actionCenterRevision = null;
+  let actionLoadID = 0;
+  let actionLoadError = "";
+  let rulesDirty = false;
+  let billLedger = null;
+  let billLedgerIndex = new Map();
+  let billRange = null;
+  let billLoadID = 0;
+  let billLoadError = "";
+  let backupCenter = null;
+  let backupLoadID = 0;
+  let backupLoadError = "";
+  let backupSettingsDirty = false;
+  let dataIntegrity = null;
   let undoAvailable = false;
   let selectedDeckCard = null;
   let showArchived = false;
@@ -534,11 +559,23 @@ function startApp() {
     if (deckGesture) releaseDeckGesture(deckGesture, true);
     for (const name of views) find(name).hidden = name !== view;
     for (const item of all(".nav-item")) {
-      if (item.dataset.view === (view === "subscriptions" ? "deck" : view)) item.setAttribute("aria-current", "page");
+      if (item.dataset.view === (primaryView[view] || view)) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     }
     if (view === "calendar") renderCalendar();
     if (view === "deck") renderDeck();
+    if (view === "actions") {
+      renderActionCenter();
+      if (actionCenterRevision !== etag || actionLoadError) void loadActionCenter();
+    }
+    if (view === "bills") {
+      renderBillLedger();
+      void loadBillLedger();
+    }
+    if (view === "data-manager") {
+      renderBackupCenter();
+      void loadBackupCenter();
+    }
     if (view === "payments") {
       paymentScope = subscription;
       renderPayments();
@@ -574,11 +611,12 @@ function startApp() {
         control.removeAttribute("tabindex");
       }
     }
-    for (const id of ["import-backup", "refresh-ledger", "download-diagnostics", "download-original", "quit"]) {
+    for (const id of ["refresh-ledger", "download-diagnostics", "download-original", "quit"]) {
       find(id).disabled = busy || storage === "loading" || storage === "closed";
     }
+    for (const button of all("[data-import-backup]")) button.disabled = busy || !["ready", "unreadable"].includes(storage);
     find("download-original").hidden = storage !== "unreadable";
-    for (const form of [subscriptionForm, budgetForm, paymentForm, billingForm]) {
+    for (const form of [subscriptionForm, budgetForm, paymentForm, billingForm, backupPasswordForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
     for (const button of find("payment-list").querySelectorAll("button")) button.disabled = busy || storage !== "ready";
@@ -589,9 +627,12 @@ function startApp() {
     find("deck-density").disabled = find("card-density-preference").disabled = find("home-preference").disabled;
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
-    undoBackup.hidden = storage !== "ready" || !undoAvailable;
-    undoBackup.disabled = busy;
+    for (const undo of all("[data-undo-backup]")) {
+      undo.hidden = storage !== "ready" || !undoAvailable;
+      undo.disabled = busy;
+    }
     updateDeckControls();
+    updateOperationControls();
     find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
     const local = find("device-status");
     local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
@@ -609,36 +650,35 @@ function startApp() {
 
   async function download(path, filename, stream = false) {
     const response = await api(path, stream ? { headers: { Range: "bytes=0-0" } } : undefined);
-    let address;
-    if (stream) {
-      // Check access first, then let the browser stream the original to disk.
-      await response.body?.cancel();
-      address = `./api/${path}`;
-    } else {
-      address = URL.createObjectURL(await response.blob());
-    }
+    if (!stream) return saveBlob(await response.blob(), filename);
+    // Check access first, then let the browser stream the original to disk.
+    await response.body?.cancel();
     const link = node("a");
-    link.href = address;
+    link.href = `./api/${path}`;
     link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
-    if (!stream) window.setTimeout(() => URL.revokeObjectURL(address), 1000);
   }
 
   async function acceptLedger(response, beforeRender) {
     const data = await response.json();
     const revision = response.headers.get("ETag");
-    const collections = [data.payments, data.billingReviews, data.lifecycleEvents];
+    const collections = [data.payments, data.billingReviews, data.lifecycleEvents, data.recentlyDeleted];
     if (!Array.isArray(data.subscriptions) || !data.budgets || collections.some(value => value != null && !Array.isArray(value)) || !revision) {
       throw new Error("本机服务返回了无效的账本数据。");
     }
-    snapshot = { ...empty, ...data, payments: data.payments ?? [], billingReviews: data.billingReviews ?? [], lifecycleEvents: data.lifecycleEvents ?? [] };
+    snapshot = { ...empty, ...data, payments: data.payments ?? [], billingReviews: data.billingReviews ?? [],
+      lifecycleEvents: data.lifecycleEvents ?? [], recentlyDeleted: data.recentlyDeleted ?? [] };
     etag = revision;
     undoAvailable = response.headers.get("X-Backup-Undo-Available") === "true";
     storage = "ready";
+    billLedgerIndex.clear();
     beforeRender?.();
     render();
+    void loadActionCenter();
+    if (!find("bills").hidden) void loadBillLedger();
+    if (!find("data-manager").hidden) void loadBackupCenter();
   }
 
   async function refresh(reloadDisk = false) {
@@ -649,12 +689,17 @@ function startApp() {
     } catch (error) {
       etag = null;
       storage = error.status === 409 ? "unreadable" : "disconnected";
+      actionCenter = null;
+      actionCenterRevision = null;
+      billLedger = null;
+      billLedgerIndex.clear();
       if (storage === "unreadable") snapshot = empty;
-      const message = storage === "unreadable" ? `${error.message} 可在设置中恢复 JSON 备份。` : "无法连接本机账本。请确认应用仍在运行，然后重新读取。";
+      const message = storage === "unreadable" ? `${error.message} 可在设置中恢复备份。` : "无法连接本机账本。请确认应用仍在运行，然后重新读取。";
       find("storage-message").textContent = message;
       find("storage-message").hidden = false;
       notify(message, true);
       render();
+      if (!find("data-manager").hidden) void loadBackupCenter();
     } finally {
       updateControls();
     }
@@ -762,6 +807,452 @@ function startApp() {
     const row = node("div", "metric-row");
     row.append(node("span", "muted", label), node("span", "metric-amount", value));
     return row;
+  }
+
+  function operationMetric(label, value) {
+    const group = node("div", "operation-metric");
+    group.append(node("dt", "", label), node("dd", "", value));
+    return group;
+  }
+
+  function operationButton(label, action, style = "secondary") {
+    const button = node("button", style, label);
+    button.type = "button";
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function operationDate(value) {
+    if (!value) return null;
+    try {
+      const day = serialDay(typeof value === "string" ? parseDate(value) : value);
+      return Number.isInteger(day) && day >= firstSupportedDay && day <= lastSupportedDay ? day : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function formatOperationDate(value) {
+    const day = operationDate(value);
+    return day === null ? "" : calendarDateLabel(day);
+  }
+
+  function subscriptionByID(id) {
+    if (typeof id !== "string") return null;
+    return snapshot.subscriptions.find(item => item.id.toLowerCase() === id.toLowerCase());
+  }
+
+  function updateOperationControls() {
+    const canAct = !busy && storage === "ready" && actionCenterRevision === etag && Boolean(actionCenter);
+    const canRead = !busy && ["ready", "unreadable"].includes(storage);
+    for (const control of all("#action-rules input, #save-action-rules, #action-list button")) control.disabled = !canAct;
+    for (const button of all("#bill-ledger-list button, #deleted-subscriptions button")) button.disabled = busy || storage !== "ready";
+    for (const control of all("#backup-settings-form input, #backup-settings-form select, #save-backup-settings")) {
+      control.disabled = !canRead || !backupCenter;
+    }
+    for (const button of all("#backup-history button, #check-integrity")) button.disabled = !canRead;
+    find("refresh-actions").disabled = !canRead || storage !== "ready";
+  }
+
+  async function loadActionCenter() {
+    const request = ++actionLoadID;
+    const startingRevision = etag;
+    if (storage !== "ready") return;
+    try {
+      const response = await api("action-center");
+      const data = await response.json();
+      if (request !== actionLoadID || etag !== startingRevision) return;
+      if (!data.settings || (data.items != null && !Array.isArray(data.items))) throw new Error("无法读取本机待办。");
+      actionCenter = { ...data, items: data.items || [] };
+      actionCenterRevision = response.headers.get("ETag") || startingRevision;
+      actionLoadError = "";
+    } catch (error) {
+      if (request !== actionLoadID || etag !== startingRevision) return;
+      actionCenter = null;
+      actionCenterRevision = null;
+      actionLoadError = error.message;
+    }
+    renderActionCenter();
+    updateOperationControls();
+  }
+
+  function openActionSource(task) {
+    const record = subscriptionByID(task.subscriptionID);
+    const due = operationDate(task.billingDate || task.date);
+    if (["billUnconfirmed", "paymentIssue"].includes(task.kind) && record && due !== null) openBilling(record, due);
+    else if (record) openRecord(record);
+    else if (task.kind === "budgetExceeded") {
+      navigate("settings");
+      if (task.currencyCode && Object.hasOwn(snapshot.budgets, task.currencyCode)) openBudget(task.currencyCode);
+    } else if (task.kind === "backupIssue") navigate("data-manager");
+  }
+
+  function actionTitleForRule(kind) {
+    return actionKinds[kind] || "订阅待办";
+  }
+
+  function rememberedAction(id, disposition) {
+    const [kind, subject, date] = id.split(":");
+    const record = subscriptionByID(subject);
+    const currencyCode = /^[A-Z]{3}$/.test(subject) ? subject : null;
+    const due = operationDate(date) !== null ? date : operationDate(subject) !== null ? subject : null;
+    return { id, kind, title: actionTitleForRule(kind), detail: record?.name || currencyCode || "",
+      subscriptionID: record?.id, currencyCode, date: due, billingDate: due };
+  }
+
+  function submitActionSettings(settings, message) {
+    if (!actionCenter || !etag || actionCenterRevision !== etag) return;
+    operation(async () => {
+      await api("action-center", { method: "PUT", headers: { "Content-Type": "application/json", "If-Match": etag },
+        body: JSON.stringify(settings) });
+      rulesDirty = false;
+      // The Action Center write has its own settings response; get the new ledger and ETag together.
+      await acceptLedger(await api("ledger"));
+      notify(message);
+    }, error => notify(error, true));
+  }
+
+  function changeDisposition(task, status, days = 0) {
+    const settings = actionCenter.settings;
+    const dispositions = { ...settings.dispositions };
+    if (status) dispositions[task.id] = { status, date: dateString(today), ...(days ? { until: dateString(Math.min(lastSupportedDay, today + days)) } : {}) };
+    else delete dispositions[task.id];
+    const messages = { handled: "已标为处理完成。", ignored: "已忽略本次待办。", snoozed: "待办将在所选日期重新显示。" };
+    submitActionSettings({ ...settings, dispositions }, messages[status] || "已恢复待办。");
+  }
+
+  function toggleActionKind(kind, enabled) {
+    const settings = actionCenter.settings;
+    const disabledKinds = new Set(settings.disabledKinds || []);
+    if (enabled) disabledKinds.delete(kind);
+    else disabledKinds.add(kind);
+    submitActionSettings({ ...settings, disabledKinds: [...disabledKinds] }, enabled ? "已启用此类待办。" : "已关闭同类待办。可在本地规则中重新启用。");
+  }
+
+  function actionTaskRow(task, disposition = null) {
+    const row = node("article", "operation-row");
+    row.dataset.taskId = task.id;
+    row.dataset.kind = task.kind;
+    const copy = node("div", "operation-copy");
+    const heading = node("div", "operation-meta");
+    heading.append(node("span", task.priority === "high" ? "operation-pill priority" : "operation-pill",
+      task.priority === "high" ? "优先" : actionTitleForRule(task.kind)));
+    const date = formatOperationDate(task.date);
+    if (date) heading.append(node("span", "", date));
+    copy.append(heading, node("h3", "", task.title || actionTitleForRule(task.kind)));
+    if (task.detail) copy.append(node("p", "muted", task.detail));
+    if (disposition) {
+      const until = formatOperationDate(disposition.until);
+      const completed = formatOperationDate(disposition.date);
+      copy.append(node("p", "muted", disposition.status === "snoozed" && until ? `稍后处理至 ${until}` : completed));
+    }
+    const controls = node("div", "operation-actions");
+    const source = subscriptionByID(task.subscriptionID) || ["budgetExceeded", "backupIssue"].includes(task.kind);
+    if (source) {
+      const sourceLabel = ["billUnconfirmed", "paymentIssue"].includes(task.kind) ? "跟进账单"
+        : task.kind === "backupIssue" ? "检查备份" : task.kind === "budgetExceeded" ? "查看预算" : "查看订阅";
+      controls.append(operationButton(sourceLabel, () => openActionSource(task)));
+    }
+    if (disposition) controls.append(operationButton("恢复为待办", () => changeDisposition(task, null), "text-button"));
+    else {
+      const menu = node("details", "operation-menu");
+      const options = node("div", "operation-menu-items");
+      menu.append(node("summary", "secondary", "处理方式"), options);
+      options.append(operationButton("标为已处理", () => changeDisposition(task, "handled"), "text-button"),
+        operationButton("稍后 1 天", () => changeDisposition(task, "snoozed", 1), "text-button"),
+        operationButton("稍后 3 天", () => changeDisposition(task, "snoozed", 3), "text-button"),
+        operationButton("稍后 7 天", () => changeDisposition(task, "snoozed", 7), "text-button"),
+        operationButton("忽略本次", () => changeDisposition(task, "ignored"), "text-button"),
+        operationButton("关闭同类提醒", () => toggleActionKind(task.kind, false), "text-button"));
+      controls.append(menu);
+    }
+    row.append(copy, controls);
+    return row;
+  }
+
+  function renderActionRules(settings) {
+    const container = find("action-rule-list");
+    if (rulesDirty) return;
+    container.replaceChildren();
+    if (!settings) return;
+    for (const [kind, title] of Object.entries(actionKinds)) {
+      const toggle = node("label", "check-field");
+      const checkbox = node("input");
+      checkbox.name = "enabledKinds";
+      checkbox.value = kind;
+      checkbox.type = "checkbox";
+      checkbox.checked = !(settings.disabledKinds || []).includes(kind);
+      toggle.append(checkbox, node("span", "", title));
+      const row = node("div", "operation-row");
+      row.append(toggle);
+      container.append(row);
+    }
+    const days = node("div", "operation-rules-days");
+    for (const [key, label, minimum, maximum, defaultValue] of [
+      ["trialLeadDays", "试用提前提醒天数", 0, 30, 7],
+      ["billLookbackDays", "账单回查天数", 1, 365, 30],
+    ]) {
+      const field = node("label", "", label);
+      const input = node("input");
+      input.type = "number";
+      input.name = key;
+      input.min = String(minimum);
+      input.max = String(maximum);
+      input.required = true;
+      input.value = settings[key] ?? defaultValue;
+      field.append(input);
+      days.append(field);
+    }
+    container.append(days);
+  }
+
+  function renderActionCenter() {
+    const overview = find("action-overview-content");
+    const metrics = find("action-metrics");
+    const list = find("action-list");
+    if (!actionCenter) {
+      const message = actionLoadError || (storage === "ready" || storage === "loading" ? "正在检查本机待办…" : "打开账本后可查看待办。");
+      overview.replaceChildren(node("span", "muted", message));
+      if (find("actions").hidden) return;
+      metrics.replaceChildren();
+      list.replaceChildren(node("p", "operation-empty", message));
+      renderActionRules(null);
+      return;
+    }
+    const counts = [["待处理", actionCenter.pending], ["即将发生", actionCenter.upcoming], ["本月已处理", actionCenter.handledThisMonth]];
+    const headline = node("strong", "", `${actionCenter.pending ?? 0} 项待处理`);
+    overview.replaceChildren(headline, node("span", "muted", `${actionCenter.upcoming ?? 0} 项即将发生`));
+    find("billing-attention-section").hidden = true;
+    if (find("actions").hidden) return;
+    metrics.replaceChildren(...counts.map(([label, count]) => operationMetric(label, String(count ?? 0))));
+    const filter = find("action-filter").value;
+    const result = [];
+    if (filter === "open") {
+      const urgent = actionCenter.items.filter(task => task.priority === "high");
+      const other = actionCenter.items.filter(task => task.priority !== "high");
+      for (const [label, tasks] of [["需要优先处理", urgent], ["其他待办", other]]) {
+        if (tasks.length) result.push(node("p", "operation-group-title", label), ...tasks.map(task => actionTaskRow(task)));
+      }
+    } else {
+      const current = dateString(today), month = current.slice(0, 7);
+      const status = filter === "done" ? "handled" : filter;
+      const remembered = Object.entries(actionCenter.settings.dispositions || {}).filter(([, item]) => item?.status === status
+        && (status !== "handled" || (item.date?.startsWith(month) && item.date <= current)) && (status !== "snoozed" || item.until > current));
+      for (const [id, disposition] of remembered.sort(([, a], [, b]) => (b.date || "").localeCompare(a.date || ""))) {
+        result.push(actionTaskRow(rememberedAction(id), disposition));
+      }
+    }
+    list.replaceChildren(...(result.length ? result : [node("p", "operation-empty", filter === "open" ? "没有需要处理的事项。" : "没有符合条件的事项。")]));
+    renderActionRules(actionCenter.settings);
+  }
+
+  async function loadBillLedger() {
+    const request = ++billLoadID;
+    const startingRevision = etag;
+    if (storage !== "ready") return;
+    try {
+      const query = billRange ? `?${new URLSearchParams(billRange)}` : "";
+      const data = await (await api(`bills${query}`)).json();
+      if (request !== billLoadID || etag !== startingRevision || storage !== "ready") return;
+      if (data.bills != null && !Array.isArray(data.bills)) throw new Error("无法读取本机账单台账。");
+      billLedger = { ...data, bills: data.bills || [] };
+      billLedgerIndex = new Map(billLedger.bills.filter(item => operationDate(item.date) !== null)
+        .map(item => [billKey(item.subscriptionID, operationDate(item.date)), item]));
+      billLoadError = "";
+    } catch (error) {
+      if (request !== billLoadID || etag !== startingRevision || storage !== "ready") return;
+      billLoadError = error.message;
+    }
+    renderBillLedger();
+    updateOperationControls();
+  }
+
+  function billLedgerRow(item) {
+    const row = node("article", "operation-row");
+    row.dataset.billId = item.id;
+    const state = item.state || "unconfirmed";
+    const copy = node("div", "operation-copy");
+    const heading = node("div", "operation-meta");
+    const status = apparentBills[state] || "待确认";
+    heading.append(node("span", exceptionBills.has(state) ? "operation-pill priority" : "operation-pill", status),
+      node("span", "", formatOperationDate(item.date)));
+    copy.append(heading, node("h3", "", item.subscriptionName || "历史订阅"));
+    const controls = node("div", "operation-actions");
+    controls.append(node("strong", "metric-amount", money(units(item.amount), item.currencyCode)));
+    const record = subscriptionByID(item.subscriptionID);
+    if (record) controls.append(operationButton("跟进账单", () => openBilling(record, operationDate(item.date)), "text-button"));
+    row.append(copy, controls);
+    return row;
+  }
+
+  function renderBillLedger() {
+    const list = find("bill-ledger-list");
+    if (!billLedger || billLoadError) {
+      find("bill-ledger-window").textContent = "";
+      const message = billLoadError || (storage === "ready" || storage === "loading" ? "正在生成本机账单…" : "打开账本后可查看台账。");
+      list.replaceChildren(node("p", "operation-empty", message));
+      return;
+    }
+    const filter = find("bill-ledger-filter").value;
+    const settled = new Set(["paid", "skipped", "voided", "partiallyRefunded", "refunded", "refundRecorded"]);
+    const attention = new Set(["unconfirmed", "pending", "partiallyPaid", ...exceptionBills]);
+    let bills = billLedger.bills.filter(item => item.subscriptionID && operationDate(item.date) !== null
+      && Number.isFinite(item.amount) && /^[A-Z]{3}$/.test(item.currencyCode));
+    if (filter === "attention") bills = bills.filter(item => attention.has(item.state) && (item.state !== "pending" || operationDate(item.date) <= today));
+    if (filter === "upcoming") bills = bills.filter(item => item.scheduled && !item.excluded && operationDate(item.date) > today && !settled.has(item.state));
+    if (filter === "settled") bills = bills.filter(item => settled.has(item.state) || item.excluded);
+    const period = billRange ? [formatOperationDate(billRange.from), formatOperationDate(billRange.through)].filter(Boolean).join(" – ")
+      : "近 30 天与未来 30 天，含历史跟进";
+    find("bill-ledger-window").textContent = [period, `${bills.length} 笔账单`].filter(Boolean).join(" · ");
+    list.replaceChildren(...(bills.length ? bills.map(billLedgerRow) : [node("p", "operation-empty", "没有符合条件的账单。")]));
+  }
+
+  function formatBackupTime(value) {
+    if (typeof value !== "string") return "";
+    const time = new Date(value);
+    return Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(time) : "";
+  }
+
+  function formatFileSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return "—";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function acceptBackupCenter(data) {
+    if (!data.settings || (data.entries != null && !Array.isArray(data.entries))) throw new Error("无法读取本机备份版本。");
+    backupCenter = { ...data, entries: data.entries || [] };
+    backupLoadError = "";
+    dataIntegrity = data.integrity || null;
+    renderBackupCenter();
+    updateOperationControls();
+  }
+
+  async function loadBackupCenter() {
+    const request = ++backupLoadID;
+    if (!["ready", "unreadable"].includes(storage)) return;
+    try {
+      const data = await (await api("backup-center")).json();
+      if (request === backupLoadID) acceptBackupCenter(data);
+    } catch (error) {
+      if (request !== backupLoadID) return;
+      backupLoadError = error.message;
+      renderBackupCenter();
+      updateOperationControls();
+    }
+  }
+
+  function writeBackupCenter(path, data, message) {
+    operation(async () => {
+      const options = data ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : { method: "POST" };
+      const updated = await (await api(`backup-center/${path}`, options)).json();
+      ++backupLoadID;
+      if (path === "settings") backupSettingsDirty = false;
+      acceptBackupCenter(updated);
+      void loadActionCenter();
+      notify(message);
+    }, error => notify(error, true));
+  }
+
+  function backupHistoryRow(entry) {
+    const row = node("article", "operation-row");
+    row.dataset.backupId = entry.id;
+    const label = backupKinds[entry.kind] || "本机备份";
+    const time = formatBackupTime(entry.createdAt);
+    const copy = node("div", "operation-copy");
+    copy.append(node("h3", "", label), node("p", "muted", [time, formatFileSize(entry.bytes)].filter(Boolean).join(" · ")));
+    const endpoint = `backup-center/entries/${encodeURIComponent(entry.id)}`;
+    const controls = node("div", "operation-actions");
+    const exportButton = operationButton("下载", () => operation(
+      () => download(endpoint, `SubLedger-${entry.id}.json`), error => notify(error, true),
+    ));
+    controls.append(exportButton, operationButton("预览并恢复", () => operation(async () => {
+      const revision = storage === "unreadable" ? "*" : etag;
+      const raw = await (await api(endpoint)).arrayBuffer();
+      await previewRestore(raw, `${label} · ${time}`, revision);
+    }, error => notify(error, true))));
+    row.append(copy, controls);
+    return row;
+  }
+
+  function renderRecentDeletes() {
+    const list = find("deleted-subscriptions");
+    const items = snapshot.recentlyDeleted.filter(item => item?.subscription?.id && operationDate(item.deletedOn) !== null
+      && operationDate(item.deletedOn) > today - 30);
+    if (!items.length) {
+      list.replaceChildren(node("p", "operation-empty", "没有最近删除的订阅。"));
+      return;
+    }
+    const rows = [...items].sort((a, b) => String(b.deletedOn).localeCompare(String(a.deletedOn))).map(item => {
+      const record = item.subscription;
+      const row = node("article", "operation-row");
+      row.dataset.deletedId = record.id;
+      const copy = node("div", "operation-copy");
+      copy.append(node("h3", "", record.name), node("p", "muted", `删除于 ${formatOperationDate(item.deletedOn)}`));
+      const controls = node("div", "operation-actions");
+      controls.append(operationButton("恢复订阅", () => changeDeletedRecord(record, false)),
+        operationButton("永久清除", () => changeDeletedRecord(record, true), "danger"));
+      row.append(copy, controls);
+      return row;
+    });
+    list.replaceChildren(...rows);
+  }
+
+  function changeDeletedRecord(record, purge) {
+    if (!etag || storage !== "ready") return;
+    if (purge && !window.confirm(`永久清除「${record.name}」？已记录的付款和退款仍会保留。`)) return;
+    operation(async () => {
+      await acceptLedger(await api(purge ? "deleted/purge" : "deleted/restore", {
+        method: "POST", headers: { "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ id: record.id }),
+      }));
+      notify(purge ? "已永久清除订阅。" : "订阅已恢复。");
+    }, error => notify(error, true));
+  }
+
+  function renderBackupCenter() {
+    const list = find("backup-history");
+    const status = find("backup-status");
+    const integrity = find("integrity-result");
+    if (!backupCenter || backupLoadError) {
+      const message = backupLoadError || (storage === "loading" || storage === "ready" || storage === "unreadable"
+        ? "正在读取本机备份…" : "连接本机服务后可查看备份。");
+      status.textContent = message;
+      list.replaceChildren(node("p", "operation-empty", message));
+    } else {
+      const settings = backupCenter.settings;
+      const last = formatBackupTime(backupCenter.lastAutomaticAt);
+      status.textContent = [settings.enabled ? "已启用每日检查" : "自动备份已关闭", last ? `最近自动备份 ${last}` : "还没有自动备份", backupCenter.message]
+        .filter(Boolean).join(" · ");
+      status.classList.toggle("warning-text", Boolean(backupCenter.message));
+      if (!backupSettingsDirty) {
+        find("backup-auto-enabled").checked = Boolean(settings.enabled);
+        find("backup-retention").value = String(settings.retention);
+      }
+      list.replaceChildren(...(backupCenter.entries.length ? backupCenter.entries.map(backupHistoryRow) :
+        [node("p", "operation-empty", "还没有本机备份版本。")]));
+    }
+
+    const checked = formatBackupTime(dataIntegrity?.checkedAt);
+    const ready = storage === "ready" && dataIntegrity?.state !== "unreadable";
+    const size = dataIntegrity?.bytes ?? backupCenter?.ledgerBytes;
+    const metrics = [
+      ["订阅记录", ready ? String(dataIntegrity?.subscriptions ?? snapshot.subscriptions.length) : "—"],
+      ["付款和退款", ready ? String(dataIntegrity?.payments ?? snapshot.payments.length) : "—"],
+      ["数据占用", formatFileSize(size)],
+    ];
+    find("data-metrics").replaceChildren(...metrics.map(([title, amount]) => operationMetric(title, amount)));
+    if (dataIntegrity?.state === "ready") {
+      const details = ["账本可读取", checked && `检查于 ${checked}`];
+      if (dataIntegrity.detachedPayments) details.push(`${dataIntegrity.detachedPayments} 笔付款属于已移除的订阅，历史仍保留`);
+      if (dataIntegrity.missingReviewSubscriptions) details.push(`${dataIntegrity.missingReviewSubscriptions} 笔账单跟进对应历史订阅`);
+      if (dataIntegrity.missingLinkedPayments) details.push(`${dataIntegrity.missingLinkedPayments} 条时间轴引用已不在当前付款列表中`);
+      integrity.textContent = details.filter(Boolean).join(" · ");
+    } else if (dataIntegrity?.state === "unreadable" || storage === "unreadable") {
+      integrity.textContent = ["账本无法读取", checked && `检查于 ${checked}`, "可从备份恢复"].filter(Boolean).join(" · ");
+    } else integrity.textContent = "检查本机账本及历史记录的关联。";
+    integrity.classList.toggle("warning-text", dataIntegrity?.state === "unreadable" || storage === "unreadable");
+    renderRecentDeletes();
   }
 
   function deckGroup() {
@@ -922,7 +1413,9 @@ function startApp() {
 
   function billAt(record, date) {
     const key = billKey(record.id, date);
-    return billingSnapshot(record, date, today, reviewIndex.get(key), linkedPayments.get(key));
+    const planned = billLedgerIndex.get(key);
+    const quote = planned ? { ...record, amount: planned.amount, currencyCode: planned.currencyCode } : record;
+    return billingSnapshot(quote, date, today, reviewIndex.get(key), linkedPayments.get(key));
   }
 
   function relevantBills(record) {
@@ -964,7 +1457,17 @@ function startApp() {
     const details = node("details", "deck-timeline");
     details.id = "deck-lifecycle-timeline";
     details.append(node("summary", "", "生命周期记录"));
-    const events = snapshot.lifecycleEvents.filter(event => event.subscriptionID.toLowerCase() === record.id.toLowerCase())
+    const subscriptionID = record.id.toLowerCase();
+    const payments = paymentsBySubscription.get(subscriptionID) || [];
+    const totals = new Map();
+    for (const payment of payments) {
+      if (payment.kind === "paid" && dayOf(payment.date) <= today) increment(totals, payment.currencyCode, units(payment.amount));
+    }
+    if (totals.size) {
+      const values = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, amount]) => `${code} ${money(amount, code)}`);
+      details.append(node("p", "muted", `累计确认付款 ${values.join(" · ")}`));
+    }
+    const events = snapshot.lifecycleEvents.filter(event => event.subscriptionID.toLowerCase() === subscriptionID)
       .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
     if (!events.length) details.append(node("p", "muted", "暂无已记录的变化。"));
     else {
@@ -974,10 +1477,14 @@ function startApp() {
         const recorded = new Date(event.recordedAt);
         const lines = [recorded.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" }), event.source === "imported" ? "导入" : "用户记录"];
         if (event.effectiveOn) lines.push(`生效日 ${dateString(dayOf(event.effectiveOn))}`);
-        entry.append(node("strong", "", eventKinds[event.kind]), node("span", "muted", lines.join(" · ")));
+        entry.append(node("strong", "", eventKinds[event.kind] || "记录变更"), node("span", "muted", lines.join(" · ")));
         if (event.before) entry.append(node("p", "muted", `原记录 ${event.before}`));
         if (event.after) entry.append(node("p", "muted", `变更后 ${event.after}`));
         if (event.note) entry.append(node("p", "", event.note));
+        if (event.linkedPaymentID) {
+          const linked = payments.find(payment => payment.id.toLowerCase() === event.linkedPaymentID.toLowerCase());
+          if (linked) entry.append(operationButton("查看相关付款", () => openPayment(linked), "text-button"));
+        }
         list.append(entry);
       }
       details.append(list);
@@ -1593,7 +2100,7 @@ function startApp() {
   }
 
   async function deleteDeckCard(record) {
-    if (!window.confirm(`删除订阅「${record.name}」？付款历史可在「付款记录」中查看。`)) return;
+    if (!window.confirm(`删除订阅「${record.name}」？可在数据与备份中恢复，已记录的付款和退款仍会保留。`)) return;
     await operation(async () => {
       await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== record.id) });
       selectedDeckCard = null;
@@ -1602,7 +2109,7 @@ function startApp() {
     find("deck-add").focus({ preventScroll: true });
   }
 
-  function restorePreviewRows(preview, filename) {
+  function restorePreviewRows(preview, filename, backup) {
     const validCount = count => Number.isSafeInteger(count) && count >= 0;
     const group = (counts, labelFor) => {
       if (!counts || typeof counts !== "object" || Array.isArray(counts)) return null;
@@ -1626,9 +2133,55 @@ function startApp() {
       metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`), metric("备份付款记录", `${payments} 笔`)];
     if (reviews) rows.push(metric("账单跟进", `${reviews} 笔`));
     if (events) rows.push(metric("生命周期记录", `${events} 项`));
+    if (Array.isArray(backup.recentlyDeleted) && backup.recentlyDeleted.length) rows.push(metric("最近删除", `${backup.recentlyDeleted.length} 项`));
+    const changes = preview.changes;
+    if (storage === "ready" && changes) {
+      for (const [key, label] of [["subscriptions", "订阅变化"], ["payments", "付款和退款变化"], ["budgets", "预算变化"]]) {
+        const delta = changes[key];
+        if (delta && [delta.added, delta.updated, delta.removed].every(validCount)) {
+          rows.push(metric(label, `新增 ${delta.added} · 更新 ${delta.updated} · 移除 ${delta.removed}`));
+        }
+      }
+    }
     if (status) rows.push(metric("订阅状态", status));
     if (currencies) rows.push(metric("订阅币种", currencies));
     return rows;
+  }
+
+  async function previewRestore(body, filename, revision, afterPreview) {
+    if (!revision) throw new Error("请先重新读取账本。");
+    const preview = await (await api("backup/preview", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    })).json();
+    const backup = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    const rows = restorePreviewRows(preview, filename, backup);
+    pendingBackup = { body, revision };
+    find("restore-summary").replaceChildren(...rows);
+    formError("restore-error", "");
+    afterPreview?.();
+    restoreDialog.showModal();
+  }
+
+  function openBackupPassword(importing) {
+    backupPasswordForm.reset();
+    find("backup-password-title").textContent = importing ? "解锁加密备份" : "导出加密备份";
+    find("backup-password-hint").textContent = importing ? "输入此备份的密码，解锁后先核对内容。" : "请妥善保管独立的备份密码，恢复时需要输入。";
+    find("backup-password-confirmation").hidden = importing;
+    find("backup-password-submit").textContent = importing ? "解锁并核对" : "导出加密备份";
+    formError("backup-password-error", "");
+    backupPasswordDialog.showModal();
+    backupPasswordForm.elements.namedItem("password").focus();
+  }
+
+  function saveBlob(blob, filename) {
+    const address = URL.createObjectURL(blob);
+    const link = node("a");
+    link.href = address;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(address), 1000);
   }
 
   function dueText(day, label) {
@@ -2057,10 +2610,13 @@ function startApp() {
     indexBills();
     if (!find("deck").hidden) renderDeck();
     renderDashboard();
+    renderActionCenter();
     renderSubscriptions();
     renderPayments();
     renderSettings();
     if (!find("calendar").hidden) renderCalendar();
+    if (!find("bills").hidden) renderBillLedger();
+    if (!find("data-manager").hidden) renderBackupCenter();
   }
 
   function recordInput(name) { return subscriptionForm.elements.namedItem(name); }
@@ -2345,7 +2901,7 @@ function startApp() {
   });
 
   find("delete-subscription").addEventListener("click", () => {
-    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？付款历史可在「付款记录」中查看。`)) return;
+    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？可在数据与备份中恢复，已记录的付款和退款仍会保留。`)) return;
     operation(async () => {
       ensureRecordUnchanged();
       await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== editingRecord.id) });
@@ -2515,17 +3071,55 @@ function startApp() {
     operation(async () => {
       const revision = storage === "unreadable" ? "*" : etag;
       if (!revision) throw new Error("请先重新读取账本。");
-      if (file.size > 32 * 1024 * 1024) throw new Error("备份不能超过 32 MB。");
+      const encrypted = file.name.toLowerCase().endsWith(".subledger");
+      const limit = encrypted ? 46 : 32;
+      if (file.size > limit * 1024 * 1024) throw new Error(`备份不能超过 ${limit} MB。`);
       const body = await file.arrayBuffer();
-      const preview = await (await api("backup/preview", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body,
-      })).json();
-      const rows = restorePreviewRows(preview, file.name);
-      pendingBackup = { body, revision };
-      find("restore-summary").replaceChildren(...rows);
-      formError("restore-error", "");
-      restoreDialog.showModal();
+      if (!encrypted) await previewRestore(body, file.name, revision);
+      else {
+        let envelope;
+        try {
+          envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+        } catch {
+          throw new Error("无法读取这个加密备份。");
+        }
+        if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) throw new Error("无法读取这个加密备份。");
+        lockedBackup = { envelope, revision, name: file.name };
+        openBackupPassword(true);
+      }
     }, message => notify(message, true));
+  });
+
+  find("encrypt-backup").addEventListener("click", () => {
+    lockedBackup = null;
+    openBackupPassword(false);
+  });
+  backupPasswordForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(backupPasswordForm);
+    const password = values.get("password");
+    const importing = lockedBackup;
+    if (!importing && password !== values.get("confirmation")) {
+      formError("backup-password-error", "两次输入的密码不一致。");
+      return;
+    }
+    operation(async () => {
+      formError("backup-password-error", "");
+      const body = importing ? { password, envelope: importing.envelope } : { password };
+      const response = await api(importing ? "backup/unlock" : "backup/encrypted", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (importing) await previewRestore(await response.arrayBuffer(), importing.name, importing.revision, () => backupPasswordDialog.close());
+      else {
+        saveBlob(await response.blob(), "SubLedger-encrypted-backup.subledger");
+        backupPasswordDialog.close();
+        notify("加密备份已导出。");
+      }
+    }, message => formError("backup-password-error", message));
+  });
+  backupPasswordDialog.addEventListener("close", () => {
+    backupPasswordForm.reset();
+    lockedBackup = null;
   });
 
   restoreConfirm.addEventListener("click", () => {
@@ -2550,7 +3144,7 @@ function startApp() {
   });
   restoreDialog.addEventListener("close", () => { pendingBackup = null; });
 
-  undoBackup.addEventListener("click", () => {
+  for (const undo of all("[data-undo-backup]")) undo.addEventListener("click", () => {
     if (busy || storage !== "ready" || !undoAvailable || !etag) return;
     if (!window.confirm("撤销最近一次备份恢复，并恢复导入前的本机账本？")) return;
     operation(async () => {
@@ -2601,6 +3195,44 @@ function startApp() {
       toggleDeckSearch(false);
     }
   });
+  find("refresh-actions").addEventListener("click", () => operation(async () => {
+    await refresh();
+  }, error => notify(error, true)));
+  find("action-filter").addEventListener("change", () => {
+    renderActionCenter();
+    updateOperationControls();
+  });
+  find("action-rules").addEventListener("input", () => { rulesDirty = true; });
+  find("action-rules").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!actionCenter) return;
+    const values = new FormData(event.target);
+    const enabled = new Set(values.getAll("enabledKinds"));
+    const settings = { ...actionCenter.settings, disabledKinds: Object.keys(actionKinds).filter(kind => !enabled.has(kind)),
+      trialLeadDays: Number(values.get("trialLeadDays")), billLookbackDays: Number(values.get("billLookbackDays")) };
+    submitActionSettings(settings, "本地规则已保存。");
+  });
+  find("bill-ledger-filter").addEventListener("change", () => {
+    renderBillLedger();
+    updateOperationControls();
+  });
+  find("bill-ledger-range").addEventListener("submit", event => {
+    event.preventDefault();
+    billRange = Object.fromEntries([["from", find("bill-ledger-from").value], ["through", find("bill-ledger-through").value]].filter(([, value]) => value));
+    if (!Object.keys(billRange).length) billRange = null;
+    void loadBillLedger();
+  });
+  find("bill-ledger-range").addEventListener("reset", () => { billRange = null; void loadBillLedger(); });
+  find("backup-settings-form").addEventListener("input", () => { backupSettingsDirty = true; });
+  find("backup-settings-form").addEventListener("submit", event => {
+    event.preventDefault();
+    writeBackupCenter("settings", { enabled: find("backup-auto-enabled").checked, retention: Number(find("backup-retention").value) }, "备份设置已保存。");
+  });
+  find("create-local-backup").addEventListener("click", () => writeBackupCenter("checkpoint", null, "本机备份已创建。"));
+  find("check-integrity").addEventListener("click", () => operation(async () => {
+    await loadBackupCenter();
+    find("integrity-result").focus({ preventScroll: true });
+  }, error => notify(error, true)));
   find("calendar-previous").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), -1)));
   find("calendar-next").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), 1)));
   find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
@@ -2625,7 +3257,7 @@ function startApp() {
     const dialog = find(button.dataset.close);
     if (canCloseDialog(dialog)) dialog.close();
   });
-  for (const dialog of [subscriptionDialog, paymentDialog, billingDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
+  for (const dialog of [subscriptionDialog, paymentDialog, billingDialog, budgetDialog, restoreDialog, backupPasswordDialog]) dialog.addEventListener("cancel", event => {
     if (!canCloseDialog(dialog)) event.preventDefault();
   });
   window.addEventListener("beforeunload", event => {
@@ -2657,7 +3289,7 @@ function startApp() {
   });
   find("add-budget").addEventListener("click", () => openBudget());
   find("notice-close").addEventListener("click", () => notify(""));
-  find("import-backup").addEventListener("click", () => find("backup-file").click());
+  for (const button of all("[data-import-backup]")) button.addEventListener("click", () => find("backup-file").click());
   find("download-diagnostics").addEventListener("click", () => operation(
     () => download("diagnostics", "SubLedger-diagnostics.json"), message => notify(message, true),
   ));
@@ -2685,6 +3317,8 @@ function startApp() {
     if (today === fresh) return;
     today = fresh;
     render();
+    void loadActionCenter();
+    if (!find("bills").hidden) void loadBillLedger();
     if (subscriptionDialog.open) updateSubscriptionPlan();
     if (paymentDialog.open) paymentInput("date").max = dateString(today);
   }

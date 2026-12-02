@@ -138,8 +138,8 @@ func TestPaymentHistorySurvivesLedgerEditsAndBackupRollback(t *testing.T) {
 	restarted := testHandler(directory, func() {})
 	backup := performRequest(restarted, "GET", "api/backup", "", "")
 	persisted, err := DecodeBackup(bytes.NewReader(backup.Body.Bytes()))
-	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 3`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
-		t.Fatalf("edited ledger did not persist its detached history as v3: %d %s (%v)", backup.Code, backup.Body, err)
+	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 4`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
+		t.Fatalf("edited ledger did not persist its detached history as v4: %d %s (%v)", backup.Code, backup.Body, err)
 	}
 	current := performRequest(restarted, "GET", "api/ledger", "", "")
 	legacy := performRequest(restarted, "POST", "api/backup", current.Header().Get("ETag"), iOSBackupFixture)
@@ -237,7 +237,7 @@ func TestLifecycleHistoryFollowsCommittedEditsAndSurvivesRestart(t *testing.T) {
 	if committed.Subscriptions[0].Lifecycle == nil || committed.BillingReviews[0].State != "skipped" || len(committed.Payments) != 2 {
 		t.Fatalf("edit lost data or omitted lifecycle fields: %+v", committed)
 	}
-	kinds := []string{"paid", "archived", "edited", "reviewed", "refund"}
+	kinds := []string{"paid", "archived", "priceChanged", "reviewed", "refund"}
 	if len(committed.LifecycleEvents) != len(kinds) || committed.LifecycleEvents[0].ID == forgedEvent.ID {
 		t.Fatalf("existing or generated history was overwritten: %+v", committed.LifecycleEvents)
 	}
@@ -347,7 +347,7 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	if status.Code != 200 || !strings.Contains(status.Body.String(), `"storageState":"unreadable"`) {
 		t.Fatalf("corruption status missing: %d %s", status.Code, status.Body)
 	}
-	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":4,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
+	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":5,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
 		t.Fatalf("invalid restore returned %d", reply.Code)
 	}
 	if reply := performRequest(handler, "PUT", "api/ledger", "*", `{"subscriptions":[],"budgets":{}}`); reply.Code != 409 {
@@ -618,7 +618,7 @@ func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	handler := testHandler(directory, func() {})
 	initial := performRequest(handler, "GET", "api/ledger", "", "")
 	preview := performRequest(handler, "POST", "api/backup/preview", "", iOSBackupFixture)
-	const expected = `{"subscriptions":2,"budgets":2,"statusCounts":{"active":1,"cancelled":0,"completed":0,"paused":1},"currencyCounts":{"CNY":1,"JPY":1}}`
+	const expected = `{"subscriptions":2,"budgets":2,"statusCounts":{"active":1,"cancelled":0,"completed":0,"paused":1},"currencyCounts":{"CNY":1,"JPY":1},"changes":{"subscriptions":{"added":2,"updated":0,"removed":0},"payments":{"added":0,"updated":0,"removed":0},"budgets":{"added":1,"updated":1,"removed":0}}}`
 	if preview.Code != 200 || strings.TrimSpace(preview.Body.String()) != expected {
 		t.Fatalf("preview returned %d %s", preview.Code, preview.Body)
 	}

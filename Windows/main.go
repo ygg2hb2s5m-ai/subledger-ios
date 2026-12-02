@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.7.0"
+var appVersion = "1.8.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -275,6 +276,7 @@ type ledgerStore struct {
 	unreadable        bool
 	rollbackAvailable bool
 	lastMessage       string
+	backups           *backupCenter
 }
 
 func openLedgerStore(directory string) *ledgerStore {
@@ -283,6 +285,7 @@ func openLedgerStore(directory string) *ledgerStore {
 		file:      filepath.Join(directory, "ledger.json"),
 		ledger:    NewLedger(),
 		revision:  1,
+		backups:   newBackupCenter(directory),
 	}
 	data, observed, err := readLedgerBytes(store.file)
 	store.disk = observed
@@ -296,6 +299,7 @@ func openLedgerStore(directory string) *ledgerStore {
 		store.digest = digest
 		store.rollbackAvailable = store.validRollback(digest)
 		store.pruneRollbacks(digest)
+		store.backups.startup(data, time.Now())
 	} else if !errors.Is(err, os.ErrNotExist) {
 		store.unreadable = true
 		store.lastMessage = unreadableMessage
@@ -444,6 +448,11 @@ func (s *ledgerStore) save(ledger *Ledger, expected string, restore bool) (ledge
 		// Restoring identical bytes leaves the most recent real import undo intact.
 		s.revision++
 		return s.currentRevision(), nil
+	}
+	if s.backups != nil && !s.unreadable && digest != s.digest {
+		if err := s.backups.beforeWrite(previous, time.Now()); err != nil {
+			return ledgerRevision{}, s.storageFailure(err.Error())
+		}
 	}
 
 	undoPath := s.rollbackFile(digest)
@@ -597,7 +606,8 @@ func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requ
 	if !s.rollbackAvailable {
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, undoUnavailable}
 	}
-	if _, failure := s.expectDiskRevision(); failure != nil {
+	previous, failure := s.expectDiskRevision()
+	if failure != nil {
 		return Ledger{}, ledgerRevision{}, failure
 	}
 	path := s.rollbackFile(s.digest)
@@ -619,6 +629,11 @@ func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requ
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, err.Error()}
 	}
 	digest := digestOf(data)
+	if s.backups != nil && digest != s.digest {
+		if err := s.backups.beforeWrite(previous, time.Now()); err != nil {
+			return Ledger{}, ledgerRevision{}, s.storageFailure(err.Error())
+		}
+	}
 	if err := removeRollback(s.rollbackFile(digest)); err != nil {
 		return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
 	}
@@ -792,6 +807,18 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.previewBackup(w, r)
 	case "api/backup/rollback":
 		a.rollbackBackup(w, r)
+	case "api/backup/encrypted":
+		a.encryptedBackup(w, r)
+	case "api/backup/unlock":
+		a.unlockBackup(w, r)
+	case "api/action-center":
+		a.actionCenter(w, r)
+	case "api/bills":
+		a.bills(w, r)
+	case "api/deleted/restore", "api/deleted/purge":
+		a.deletedSubscription(w, r, path == "api/deleted/purge")
+	case "api/backup-center":
+		a.backupCenter(w, r, "")
 	case "api/reload":
 		a.reload(w, r)
 	case "api/recovery/raw":
@@ -824,6 +851,10 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.quit()
 		}
 	default:
+		if action, ok := strings.CutPrefix(path, "api/backup-center/"); ok {
+			a.backupCenter(w, r, action)
+			return
+		}
 		if strings.HasPrefix(path, "api/") {
 			writeError(w, http.StatusNotFound, "找不到此操作。")
 			return
@@ -911,15 +942,70 @@ func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
 		statusCounts[record.Status]++
 		currencyCounts[record.CurrencyCode]++
 	}
+	current, _, ready := a.store.current()
+	var changes *backupChangeSummary
+	if ready {
+		summary := compareBackups(current, ledger)
+		changes = &summary
+	}
 	writeJSON(w, struct {
-		Subscriptions   int            `json:"subscriptions"`
-		Budgets         int            `json:"budgets"`
-		StatusCounts    map[string]int `json:"statusCounts"`
-		CurrencyCounts  map[string]int `json:"currencyCounts"`
-		Payments        int            `json:"payments,omitempty"`
-		BillingReviews  int            `json:"billingReviews,omitempty"`
-		LifecycleEvents int            `json:"lifecycleEvents,omitempty"`
-	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts, len(ledger.Payments), len(ledger.BillingReviews), len(ledger.LifecycleEvents)})
+		Subscriptions   int                  `json:"subscriptions"`
+		Budgets         int                  `json:"budgets"`
+		StatusCounts    map[string]int       `json:"statusCounts"`
+		CurrencyCounts  map[string]int       `json:"currencyCounts"`
+		Payments        int                  `json:"payments,omitempty"`
+		BillingReviews  int                  `json:"billingReviews,omitempty"`
+		LifecycleEvents int                  `json:"lifecycleEvents,omitempty"`
+		Changes         *backupChangeSummary `json:"changes,omitempty"`
+	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts, len(ledger.Payments), len(ledger.BillingReviews), len(ledger.LifecycleEvents), changes})
+}
+
+type backupChangeCounts struct {
+	Added   int `json:"added"`
+	Updated int `json:"updated"`
+	Removed int `json:"removed"`
+}
+
+type backupChangeSummary struct {
+	Subscriptions backupChangeCounts `json:"subscriptions"`
+	Payments      backupChangeCounts `json:"payments"`
+	Budgets       backupChangeCounts `json:"budgets"`
+}
+
+func compareBackups(current, incoming Ledger) backupChangeSummary {
+	return backupChangeSummary{
+		Subscriptions: backupDiff(indexForBackup(current.Subscriptions, func(row Subscription) string { return strings.ToUpper(row.ID) }),
+			indexForBackup(incoming.Subscriptions, func(row Subscription) string { return strings.ToUpper(row.ID) })),
+		Payments: backupDiff(indexForBackup(current.Payments, func(row Payment) string { return strings.ToUpper(row.ID) }),
+			indexForBackup(incoming.Payments, func(row Payment) string { return strings.ToUpper(row.ID) })),
+		Budgets: backupDiff(current.Budgets, incoming.Budgets),
+	}
+}
+
+func indexForBackup[T any](rows []T, key func(T) string) map[string]T {
+	index := make(map[string]T, len(rows))
+	for _, row := range rows {
+		index[key(row)] = row
+	}
+	return index
+}
+
+func backupDiff[T any](old, new map[string]T) backupChangeCounts {
+	var counts backupChangeCounts
+	for key, original := range old {
+		replacement, exists := new[key]
+		if !exists {
+			counts.Removed++
+		} else if !reflect.DeepEqual(original, replacement) {
+			counts.Updated++
+		}
+	}
+	for key := range new {
+		if _, found := old[key]; !found {
+			counts.Added++
+		}
+	}
+	return counts
 }
 
 func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {

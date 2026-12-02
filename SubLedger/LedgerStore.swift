@@ -9,6 +9,9 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var importRecovery: LedgerImportRecovery?
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
+    @Published private(set) var backupIssue: String?
+
+    var backupStorage: LedgerStorage { storage }
 
     var readableSnapshot: LedgerSnapshot? { loadError == nil ? snapshot : nil }
 
@@ -24,6 +27,7 @@ final class LedgerStore: ObservableObject {
 
     private let storage: LedgerStorage
     private let reminders = RenewalNotifications()
+    private var checkingCheckpoints = false
 
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
@@ -70,8 +74,81 @@ final class LedgerStore: ObservableObject {
         guard let index = updated.subscriptions.firstIndex(where: { $0.id == id }) else {
             throw StoreError.recordMissing
         }
-        updated.subscriptions.remove(at: index)
+        let removed = updated.subscriptions.remove(at: index)
+        updated.recentlyDeleted.append(LedgerDeletedSubscription(subscription: removed, deletedOn: Date()))
         try apply(updated)
+    }
+
+    func restoreDeletedSubscription(_ id: UUID) throws {
+        var updated = snapshot
+        guard let index = updated.recentlyDeleted.firstIndex(where: { $0.id == id }),
+              isRestorable(updated.recentlyDeleted[index]), !updated.subscriptions.contains(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        updated.subscriptions.append(updated.recentlyDeleted.remove(at: index).subscription)
+        try apply(updated)
+    }
+
+    func purgeDeletedSubscription(_ id: UUID) throws {
+        var updated = snapshot
+        guard let index = updated.recentlyDeleted.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        updated.recentlyDeleted.remove(at: index)
+        try apply(updated, updateReminders: false)
+    }
+
+    func setActionSettings(_ settings: LedgerActionSettings) throws {
+        guard settings.hasValidPreferences else { throw LedgerIssue("请检查待办规则和日期。") }
+        var updated = snapshot
+        updated.actionCenter = settings.isEmpty ? nil : settings
+        if updated != snapshot { try apply(updated, updateReminders: false) }
+    }
+
+    func refreshAutomaticBackups() {
+        if let error = loadError {
+            backupIssue = error
+            return
+        }
+        guard !checkingCheckpoints else { return }
+        checkingCheckpoints = true
+        let defaults = UserDefaults.standard
+        let automatic = defaults.object(forKey: "automaticLedgerBackups") as? Bool ?? true
+        let previousBuild = defaults.string(forKey: "lastLedgerStartupBuild")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let revision = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let currentBuild = version.isEmpty && revision.isEmpty ? nil : "\(version)+\(revision)"
+        let storage = storage
+        let retention = checkpointRetention
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let issue: String?
+            do {
+                try storage.checkpointOnStartup(automatic: automatic, retaining: retention,
+                                                previousBuild: previousBuild, currentBuild: currentBuild)
+                issue = nil
+            } catch {
+                issue = error.localizedDescription
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.checkingCheckpoints = false
+                self.backupIssue = self.loadError ?? issue
+                if self.backupIssue == nil, let currentBuild = currentBuild {
+                    UserDefaults.standard.set(currentBuild, forKey: "lastLedgerStartupBuild")
+                }
+            }
+        }
+    }
+
+    private var checkpointRetention: LedgerCheckpointRetention {
+        LedgerCheckpointRetention(rawValue: UserDefaults.standard.integer(forKey: "ledgerBackupRetention")) ?? .fifteen
+    }
+
+    private func isRestorable(_ item: LedgerDeletedSubscription, asOf date: Date = Date()) -> Bool {
+        let calendar = LedgerCalendar.current
+        guard let deleted = item.date(in: calendar),
+              let expiry = calendar.date(byAdding: .day, value: 30, to: deleted) else { return false }
+        return calendar.startOfDay(for: date) < expiry
     }
 
     func moveCard(_ id: UUID, to target: UUID) throws {
@@ -157,7 +234,7 @@ final class LedgerStore: ObservableObject {
     func replaceWithBackup(_ backup: LedgerSnapshot, replacing expectedSnapshot: LedgerSnapshot?) throws {
         guard readableSnapshot == expectedSnapshot else { throw StoreError.changedSincePreview }
         do {
-            let recovery = try storage.restoreBackup(backup, replacing: expectedSnapshot)
+            let recovery = try storage.restoreBackup(backup, replacing: expectedSnapshot, checkpointRetention: checkpointRetention)
             snapshot = backup
             importRecovery = recovery
             loadError = nil
@@ -168,6 +245,7 @@ final class LedgerStore: ObservableObject {
             throw error
         }
         refreshNotifications()
+        refreshAutomaticBackups()
     }
 
     func undoImport(_ id: UUID, replacing expectedSnapshot: LedgerSnapshot) throws {
@@ -206,8 +284,10 @@ final class LedgerStore: ObservableObject {
     private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true, reason: String? = nil) throws {
         guard loadError == nil else { throw StoreError.unreadable }
         var committed = updated
+        let now = Date()
+        committed.recentlyDeleted.removeAll { !isRestorable($0, asOf: now) }
         committed.appendLifecycleEvents(from: snapshot, reason: reason)
-        try storage.save(committed, discardingRecovery: importRecovery?.id)
+        try storage.save(committed, discardingRecovery: importRecovery?.id, checkpointRetention: checkpointRetention)
         snapshot = committed
         importRecovery = nil
         if updateReminders { refreshNotifications() }

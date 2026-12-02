@@ -16,12 +16,12 @@ struct SubLedgerApp: App {
     var body: some Scene {
         WindowGroup("订阅账本") {
             LedgerRootView(store: store)
-                .onAppear(perform: store.refreshNotifications)
+                .onAppear(perform: refreshLocalServices)
                 .onChange(of: scenePhase) { phase in
-                    if phase == .active { store.refreshNotifications() }
+                    if phase == .active { refreshLocalServices() }
                 }
                 .onReceive(LedgerPlatform.dateChanges) { _ in
-                    store.refreshNotifications()
+                    refreshLocalServices()
                 }
         }
         #if os(macOS)
@@ -31,6 +31,11 @@ struct SubLedgerApp: App {
             LedgerCommands()
         }
         #endif
+    }
+
+    private func refreshLocalServices() {
+        store.refreshNotifications()
+        store.refreshAutomaticBackups()
     }
 }
 
@@ -73,6 +78,9 @@ private struct LedgerRootView: View {
     @State private var sidebarOpen = true
     @State private var sheet: LedgerSheet?
     @State private var showingFilters = false
+    @State private var showingActions = false
+    @State private var showingBills = false
+    @State private var showingBackup = false
     @State private var actionError: LedgerActionError?
     #if DEBUG
     @State private var launchedLifecycleSmoke = false
@@ -303,26 +311,61 @@ private struct LedgerRootView: View {
     private func screen(_ tab: LedgerTab) -> some View {
         switch tab {
         case .home:
-            FinanceOverviewView(
-                snapshot: store.snapshot,
-                onTimeline: { selectedTab = .calendar },
-                onAdd: add,
-                onPayments: { showPayments() }
-            )
-            #if DEBUG
-            .onAppear { LedgerSimulatorSmoke.mark("finance") }
-            .ledgerLifecycleSmokeVisibility(launchLifecycleSmoke)
-            #endif
+            if showingActions {
+                VStack(alignment: .leading, spacing: 0) {
+                    returnButton("返回概览") { showingActions = false }
+                    ActionCenterView(
+                        snapshot: store.snapshot,
+                        backupIssue: store.backupIssue,
+                        onSave: store.setActionSettings,
+                        onReview: { showLifecycle(for: $0, billingDate: $1) },
+                        onEdit: edit,
+                        onBudget: { sheet = .budget($0) },
+                        onBackup: {
+                            showingBackup = true
+                            selectedTab = .settings
+                        }
+                    )
+                    #if DEBUG
+                    .onAppear { LedgerSimulatorSmoke.mark("actions") }
+                    #endif
+                }
+            } else {
+                FinanceOverviewView(
+                    snapshot: store.snapshot,
+                    onTimeline: { selectedTab = .calendar },
+                    onAdd: add,
+                    onPayments: { showPayments() },
+                    onActions: { showingActions = true },
+                    actionBackupIssue: store.backupIssue
+                )
+                #if DEBUG
+                .onAppear { LedgerSimulatorSmoke.mark("finance") }
+                .ledgerLifecycleSmokeVisibility(launchLifecycleSmoke)
+                #endif
+            }
         case .overview:
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
                 showingFilters = false
                 selectedTab = .subscriptions
             }
         case .calendar:
-            BillingCalendarView(
-                snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
-                onReview: { showLifecycle(for: $0, billingDate: $1) }
-            )
+            if showingBills {
+                ExpectedBillsView(
+                    snapshot: store.snapshot,
+                    onReview: { showLifecycle(for: $0, billingDate: $1) },
+                    onClose: { showingBills = false }
+                )
+                #if DEBUG
+                .onAppear { LedgerSimulatorSmoke.mark("bills") }
+                #endif
+            } else {
+                BillingCalendarView(
+                    snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
+                    onReview: { showLifecycle(for: $0, billingDate: $1) },
+                    onBills: { showingBills = true }
+                )
+            }
         case .subscriptions:
             if showingFilters {
                 VStack(alignment: .leading, spacing: 0) {
@@ -358,8 +401,20 @@ private struct LedgerRootView: View {
                 .transition(.opacity)
             }
         case .settings:
-            SettingsView(store: store, onEditBudget: { sheet = .budget($0) })
+            SettingsView(store: store, onEditBudget: { sheet = .budget($0) }, showBackup: $showingBackup)
         }
+    }
+
+    private func returnButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "chevron.left")
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+                .padding(.horizontal, 20)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .foregroundColor(LedgerPalette.accent)
+        .keyboardShortcut(.cancelAction)
     }
 
     private func add() {
@@ -398,6 +453,21 @@ private struct LedgerRootView: View {
         configuredLaunch = true
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
+        if arguments.contains("--actions-smoke") {
+            selectedTab = .home
+            showingActions = true
+            return
+        }
+        if arguments.contains("--bills-smoke") {
+            showingBills = true
+            selectedTab = .calendar
+            return
+        }
+        if arguments.contains("--backup-smoke") {
+            showingBackup = true
+            selectedTab = .settings
+            return
+        }
         if LedgerSimulatorSmoke.verifiesLifecycle {
             selectedTab = .home
             return
