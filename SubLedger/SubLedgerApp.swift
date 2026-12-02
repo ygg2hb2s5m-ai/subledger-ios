@@ -99,6 +99,7 @@ private struct LedgerRootView: View {
                     SubscriptionEditorView(
                         subscription: subscription,
                         initialRenewalDate: renewalDate,
+                        existingSubscriptions: store.snapshot.subscriptions,
                         onSave: store.save,
                         onDelete: store.delete
                     )

@@ -6,6 +6,7 @@ struct SubscriptionEditorView: View {
     @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
     private let original: Subscription?
+    private let existingSubscriptions: [Subscription]
     private let onSave: (Subscription) throws -> Void
     private let onDelete: ((Subscription.ID) throws -> Void)?
 
@@ -25,10 +26,12 @@ struct SubscriptionEditorView: View {
     init(
         subscription: Subscription? = nil,
         initialRenewalDate: Date? = nil,
+        existingSubscriptions: [Subscription],
         onSave: @escaping (Subscription) throws -> Void,
         onDelete: ((Subscription.ID) throws -> Void)? = nil
     ) {
         self.original = subscription
+        self.existingSubscriptions = existingSubscriptions
         self.onSave = onSave
         self.onDelete = onDelete
 
@@ -83,7 +86,7 @@ struct SubscriptionEditorView: View {
                     Button("关闭", action: dismiss)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save)
+                    Button("保存") { save() }
                         .font(.body.bold())
                 }
             }
@@ -231,7 +234,7 @@ struct SubscriptionEditorView: View {
         }
     }
 
-    private func save() {
+    private func save(allowingDuplicate: Bool = false) {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else {
             activeAlert = .error("请输入订阅名称。")
@@ -239,6 +242,10 @@ struct SubscriptionEditorView: View {
         }
         guard let amount = LedgerValidation.parseAmount(amountText) else {
             activeAlert = .error("请输入有效金额，免费项目可填 0。")
+            return
+        }
+        if !allowingDuplicate && hasDuplicate(named: trimmedName) {
+            activeAlert = .confirmDuplicate
             return
         }
 
@@ -264,6 +271,21 @@ struct SubscriptionEditorView: View {
         } catch {
             activeAlert = .error(error.localizedDescription)
         }
+    }
+
+    private func hasDuplicate(named name: String) -> Bool {
+        let normalized = Self.normalizedName(name)
+        return existingSubscriptions.contains { record in
+            record.id != subscriptionID && record.currencyCode == currencyCode
+                && Self.normalizedName(record.name) == normalized
+        }
+    }
+
+    private static func normalizedName(_ name: String) -> String {
+        name.precomposedStringWithCompatibilityMapping
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 
     private func delete() {
@@ -292,17 +314,28 @@ struct SubscriptionEditorView: View {
             )
         case .error(let message):
             return Alert(title: Text("无法完成操作"), message: Text(message), dismissButton: .default(Text("好")))
+        case .confirmDuplicate:
+            return Alert(
+                title: Text("发现同名订阅"),
+                message: Text("账本中已有同名的 \(currencyCode) 订阅。继续保存会保留这两条记录。"),
+                primaryButton: .default(Text("仍然保存")) {
+                    DispatchQueue.main.async { save(allowingDuplicate: true) }
+                },
+                secondaryButton: .cancel(Text("返回编辑"))
+            )
         }
     }
 
     private enum EditorAlert: Identifiable {
         case confirmDeletion
         case error(String)
+        case confirmDuplicate
 
         var id: Int {
             switch self {
             case .confirmDeletion: return 0
             case .error: return 1
+            case .confirmDuplicate: return 2
             }
         }
     }

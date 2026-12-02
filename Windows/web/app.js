@@ -224,9 +224,16 @@ function matchesSearch(record, terms) {
   return terms.every(term => fields.some(field => field.includes(term)));
 }
 
+function findDuplicate(record, subscriptions) {
+  const normalize = value => value.normalize("NFKC").replace(/[\p{White_Space}\uFEFF]+/gu, " ").trim().toLowerCase();
+  const name = normalize(record.name);
+  return subscriptions.find(candidate => candidate.id !== record.id && candidate.currencyCode === record.currencyCode
+    && normalize(candidate.name) === name);
+}
+
 if (typeof module !== "undefined") {
   module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth,
-    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch };
+    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -799,6 +806,8 @@ function startApp() {
       };
       if (trial) record.trialEndDate = parseDate(trial);
       if (reminder !== "") record.reminderDays = Number(reminder);
+      const duplicate = findDuplicate(record, snapshot.subscriptions);
+      if (duplicate && !window.confirm(`已有同名、同币种订阅「${duplicate.name}」（${duplicate.currencyCode}）。仍要保存？`)) return;
       const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
         : [...snapshot.subscriptions, record];
       await saveLedger({ ...snapshot, subscriptions });
