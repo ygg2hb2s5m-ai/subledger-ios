@@ -10,6 +10,7 @@ struct BillingCalendarView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @State private var selectedDate = Date()
     @State private var today = Date()
+    @State private var selectedCurrency: String?
 
     private static let weekdays = ["日", "一", "二", "三", "四", "五", "六"]
     private static let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
@@ -28,13 +29,17 @@ struct BillingCalendarView: View {
     private func content(width: CGFloat) -> some View {
         let calendar = LedgerCalendar.current
         let month = LedgerAnalytics.month(snapshot, containing: selectedDate, calendar: calendar)
-        let eventsByDay = Dictionary(grouping: month?.events ?? []) { calendar.startOfDay(for: $0.date) }
+        let events = (month?.events ?? []).filter { selectedCurrency == nil || $0.subscription.currencyCode == selectedCurrency }
+        let totals = (month?.totals ?? [:]).filter { selectedCurrency == nil || $0.key == selectedCurrency }
+        let eventsByDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
         let dayEvents = eventsByDay[calendar.startOfDay(for: selectedDate)] ?? []
         let wide = width >= 760 && !sizeCategory.isAccessibilityCategory
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                LedgerFilterMenu(title: "币种", values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
+                    .padding(.horizontal, 8)
 
                 if wide {
                     HStack(alignment: .top, spacing: 18) {
@@ -42,14 +47,14 @@ struct BillingCalendarView: View {
                             .frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
                             dayPanel(dayEvents, calendar: calendar)
-                            totalPanel(month?.totals ?? [:])
+                            totalPanel(totals)
                         }
                         .frame(width: min(366, width * 0.41))
                     }
                 } else {
                     monthPanel(month, eventsByDay: eventsByDay, calendar: calendar)
                     dayPanel(dayEvents, calendar: calendar)
-                    totalPanel(month?.totals ?? [:])
+                    totalPanel(totals)
                 }
             }
             .frame(maxWidth: 1040)
@@ -58,6 +63,10 @@ struct BillingCalendarView: View {
             .padding(.bottom, 32)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private var currencies: [String] {
+        Set(snapshot.subscriptions.map(\.currencyCode)).sorted()
     }
 
     private var header: some View {
