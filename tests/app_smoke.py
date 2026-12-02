@@ -142,8 +142,9 @@ def route_matches(actual, expected):
     return isinstance(actual, dict) and all(actual.get(key) == value for key, value in expected.items())
 
 
-def wait_for_route(marker, expected, *, process=None, timeout=60):
-    deadline = time.monotonic() + timeout
+def wait_for_route(marker, expected, *, process=None, timeout=60, reopen=None):
+    started = time.monotonic()
+    deadline = started + timeout
     while time.monotonic() < deadline:
         actual = read_marker(marker)
         if process is not None and process.poll() is not None:
@@ -151,6 +152,9 @@ def wait_for_route(marker, expected, *, process=None, timeout=60):
         if route_matches(actual, expected):
             print(f'Verified view {actual}')
             return actual
+        if reopen is not None and time.monotonic() - started >= 8:
+            reopen()
+            reopen = None
         time.sleep(0.25)
     raise RuntimeError(f'Expected view {expected}, received {read_marker(marker)}')
 
@@ -309,7 +313,7 @@ def macos_smoke(app):
         ledger = scratch / 'ledger.json'
         subscription_id = seed_ledger(ledger)
         for _, arguments, expected in smoke_routes(subscription_id, 'inspector'):
-            language = 'ar' if expected['route'] in ('detail', 'appearance') else 'en'
+            language = 'ar' if expected['route'] in ('deck', 'detail', 'appearance') else 'en'
             print(f'Launching SubLedger on macOS for {expected["route"]} with {language}')
             session = uuid.uuid4().hex
             session_argument = f'--smoke-session={session}'
@@ -321,9 +325,19 @@ def macos_smoke(app):
                        '--args', '--verify-smoke', session_argument, *arguments, '-ledgerLanguage', language]
             target = None
             with (scratch / 'launcher.log').open('w+', encoding='utf-8') as log:
+                def reopen_window():
+                    try:
+                        if find_macos_smoke_process(executable, session_argument) is not None:
+                            print('Sending a reopen event to the running macOS app')
+                            subprocess.run(['/usr/bin/open', '-a', str(app)], stdout=log, stderr=subprocess.STDOUT,
+                                           timeout=10, check=False)
+                    except (OSError, subprocess.SubprocessError) as error:
+                        print(f'Could not reopen the running app: {error}')
+
                 with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT) as process:
                     try:
-                        proof = wait_for_route(marker, localized_expectations(expected, language), process=process)
+                        proof = wait_for_route(marker, localized_expectations(expected, language), process=process,
+                                               reopen=reopen_window)
                         target = int(proof['pid'])
                         os.kill(target, 0)
                     except RuntimeError:
@@ -353,6 +367,8 @@ def macos_smoke(app):
                                 process.wait(timeout=10)
                             except subprocess.TimeoutExpired:
                                 process.kill()
+            # Allow Launch Services to finish unregistering an instance before requesting the next window.
+            time.sleep(2)
 
 
 def main():
