@@ -148,6 +148,9 @@ extension View {
 #if DEBUG
 enum LedgerSimulatorSmoke {
     static let arguments = ProcessInfo.processInfo.arguments
+    static var verifiesLifecycle: Bool {
+        arguments.contains("--verify-smoke") && arguments.contains("--lifecycle-smoke")
+    }
 
     static var storage: LedgerStorage {
         if arguments.contains("--verify-smoke"),
@@ -179,4 +182,50 @@ enum LedgerSimulatorSmoke {
         }
     }
 }
+
+extension View {
+    @ViewBuilder
+    func ledgerLifecycleSmokeVisibility(_ action: @escaping () -> Void) -> some View {
+        if LedgerSimulatorSmoke.verifiesLifecycle {
+            #if os(macOS)
+            onAppear(perform: action)
+            #else
+            background(
+                LedgerSmokeVisibilityProbe(action: action)
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            )
+            #endif
+        } else {
+            self
+        }
+    }
+}
+
+#if !os(macOS)
+private struct LedgerSmokeVisibilityProbe: UIViewControllerRepresentable {
+    let action: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.action = action
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.action = action
+    }
+
+    final class Controller: UIViewController {
+        var action: (() -> Void)?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard view.window != nil else { return }
+            action?()
+        }
+    }
+}
+#endif
 #endif

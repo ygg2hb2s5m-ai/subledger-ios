@@ -74,6 +74,9 @@ private struct LedgerRootView: View {
     @State private var sheet: LedgerSheet?
     @State private var showingFilters = false
     @State private var actionError: LedgerActionError?
+    #if DEBUG
+    @State private var launchedLifecycleSmoke = false
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -121,7 +124,9 @@ private struct LedgerRootView: View {
                         onDeleteReview: store.deleteBillingReview, billingDate: billingDate
                     )
                     #if DEBUG
-                    .onAppear { LedgerSimulatorSmoke.mark("lifecycle", subscriptionID: subscription.id) }
+                    .ledgerLifecycleSmokeVisibility {
+                        LedgerSimulatorSmoke.mark("lifecycle", subscriptionID: subscription.id)
+                    }
                     #endif
                 case .theme(let subscription):
                     LedgerCardThemePicker(subscription: subscription, snapshot: store.snapshot) { theme in
@@ -306,6 +311,7 @@ private struct LedgerRootView: View {
             )
             #if DEBUG
             .onAppear { LedgerSimulatorSmoke.mark("finance") }
+            .ledgerLifecycleSmokeVisibility(launchLifecycleSmoke)
             #endif
         case .overview:
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
@@ -392,10 +398,8 @@ private struct LedgerRootView: View {
         configuredLaunch = true
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
-        if arguments.contains("--lifecycle-smoke"),
-           let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) {
-            selectedTab = .subscriptions
-            DispatchQueue.main.async { showLifecycle(for: sample) }
+        if LedgerSimulatorSmoke.verifiesLifecycle {
+            selectedTab = .home
             return
         }
         if arguments.contains("--cards-smoke") || arguments.contains("--detail-smoke") {
@@ -405,6 +409,15 @@ private struct LedgerRootView: View {
         #endif
         selectedTab = launchesOnCards ? .subscriptions : .home
     }
+
+    #if DEBUG
+    private func launchLifecycleSmoke() {
+        guard !launchedLifecycleSmoke,
+              let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
+        launchedLifecycleSmoke = true
+        DispatchQueue.main.async { showLifecycle(for: sample) }
+    }
+    #endif
 
     private func toggleSidebar() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { sidebarOpen.toggle() }
