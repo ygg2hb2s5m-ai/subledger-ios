@@ -85,6 +85,25 @@ final class LedgerStore: ObservableObject {
         try apply(updated, updateReminders: false)
     }
 
+    func savePayment(_ payment: LedgerPayment) throws {
+        var updated = snapshot
+        if let index = updated.payments.firstIndex(where: { $0.id == payment.id }) {
+            updated.payments[index] = payment
+        } else {
+            updated.payments.append(payment)
+        }
+        if updated != snapshot { try apply(updated, updateReminders: false) }
+    }
+
+    func deletePayment(_ id: UUID) throws {
+        var updated = snapshot
+        guard let index = updated.payments.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.paymentMissing
+        }
+        updated.payments.remove(at: index)
+        try apply(updated, updateReminders: false)
+    }
+
     func setBudget(_ amount: Decimal?, currencyCode: String) throws {
         var updated = snapshot
         updated.budgets[currencyCode] = amount
@@ -123,7 +142,10 @@ final class LedgerStore: ObservableObject {
     }
 
     func refreshNotifications() {
-        reminders.refresh(snapshot: loadError == nil ? snapshot : nil) { [weak self] status in
+        reminders.refresh(
+            snapshot: loadError == nil ? snapshot : nil,
+            privateReminders: UserDefaults.standard.bool(forKey: "privateReminders")
+        ) { [weak self] status in
             if self?.authorizationStatus != status { self?.authorizationStatus = status }
         }
     }
@@ -149,12 +171,14 @@ final class LedgerStore: ObservableObject {
         case unreadable
         case changedSincePreview
         case recordMissing
+        case paymentMissing
 
         var errorDescription: String? {
             switch self {
             case .unreadable: return "账本无法读取。请在设置中重试，或导入备份恢复账本。"
             case .changedSincePreview: return "确认前账本已发生变化，请重新查看当前账本。"
             case .recordMissing: return "找不到该订阅，请返回卡片后重试。"
+            case .paymentMissing: return "找不到这笔支付记录。"
             }
         }
     }

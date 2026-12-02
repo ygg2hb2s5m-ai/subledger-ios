@@ -122,6 +122,12 @@ private struct BillingDay: Codable, Equatable {
         return calendar.startOfDay(for: noon)
     }
 
+    var isValid: Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
+        return date(in: calendar) != nil
+    }
+
     var isoString: String {
         String(format: "%04d-%02d-%02d", year, month, day)
     }
@@ -139,9 +145,13 @@ struct Subscription: Codable, Equatable, Identifiable {
     var managementURL: String
     var notes: String
     var archived: Bool?
+    var planName: String?
+    var paymentMethod: String?
+    var autoRenew: Bool?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
+    private var start: BillingDay?
 
     var isArchived: Bool {
         get { archived == true }
@@ -158,15 +168,17 @@ struct Subscription: Codable, Equatable, Identifiable {
         set { trialEnd = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
     }
 
+    var startsOn: Date? {
+        get { start?.date(in: LedgerCalendar.current) }
+        set { start = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+
     fileprivate func trialEnding(in calendar: Calendar) -> Date? {
         trialEnd?.date(in: calendar)
     }
 
     var hasValidDates: Bool {
-        var calendar = LedgerCalendar.current
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
-        guard renewal.date(in: calendar) != nil else { return false }
-        return trialEnd.map { $0.date(in: calendar) != nil } ?? true
+        renewal.isValid && (trialEnd?.isValid ?? true) && (start?.isValid ?? true)
     }
 
     var renewalDateText: String { renewal.isoString }
@@ -174,8 +186,10 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
+        case planName, paymentMethod, autoRenew
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
+        case start = "startsOn"
     }
 
     init(
@@ -183,6 +197,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         category: SubscriptionCategory = .other, cycle: BillingCycle = .monthly,
         renewalDate: Date = Date(), status: SubscriptionStatus = .active, reminderDays: Int? = 3,
         trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
+        planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -196,8 +211,17 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.managementURL = managementURL
         self.notes = notes
         self.archived = archived == true ? true : nil
+        self.planName = planName
+        self.paymentMethod = paymentMethod
+        self.autoRenew = autoRenew
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
+        start = startsOn.map { BillingDay($0, calendar: calendar) }
+    }
+
+    func hasStarted(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
+        guard let start = start?.date(in: calendar) else { return true }
+        return start <= calendar.startOfDay(for: date)
     }
 
     func isOverdue(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
@@ -209,6 +233,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         guard status == .active, let anchor = renewal.date(in: calendar) else { return nil }
         let day = calendar.startOfDay(for: date)
         if cycle == .once || day <= anchor { return anchor }
+        guard autoRenew != false else { return nil }
 
         if let interval = cycle.daysBetweenCharges {
             guard let elapsedDays = calendar.dateComponents([.day], from: anchor, to: day).day else { return nil }
@@ -260,15 +285,96 @@ struct Subscription: Codable, Equatable, Identifiable {
     }
 }
 
+struct LedgerPayment: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case paid, refund
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .paid: return "已支付"
+            case .refund: return "退款"
+            }
+        }
+    }
+
+    let id: UUID
+    let subscriptionID: UUID
+    var subscriptionName: String
+    var amount: Decimal
+    var currencyCode: String
+    var kind: Kind
+    var paymentMethod: String?
+
+    private var transactionDay: BillingDay
+
+    var date: Date {
+        get { transactionDate(in: LedgerCalendar.current) ?? .distantPast }
+        set { transactionDay = BillingDay(newValue, calendar: LedgerCalendar.current) }
+    }
+
+    var hasValidDate: Bool { transactionDay.isValid }
+    var dateText: String { transactionDay.isoString }
+
+    fileprivate func transactionDate(in calendar: Calendar) -> Date? {
+        transactionDay.date(in: calendar)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, subscriptionID, subscriptionName, amount, currencyCode, kind, paymentMethod
+        case transactionDay = "date"
+    }
+
+    init(
+        id: UUID = UUID(), subscriptionID: UUID, subscriptionName: String, date: Date = Date(),
+        amount: Decimal, currencyCode: String, kind: Kind = .paid, paymentMethod: String? = nil,
+        calendar: Calendar = LedgerCalendar.current
+    ) {
+        self.id = id
+        self.subscriptionID = subscriptionID
+        self.subscriptionName = subscriptionName
+        self.amount = amount
+        self.currencyCode = currencyCode
+        self.kind = kind
+        self.paymentMethod = paymentMethod
+        transactionDay = BillingDay(date, calendar: calendar)
+    }
+}
+
 struct LedgerSnapshot: Codable, Equatable {
+    static let formatVersion = 2
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]
+    var payments: [LedgerPayment]
 
-    init(subscriptions: [Subscription] = [], budgets: [String: Decimal] = [:]) {
-        version = 1
+    private enum CodingKeys: String, CodingKey {
+        case version, subscriptions, budgets, payments
+    }
+
+    init(subscriptions: [Subscription] = [], budgets: [String: Decimal] = [:], payments: [LedgerPayment] = []) {
+        version = Self.formatVersion
         self.subscriptions = subscriptions
         self.budgets = budgets
+        self.payments = payments
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let storedVersion = try values.decode(Int.self, forKey: .version)
+        version = storedVersion == 1 ? Self.formatVersion : storedVersion
+        subscriptions = try values.decode([Subscription].self, forKey: .subscriptions)
+        budgets = try values.decode([String: Decimal].self, forKey: .budgets)
+        payments = try values.decodeIfPresent([LedgerPayment].self, forKey: .payments) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(version, forKey: .version)
+        try values.encode(subscriptions, forKey: .subscriptions)
+        try values.encode(budgets, forKey: .budgets)
+        if !payments.isEmpty { try values.encode(payments, forKey: .payments) }
     }
 
     mutating func moveCard(_ id: UUID, to target: UUID) {
@@ -336,6 +442,31 @@ struct LedgerMonth {
     let totals: [String: Decimal]
 }
 
+struct LedgerActualAmounts: Equatable {
+    fileprivate(set) var paid: Decimal = 0
+    fileprivate(set) var refunded: Decimal = 0
+    fileprivate(set) var paidCount = 0
+    fileprivate(set) var refundCount = 0
+
+    var net: Decimal { paid - refunded }
+}
+
+struct LedgerMonthlyActual: Identifiable {
+    var id: Date { interval.start }
+    let interval: DateInterval
+    let amounts: [String: LedgerActualAmounts]
+}
+
+struct LedgerFinanceOverview {
+    let currentMonth: LedgerMonth
+    let previousMonth: LedgerMonth
+    let currentMonthActual: [String: LedgerActualAmounts]
+    let nextTwelveMonths: [String: Decimal]
+    let recentMonthlyTrend: [LedgerMonthlyActual]
+    let activeCount: Int
+    let upcomingWeek: [LedgerCalendarEvent]
+}
+
 enum LedgerAnalytics {
     static func upcoming(
         _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
@@ -361,6 +492,30 @@ enum LedgerAnalytics {
         charges.reduce(into: [:]) { totals, renewal in
             totals[renewal.subscription.currencyCode, default: 0] += renewal.subscription.amount
         }
+    }
+
+    static func actualExpenses(
+        _ snapshot: LedgerSnapshot, from start: Date, through end: Date, calendar: Calendar = LedgerCalendar.current
+    ) -> [String: LedgerActualAmounts] {
+        let firstDay = calendar.startOfDay(for: start)
+        let lastDay = calendar.startOfDay(for: end)
+        guard firstDay <= lastDay else { return [:] }
+
+        var totals: [String: LedgerActualAmounts] = [:]
+        for payment in snapshot.payments {
+            guard let date = payment.transactionDate(in: calendar), (firstDay...lastDay).contains(date) else { continue }
+            var amounts = totals[payment.currencyCode, default: LedgerActualAmounts()]
+            switch payment.kind {
+            case .paid:
+                amounts.paid += payment.amount
+                amounts.paidCount += 1
+            case .refund:
+                amounts.refunded += payment.amount
+                amounts.refundCount += 1
+            }
+            totals[payment.currencyCode] = amounts
+        }
+        return totals
     }
 
     static func scheduledEvents(
@@ -399,6 +554,31 @@ enum LedgerAnalytics {
             totals[event.subscription.currencyCode, default: 0] += event.subscription.amount
         }
         return LedgerMonth(interval: interval, events: events, totals: totals)
+    }
+
+    static func financeOverview(
+        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> LedgerFinanceOverview? {
+        let today = calendar.startOfDay(for: date)
+        guard let current = month(snapshot, containing: today, calendar: calendar),
+              let previous = month(snapshot, containing: current.interval.start.addingTimeInterval(-1), calendar: calendar),
+              let yearEnd = calendar.date(byAdding: .month, value: 12, to: today),
+              let weekEnd = calendar.date(byAdding: .day, value: 6, to: today) else { return nil }
+
+        let trend: [LedgerMonthlyActual] = (-5...0).compactMap { offset in
+            guard let date = calendar.date(byAdding: .month, value: offset, to: current.interval.start),
+                  let interval = calendar.dateInterval(of: .month, for: date) else { return nil }
+            let lastDay = min(today, interval.end.addingTimeInterval(-1))
+            let actual = actualExpenses(snapshot, from: interval.start, through: lastDay, calendar: calendar)
+            return LedgerMonthlyActual(interval: interval, amounts: actual)
+        }
+        let yearForecast = renewals(snapshot, from: today, through: calendar.startOfDay(for: yearEnd).addingTimeInterval(-1), calendar: calendar)
+        let activeCount = snapshot.subscriptions.filter { $0.status == .active && $0.hasStarted(on: today, calendar: calendar) }.count
+        return LedgerFinanceOverview(
+            currentMonth: current, previousMonth: previous, currentMonthActual: trend.last?.amounts ?? [:],
+            nextTwelveMonths: expenses(for: yearForecast), recentMonthlyTrend: trend, activeCount: activeCount,
+            upcomingWeek: scheduledEvents(snapshot, from: today, through: weekEnd, calendar: calendar)
+        )
     }
 
     static func forecastICalendar(
@@ -489,7 +669,8 @@ enum LedgerAnalytics {
     static func totals(_ snapshot: LedgerSnapshot) -> [CurrencyTotals] {
         var yearly: [String: Decimal] = [:]
         for subscription in snapshot.subscriptions where subscription.status == .active {
-            yearly[subscription.currencyCode, default: 0] += subscription.amount * subscription.cycle.chargesPerYear
+            let chargesPerYear = subscription.autoRenew == false ? 0 : subscription.cycle.chargesPerYear
+            yearly[subscription.currencyCode, default: 0] += subscription.amount * chargesPerYear
         }
         let currencies = Set(yearly.keys).union(snapshot.budgets.keys).sorted()
         return currencies.map { code in

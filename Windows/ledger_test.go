@@ -66,7 +66,7 @@ func TestIOSBackupRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var original, recreated any
-	originalDecoder := json.NewDecoder(strings.NewReader(iOSBackupFixture))
+	originalDecoder := json.NewDecoder(strings.NewReader(strings.Replace(iOSBackupFixture, `"version" : 1`, `"version" : 2`, 1)))
 	originalDecoder.UseNumber()
 	encodedDecoder := json.NewDecoder(bytes.NewReader(encoded))
 	encodedDecoder.UseNumber()
@@ -131,7 +131,7 @@ func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
 
 func TestRejectInvalidCrossPlatformBackup(t *testing.T) {
 	tests := map[string][2]string{
-		"version":          {`"version" : 1`, `"version" : 2`},
+		"version":          {`"version" : 1`, `"version" : 3`},
 		"missing budgets":  {`"budgets"`, `"savedBudgets"`},
 		"unnamed":          {`＝1+1，影音`, ""},
 		"missing amount":   {`"amount" : 10.0501,`, ""},
@@ -374,5 +374,114 @@ func TestTextLimitsKeepCommonGraphemesIntact(t *testing.T) {
 	}
 	if fitsTextLimit(strings.Repeat("a‍b", 100), 100) {
 		t.Fatal("joining character should not combine two Latin letters")
+	}
+}
+
+const paymentBackupFixture = `{
+  "version":2,
+  "subscriptions":[
+    {
+      "id":"43D1C175-C923-4E2E-AC32-A4D1B0F7C28D","name":"潮汐音乐","amount":38.9501,"currencyCode":"CNY",
+      "category":"entertainment","cycle":"monthly","renewalDate":{"year":2026,"month":12,"day":7},
+      "status":"active","trialEndDate":{"year":2026,"month":12,"day":4},"managementURL":"","notes":"",
+      "planName":"家庭版","startsOn":{"year":2026,"month":11,"day":4},"autoRenew":false,
+      "paymentMethod":"Visa •• 1024"
+    }
+  ],
+  "budgets":{"CNY":150},
+  "payments":[
+    {"id":"83505865-77DC-4901-BAF0-1A04FF8D56F5","subscriptionID":"43D1C175-C923-4E2E-AC32-A4D1B0F7C28D",
+     "subscriptionName":"潮汐音乐","date":{"year":2026,"month":12,"day":5},"amount":38.9501,
+     "currencyCode":"CNY","kind":"paid","paymentMethod":"支付宝"},
+    {"id":"6A107B8E-72BF-48AA-8F49-2785856B68B5","subscriptionID":"FDE8A987-0500-4707-A2E0-44CF467EE081",
+     "subscriptionName":"=旧档案","date":{"year":2026,"month":12,"day":1},"amount":8.4501,
+     "currencyCode":"USD","kind":"refund"}
+  ]
+}`
+
+func TestPaymentBackupPreservesMetadataAndDetachedHistory(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(paymentBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := ledger.Subscriptions[0]
+	if record.PlanName == nil || *record.PlanName != "家庭版" ||
+		record.PaymentMethod == nil || *record.PaymentMethod != "Visa •• 1024" ||
+		record.StartsOn == nil || record.StartsOn.String() != "2026-11-04" ||
+		record.AutoRenew == nil || *record.AutoRenew {
+		t.Fatalf("unexpected metadata: %+v", record)
+	}
+	first, refund := ledger.Payments[0], ledger.Payments[1]
+	if first.Kind != PaymentPaid || first.Amount != 389_501 || first.Date.String() != "2026-12-05" ||
+		refund.Kind != PaymentRefund || refund.Amount != 84_501 || refund.CurrencyCode != "USD" ||
+		refund.SubscriptionID == record.ID {
+		t.Fatalf("unexpected confirmed payments: %+v", ledger.Payments)
+	}
+	backup, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := DecodeBackup(bytes.NewReader(backup))
+	if err != nil || !reflect.DeepEqual(ledger, restored) || !bytes.Contains(backup, []byte(`"version": 2`)) {
+		t.Fatalf("backup failed to preserve metadata or history: %v\n%s", err, backup)
+	}
+	csv, err := EncodePaymentsCSV(restored)
+	if err != nil || !bytes.Contains(csv, []byte(`"2026-12-05","已支付","潮汐音乐","CNY","38.9501","支付宝"`)) ||
+		!bytes.Contains(csv, []byte(`"2026-12-01","退款","'=旧档案","USD","8.4501",""`)) {
+		t.Fatalf("unexpected payment CSV: %s %v", csv, err)
+	}
+}
+
+func TestBackupRejectsInvalidPaymentAndMetadata(t *testing.T) {
+	for label, replacement := range map[string][2]string{
+		"missing amount":          {`,"amount":8.4501`, ""},
+		"null amount":             {`"amount":8.4501`, `"amount":null`},
+		"negative refund":         {`"amount":8.4501`, `"amount":-8.4501`},
+		"overprecise amount":      {`"amount":8.4501`, `"amount":8.45011`},
+		"missing subscription ID": {`,"subscriptionID":"FDE8A987-0500-4707-A2E0-44CF467EE081"`, ""},
+		"duplicate payment ID":    {"6A107B8E-72BF-48AA-8F49-2785856B68B5", "83505865-77dc-4901-baf0-1a04ff8d56f5"},
+		"invalid kind":            {`"kind":"refund"`, `"kind":"pending"`},
+		"unknown currency":        {`"currencyCode":"USD"`, `"currencyCode":"ZZZ"`},
+		"invalid payment date":    {`"date":{"year":2026,"month":12,"day":1}`, `"date":{"year":2026,"month":2,"day":29}`},
+		"blank plan label":        {`"planName":"家庭版"`, `"planName":"  "`},
+		"long subscription label": {`"subscriptionName":"潮汐音乐"`, `"subscriptionName":"` + strings.Repeat("长", 101) + `"`},
+		"invalid start date":      {`"startsOn":{"year":2026,"month":11,"day":4}`, `"startsOn":{"year":2026,"month":11,"day":31}`},
+		"invalid auto-renew type": {`"autoRenew":false`, `"autoRenew":"false"`},
+		"full card label":         {"Visa •• 1024", "Visa 1234 5678-9012"},
+		"long digit label":        {"支付宝", "标签 ١٢٣٤ ٥٦٧٨-٩٠١٢"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			data := strings.Replace(paymentBackupFixture, replacement[0], replacement[1], 1)
+			if data == paymentBackupFixture {
+				t.Fatal("no matching fixture field")
+			}
+			if _, err := DecodeBackup(strings.NewReader(data)); err == nil {
+				t.Fatal("accepted an invalid backup")
+			}
+		})
+	}
+}
+
+func TestAutoRenewFlagDoesNotTurnPaymentHistoryIntoForecasts(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(paymentBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, end := BillingDay{2026, 12, 1}, BillingDay{2027, 3, 31}
+	events, err := ScheduledEvents(ledger, start, end)
+	if err != nil || len(events) != 2 || events[0].Kind != ScheduleTrialEnd || events[0].Day.String() != "2026-12-04" ||
+		events[1].Kind != ScheduleCharge || events[1].Day.String() != "2026-12-07" {
+		t.Fatalf("unexpected trial and final charge: %+v %v", events, err)
+	}
+	ledger.Subscriptions[0].AutoRenew = nil
+	events, err = ScheduledEvents(ledger, start, end)
+	if err != nil || len(events) != 5 || events[4].Day.String() != "2027-03-07" {
+		t.Fatalf("missing flag must preserve existing recurring behavior: %+v %v", events, err)
+	}
+	off := false
+	ledger.Subscriptions[0].Cycle, ledger.Subscriptions[0].AutoRenew = "once", &off
+	events, err = ScheduledEvents(ledger, start, end)
+	if err != nil || len(events) != 2 || events[1].Kind != ScheduleCharge {
+		t.Fatalf("one-time charge must remain visible: %+v %v", events, err)
 	}
 }

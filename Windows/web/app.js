@@ -67,6 +67,7 @@ function nextCharge(record, from) {
   if (record.status !== "active") return null;
   const anchor = serialDay(record.renewalDate);
   if (record.cycle === "once" || from <= anchor) return anchor;
+  if (record.autoRenew === false) return null;
   const dayInterval = intervalDays[record.cycle];
   if (dayInterval) {
     const date = anchor + Math.ceil((from - anchor) / dayInterval) * dayInterval;
@@ -112,6 +113,19 @@ function monthBounds(date) {
 function monthForecast(subscriptions, today) {
   const { first, last } = monthBounds(today);
   return forecast(subscriptions, first, last);
+}
+
+function monthActuals(payments, date) {
+  const { first } = monthBounds(date);
+  const totals = new Map();
+  for (const payment of payments) {
+    const day = serialDay(payment.date);
+    if (day < first || day > date) continue;
+    const current = totals.get(payment.currencyCode) || { paid: 0n, refunded: 0n };
+    current[payment.kind === "refund" ? "refunded" : "paid"] += units(payment.amount);
+    totals.set(payment.currencyCode, current);
+  }
+  return totals;
 }
 
 function categorySpending(subscriptions, today) {
@@ -164,7 +178,7 @@ function weekday(date) {
 function annualized(subscriptions) {
   const totals = new Map();
   for (const record of subscriptions) {
-    if (record.status === "active" && record.cycle !== "once") {
+    if (record.status === "active" && record.cycle !== "once" && record.autoRenew !== false) {
       increment(totals, record.currencyCode, units(record.amount) * chargesPerYear[record.cycle]);
     }
   }
@@ -176,6 +190,7 @@ function increment(totals, currency, amount) { totals.set(currency, (totals.get(
 
 const amountFormatters = new Map();
 function money(amount, currency) {
+  if (amount < 0n) return `−${money(-amount, currency)}`;
   if (!amountFormatters.has(currency)) {
     amountFormatters.set(currency, new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: 4 }));
   }
@@ -223,6 +238,7 @@ function searchTerms(query) {
 function matchesSearch(record, terms) {
   if (!terms.length) return true;
   const fields = [record.name, record.notes, record.managementURL, record.currencyCode,
+    record.planName || "", record.paymentMethod || "",
     record.category, categories[record.category], record.cycle, cycles[record.cycle], record.status, statuses[record.status],
   ].map(foldedSearch);
   return terms.every(term => fields.some(field => field.includes(term)));
@@ -252,9 +268,17 @@ function acceptsTuck(distance, velocity) {
   return distance >= 96 || (distance >= 34 && velocity >= .52);
 }
 
+function subscriptionPhase(record, today) {
+  if (record.status !== "active") return statuses[record.status];
+  if (record.startsOn && serialDay(record.startsOn) > today) return "待生效";
+  if (record.trialEndDate && serialDay(record.trialEndDate) >= today) return "免费试用";
+  if (record.autoRenew === false && record.cycle !== "once") return "已关闭自动续费";
+  return statuses[record.status];
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth,
-    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate, moveDeckCard, acceptsTuck };
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, monthActuals, categorySpending, calendarMonth,
+    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate, moveDeckCard, acceptsTuck, subscriptionPhase };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -264,6 +288,8 @@ function startApp() {
   const all = selector => Array.from(document.querySelectorAll(selector));
   const subscriptionForm = find("subscription-form");
   const subscriptionDialog = find("subscription-dialog");
+  const paymentForm = find("payment-form");
+  const paymentDialog = find("payment-dialog");
   const preset = find("subscription-preset");
   const budgetForm = find("budget-form");
   const budgetDialog = find("budget-dialog");
@@ -287,8 +313,8 @@ function startApp() {
   const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
-  const views = ["deck", "dashboard", "subscriptions", "calendar", "settings"];
-  const empty = { subscriptions: [], budgets: {} };
+  const views = ["dashboard", "deck", "subscriptions", "calendar", "payments", "settings"];
+  const empty = { subscriptions: [], budgets: {}, payments: [] };
   let snapshot = empty;
   let etag = null;
   let storage = "loading";
@@ -300,6 +326,11 @@ function startApp() {
   let editorBaseline = "";
   let copyDraft = false;
   let editingBudget = null;
+  let editingPayment = null;
+  let paymentBaseline = "";
+  let paymentScope = null;
+  let homeView = "dashboard";
+  let userNavigated = false;
   let pendingBackup = null;
   let undoAvailable = false;
   let selectedDeckCard = null;
@@ -328,7 +359,8 @@ function startApp() {
     select.value = codes.includes(selected) ? selected : "";
   }
 
-  function navigate(view) {
+  function navigate(view, { focus = true, subscription = null } = {}) {
+    if (focus) userNavigated = true;
     if (deckGesture) releaseDeckGesture(deckGesture, true);
     for (const name of views) find(name).hidden = name !== view;
     for (const item of all(".nav-item")) {
@@ -337,8 +369,14 @@ function startApp() {
     }
     if (view === "calendar") renderCalendar();
     if (view === "deck") renderDeck();
-    find(`${view}-title`).focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    if (view === "payments") {
+      paymentScope = subscription;
+      renderPayments();
+    }
+    if (focus) {
+      find(`${view}-title`).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
   }
 
   function notify(message, isError = false) {
@@ -370,9 +408,12 @@ function startApp() {
       find(id).disabled = busy || storage === "loading" || storage === "closed";
     }
     find("download-original").hidden = storage !== "unreadable";
-    for (const form of [subscriptionForm, budgetForm]) {
+    for (const form of [subscriptionForm, budgetForm, paymentForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
+    for (const button of find("payment-list").querySelectorAll("button")) button.disabled = busy || storage !== "ready";
+    find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
+    find("home-preference").disabled = busy || storage === "loading" || storage === "disconnected" || storage === "closed";
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
     undoBackup.hidden = storage !== "ready" || !undoAvailable;
@@ -415,10 +456,10 @@ function startApp() {
   async function acceptLedger(response, beforeRender) {
     const data = await response.json();
     const revision = response.headers.get("ETag");
-    if (!Array.isArray(data.subscriptions) || !data.budgets || !revision) {
+    if (!Array.isArray(data.subscriptions) || !data.budgets || (data.payments != null && !Array.isArray(data.payments)) || !revision) {
       throw new Error("本机服务返回了无效的账本数据。");
     }
-    snapshot = data;
+    snapshot = { ...data, payments: data.payments ?? [] };
     etag = revision;
     undoAvailable = response.headers.get("X-Backup-Undo-Available") === "true";
     storage = "ready";
@@ -491,6 +532,21 @@ function startApp() {
       setLink("issues-link", status.issuesURL, true);
     } catch {
       find("local-details").hidden = true;
+    }
+  }
+
+  function acceptHomePreference(preferences) {
+    if (preferences.homeView !== "dashboard" && preferences.homeView !== "deck") throw new Error("无法读取启动页面设置。");
+    homeView = preferences.homeView;
+    find("home-preference").value = homeView;
+  }
+
+  async function loadHomePreference() {
+    try {
+      acceptHomePreference(await (await api("preferences")).json());
+      if (!userNavigated) navigate(homeView, { focus: false });
+    } catch {
+      find("home-preference").value = homeView;
     }
   }
 
@@ -593,14 +649,23 @@ function startApp() {
     handle.setAttribute("aria-label", `调整 ${record.name} 的卡片顺序`);
     const logo = node("span", "deck-card-logo", deckInitials(record.name));
     logo.setAttribute("aria-hidden", "true");
+    const amount = money(units(record.amount), record.currencyCode);
+    const date = nextCharge(record, today);
+    const phase = subscriptionPhase(record, today);
+    const lifecycleDate = phase === "待生效" ? record.startsOn : phase === "免费试用" ? record.trialEndDate : null;
+    const lifecyclePrefix = phase === "待生效" ? "生效日" : "试用至";
+    const timing = lifecycleDate ? `${lifecyclePrefix} ${calendarDateLabel(serialDay(lifecycleDate))}`
+      : date === null ? phase : dueText(date, record.cycle === "once" ? "扣费" : "续费");
+    const datePart = date === null ? null : dateParts(date);
+    const peek = lifecycleDate ? `${lifecyclePrefix}${lifecycleDate.month}月${lifecycleDate.day}日`
+      : datePart ? date === today ? "今天" : `${datePart.month}月${datePart.day}日` : phase;
     const identity = node("span", "deck-card-identity");
     identity.append(node("span", "deck-card-name", record.name),
-      node("span", "deck-card-meta", `${cycles[record.cycle]} · ${statuses[record.status]}`));
+      node("span", "deck-card-meta", [record.planName, cycles[record.cycle], phase].filter(Boolean).join(" · ")),
+      node("span", "deck-card-peek-meta", `${cycles[record.cycle]} · ${peek}`));
     const billing = node("span", "deck-card-billing");
-    const date = nextCharge(record, today);
-    const timing = date === null ? statuses[record.status] : dueText(date, record.cycle === "once" ? "扣费" : "续费");
-    billing.append(node("span", "deck-card-price", money(units(record.amount), record.currencyCode)),
-      node("span", "deck-card-date", timing));
+    billing.append(node("span", "deck-card-price", amount), node("span", "deck-card-date", timing), node("span", "deck-card-peek-price", amount));
+    face.setAttribute("aria-label", `${record.name}，${amount} ${record.currencyCode}，${cycles[record.cycle]}，${phase}${timing === phase ? "" : `，${timing}`}`);
     face.replaceChildren(logo, identity, billing);
   }
 
@@ -629,15 +694,26 @@ function startApp() {
     deckDetail.hidden = false;
     const fields = node("dl", "deck-detail-layout");
     const date = nextCharge(record, today);
+    const phase = subscriptionPhase(record, today);
     const month = monthForecast([record], today).totals.get(record.currencyCode) || 0n;
     fields.append(deckField("扣费金额", `${money(units(record.amount), record.currencyCode)} · ${cycles[record.cycle]}`),
       deckField("状态", statuses[record.status]), deckField("本月预计扣费", money(month, record.currencyCode)),
       deckField("下次预计扣费", date === null ? "无安排" : `${calendarDateLabel(date)}${date < today ? " · 已逾期" : ""}`),
       deckField("提醒", record.reminderDays == null ? "关闭" : record.reminderDays === 0 ? "扣费当天" : `提前 ${record.reminderDays} 天`));
+    if (phase !== statuses[record.status]) fields.append(deckField("当前阶段", phase));
     if (record.trialEndDate) fields.append(deckField("试用到期", calendarDateLabel(serialDay(record.trialEndDate))));
+    if (record.planName) fields.append(deckField("方案", record.planName));
+    if (record.paymentMethod) fields.append(deckField("支付方式", record.paymentMethod));
+    if (record.startsOn) fields.append(deckField("订阅开始日", calendarDateLabel(serialDay(record.startsOn))));
+    if (record.autoRenew != null) fields.append(deckField("自动续费", record.autoRenew ? "开启" : "到期后结束"));
     const actions = node("div", "deck-detail-actions");
+    const menu = node("details", "deck-action-menu");
+    const menuItems = node("div", "deck-menu-items");
     const orderBlocked = Boolean(searchTerms(deckSearch.value).length);
     actions.append(deckAction("deck-edit", "编辑订阅", () => openRecord(record), "primary"),
+      deckAction("deck-payments", "付款记录", () => navigate("payments", { subscription: record.id })), menu);
+    menu.append(node("summary", "secondary", "更多操作"), menuItems);
+    menuItems.append(deckAction("deck-record-payment", "记录付款或退款", () => openPayment(null, record.id)),
       deckAction("deck-order-up", "上移卡片", () => shiftDeckCard(record.id, -1), "secondary", orderBlocked || index === 0),
       deckAction("deck-order-down", "下移卡片", () => shiftDeckCard(record.id, 1), "secondary", orderBlocked || index === records.length - 1),
       deckAction("deck-archive", record.archived ? "恢复卡片" : "归档卡片", () => archiveDeckCard(record)),
@@ -652,7 +728,7 @@ function startApp() {
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      actions.append(link);
+      menuItems.append(link);
     }
     const heading = node("div", "section-header compact");
     heading.append(node("h2", "", record.name), deckAction("deck-close", "返回卡片", () => selectDeckCard(null, { focus: true }), "text-button"));
@@ -919,7 +995,11 @@ function startApp() {
   find("deck").addEventListener("keydown", event => {
     if (event.key === "Escape" && selectedDeckCard && !busy && !event.defaultPrevented) {
       event.preventDefault();
-      selectDeckCard(null, { focus: true });
+      const menu = event.target.closest(".deck-action-menu[open]");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      } else selectDeckCard(null, { focus: true });
     }
   });
 
@@ -944,7 +1024,7 @@ function startApp() {
   }
 
   async function deleteDeckCard(record) {
-    if (!window.confirm(`删除订阅「${record.name}」？`)) return;
+    if (!window.confirm(`删除订阅「${record.name}」？付款历史可在「付款记录」中查看。`)) return;
     await operation(async () => {
       await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== record.id) });
       selectedDeckCard = null;
@@ -964,14 +1044,15 @@ function startApp() {
     };
     const status = group(preview.statusCounts, key => Object.hasOwn(statuses, key) ? statuses[key] : null);
     const currencies = group(preview.currencyCounts, key => /^[A-Z]{3}$/.test(key) ? key : null);
-    if (!validCount(preview.subscriptions) || !validCount(preview.budgets) || status === null || currencies === null) {
+    const payments = preview.payments ?? 0;
+    if (!validCount(preview.subscriptions) || !validCount(preview.budgets) || !validCount(payments) || status === null || currencies === null) {
       throw new Error("本机服务返回了无效的备份预览。");
     }
     const before = storage === "ready"
-      ? `${snapshot.subscriptions.length} 项订阅 · ${Object.keys(snapshot.budgets).length} 个预算`
+      ? `${snapshot.subscriptions.length} 项订阅 · ${Object.keys(snapshot.budgets).length} 个预算 · ${snapshot.payments.length} 笔付款记录`
       : "无法读取";
     const rows = [metric("备份文件", filename), metric("当前账本", before),
-      metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`)];
+      metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`), metric("备份付款记录", `${payments} 笔`)];
     if (status) rows.push(metric("订阅状态", status));
     if (currencies) rows.push(metric("订阅币种", currencies));
     return rows;
@@ -1049,17 +1130,33 @@ function startApp() {
   }
 
   function renderDashboard() {
+    const monthly = monthForecast(snapshot.subscriptions, today);
+    const monthlyTotals = [...monthly.totals].sort(([left], [right]) => left.localeCompare(right));
+    find("monthly-forecast").replaceChildren(...(monthlyTotals.length
+      ? monthlyTotals.map(([code, amount]) => metric(code, money(amount, code)))
+      : [node("p", "muted", "本月没有预计扣费。")]));
+    const monthlyCount = find("monthly-forecast-count");
+    monthlyCount.hidden = !monthly.count;
+    monthlyCount.textContent = `本月计划 ${monthly.count} 笔扣费，各币种分别统计。`;
+    const actual = [...monthActuals(snapshot.payments, today)].sort(([left], [right]) => left.localeCompare(right));
+    const actualPanel = find("actual-spending");
+    actualPanel.replaceChildren(...(actual.length ? actual.map(([code, totals]) => {
+      const group = node("div", "actual-currency");
+      group.append(metric(code, money(totals.paid - totals.refunded, code)),
+        node("span", "muted actual-breakdown", `付款 ${money(totals.paid, code)} · 退款 ${money(totals.refunded, code)}`));
+      return group;
+    }) : [node("p", "muted", "本月还没有已记录的付款或退款。") ]));
     const annual = annualized(snapshot.subscriptions);
     const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
     const spending = find("spending");
     if (codes.length) {
-      spending.replaceChildren(...codes.map((code, index) => {
+      spending.replaceChildren(...codes.map(code => {
         const yearly = annual.get(code);
-        const monthly = (yearly + 6n) / 12n;
+        const average = (yearly + 6n) / 12n;
         const group = node("div", "hero-group");
         group.append(node("span", "currency-caption", code));
-        group.append(index ? metric("月均支出", money(monthly, code)) : node("span", "hero-figure metric-amount", money(monthly, code)));
-        group.append(metric("年均支出", money(yearly, code)));
+        group.append(metric("月均成本", money(average, code)));
+        group.append(metric("年均成本", money(yearly, code)));
         return group;
       }), node("p", "muted", "按有效的定期订阅估算"));
     } else {
@@ -1072,7 +1169,7 @@ function startApp() {
     const budgets = Object.keys(snapshot.budgets).sort();
     const budgetPanel = find("budget-progress");
     if (budgets.length) {
-      const month = monthForecast(snapshot.subscriptions, today).totals;
+      const month = monthly.totals;
       budgetPanel.replaceChildren(node("p", "muted", "本月预计扣费 / 预算"), ...budgets.map(code => {
         const amount = month.get(code) || 0n;
         const limit = units(snapshot.budgets[code]);
@@ -1306,16 +1403,63 @@ function startApp() {
     }));
   }
 
+  function paymentSubscriptions() {
+    const choices = new Map();
+    for (const payment of snapshot.payments) {
+      const key = payment.subscriptionID.toLowerCase();
+      if (!choices.has(key)) choices.set(key, {
+        id: payment.subscriptionID, name: payment.subscriptionName, currencyCode: payment.currencyCode, paymentMethod: payment.paymentMethod, removed: true,
+      });
+    }
+    for (const record of snapshot.subscriptions) choices.set(record.id.toLowerCase(), record);
+    return choices;
+  }
+
+  function paymentRow(payment) {
+    const refund = payment.kind === "refund";
+    const button = node("button", "row payment-row");
+    button.type = "button";
+    button.disabled = busy || storage !== "ready";
+    button.dataset.paymentId = payment.id;
+    const identity = node("span", "row-identity");
+    const date = serialDay(payment.date);
+    const labels = [calendarDateLabel(date), refund ? "退款" : "付款"];
+    if (payment.paymentMethod) labels.push(payment.paymentMethod);
+    if (date > today) labels.push("未来日期");
+    identity.append(node("span", "row-title", payment.subscriptionName), node("span", "row-meta", labels.join(" · ")));
+    const amount = units(payment.amount);
+    button.append(identity, node("span", `metric-amount${refund ? " refund" : ""}`, money(refund ? -amount : amount, payment.currencyCode)));
+    button.addEventListener("click", () => openPayment(payment));
+    return button;
+  }
+
+  function renderPayments() {
+    const scope = paymentScope ? paymentSubscriptions().get(paymentScope.toLowerCase()) : null;
+    if (!scope) paymentScope = null;
+    find("payment-scope").hidden = !scope;
+    find("payment-scope-name").textContent = scope ? scope.name : "";
+    const payments = snapshot.payments.filter(payment => !paymentScope || payment.subscriptionID.toLowerCase() === paymentScope.toLowerCase())
+      .sort((left, right) => serialDay(right.date) - serialDay(left.date) || left.id.localeCompare(right.id));
+    find("payment-list-status").textContent = payments.length ? `${payments.length} 笔付款与退款` : "";
+    const rows = document.createDocumentFragment();
+    for (const payment of payments) rows.append(paymentRow(payment));
+    if (!payments.length) rows.append(emptyPanel("还没有付款记录", snapshot.subscriptions.length
+      ? "记录已经发生的付款或退款，即可查看实际支出。" : "添加订阅后即可记录付款或退款。"));
+    find("payment-list").replaceChildren(rows);
+  }
+
   function render() {
     if (!find("deck").hidden) renderDeck();
     renderDashboard();
     renderSubscriptions();
+    renderPayments();
     renderSettings();
     if (!find("calendar").hidden) renderCalendar();
   }
 
   function recordInput(name) { return subscriptionForm.elements.namedItem(name); }
   function budgetInput(name) { return budgetForm.elements.namedItem(name); }
+  function paymentInput(name) { return paymentForm.elements.namedItem(name); }
 
   function updateManagementLink() {
     setLink("editor-link", recordInput("managementURL").value.trim());
@@ -1333,7 +1477,7 @@ function startApp() {
     if (status !== "active") message = "当前状态不安排扣费。";
     else if (renewal.value && renewal.validity.valid) {
       try {
-        const date = nextCharge({ renewalDate: parseDate(renewal.value), cycle, status }, today);
+        const date = nextCharge({ renewalDate: parseDate(renewal.value), cycle, status, autoRenew: recordInput("autoRenew").value !== "false" }, today);
         if (date === null) message = "日期范围内没有下次预计扣费。";
         else message = `${date < today ? "计划扣费已逾期" : "下次预计扣费"} · ${calendarDateLabel(date)}`;
       } catch {
@@ -1351,8 +1495,13 @@ function startApp() {
     return copyDraft || editorValues() !== editorBaseline;
   }
 
+  function paymentHasChanges() {
+    return JSON.stringify([...new FormData(paymentForm)]) !== paymentBaseline;
+  }
+
   function canCloseDialog(dialog) {
     if (busy) return false;
+    if (dialog === paymentDialog) return !paymentHasChanges() || window.confirm("放弃尚未保存的付款记录更改？");
     if (dialog !== subscriptionDialog || !editorHasChanges()) return true;
     return window.confirm("放弃尚未保存的订阅更改？");
   }
@@ -1367,8 +1516,13 @@ function startApp() {
       reminderDays: record.reminderDays ?? "",
       renewalDate: dateString(serialDay(record.renewalDate)),
       trialEndDate: record.trialEndDate ? dateString(serialDay(record.trialEndDate)) : "",
+      startsOn: record.startsOn ? dateString(serialDay(record.startsOn)) : "",
+      planName: record.planName ?? "",
+      paymentMethod: record.paymentMethod ?? "",
+      autoRenew: record.autoRenew == null ? "" : String(record.autoRenew),
     } : { name: "", amount: "", currencyCode: "CNY", category: "other", cycle: "monthly", status: "active",
-      renewalDate: dateString(renewalDay), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "" };
+      renewalDate: dateString(renewalDay), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "",
+      startsOn: "", planName: "", paymentMethod: "", autoRenew: "" };
     for (const input of subscriptionForm.querySelectorAll("[name]")) input.value = values[input.name];
     preset.value = "";
     find("preset-choice").hidden = Boolean(record);
@@ -1395,6 +1549,34 @@ function startApp() {
     if (currency) budgetInput("amount").focus();
   }
 
+  function openPayment(payment = null, subscription = paymentScope) {
+    if (busy || storage !== "ready") return;
+    const choices = paymentSubscriptions();
+    if (!choices.size) return;
+    editingPayment = payment;
+    const select = paymentInput("subscriptionID");
+    const options = [...choices].sort(([, left], [, right]) => nameCollator.compare(left.name, right.name));
+    select.replaceChildren(new Option("请选择订阅", ""), ...options.map(([key, record]) => new Option(
+      `${record.name}${record.removed ? "（历史订阅）" : record.archived ? "（已归档）" : ""}`, key,
+    )));
+    const requested = payment?.subscriptionID || subscription || "";
+    const key = requested.toLowerCase();
+    select.value = choices.has(key) ? key : options.length === 1 ? options[0][0] : "";
+    const record = choices.get(select.value);
+    paymentInput("kind").value = payment?.kind || "paid";
+    paymentInput("date").max = dateString(today);
+    paymentInput("date").value = payment ? dateString(serialDay(payment.date)) : dateString(today);
+    paymentInput("amount").value = payment?.amount ?? "";
+    paymentInput("currencyCode").value = payment?.currencyCode || record?.currencyCode || "";
+    paymentInput("paymentMethod").value = payment ? payment.paymentMethod || "" : record?.paymentMethod || "";
+    paymentBaseline = JSON.stringify([...new FormData(paymentForm)]);
+    find("payment-editor-title").textContent = payment ? "编辑付款记录" : "记录付款或退款";
+    find("delete-payment").hidden = !payment;
+    formError("payment-error", "");
+    paymentDialog.showModal();
+    (select.value ? paymentInput("amount") : select).focus();
+  }
+
   function uniqueID() {
     if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -1416,6 +1598,12 @@ function startApp() {
     }
   }
 
+  function ensurePaymentUnchanged() {
+    if (editingPayment && JSON.stringify(snapshot.payments.find(payment => payment.id === editingPayment.id)) !== JSON.stringify(editingPayment)) {
+      throw new Error("此付款记录已在其他窗口修改或删除。请关闭编辑框后重新打开记录。");
+    }
+  }
+
   function exceedsTextLimit(text, limit) {
     if (!characters || text.length <= limit) return false;
     let count = 0;
@@ -1423,6 +1611,15 @@ function startApp() {
       if (++count > limit) return true;
     }
     return false;
+  }
+
+  function optionalLabel(text, label, isPaymentMethod = false) {
+    const value = text.trim();
+    if (exceedsTextLimit(value, 100)) throw new Error(`${label}最多 100 个字符。`);
+    if (isPaymentMethod && /\p{Decimal_Number}{12}/u.test(value.replace(/[\p{White_Space}\p{Dash_Punctuation}]/gu, ""))) {
+      throw new Error("支付方式请填写别名，例如“工资卡”。");
+    }
+    return value;
   }
 
   subscriptionForm.addEventListener("submit", event => {
@@ -1450,6 +1647,12 @@ function startApp() {
       if (trial) record.trialEndDate = parseDate(trial);
       if (reminder !== "") record.reminderDays = Number(reminder);
       if (editingRecord?.archived) record.archived = true;
+      const plan = optionalLabel(values.get("planName"), "方案名称");
+      const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
+      if (plan) record.planName = plan;
+      if (method) record.paymentMethod = method;
+      if (values.get("startsOn")) record.startsOn = parseDate(values.get("startsOn"));
+      if (values.get("autoRenew")) record.autoRenew = values.get("autoRenew") === "true";
       const duplicate = findDuplicate(record, snapshot.subscriptions);
       if (duplicate && !window.confirm(`已有同名、同币种订阅「${duplicate.name}」（${duplicate.currencyCode}）。仍要保存？`)) return;
       const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
@@ -1469,7 +1672,7 @@ function startApp() {
   });
 
   find("delete-subscription").addEventListener("click", () => {
-    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？`)) return;
+    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？付款历史可在「付款记录」中查看。`)) return;
     operation(async () => {
       ensureRecordUnchanged();
       await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== editingRecord.id) });
@@ -1528,6 +1731,47 @@ function startApp() {
       budgetDialog.close();
       notify("预算已删除。");
     }, message => formError("budget-error", message));
+  });
+
+  paymentInput("subscriptionID").addEventListener("change", () => {
+    const record = paymentSubscriptions().get(paymentInput("subscriptionID").value);
+    paymentInput("currencyCode").value = record?.currencyCode || "";
+    paymentInput("paymentMethod").value = record?.paymentMethod || "";
+  });
+
+  paymentForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(paymentForm);
+    operation(async () => {
+      ensurePaymentUnchanged();
+      const record = paymentSubscriptions().get(values.get("subscriptionID"));
+      if (!record) throw new Error("请选择关联订阅。");
+      const date = parseDate(values.get("date"));
+      if (serialDay(date) > today) throw new Error("付款日期不能晚于今天。");
+      const sameSubscription = editingPayment?.subscriptionID.toLowerCase() === record.id.toLowerCase();
+      const payment = {
+        id: editingPayment?.id || uniqueID(), subscriptionID: sameSubscription ? editingPayment.subscriptionID : record.id,
+        subscriptionName: sameSubscription ? editingPayment.subscriptionName : record.name,
+        kind: values.get("kind"), date, amount: readAmount(values.get("amount")),
+        currencyCode: values.get("currencyCode").trim().toUpperCase(),
+      };
+      const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
+      if (method) payment.paymentMethod = method;
+      const payments = editingPayment ? snapshot.payments.map(entry => entry.id === payment.id ? payment : entry) : [...snapshot.payments, payment];
+      await saveLedger({ ...snapshot, payments });
+      paymentDialog.close();
+      notify("付款记录已保存。");
+    }, message => formError("payment-error", message));
+  });
+
+  find("delete-payment").addEventListener("click", () => {
+    if (!editingPayment || !window.confirm("删除这笔付款或退款记录？")) return;
+    operation(async () => {
+      ensurePaymentUnchanged();
+      await saveLedger({ ...snapshot, payments: snapshot.payments.filter(payment => payment.id !== editingPayment.id) });
+      paymentDialog.close();
+      notify("付款记录已删除。");
+    }, message => formError("payment-error", message));
   });
 
   find("backup-file").addEventListener("change", event => {
@@ -1638,11 +1882,12 @@ function startApp() {
     const dialog = find(button.dataset.close);
     if (canCloseDialog(dialog)) dialog.close();
   });
-  for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
+  for (const dialog of [subscriptionDialog, paymentDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
     if (!canCloseDialog(dialog)) event.preventDefault();
   });
   window.addEventListener("beforeunload", event => {
-    if (!subscriptionDialog.open || (!busy && !editorHasChanges())) return;
+    const draft = (subscriptionDialog.open && (busy || editorHasChanges())) || (paymentDialog.open && (busy || paymentHasChanges()));
+    if (!draft) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1655,7 +1900,22 @@ function startApp() {
     find("search").focus();
   });
   recordInput("managementURL").addEventListener("input", updateManagementLink);
-  for (const field of ["renewalDate", "trialEndDate", "cycle", "status"]) recordInput(field).addEventListener("input", updateSubscriptionPlan);
+  for (const field of ["renewalDate", "trialEndDate", "cycle", "status", "autoRenew"]) recordInput(field).addEventListener("input", updateSubscriptionPlan);
+  find("payment-add").addEventListener("click", () => openPayment());
+  find("payment-show-all").addEventListener("click", () => navigate("payments"));
+  find("home-preference").addEventListener("change", event => {
+    const selected = event.target.value;
+    operation(async () => {
+      const response = await api("preferences", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ homeView: selected }),
+      });
+      acceptHomePreference(await response.json());
+      notify("启动页面已更新。");
+    }, message => {
+      find("home-preference").value = homeView;
+      notify(message, true);
+    });
+  });
   find("add-budget").addEventListener("click", () => openBudget());
   find("notice-close").addEventListener("click", () => notify(""));
   find("import-backup").addEventListener("click", () => find("backup-file").click());
@@ -1687,11 +1947,12 @@ function startApp() {
     today = fresh;
     render();
     if (subscriptionDialog.open) updateSubscriptionPlan();
+    if (paymentDialog.open) paymentInput("date").max = dateString(today);
   }
 
   window.setInterval(refreshDate, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDate(); });
   updateControls();
-  renderDeck();
-  Promise.all([refresh(), loadStatus(), loadCurrencies()]);
+  render();
+  Promise.all([refresh(), loadStatus(), loadCurrencies(), loadHomePreference()]);
 }

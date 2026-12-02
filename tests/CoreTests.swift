@@ -19,6 +19,7 @@ struct CoreTests {
         try inputValidation()
         try storageAndExport()
         try archiveAndDeckOrder()
+        try paymentsAndFinanceOverview()
         try importRecoveryLifecycle()
         print("Core tests passed")
     }
@@ -334,6 +335,87 @@ struct CoreTests {
                    "Restoring cards omits archive flags and preserves persisted order")
     }
 
+    private static func paymentsAndFinanceOverview() throws {
+        let utc = calendar("UTC")
+        let june1 = day(2024, 6, 1, in: utc)
+        let today = day(2024, 6, 15, in: utc)
+        let anchor = day(2024, 6, 21, in: utc)
+        let trial = day(2024, 6, 22, in: utc)
+        let start = day(2024, 6, 25, in: utc)
+        let monthly = Subscription(name: "月订阅", amount: 30, renewalDate: anchor, trialEndDate: trial, archived: true,
+                                   planName: "家庭版", paymentMethod: "银行卡 •• 1234", startsOn: start, autoRenew: false, calendar: utc)
+        let yearly = Subscription(name: "年订阅", amount: 120, currencyCode: "USD", cycle: .yearly,
+                                  renewalDate: day(2024, 5, 31, in: utc), calendar: utc)
+        let once = Subscription(name: "单次购买", amount: 9, cycle: .once, renewalDate: trial, autoRenew: false, calendar: utc)
+        let detached = UUID()
+        let paid = LedgerPayment(subscriptionID: detached, subscriptionName: "=旧套餐", date: june1,
+                                 amount: Decimal(321_234) / 10_000, currencyCode: "CNY", paymentMethod: "银行卡 •• 4321", calendar: utc)
+        let refund = LedgerPayment(subscriptionID: detached, subscriptionName: "旧套餐", date: today,
+                                   amount: 6, currencyCode: "CNY", kind: .refund, calendar: utc)
+        let usdRefund = LedgerPayment(subscriptionID: yearly.id, subscriptionName: "年订阅", date: today,
+                                      amount: 1, currencyCode: "USD", kind: .refund, calendar: utc)
+        let zero = LedgerPayment(subscriptionID: detached, subscriptionName: "免费续费", date: today,
+                                 amount: 0, currencyCode: "USD", calendar: utc)
+        let future = LedgerPayment(subscriptionID: detached, subscriptionName: "未来实付记录", date: anchor,
+                                   amount: 1_000, currencyCode: "CNY", calendar: utc)
+        let previous = LedgerPayment(subscriptionID: detached, subscriptionName: "上月实际付费", date: day(2024, 5, 31, in: utc),
+                                     amount: 10, currencyCode: "CNY", calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [monthly, yearly, once], payments: [paid, refund, usdRefund, zero, future, previous])
+
+        let backup = try LedgerStorage.encodeBackup(snapshot)
+        let restored = try LedgerStorage.decodeBackup(backup)
+        try expect(restored == snapshot && restored.version == 2 && restored.subscriptions.map(\.id) == [monthly.id, yearly.id, once.id],
+                   "Version two round-trips metadata, transactions, detached references and deck order")
+        let old = Data(#"{"version":1,"subscriptions":[],"budgets":{}}"#.utf8)
+        let migrated = try LedgerStorage.decodeBackup(old)
+        try expect(migrated == LedgerSnapshot() && migrated.version == 2 && migrated.payments.isEmpty,
+                   "Legacy backups normalize to the current format without inferred payments")
+        let minimal = String(decoding: try LedgerStorage.encodeBackup(migrated), as: UTF8.self)
+        try expect(!minimal.contains("\"payments\""), "An empty payment list remains optional in portable data")
+
+        try expect(monthly.nextRenewal(on: anchor, calendar: utc) == anchor && monthly.nextRenewal(on: trial, calendar: utc) == nil,
+                   "Disabling auto-renew preserves exactly the explicit charge date")
+        try expect(once.nextRenewal(on: trial, calendar: utc) == trial, "One-time charges remain with auto-renew off")
+        try expect(!monthly.hasStarted(on: anchor, calendar: utc) && monthly.hasStarted(on: start, calendar: utc),
+                   "The start date describes service activation independently from an advance charge")
+
+        guard let overview = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: utc) else {
+            throw Failure(message: "Finance overview should be available for June")
+        }
+        try expect(overview.currentMonth.totals == ["CNY": 39] && overview.previousMonth.totals == ["USD": 120],
+                   "Civil-month forecasts keep planned costs independent of recorded payments")
+        try expect(overview.currentMonthActual["CNY"]?.net == paid.amount - refund.amount &&
+                   overview.currentMonthActual["USD"]?.net == -1 && overview.currentMonthActual["USD"]?.paidCount == 1,
+                   "Actual totals are net by original currency and exclude future-dated records from the already-paid metric")
+        try expect(overview.upcomingWeek.map(\.date) == [anchor] && overview.activeCount == 2 &&
+                   overview.nextTwelveMonths == ["CNY": 39, "USD": 120], "Seven days and twelve months use distinct forecast windows")
+        try expect(overview.recentMonthlyTrend.count == 6 && overview.recentMonthlyTrend[4].amounts["CNY"]?.net == 10,
+                   "Earlier months use actual payment dates, including detached subscriptions")
+        let actualFullMonth = LedgerAnalytics.actualExpenses(snapshot, from: june1, through: day(2024, 6, 30, in: utc), calendar: utc)
+        try expect(actualFullMonth["CNY"]?.net == paid.amount - refund.amount + 1_000,
+                   "Explicit date-range reports include all user-entered history in range")
+        var withoutSubscriptions = snapshot
+        withoutSubscriptions.subscriptions.removeAll()
+        try expect(LedgerAnalytics.actualExpenses(withoutSubscriptions, from: june1, through: today, calendar: utc) == overview.currentMonthActual,
+                   "Deleting subscriptions cannot erase or rewrite payments")
+
+        let csv = String(decoding: LedgerStorage.exportPaymentCSV(snapshot), as: UTF8.self)
+        try expect(csv.contains("\"2024-06-01\",\"已支付\",\"'=旧套餐\",\"CNY\",\"32.1234\",\"银行卡 •• 4321\"") &&
+                   csv.contains("\"2024-06-15\",\"退款\",\"旧套餐\",\"CNY\",\"6\",\"\""), "Actual CSV preserves exact values, kinds and historical labels")
+
+        try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(payments: [paid, paid])) }
+        try rejects { try LedgerValidation.validatePaymentMethod("银行卡 4111-1111-1111-1111") }
+        try LedgerValidation.validatePaymentMethod("银行卡 •• 4321")
+        var invalid = paid
+        invalid.amount = Decimal(1) / 100_000
+        try rejects { try LedgerValidation.validate(invalid) }
+        invalid.amount = -1
+        try rejects { try LedgerValidation.validate(invalid) }
+
+        let invalidDate = #"{"version":2,"subscriptions":[],"budgets":{},"payments":[{"id":"45C5631D-C421-4B8B-BB5A-5217DD7A8CAF","subscriptionID":"E500CEBF-A55A-4595-8CCA-1E48A454374D","subscriptionName":"日期无效","date":{"year":2024,"month":2,"day":30},"amount":10,"currencyCode":"CNY","kind":"paid"}]}"#
+        try rejects { _ = try LedgerStorage.decodeBackup(Data(invalidDate.utf8)) }
+    }
+
     private static func inputValidation() throws {
         let us = Locale(identifier: "en_US")
         let de = Locale(identifier: "de_DE")
@@ -374,7 +456,7 @@ struct CoreTests {
         guard var object = try JSONSerialization.jsonObject(with: backup) as? [String: Any] else {
             throw Failure(message: "Backup did not encode a JSON object")
         }
-        object["version"] = 2
+        object["version"] = 3
         let newVersion = try JSONSerialization.data(withJSONObject: object)
         try rejects { _ = try LedgerStorage.decodeBackup(newVersion) }
 
@@ -417,10 +499,13 @@ struct CoreTests {
         defer { try? manager.removeItem(at: directory) }
         let file = directory.appendingPathComponent("ledger.json")
         let original = LedgerSnapshot(budgets: ["CNY": 90])
-        let imported = LedgerSnapshot(budgets: ["USD": 50])
+        let payment = LedgerPayment(subscriptionID: UUID(), subscriptionName: "已不存在的订阅", amount: 5, currencyCode: "USD")
+        let imported = LedgerSnapshot(budgets: ["USD": 50], payments: [payment])
         let replacement = LedgerSnapshot(budgets: ["EUR": 40])
         let storage = LedgerStorage(fileURL: file)
-        try storage.save(original)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(#"{"version":1,"subscriptions":[],"budgets":{"CNY":90}}"#.utf8).write(to: file, options: .atomic)
+        try expect(try storage.load() == original, "A legacy local ledger opens with a canonical version-two snapshot")
 
         guard let first = try storage.restoreBackup(imported, replacing: original) else {
             throw Failure(message: "Import did not capture the previous valid ledger")
@@ -440,7 +525,7 @@ struct CoreTests {
         try expect(try manager.contentsOfDirectory(atPath: directory.path).count == 2,
                    "A successful import removes the superseded recovery file")
         try expect(try reopened.undoImport(latest.id, replacing: replacement) == imported,
-                   "Undo restores the ledger immediately before the latest import")
+                   "Undo restores the ledger and actual payments immediately before the latest import")
         try expect(try reopened.loadWithRecovery().recovery == nil, "Undo is consumed across restarts")
         try rejects { _ = try reopened.undoImport(latest.id, replacing: imported) }
 

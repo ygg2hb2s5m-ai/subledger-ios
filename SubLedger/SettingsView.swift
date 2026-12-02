@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
+    @AppStorage("launchesOnCards") private var launchesOnCards = false
+    @AppStorage("privateReminders") private var privateReminders = false
     @State private var showPrivacy = false
     @State private var showImporter = false
     @State private var readingBackup = false
@@ -17,7 +19,10 @@ struct SettingsView: View {
     @State private var alert: SettingsAlert?
 
     private var currencyCodes: [String] {
-        Set(store.snapshot.subscriptions.map(\.currencyCode)).union(store.snapshot.budgets.keys).sorted()
+        Set(store.snapshot.subscriptions.map(\.currencyCode))
+            .union(store.snapshot.payments.map(\.currencyCode))
+            .union(store.snapshot.budgets.keys)
+            .sorted()
     }
 
     var body: some View {
@@ -32,6 +37,7 @@ struct SettingsView: View {
                         .font(.subheadline)
                         .foregroundColor(LedgerPalette.muted)
                 }
+                launchSection
                 notificationSection
                 budgetSection
                 accountSection
@@ -66,6 +72,27 @@ struct SettingsView: View {
         .alert(item: $alert, content: makeAlert)
     }
 
+    private var launchSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("显示")
+            card {
+                HStack {
+                    Text("启动页面")
+                        .font(.body.weight(.medium))
+                    Spacer()
+                    Picker("启动页面", selection: $launchesOnCards) {
+                        Text("财务概览").tag(false)
+                        Text("订阅卡片").tag(true)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(MenuPickerStyle())
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+            }
+        }
+    }
+
     private var notificationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeading("续费提醒")
@@ -75,6 +102,11 @@ struct SettingsView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(store.requestingNotifications)
+                Divider().padding(.leading, 14)
+                Toggle("隐藏通知详情", isOn: $privateReminders)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .onChange(of: privateReminders) { _ in store.refreshNotifications() }
             }
             footnote("每项订阅可设置提醒天数，系统会在当地时间 09:00 发送。打开应用时会更新接下来的提醒。")
         }
@@ -152,41 +184,19 @@ struct SettingsView: View {
                     .disabled(preparingExport != nil || readingBackup)
                     Divider().padding(.leading, 48)
                 }
-                Button { export(.backup) } label: {
-                    SettingsRow(
-                        title: preparingExport == .backup ? "正在准备 JSON 备份…" : "导出 JSON 备份",
-                        symbol: "square.and.arrow.up"
-                    )
+                Group {
+                    exportRow(.backup, title: "导出 JSON 备份", symbol: "square.and.arrow.up")
+                    Divider().padding(.leading, 48)
+                    exportRow(.subscriptions, title: "导出订阅列表（CSV）", symbol: "tablecells")
+                    Divider().padding(.leading, 48)
+                    exportRow(.payments, title: "导出支付记录（CSV）", symbol: "list.bullet.rectangle")
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
-                Button { export(.subscriptions) } label: {
-                    SettingsRow(
-                        title: preparingExport == .subscriptions ? "正在准备 CSV 表格…" : "导出 CSV 表格",
-                        symbol: "tablecells"
-                    )
+                Group {
+                    exportRow(.calendar, title: "导出未来 90 天日历（ICS）", symbol: "calendar")
+                    Divider().padding(.leading, 48)
+                    exportRow(.forecast, title: "导出未来 90 天预测（CSV）", symbol: "tablecells")
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
-                Divider().padding(.leading, 48)
-                Button { export(.calendar) } label: {
-                    SettingsRow(
-                        title: preparingExport == .calendar ? "正在准备日历文件…" : "导出未来 90 天日历（ICS）",
-                        symbol: "calendar"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
-                Divider().padding(.leading, 48)
-                Button { export(.forecast) } label: {
-                    SettingsRow(
-                        title: preparingExport == .forecast ? "正在准备预测表格…" : "导出未来 90 天预测（CSV）",
-                        symbol: "tablecells"
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
                 Button { showImporter = true } label: {
                     SettingsRow(title: readingBackup ? "正在读取备份…" : "导入 JSON 备份", symbol: "square.and.arrow.down")
@@ -202,11 +212,19 @@ struct SettingsView: View {
                     .disabled(readingBackup || preparingExport != nil)
                 }
             }
-            footnote("JSON 可恢复订阅和预算，也可手动转移至另一台设备。CSV 可在电子表格中打开。")
+            footnote("JSON 备份包含订阅、支付记录和预算。CSV 可在电子表格中打开。")
             if store.importRecovery != nil {
                 footnote("可以恢复导入前的账本。保存后续修改后，撤销选项将失效。")
             }
         }
+    }
+
+    private func exportRow(_ kind: LedgerExport, title: String, symbol: String) -> some View {
+        Button { export(kind) } label: {
+            SettingsRow(title: preparingExport == kind ? "正在准备文件…" : title, symbol: symbol)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
     }
 
     private var privacySection: some View {
@@ -273,6 +291,7 @@ struct SettingsView: View {
                 switch kind {
                 case .backup: return try LedgerStorage.encodeBackup(snapshot)
                 case .subscriptions: return LedgerStorage.exportCSV(snapshot)
+                case .payments: return LedgerStorage.exportPaymentCSV(snapshot)
                 case .calendar: return LedgerAnalytics.forecastICalendar(snapshot, startingOn: start)
                 case .forecast: return LedgerAnalytics.forecastCSV(snapshot, startingOn: start)
                 case .damagedOriginal:
@@ -350,7 +369,7 @@ struct SettingsView: View {
     }
 
     private func counts(_ snapshot: LedgerSnapshot) -> String {
-        "\(snapshot.subscriptions.count) 项订阅和 \(snapshot.budgets.count) 项预算"
+        "\(snapshot.subscriptions.count) 项订阅、\(snapshot.budgets.count) 项预算和 \(snapshot.payments.count) 笔支付记录"
     }
 
     private func sectionHeading(_ title: String) -> some View {
@@ -419,11 +438,15 @@ private struct BackupPreviewView: View {
     }
 
     private func details(_ snapshot: LedgerSnapshot) -> some View {
-        let currencies = Set(snapshot.subscriptions.map(\.currencyCode)).union(snapshot.budgets.keys).sorted()
+        let currencies = Set(snapshot.subscriptions.map(\.currencyCode))
+            .union(snapshot.payments.map(\.currencyCode))
+            .union(snapshot.budgets.keys)
+            .sorted()
         let byStatus = Dictionary(grouping: snapshot.subscriptions, by: \.status).mapValues(\.count)
         let statuses = SubscriptionStatus.allCases.map { "\($0.title) \(byStatus[$0] ?? 0)" }
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(snapshot.subscriptions.count) 项订阅 · \(snapshot.budgets.count) 项预算")
+            Text("\(snapshot.payments.count) 笔支付记录")
             Text(currencies.isEmpty ? "暂无币种" : "币种 \(currencies.joined(separator: "、"))")
             Text(statuses.joined(separator: " · "))
         }
@@ -556,12 +579,12 @@ private enum SettingsAlert: Identifiable {
 }
 
 private enum LedgerExport {
-    case backup, subscriptions, calendar, forecast, damagedOriginal, diagnostics
+    case backup, subscriptions, payments, calendar, forecast, damagedOriginal, diagnostics
 
     var contentType: UTType {
         switch self {
         case .backup, .damagedOriginal, .diagnostics: return .json
-        case .subscriptions, .forecast: return .commaSeparatedText
+        case .subscriptions, .payments, .forecast: return .commaSeparatedText
         case .calendar: return .calendarEvent
         }
     }
@@ -570,6 +593,7 @@ private enum LedgerExport {
         switch self {
         case .backup: return "订阅账本-备份"
         case .subscriptions: return "订阅账本-订阅列表"
+        case .payments: return "订阅账本-支付记录"
         case .calendar: return "订阅账本-未来90天"
         case .forecast: return "订阅账本-未来90天预测"
         case .damagedOriginal: return "订阅账本-损坏原件"

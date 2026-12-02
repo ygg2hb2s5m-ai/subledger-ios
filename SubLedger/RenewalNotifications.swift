@@ -22,7 +22,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     // Entry points and asynchronous completions use the main queue.
-    func refresh(snapshot: LedgerSnapshot?, onStatus: @escaping (UNAuthorizationStatus) -> Void) {
+    func refresh(snapshot: LedgerSnapshot?, privateReminders: Bool, onStatus: @escaping (UNAuthorizationStatus) -> Void) {
         revision += 1
         planning?.cancel()
         planning = nil
@@ -38,7 +38,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
                 let task = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
-                    let desired = authorized ? self.requests(for: snapshot) : []
+                    let desired = authorized ? self.requests(for: snapshot, privateReminders: privateReminders) : []
                     self.center.getPendingNotificationRequests { pending in
                         DispatchQueue.main.async {
                             guard self.revision == currentRevision else { return }
@@ -90,7 +90,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func requests(for snapshot: LedgerSnapshot) -> [UNNotificationRequest] {
+    private func requests(for snapshot: LedgerSnapshot, privateReminders: Bool) -> [UNNotificationRequest] {
         let calendar = LedgerCalendar.current
         let now = Date()
         let horizon = calendar.date(byAdding: .month, value: 24, to: now) ?? now
@@ -120,9 +120,14 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             return $0.reminderDate < $1.reminderDate
         }.prefix(60).map { scheduled in
             let content = UNMutableNotificationContent()
-            content.title = scheduled.isTrial ? "试用结束提醒" : "订阅续费提醒"
-            let event = scheduled.isTrial ? "试用结束" : "预计扣费"
-            content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.chargeDate))\(event)"
+            if privateReminders {
+                content.title = "订阅提醒"
+                content.body = "打开订阅账本查看提醒详情。"
+            } else {
+                content.title = scheduled.isTrial ? "试用结束提醒" : "订阅续费提醒"
+                let event = scheduled.isTrial ? "试用结束" : "预计扣费"
+                content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.chargeDate))\(event)"
+            }
             content.sound = .default
             var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: scheduled.reminderDate)
             components.calendar = calendar

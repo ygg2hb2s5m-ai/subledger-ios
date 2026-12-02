@@ -108,6 +108,81 @@ func TestPortableHostPersistsOnlyTheCurrentRevision(t *testing.T) {
 	}
 }
 
+func TestPaymentHistorySurvivesLedgerEditsAndBackupRollback(t *testing.T) {
+	directory := t.TempDir()
+	handler := testHandler(directory, func() {})
+	initial := performRequest(handler, "GET", "api/ledger", "", "")
+	initialTag := initial.Header().Get("ETag")
+	preview := performRequest(handler, "POST", "api/backup/preview", "", paymentBackupFixture)
+	if preview.Code != 200 || !strings.Contains(preview.Body.String(), `"payments":2`) {
+		t.Fatalf("backup preview did not describe payments: %d %s", preview.Code, preview.Body)
+	}
+	imported := performRequest(handler, "POST", "api/backup", initialTag, paymentBackupFixture)
+	if imported.Code != 200 {
+		t.Fatalf("could not restore payment backup: %d %s", imported.Code, imported.Body)
+	}
+	csv := performRequest(handler, "GET", "api/payments.csv", "", "")
+	if csv.Code != 200 || !strings.Contains(csv.Header().Get("Content-Disposition"), "SubLedger-payments.csv") || !strings.Contains(csv.Body.String(), "8.4501") {
+		t.Fatalf("could not download accurate payments: %d %s", csv.Code, csv.Body)
+	}
+	const emptyLedger = `{"subscriptions":[],"budgets":{}}`
+	const clearedLedger = `{"subscriptions":[],"budgets":{},"payments":[]}`
+	if stale := performRequest(handler, "PUT", "api/ledger", initialTag, clearedLedger); stale.Code != 412 {
+		t.Fatalf("stale edits could change payment history: %d %s", stale.Code, stale.Body)
+	}
+	removed := performRequest(handler, "PUT", "api/ledger", imported.Header().Get("ETag"), emptyLedger)
+	if removed.Code != 200 {
+		t.Fatalf("could not delete the subscription: %d %s", removed.Code, removed.Body)
+	}
+
+	restarted := testHandler(directory, func() {})
+	backup := performRequest(restarted, "GET", "api/backup", "", "")
+	persisted, err := DecodeBackup(bytes.NewReader(backup.Body.Bytes()))
+	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 2`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
+		t.Fatalf("edited ledger did not persist its detached history as v2: %d %s (%v)", backup.Code, backup.Body, err)
+	}
+	current := performRequest(restarted, "GET", "api/ledger", "", "")
+	legacy := performRequest(restarted, "POST", "api/backup", current.Header().Get("ETag"), iOSBackupFixture)
+	if legacy.Code != 200 || strings.Contains(legacy.Body.String(), `"payments"`) {
+		t.Fatalf("legacy restore did not replace the full dataset: %d %s", legacy.Code, legacy.Body)
+	}
+	undone := performRequest(restarted, "POST", "api/backup/rollback", legacy.Header().Get("ETag"), "")
+	rolledBack, err := DecodeLedger(undone.Body)
+	if undone.Code != 200 || err != nil || len(rolledBack.Subscriptions) != 0 || len(rolledBack.Payments) != 2 || rolledBack.Payments[1].Amount != 84_501 {
+		t.Fatalf("rollback did not recover the detached history: %d %+v (%v)", undone.Code, rolledBack, err)
+	}
+	cleared := performRequest(restarted, "PUT", "api/ledger", undone.Header().Get("ETag"), clearedLedger)
+	if cleared.Code != 200 || strings.Contains(cleared.Body.String(), `"payments"`) {
+		t.Fatalf("explicit empty payment list failed: %d %s", cleared.Code, cleared.Body)
+	}
+}
+
+func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
+	directory := t.TempDir()
+	handler := testHandler(directory, func() {})
+	initial := performRequest(handler, "GET", "api/ledger", "", "")
+	backup := performRequest(handler, "GET", "api/backup", "", "")
+	if get := performRequest(handler, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"dashboard"}` {
+		t.Fatalf("default home view was not the dashboard: %d %s", get.Code, get.Body)
+	}
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); saved.Code != 200 {
+		t.Fatalf("could not save the chosen home: %d %s", saved.Code, saved.Body)
+	}
+	if invalid := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"calendar"}`); invalid.Code != 400 {
+		t.Fatalf("unexpected home view was accepted: %d %s", invalid.Code, invalid.Body)
+	}
+	if current := performRequest(handler, "GET", "api/ledger", "", ""); current.Header().Get("ETag") != initial.Header().Get("ETag") {
+		t.Fatal("changing the default view invalidated the active ledger revision")
+	}
+	if current := performRequest(handler, "GET", "api/backup", "", ""); current.Body.String() != backup.Body.String() {
+		t.Fatal("the default view affected the contents of the ledger backup")
+	}
+	restarted := testHandler(directory, func() {})
+	if get := performRequest(restarted, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"deck"}` {
+		t.Fatalf("chosen home view did not survive a process restart: %d %s", get.Code, get.Body)
+	}
+}
+
 func forecastTestHandler(t *testing.T) http.Handler {
 	t.Helper()
 	directory := t.TempDir()
@@ -173,7 +248,7 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	if status.Code != 200 || !strings.Contains(status.Body.String(), `"storageState":"unreadable"`) {
 		t.Fatalf("corruption status missing: %d %s", status.Code, status.Body)
 	}
-	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":2,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
+	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":3,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
 		t.Fatalf("invalid restore returned %d", reply.Code)
 	}
 	if reply := performRequest(handler, "PUT", "api/ledger", "*", `{"subscriptions":[],"budgets":{}}`); reply.Code != 409 {
@@ -495,8 +570,16 @@ func TestRestoreUndoRetainsThePreviousSnapshotAndWorksOnceAfterRestart(t *testin
 	if undone.Code != 200 || undone.Header().Get(rollbackHeader) != "false" || undone.Header().Get("ETag") == restartedTag {
 		t.Fatalf("undo returned %d %s", undone.Code, undone.Body)
 	}
-	if raw, err := os.ReadFile(file); err != nil || string(raw) != original {
-		t.Fatalf("the original file was not restored exactly: %q %v", raw, err)
+	oldLedger, err := DecodeBackup(strings.NewReader(original))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := EncodeBackup(oldLedger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(file); err != nil || !bytes.Equal(raw, expected) {
+		t.Fatalf("the original ledger was not restored in the current format: %q %v", raw, err)
 	}
 	if reply := performRequest(current, "POST", "api/backup/rollback", undone.Header().Get("ETag"), ""); reply.Code != 409 {
 		t.Fatalf("a second undo was offered: %d", reply.Code)

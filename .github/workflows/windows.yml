@@ -89,6 +89,8 @@ jobs:
             $ledger = $read.Content | ConvertFrom-Json -AsHashtable
             if ($null -eq $ledger['budgets']) { $ledger['budgets'] = @{} }
             $ledger['budgets']['CNY'] = 123
+            $transactionDate = [DateTime]::Today
+            $civilDay = @{ year = $transactionDate.Year; month = $transactionDate.Month; day = $transactionDate.Day }
             $trial = [DateTime]::Today.AddDays(7)
             $renewal = $trial.AddDays(1)
             $ledger['subscriptions'] = @(@{
@@ -104,6 +106,12 @@ jobs:
               renewalDate = @{ year = $renewal.Year; month = $renewal.Month; day = $renewal.Day }
               trialEndDate = @{ year = $trial.Year; month = $trial.Month; day = $trial.Day }
             })
+            $ledger['payments'] = @(
+              @{ id = '183E601E-08AD-4AA5-B911-D3B0C717DC03'; subscriptionID = $ledger['subscriptions'][0].id;
+                 subscriptionName = 'Calendar smoke plan'; date = $civilDay; amount = 20; currencyCode = 'USD'; kind = 'paid' },
+              @{ id = '78E8F23D-B4DE-4601-A399-F88C421D88F8'; subscriptionID = $ledger['subscriptions'][0].id;
+                 subscriptionName = 'Calendar smoke plan'; date = $civilDay; amount = 3; currencyCode = 'USD'; kind = 'refund' }
+            )
             $writeHeaders = $headers.Clone()
             $writeHeaders['If-Match'] = $etag
             $body = $ledger | ConvertTo-Json -Depth 10 -Compress
@@ -116,6 +124,10 @@ jobs:
             $backupResponse = Invoke-WebRequest -Uri "${url}api/backup" -Headers $headers -TimeoutSec 8
             $backup = $backupResponse.Content | ConvertFrom-Json -AsHashtable
             if ($backup['budgets']['CNY'] -ne 123) { throw 'Backup does not contain the saved budget' }
+            $refund = $backup['payments'] | Where-Object { $_.kind -eq 'refund' } | Select-Object -First 1
+            if ($backup['version'] -ne 2 -or $backup['payments'].Count -ne 2 -or $refund.currencyCode -ne 'USD') {
+              throw 'The version 2 backup did not preserve payment and refund history in the original currency'
+            }
             $csv = Invoke-WebRequest -Uri "${url}api/csv" -Headers $headers -TimeoutSec 8
             if (-not $csv.Content -or ($csv.Headers['Content-Type'] -join '') -notlike 'text/csv*') {
               throw 'CSV export returned an invalid response'
@@ -160,19 +172,29 @@ jobs:
             if (-not $reload.Headers['ETag'] -or $reloadedLedger.budgets.CNY -ne 789) {
               throw 'Reload did not use the current data file'
             }
+
+            $withoutCard = $reload.Content | ConvertFrom-Json -AsHashtable
+            $withoutCard['subscriptions'] = @()
+            $writeHeaders['If-Match'] = [string]($reload.Headers['ETag'] | Select-Object -First 1)
+            Invoke-WebRequest -Uri "${url}api/ledger" -Headers $writeHeaders -Method Put `
+              -ContentType 'application/json; charset=utf-8' -Body ($withoutCard | ConvertTo-Json -Depth 10 -Compress) `
+              -TimeoutSec 8 | Out-Null
           }
 
           Invoke-WithSubLedger {
             param($url, $headers)
             $ledger = Invoke-RestMethod -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
             if ($ledger.budgets.CNY -ne 789) { throw 'The current data file did not survive a restart' }
+            if ($ledger.subscriptions.Count -ne 0 -or $ledger.payments.Count -ne 2) {
+              throw 'Payment history did not survive deleting its subscription and restarting'
+            }
           }
 
       - name: Build portable Windows ZIPs
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.4.0+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.5.0+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]

@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	backupVersion = 1
+	backupVersion = 2
 	maxLedgerSize = 32 * 1024 * 1024
 	amountScale   = 10_000
 	maxAmount     = 999_999_999 * amountScale
@@ -145,6 +145,10 @@ type Subscription struct {
 	ManagementURL string      `json:"managementURL"`
 	Notes         string      `json:"notes"`
 	Archived      bool        `json:"archived,omitempty"`
+	PlanName      *string     `json:"planName,omitempty"`
+	PaymentMethod *string     `json:"paymentMethod,omitempty"`
+	StartsOn      *BillingDay `json:"startsOn,omitempty"`
+	AutoRenew     *bool       `json:"autoRenew,omitempty"`
 }
 
 func (record *Subscription) UnmarshalJSON(data []byte) error {
@@ -173,6 +177,42 @@ func (record *Subscription) UnmarshalJSON(data []byte) error {
 type Ledger struct {
 	Subscriptions []Subscription    `json:"subscriptions"`
 	Budgets       map[string]Amount `json:"budgets"`
+	Payments      []Payment         `json:"payments,omitempty"`
+}
+
+type PaymentKind string
+
+const (
+	PaymentPaid   PaymentKind = "paid"
+	PaymentRefund PaymentKind = "refund"
+)
+
+type Payment struct {
+	ID               string      `json:"id"`
+	SubscriptionID   string      `json:"subscriptionID"`
+	SubscriptionName string      `json:"subscriptionName"`
+	Date             BillingDay  `json:"date"`
+	Amount           Amount      `json:"amount"`
+	CurrencyCode     string      `json:"currencyCode"`
+	Kind             PaymentKind `json:"kind"`
+	PaymentMethod    *string     `json:"paymentMethod,omitempty"`
+}
+
+func (payment *Payment) UnmarshalJSON(data []byte) error {
+	type paymentFields Payment
+	var input struct {
+		paymentFields
+		Amount *Amount `json:"amount"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	if input.Amount == nil {
+		return errors.New("支付记录缺少金额。")
+	}
+	*payment = Payment(input.paymentFields)
+	payment.Amount = *input.Amount
+	return nil
 }
 
 type ScheduleKind string
@@ -247,7 +287,7 @@ func (record Subscription) projectedCharges(first, last time.Time) []time.Time {
 	if last.Before(anchor) {
 		return nil
 	}
-	if record.Cycle == "once" {
+	if record.Cycle == "once" || (record.AutoRenew != nil && !*record.AutoRenew) {
 		if first.After(anchor) {
 			return nil
 		}
@@ -417,14 +457,13 @@ func decodeLedger(input io.Reader, backup bool) (Ledger, error) {
 		}
 		return Ledger{}, err
 	}
-	if backup {
-		if document.Version == nil {
-			return Ledger{}, readError
-		}
-		if *document.Version != backupVersion {
+	if backup && document.Version == nil {
+		return Ledger{}, readError
+	}
+	if document.Version != nil && *document.Version != 1 && *document.Version != backupVersion {
+		if backup {
 			return Ledger{}, errors.New("这个备份使用了其他版本的账本格式。")
 		}
-	} else if document.Version != nil && *document.Version != backupVersion {
 		return Ledger{}, errors.New("这个账本格式版本暂不受支持。")
 	}
 	if document.Subscriptions == nil || document.Budgets == nil {
@@ -521,6 +560,18 @@ func (ledger Ledger) validate() error {
 			return err
 		}
 	}
+	paymentIdentifiers := make(map[string]struct{}, len(ledger.Payments))
+	for _, payment := range ledger.Payments {
+		if err := payment.validate(); err != nil {
+			return err
+		}
+		// Payments retain their own subscription label even after the card is deleted.
+		key := strings.ToLower(payment.ID)
+		if _, duplicate := paymentIdentifiers[key]; duplicate {
+			return errors.New("账本含有重复的支付记录。")
+		}
+		paymentIdentifiers[key] = struct{}{}
+	}
 	return nil
 }
 
@@ -551,6 +602,59 @@ func (record Subscription) validate() error {
 	}
 	if record.ManagementURL != "" && !validManagementURL(record.ManagementURL) {
 		return errors.New("请输入以 https:// 或 http:// 开头的有效管理网址。")
+	}
+	if record.PlanName != nil && !validLedgerLabel(*record.PlanName) {
+		return errors.New("订阅套餐最多可填写 100 个字符。")
+	}
+	if record.StartsOn != nil && !record.StartsOn.valid() {
+		return errors.New("请填写有效的订阅开始日期。")
+	}
+	return validatePaymentMethod(record.PaymentMethod)
+}
+
+func (payment Payment) validate() error {
+	if !validIdentifier(payment.ID) || !validIdentifier(payment.SubscriptionID) {
+		return errors.New("支付记录的编号无效。")
+	}
+	if !validLedgerLabel(payment.SubscriptionName) {
+		return errors.New("请填写支付记录的订阅名称，最多 100 个字符。")
+	}
+	if !payment.Date.valid() {
+		return errors.New("请填写有效的支付日期。")
+	}
+	if !validCurrency(payment.CurrencyCode) {
+		return errors.New("请选择有效的支付币种。")
+	}
+	if payment.Kind != PaymentPaid && payment.Kind != PaymentRefund {
+		return errors.New("请选择实付或退款。")
+	}
+	if err := payment.Amount.validate(); err != nil {
+		return err
+	}
+	return validatePaymentMethod(payment.PaymentMethod)
+}
+
+func validLedgerLabel(label string) bool {
+	return strings.TrimSpace(label) != "" && fitsTextLimit(label, 100)
+}
+
+func validatePaymentMethod(label *string) error {
+	if label == nil {
+		return nil
+	}
+	if !validLedgerLabel(*label) {
+		return errors.New("支付方式标签最多可填写 100 个字符。")
+	}
+	digits := 0
+	for _, character := range *label {
+		if unicode.IsDigit(character) {
+			digits++
+			if digits >= 12 {
+				return errors.New("支付方式仅保存标签或卡片尾号。")
+			}
+		} else if !unicode.IsSpace(character) && character != '-' {
+			digits = 0
+		}
 	}
 	return nil
 }
@@ -703,6 +807,28 @@ func EncodeCSV(ledger Ledger) ([]byte, error) {
 			cycleTitles[record.Cycle], record.RenewalDate.String(), statusTitles[record.Status], reminder,
 			trial, record.ManagementURL, record.Notes,
 		})
+	}
+	return []byte(file.String()), nil
+}
+
+func EncodePaymentsCSV(ledger Ledger) ([]byte, error) {
+	if err := ledger.validate(); err != nil {
+		return nil, err
+	}
+	var file strings.Builder
+	file.WriteString("\uFEFF")
+	writeCSVRow(&file, []string{"日期", "类型", "订阅名称", "币种", "金额", "支付方式"})
+	for _, payment := range ledger.Payments {
+		kind := "已支付"
+		if payment.Kind == PaymentRefund {
+			kind = "退款"
+		}
+		var method string
+		if payment.PaymentMethod != nil {
+			method = *payment.PaymentMethod
+		}
+		writeCSVRow(&file, []string{payment.Date.String(), kind, payment.SubscriptionName,
+			payment.CurrencyCode, payment.Amount.String(), method})
 	}
 	return []byte(file.String()), nil
 }

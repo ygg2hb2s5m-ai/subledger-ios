@@ -3,16 +3,16 @@ import SwiftUI
 import UIKit
 
 enum LedgerPalette {
-    static let canvas = adaptive(0xF7F6F3, 0x141716)
-    static let panel = adaptive(0xFFFEFC, 0x202422)
-    static let ink = adaptive(0x202623, 0xEFF0EB)
-    static let muted = adaptive(0x57625B, 0xADB8AF)
-    static let accent = adaptive(0x285F4F, 0xA4D7BF)
-    static let divider = adaptive(0xE5E7E0, 0x343C37)
-    static let accentFill = adaptive(0xE7EDE7, 0x2B3C33)
+    static let canvas = Color(UIColor.systemGroupedBackground)
+    static let panel = Color(UIColor.secondarySystemGroupedBackground)
+    static let ink = Color(UIColor.label)
+    static let muted = Color(UIColor.secondaryLabel)
+    static let accent = Color(UIColor.systemIndigo)
+    static let divider = Color(UIColor.separator).opacity(0.48)
+    static let accentFill = adaptive(0xEEEFFA, 0x2D2C43)
     static let warning = adaptive(0x9A3B23, 0xFFB49E)
-    static let heroBackground = adaptive(0x163E34, 0x214B3E)
-    static let heroForeground = Color(UIColor(rgb: 0xF2FBF3))
+    static let heroBackground = adaptive(0x303358, 0x393B66)
+    static let heroForeground = Color(UIColor(rgb: 0xF7F7FF))
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { traits in
@@ -69,7 +69,7 @@ struct DashboardView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                LedgerScreenHeader(title: "订阅总览", onAdd: onAdd)
+                LedgerScreenHeader(title: "支出分析", onAdd: onAdd)
 
                 if wide {
                     HStack(alignment: .top, spacing: 18) {
@@ -163,7 +163,7 @@ struct DashboardView: View {
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(LinearGradient(
-                    gradient: Gradient(colors: [LedgerPalette.heroBackground, Color(UIColor(rgb: 0x102E29))]),
+                    gradient: Gradient(colors: [LedgerPalette.heroBackground, Color(UIColor(rgb: 0x24243F))]),
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
@@ -626,6 +626,7 @@ struct SubscriptionListView: View {
 
         let fields = [
             subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
+            subscription.planName ?? "", subscription.paymentMethod ?? "",
             subscription.category.title, subscription.category.rawValue,
             subscription.status.title, subscription.status.rawValue,
             subscription.cycle.title, subscription.cycle.rawValue,

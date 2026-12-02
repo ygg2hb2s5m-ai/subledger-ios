@@ -29,7 +29,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.4.0"
+var appVersion = "1.5.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -605,6 +605,12 @@ func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requ
 	if err != nil {
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "导入前的账本已损坏。"}
 	}
+	// Emit the current format even when the previous snapshot originally used
+	// v1, so an older app cannot rewrite the restored file without its history.
+	data, err = EncodeBackup(ledger)
+	if err != nil {
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, err.Error()}
+	}
 	digest := digestOf(data)
 	if err := removeRollback(s.rollbackFile(digest)); err != nil {
 		return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
@@ -784,11 +790,15 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "api/recovery/raw":
 		a.downloadUnreadableLedger(w, r)
 	case "api/csv":
-		a.csv(w, r)
+		a.csv(w, r, "SubLedger.csv", EncodeCSV)
+	case "api/payments.csv":
+		a.csv(w, r, "SubLedger-payments.csv", EncodePaymentsCSV)
 	case "api/calendar.ics":
 		a.forecastDownload(w, r, EncodeForecastICalendar, "text/calendar; charset=utf-8", "SubLedger-90-days.ics")
 	case "api/forecast.csv":
 		a.forecastDownload(w, r, EncodeForecastCSV, "text/csv; charset=utf-8", "SubLedger-90-days.csv")
+	case "api/preferences":
+		a.preferences(w, r)
 	case "api/status":
 		if allowMethod(w, r, http.MethodGet) {
 			a.status(w)
@@ -868,6 +878,14 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 	if !ok {
 		return
 	}
+	// Older editors don't include payments. Preserve them on ordinary edits;
+	// an explicit empty array or a whole-backup restore can still clear them.
+	if !backup && ledger.Payments == nil {
+		current, _, ready := a.store.current()
+		if ready {
+			ledger.Payments = current.Payments
+		}
+	}
 	revision, failure := a.store.save(ledger, expected, backup)
 	if failure != nil {
 		writeError(w, failure.status, failure.message)
@@ -899,7 +917,8 @@ func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
 		Budgets        int            `json:"budgets"`
 		StatusCounts   map[string]int `json:"statusCounts"`
 		CurrencyCounts map[string]int `json:"currencyCounts"`
-	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts})
+		Payments       int            `json:"payments,omitempty"`
+	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts, len(ledger.Payments)})
 }
 
 func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {
@@ -998,7 +1017,7 @@ func readLedgerRequest(w http.ResponseWriter, r *http.Request, decode func(io.Re
 	return ledger, true
 }
 
-func (a *appHandler) csv(w http.ResponseWriter, r *http.Request) {
+func (a *appHandler) csv(w http.ResponseWriter, r *http.Request, filename string, encode func(Ledger) ([]byte, error)) {
 	if !allowMethod(w, r, http.MethodGet) {
 		return
 	}
@@ -1007,12 +1026,77 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, unreadableMessage)
 		return
 	}
-	data, err := EncodeCSV(ledger)
+	data, err := encode(ledger)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "无法生成 CSV 导出文件。")
 		return
 	}
-	writeDownload(w, "text/csv; charset=utf-8", "SubLedger.csv", data)
+	writeDownload(w, "text/csv; charset=utf-8", filename, data)
+}
+
+type appPreferences struct {
+	HomeView string `json:"homeView"`
+}
+
+const maxPreferencesBytes = 1024
+
+func readPreferences(input io.Reader) (appPreferences, error) {
+	var preferences appPreferences
+	data, err := io.ReadAll(io.LimitReader(input, maxPreferencesBytes+1))
+	if err != nil {
+		return preferences, err
+	}
+	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &preferences) != nil ||
+		(preferences.HomeView != "dashboard" && preferences.HomeView != "deck") {
+		return appPreferences{}, errors.New("请选择概览或订阅卡片作为启动页面。")
+	}
+	return preferences, nil
+}
+
+func (a *appHandler) preferences(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet, http.MethodPut) {
+		return
+	}
+	path := filepath.Join(a.store.directory, "preferences.json")
+	if r.Method == http.MethodGet {
+		preferences := appPreferences{HomeView: "dashboard"}
+		a.store.mu.RLock()
+		if file, _, err := openLedgerFile(path); err == nil {
+			if saved, err := readPreferences(file); err == nil {
+				preferences = saved
+			}
+			_ = file.Close()
+		}
+		a.store.mu.RUnlock()
+		writeJSON(w, preferences)
+		return
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "请提供 JSON 数据。")
+		return
+	}
+	preferences, err := readPreferences(http.MaxBytesReader(w, r.Body, maxPreferencesBytes))
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			writeError(w, http.StatusRequestEntityTooLarge, "启动设置的数据过大。")
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	data, err := json.Marshal(preferences)
+	if err == nil {
+		a.store.mu.Lock()
+		err = writeLocalFile(path, data)
+		a.store.mu.Unlock()
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "无法保存启动页面设置。")
+		return
+	}
+	writeJSON(w, preferences)
 }
 
 func (a *appHandler) forecastDownload(w http.ResponseWriter, r *http.Request, encode func(Ledger, BillingDay) ([]byte, error), mediaType, filename string) {

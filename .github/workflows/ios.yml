@@ -106,7 +106,7 @@ jobs:
     name: Launch on ${{ matrix.device }}
     needs: build
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -209,50 +209,74 @@ jobs:
           ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
           ledger.parent.mkdir(parents=True, exist_ok=True)
           today = datetime.date.today()
+          month_start = today.replace(day=1)
           examples = [
-              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', 4, False),
-              ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, False),
-              ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, False),
-              ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, False),
-              ('远岸手账', 9, 'CNY', 'other', 'monthly', 9, True),
+              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', 4, '个人版', False),
+              ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, '200 GB', False),
+              ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, '季度课程', False),
+              ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, '专业版', False),
+              ('远岸手账', 9, 'CNY', 'other', 'monthly', 0, '标准版', True),
           ]
+
+          def civil_day(day):
+              return {'year': day.year, 'month': day.month, 'day': day.day}
+
           subscriptions = []
-          for index, (name, amount, currency, category, cycle, days, archived) in enumerate(examples, 1):
-              renewal = today + datetime.timedelta(days=days)
+          for index, (name, amount, currency, category, cycle, days, plan, archived) in enumerate(examples, 1):
               record = {
                   'id': f'00000000-0000-4000-8000-{index:012d}',
                   'name': name, 'amount': amount, 'currencyCode': currency,
                   'category': category, 'cycle': cycle, 'status': 'active',
-                  'renewalDate': {'year': renewal.year, 'month': renewal.month, 'day': renewal.day},
+                  'renewalDate': civil_day(month_start if archived else today + datetime.timedelta(days=days)),
+                  'startsOn': civil_day(today - datetime.timedelta(days=180)),
+                  'planName': plan, 'paymentMethod': '示例支付方式', 'autoRenew': True,
                   'managementURL': '', 'notes': '',
               }
               if archived:
                   record['archived'] = True
               subscriptions.append(record)
+
+          last_month = month_start - datetime.timedelta(days=1)
+          two_months_ago = last_month.replace(day=1) - datetime.timedelta(days=1)
+          payments = []
+          payment_examples = [(0, month_start, 18, 'paid'), (0, today, 3, 'refund'), (1, month_start, 6.5, 'paid'),
+                              (2, last_month, 58, 'paid'), (0, two_months_ago, 18, 'paid')]
+          for index, (subscription_index, date, amount, kind) in enumerate(payment_examples, 101):
+              subscription = subscriptions[subscription_index]
+              payments.append({
+                  'id': f'00000000-0000-4000-8000-{index:012d}',
+                  'subscriptionID': subscription['id'], 'subscriptionName': subscription['name'],
+                  'date': civil_day(date), 'amount': amount, 'currencyCode': subscription['currencyCode'],
+                  'kind': kind, 'paymentMethod': subscription['paymentMethod'],
+              })
           # Each hosted runner installs into a fresh container. Never overwrite a ledger.
           with ledger.open('x', encoding='utf-8') as fixture:
-              json.dump({'version': 1, 'subscriptions': subscriptions, 'budgets': {'CNY': 180, 'USD': 25}},
-                        fixture, ensure_ascii=False)
+              json.dump({'version': 2, 'subscriptions': subscriptions, 'payments': payments,
+                         'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
 
-          print('Launching SubLedger')
-          launch = retry(('launch', '--terminate-running-process', device, bundle_id),
-                         budget=300, attempt_timeout=120).strip()
-          print(launch)
-          pid = launch.rsplit(': ', 1)[-1]
-          if not pid.isdecimal():
-              raise SystemExit(f'Could not read the launched app PID: {launch}')
+          def capture(filename, *launch_arguments, launch_budget):
+              print(f'Launching SubLedger for {filename}')
+              launch = retry(('launch', '--terminate-running-process', device, bundle_id, *launch_arguments),
+                             budget=launch_budget, attempt_timeout=120).strip()
+              print(launch)
+              pid = launch.rsplit(': ', 1)[-1]
+              if not pid.isdecimal():
+                  raise SystemExit(f'Could not read the launched app PID: {launch}')
 
-          time.sleep(5)
-          screenshot = pathlib.Path(screenshots, f'{family}.png')
-          retry(('io', device, 'screenshot', str(screenshot)), budget=120, attempt_timeout=45)
-          processes = retry(('spawn', device, 'launchctl', 'list'), budget=90, attempt_timeout=45)
-          if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
-              raise SystemExit(f'SubLedger stopped after launch on {selected["name"]}')
+              time.sleep(5)
+              screenshot = pathlib.Path(screenshots, filename)
+              retry(('io', device, 'screenshot', str(screenshot)), budget=90, attempt_timeout=45)
+              processes = retry(('spawn', device, 'launchctl', 'list'), budget=75, attempt_timeout=45)
+              if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
+                  raise SystemExit(f'SubLedger stopped after launch on {selected["name"]}')
 
-          with screenshot.open('rb') as image:
-              if image.read(8) != b'\x89PNG\r\n\x1a\n':
-                  raise SystemExit(f'Simulator did not produce a PNG screenshot: {screenshot}')
-          print(f'SubLedger launched on {selected["name"]}. Screenshot captured.')
+              with screenshot.open('rb') as image:
+                  if image.read(8) != b'\x89PNG\r\n\x1a\n':
+                      raise SystemExit(f'Simulator did not produce a PNG screenshot: {screenshot}')
+              print(f'Captured {filename} on {selected["name"]}.')
+
+          capture(f'{family}.png', launch_budget=300)
+          capture(f'{family}-cards.png', '--cards-smoke', launch_budget=120)
           PYTHON
 
       - name: Upload simulator screenshots

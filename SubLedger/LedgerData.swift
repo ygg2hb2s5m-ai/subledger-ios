@@ -18,14 +18,17 @@ enum LedgerValidation {
     private static let maximumAmount: Decimal = 999_999_999
 
     static func validate(_ subscription: Subscription) throws {
-        let name = subscription.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, subscription.name.count <= 100 else {
+        guard validLabel(subscription.name) else {
             throw LedgerIssue("请填写订阅名称，最多 100 个字符。")
         }
         try validateAmount(subscription.amount, currencyCode: subscription.currencyCode)
         guard subscription.notes.count <= 2_000 else {
             throw LedgerIssue("备注最多可填写 2,000 个字符。")
         }
+        if let planName = subscription.planName, !validLabel(planName) {
+            throw LedgerIssue("请填写有效的套餐名称，最多 100 个字符。")
+        }
+        try validatePaymentMethod(subscription.paymentMethod)
         guard subscription.managementURL.isEmpty || parseManagementURL(subscription.managementURL) != nil else {
             throw LedgerIssue("请输入以 https:// 或 http:// 开头的有效管理网址。")
         }
@@ -33,7 +36,37 @@ enum LedgerValidation {
             throw LedgerIssue("请将提醒设为扣费当天或提前至多 30 天。")
         }
         guard subscription.hasValidDates else {
-            throw LedgerIssue("请填写有效的扣费日期和试用结束日期。")
+            throw LedgerIssue("请填写有效的开始日期、扣费日期和试用结束日期。")
+        }
+    }
+
+    static func validate(_ payment: LedgerPayment) throws {
+        guard validLabel(payment.subscriptionName) else {
+            throw LedgerIssue("请填写有效的历史订阅名称，最多 100 个字符。")
+        }
+        guard payment.hasValidDate else {
+            throw LedgerIssue("请填写有效的交易日期。")
+        }
+        try validateAmount(payment.amount, currencyCode: payment.currencyCode)
+        try validatePaymentMethod(payment.paymentMethod)
+    }
+
+    static func validatePaymentMethod(_ text: String?) throws {
+        guard let text = text else { return }
+        guard validLabel(text) else {
+            throw LedgerIssue("请填写有效的支付方式名称，最多 100 个字符。")
+        }
+
+        var digits = 0
+        for scalar in text.unicodeScalars {
+            if CharacterSet.decimalDigits.contains(scalar) {
+                digits += 1
+                if digits >= 12 {
+                    throw LedgerIssue("支付方式只填写名称或卡号后四位。")
+                }
+            } else if !CharacterSet.whitespacesAndNewlines.contains(scalar) && scalar.properties.generalCategory != .dashPunctuation {
+                digits = 0
+            }
         }
     }
 
@@ -65,6 +98,10 @@ enum LedgerValidation {
               let host = components.host, !host.isEmpty,
               components.user == nil, components.password == nil else { return nil }
         return components.url
+    }
+
+    private static func validLabel(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.count <= 100
     }
 
     private static func asciiDigits(_ components: [String]) -> [String]? {
@@ -362,6 +399,19 @@ struct LedgerStorage {
              record.category.title, record.cycle.title, record.renewalDateText, record.status.title,
              record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
         }
+        return encodeCSV(header: header, records: records)
+    }
+
+    static func exportPaymentCSV(_ snapshot: LedgerSnapshot) -> Data {
+        let header = ["日期", "类型", "订阅名称", "币种", "金额", "支付方式"]
+        let records = snapshot.payments.map { payment in
+            [payment.dateText, payment.kind.title, payment.subscriptionName, payment.currencyCode,
+             NSDecimalNumber(decimal: payment.amount).stringValue, payment.paymentMethod ?? ""]
+        }
+        return encodeCSV(header: header, records: records)
+    }
+
+    private static func encodeCSV(header: [String], records: [[String]]) -> Data {
         let csv = ([header] + records).map { row in
             row.map(LedgerFormatting.csvCell).joined(separator: ",")
         }.joined(separator: "\r\n")
@@ -378,7 +428,7 @@ struct LedgerStorage {
     }
 
     private static func validate(_ snapshot: LedgerSnapshot) throws {
-        guard snapshot.version == 1 else {
+        guard snapshot.version == LedgerSnapshot.formatVersion else {
             throw LedgerIssue("这个备份使用了其他版本的账本格式。")
         }
         let ids = Set(snapshot.subscriptions.map(\.id))
@@ -387,6 +437,13 @@ struct LedgerStorage {
         }
         for record in snapshot.subscriptions {
             try LedgerValidation.validate(record)
+        }
+        let paymentIDs = Set(snapshot.payments.map(\.id))
+        guard paymentIDs.count == snapshot.payments.count else {
+            throw LedgerIssue("备份含有重复的支付记录。")
+        }
+        for payment in snapshot.payments {
+            try LedgerValidation.validate(payment)
         }
         for (code, amount) in snapshot.budgets {
             try LedgerValidation.validateBudget(amount, currencyCode: code)

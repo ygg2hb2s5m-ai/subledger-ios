@@ -20,6 +20,10 @@ struct SubscriptionEditorView: View {
     @State private var status: SubscriptionStatus
     @State private var reminderDays: Int?
     @State private var trialEndDate: Date?
+    @State private var startsOn: Date?
+    @State private var planName: String
+    @State private var paymentMethod: String
+    @State private var autoRenew: Bool?
     @State private var managementURL: String
     @State private var notes: String
     @State private var isCopying = false
@@ -56,6 +60,10 @@ struct SubscriptionEditorView: View {
         _status = State(initialValue: initial.status)
         _reminderDays = State(initialValue: initial.reminderDays)
         _trialEndDate = State(initialValue: initial.trialEndDate)
+        _startsOn = State(initialValue: initial.startsOn)
+        _planName = State(initialValue: initial.planName ?? "")
+        _paymentMethod = State(initialValue: initial.paymentMethod ?? "")
+        _autoRenew = State(initialValue: initial.autoRenew)
         _managementURL = State(initialValue: initial.managementURL)
         _notes = State(initialValue: initial.notes)
     }
@@ -74,6 +82,9 @@ struct SubscriptionEditorView: View {
             || currencyCode != initialDraft.currencyCode || category != initialDraft.category || cycle != initialDraft.cycle
             || !calendar.isDate(renewalDate, inSameDayAs: initialDraft.renewalDate) || status != initialDraft.status
             || reminderDays != initialDraft.reminderDays || trialEndDate.map { calendar.startOfDay(for: $0) } != initialDraft.trialEndDate
+            || startsOn.map { calendar.startOfDay(for: $0) } != initialDraft.startsOn
+            || planName != (initialDraft.planName ?? "") || paymentMethod != (initialDraft.paymentMethod ?? "")
+            || autoRenew != initialDraft.autoRenew
             || managementURL != initialDraft.managementURL || notes != initialDraft.notes
     }
 
@@ -85,6 +96,7 @@ struct SubscriptionEditorView: View {
                     scheduleSection
                     estimateSection
                     trialSection
+                    metadataSection
                     managementSection
 
                     Section(header: Text("备注（选填）")) {
@@ -208,6 +220,16 @@ struct SubscriptionEditorView: View {
                 }
             }
             DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
+            Toggle("记录订阅开始日", isOn: Binding(
+                get: { startsOn != nil },
+                set: { startsOn = $0 ? startsOn ?? renewalDate : nil }
+            ))
+            if startsOn != nil {
+                DatePicker("订阅开始日", selection: Binding(
+                    get: { startsOn ?? renewalDate },
+                    set: { startsOn = $0 }
+                ), displayedComponents: .date)
+            }
             let now = Date()
             if let plannedCharge = schedulePreview().nextRenewal(on: now) {
                 let dateLabel = LedgerCalendar.current.startOfDay(for: now) > plannedCharge ? "已逾期扣费" : "下次计划扣费"
@@ -232,7 +254,8 @@ struct SubscriptionEditorView: View {
     private func schedulePreview(amount: Decimal = 0) -> Subscription {
         Subscription(
             id: original?.id ?? UUID(), name: "", amount: amount, currencyCode: currencyCode,
-            cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate
+            cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate,
+            startsOn: startsOn, autoRenew: autoRenew
         )
     }
 
@@ -274,6 +297,7 @@ struct SubscriptionEditorView: View {
         let calendar = LedgerCalendar.current
         if !isCopying, let original = original, original.status == status, original.cycle == cycle,
            original.reminderDays == lead, original.trialEndDate == trialEndDate,
+           original.autoRenew == autoRenew, original.startsOn == startsOn,
            calendar.isDate(original.renewalDate, inSameDayAs: renewalDate) { return nil }
 
         let now = Date()
@@ -289,6 +313,27 @@ struct SubscriptionEditorView: View {
             return "最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。"
         }
         return "最近一次扣费或试用的提醒时间已过。"
+    }
+
+    private var metadataSection: some View {
+        Section(header: Text("套餐与支付"), footer: Text("账本按自动续费设置预测扣费。实际续费设置可到商家管理页面处理。")) {
+            TextField("套餐名称（选填）", text: $planName)
+                .accessibilityLabel(Text("套餐名称"))
+                .id(EditorField.plan)
+            fieldIssueRow(.plan)
+
+            TextField("支付方式简称（选填）", text: $paymentMethod)
+                .accessibilityLabel(Text("支付方式简称"))
+                .accessibilityHint(Text("例如 Apple 账户或工作用卡"))
+                .id(EditorField.paymentMethod)
+            fieldIssueRow(.paymentMethod)
+
+            Picker("自动续费", selection: $autoRenew) {
+                Text("未记录").tag(nil as Bool?)
+                Text("开启").tag(Optional(true))
+                Text("关闭").tag(Optional(false))
+            }
+        }
     }
 
     private var trialSection: some View {
@@ -330,6 +375,11 @@ struct SubscriptionEditorView: View {
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmedLink: String { managementURL.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private func optionalText(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     private func fieldIssue(_ field: EditorField) -> String? {
         switch field {
         case .name:
@@ -337,6 +387,15 @@ struct SubscriptionEditorView: View {
         case .amount:
             return LedgerValidation.parseAmount(amountText) == nil
                 ? "按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。" : nil
+        case .plan:
+            return (optionalText(planName)?.count ?? 0) > 100 ? "将套餐名称缩短至 100 个字符以内。" : nil
+        case .paymentMethod:
+            do {
+                try LedgerValidation.validatePaymentMethod(optionalText(paymentMethod))
+                return nil
+            } catch {
+                return error.localizedDescription
+            }
         case .link:
             return !trimmedLink.isEmpty && LedgerValidation.parseManagementURL(trimmedLink) == nil
                 ? "请输入以 https:// 或 http:// 开头的有效管理网址。" : nil
@@ -379,7 +438,11 @@ struct SubscriptionEditorView: View {
             reminderDays: reminderDays,
             trialEndDate: trialEndDate,
             managementURL: trimmedLink,
-            notes: notes
+            notes: notes,
+            planName: optionalText(planName),
+            paymentMethod: optionalText(paymentMethod),
+            startsOn: startsOn,
+            autoRenew: autoRenew
         )
 
         do {
@@ -472,7 +535,7 @@ struct SubscriptionEditorView: View {
     }
 
     private enum EditorField: Hashable, CaseIterable {
-        case name, amount, link, notes
+        case name, amount, plan, paymentMethod, link, notes
     }
 }
 

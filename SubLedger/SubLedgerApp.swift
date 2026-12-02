@@ -22,22 +22,24 @@ struct SubLedgerApp: App {
 }
 
 private enum LedgerTab: String, CaseIterable, Identifiable {
-    case subscriptions, calendar, overview, settings
+    case home, subscriptions, calendar, overview, settings
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .overview: return "支出"
+        case .home: return "概览"
+        case .overview: return "分析"
         case .calendar: return "日历"
-        case .subscriptions: return "卡片"
+        case .subscriptions: return "订阅"
         case .settings: return "设置"
         }
     }
 
     var symbol: String {
         switch self {
-        case .overview: return "chart.bar"
+        case .home: return "house"
+        case .overview: return "chart.pie"
         case .calendar: return "calendar"
         case .subscriptions: return "rectangle.stack"
         case .settings: return "gearshape"
@@ -49,7 +51,10 @@ private struct LedgerRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var store: LedgerStore
-    @State private var selectedTab: LedgerTab = .subscriptions
+    @AppStorage("launchesOnCards") private var launchesOnCards = false
+    @State private var selectedTab: LedgerTab = .home
+    @State private var configuredLaunch = false
+    @State private var sidebarOpen = true
     @State private var sheet: LedgerSheet?
     @State private var showingFilters = false
 
@@ -74,13 +79,30 @@ private struct LedgerRootView: View {
 
             if showsSidebar {
                 HStack(spacing: 0) {
-                    sidebar
-                    Rectangle()
-                        .fill(LedgerPalette.divider)
-                        .frame(width: 1)
-                        .accessibilityHidden(true)
-                    screen(selectedTab)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if sidebarOpen {
+                        sidebar
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                        Rectangle()
+                            .fill(LedgerPalette.divider)
+                            .frame(width: 1)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            toggleSidebar()
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .foregroundColor(LedgerPalette.accent)
+                        .accessibilityLabel(Text(sidebarOpen ? "隐藏侧边栏" : "显示侧边栏"))
+                        .padding(.leading, 14)
+                        screen(selectedTab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             } else {
                 TabView(selection: $selectedTab) {
@@ -94,6 +116,7 @@ private struct LedgerRootView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .accentColor(LedgerPalette.accent)
+        .onAppear(perform: configureLaunch)
         .sheet(item: $sheet) { route in
             Group {
                 switch route {
@@ -107,6 +130,11 @@ private struct LedgerRootView: View {
                     )
                 case .budget(let code):
                     BudgetEditorView(initialCode: code, store: store)
+                case .payments(let selected):
+                    PaymentHistoryView(
+                        snapshot: store.snapshot, selected: selected,
+                        onSave: store.savePayment, onDelete: store.deletePayment
+                    )
                 }
             }
             .accentColor(LedgerPalette.accent)
@@ -114,42 +142,76 @@ private struct LedgerRootView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("订阅账本", systemImage: "arrow.triangle.2.circlepath")
-                .font(.title2.weight(.semibold))
-                .foregroundColor(LedgerPalette.ink)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 20)
-                .accessibilityAddTraits(.isHeader)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Label("订阅账本", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.title2.weight(.semibold))
+                    .foregroundColor(LedgerPalette.ink)
+                    .padding(.horizontal, 12)
+                    .accessibilityAddTraits(.isHeader)
 
-            ForEach(LedgerTab.allCases) { tab in
-                Button {
-                    selectedTab = tab
-                } label: {
-                    Label(tab.title, systemImage: tab.symbol)
-                        .font(.body.weight(selectedTab == tab ? .semibold : .regular))
-                        .foregroundColor(selectedTab == tab ? LedgerPalette.accent : LedgerPalette.muted)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(
-                            selectedTab == tab ? LedgerPalette.accent.opacity(0.12) : Color.clear
-                        ))
-                        .contentShape(Rectangle())
+                sidebarItem(.home)
+                sidebarGroup("订阅管理") { sidebarItem(.subscriptions) }
+                sidebarGroup("财务") {
+                    sidebarItem(.calendar)
+                    sidebarItem(.overview)
+                    Button { sheet = .payments(nil) } label: {
+                        sidebarLabel("支付记录", symbol: "list.bullet.rectangle", selected: false)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(store.loadError != nil)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+                sidebarGroup("系统") { sidebarItem(.settings) }
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 24)
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 34)
         .frame(width: 208)
         .background(LedgerPalette.panel.ignoresSafeArea(edges: .leading))
+    }
+
+    private func sidebarGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundColor(LedgerPalette.muted)
+                .padding(.horizontal, 12)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    private func sidebarItem(_ tab: LedgerTab) -> some View {
+        Button { selectedTab = tab } label: {
+            sidebarLabel(tab.title, symbol: tab.symbol, selected: tab == selectedTab)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+    }
+
+    private func sidebarLabel(_ title: String, symbol: String, selected: Bool) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.body.weight(selected ? .semibold : .regular))
+            .foregroundColor(selected ? LedgerPalette.accent : LedgerPalette.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(
+                selected ? LedgerPalette.accentFill : Color.clear
+            ))
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder
     private func screen(_ tab: LedgerTab) -> some View {
         switch tab {
+        case .home:
+            FinanceOverviewView(
+                snapshot: store.snapshot,
+                onTimeline: { selectedTab = .calendar },
+                onAdd: add,
+                onPayments: { showPayments() }
+            )
         case .overview:
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
                 showingFilters = false
@@ -183,7 +245,8 @@ private struct LedgerRootView: View {
                     onMove: store.moveCard,
                     onArchive: store.setArchived,
                     onDelete: store.delete,
-                    onFilters: { showFilters(true) }
+                    onFilters: { showFilters(true) },
+                    onPayments: { showPayments(for: $0) }
                 )
                 .transition(.opacity)
             }
@@ -205,6 +268,27 @@ private struct LedgerRootView: View {
         sheet = .subscription(subscription, renewalDate: nil)
     }
 
+    private func showPayments(for subscription: Subscription? = nil) {
+        if store.loadError == nil { sheet = .payments(subscription) }
+        else { selectedTab = .settings }
+    }
+
+    private func configureLaunch() {
+        guard !configuredLaunch else { return }
+        configuredLaunch = true
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--cards-smoke") {
+            selectedTab = .subscriptions
+            return
+        }
+        #endif
+        selectedTab = launchesOnCards ? .subscriptions : .home
+    }
+
+    private func toggleSidebar() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { sidebarOpen.toggle() }
+    }
+
     private func showFilters(_ visible: Bool) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
             showingFilters = visible
@@ -215,11 +299,13 @@ private struct LedgerRootView: View {
 private enum LedgerSheet: Identifiable {
     case subscription(Subscription?, renewalDate: Date?)
     case budget(String?)
+    case payments(Subscription?)
 
     var id: String {
         switch self {
         case .subscription(let subscription, _): return "subscription-\(subscription?.id.uuidString ?? "new")"
         case .budget(let code): return "budget-\(code ?? "default")"
+        case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
         }
     }
 }

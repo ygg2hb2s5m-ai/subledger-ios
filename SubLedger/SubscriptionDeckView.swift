@@ -10,6 +10,7 @@ struct SubscriptionDeckView: View {
     let onArchive: (UUID, Bool) throws -> Void
     let onDelete: (UUID) throws -> Void
     var onFilters: (() -> Void)? = nil
+    var onPayments: ((Subscription) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sizeCategory) private var sizeCategory
@@ -50,7 +51,8 @@ struct SubscriptionDeckView: View {
             guard subscription.isArchived == showsArchive else { return false }
             guard !tokens.isEmpty else { return true }
             let fields = [subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
-                          subscription.category.title, subscription.status.title, subscription.cycle.title]
+                          subscription.category.title, subscription.status.title, subscription.cycle.title,
+                          subscription.planName ?? "", subscription.paymentMethod ?? ""]
             return tokens.allSatisfy { token in fields.contains { $0.localizedStandardContains(token) } }
         }
     }
@@ -64,18 +66,46 @@ struct SubscriptionDeckView: View {
     }
 
     private func content(width: CGFloat) -> some View {
-        let metrics = DeckMetrics(width: width, sizeCategory: sizeCategory)
         let visible = cards
         let expanded = visible.first { $0.id == expandedID }
+        let hasInspector = width >= 760 && !sizeCategory.isAccessibilityCategory
+        let deckWidth = hasInspector ? min(570, width * 0.47) : width
+        let deckMetrics = DeckMetrics(width: deckWidth, sizeCategory: sizeCategory, hasInspector: hasInspector)
+        let inspectorMetrics = DeckMetrics(width: max(0, width - deckWidth - 1), sizeCategory: sizeCategory)
 
         return ZStack(alignment: .top) {
-            deckPage(visible, metrics: metrics)
-                .opacity(expanded == nil ? 1 : 0.32)
-                .allowsHitTesting(expanded == nil)
-                .accessibilityHidden(expanded != nil)
+            HStack(spacing: 0) {
+                deckPage(visible, metrics: deckMetrics)
+                    .frame(width: hasInspector ? deckWidth : nil)
+                    .opacity(hasInspector || expanded == nil ? 1 : 0.32)
+                    .allowsHitTesting(hasInspector || expanded == nil)
+                    .accessibilityHidden(!hasInspector && expanded != nil)
 
-            if let expanded = expanded {
-                detailPage(expanded, metrics: metrics)
+                if hasInspector {
+                    Rectangle()
+                        .fill(LedgerPalette.divider)
+                        .frame(width: 1)
+                        .accessibilityHidden(true)
+                    if let expanded = expanded {
+                        detailPage(expanded, metrics: inspectorMetrics, allowsPullToClose: false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(reduceMotion ? .identity : .asymmetric(insertion: .identity, removal: .opacity))
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "rectangle.stack")
+                                .font(.title2)
+                                .accessibilityHidden(true)
+                            Text("选择卡片查看详情")
+                                .font(.subheadline)
+                        }
+                        .foregroundColor(LedgerPalette.muted)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+
+            if !hasInspector, let expanded = expanded {
+                detailPage(expanded, metrics: deckMetrics, allowsPullToClose: true)
                     .offset(y: reduceMotion ? 0 : dismissalOffset)
                     .zIndex(1)
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .identity, removal: .opacity))
@@ -248,7 +278,9 @@ struct SubscriptionDeckView: View {
         let clipped = metrics.overlaps && index < visible.count - 1
 
         if expandedID == record.id {
-            if metrics.overlaps {
+            if metrics.hasInspector {
+                selectionSlot(record, clipped: clipped, metrics: metrics)
+            } else if metrics.overlaps {
                 Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
                 cardFace(record, metrics: metrics)
@@ -271,8 +303,35 @@ struct SubscriptionDeckView: View {
         }
     }
 
+    private func selectionSlot(_ record: Subscription, clipped: Bool, metrics: DeckMetrics) -> some View {
+        Button {
+            setExpanded(nil)
+        } label: {
+            HStack(spacing: 8) {
+                Text(record.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "checkmark.circle.fill")
+                    .accessibilityHidden(true)
+            }
+            .foregroundColor(LedgerPalette.accent)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: clipped ? metrics.stripHeight : metrics.faceHeight)
+            .background(RoundedRectangle(cornerRadius: 20).fill(LedgerPalette.accentFill))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(.isSelected)
+        .accessibilityHint(Text("关闭所选卡片详情"))
+    }
+
     private func cardButton(_ record: Subscription, clipped: Bool, metrics: DeckMetrics, moveUp: UUID?, moveDown: UUID?) -> some View {
         let amount = LedgerFormatting.amount(record.amount, currencyCode: record.currencyCode)
+        let presentation = SubscriptionPresentation(
+            subscription: record, nextCharge: record.nextRenewal(on: today),
+            isOverdue: record.isOverdue(on: today), today: today
+        )
         return Button {
             setExpanded(record.id)
         } label: {
@@ -286,7 +345,7 @@ struct SubscriptionDeckView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityLabel(Text(record.name))
-        .accessibilityValue(Text("\(record.status.title)，\(record.currencyCode) \(amount)，\(record.cycle.title)"))
+        .accessibilityValue(Text("\(presentation.status)，\(record.currencyCode) \(amount)，\(record.cycle.title)，\(presentation.summary)"))
         .accessibilityHint(Text(moveUp == nil && moveDown == nil ? "打开卡片详情" : "打开卡片详情。按住可拖动排序。"))
         .modifier(DeckMoveAction(title: "上移卡片", target: moveUp) { move(record.id, to: $0) })
         .modifier(DeckMoveAction(title: "下移卡片", target: moveDown) { move(record.id, to: $0) })
@@ -319,7 +378,7 @@ struct SubscriptionDeckView: View {
 
     @ViewBuilder private func cardFace(_ record: Subscription, metrics: DeckMetrics) -> some View {
         let next = record.nextRenewal(on: today)
-        let face = SubscriptionCardFace(subscription: record, nextCharge: next, isOverdue: record.isOverdue(on: today))
+        let face = SubscriptionCardFace(subscription: record, nextCharge: next, isOverdue: record.isOverdue(on: today), referenceDate: today)
         if metrics.overlaps {
             face.frame(height: metrics.faceHeight)
                 .shadow(color: Color.black.opacity(0.16), radius: 5, x: 0, y: 3)
@@ -328,22 +387,16 @@ struct SubscriptionDeckView: View {
         }
     }
 
-    private func detailPage(_ record: Subscription, metrics: DeckMetrics) -> some View {
+    private func detailPage(_ record: Subscription, metrics: DeckMetrics, allowsPullToClose: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 16) {
-                    closeButton
-                    matchedFace(record, metrics: metrics)
-                }
-                .contentShape(Rectangle())
-                .highPriorityGesture(dismissGesture)
+                detailHeader(record, metrics: metrics, allowsPullToClose: allowsPullToClose)
                 SubscriptionCardDetail(
                     subscription: record,
-                    nextCharge: record.nextRenewal(on: today),
-                    isOverdue: record.isOverdue(on: today),
                     onEdit: { onEdit(record) },
                     onArchive: { toggleArchive(record) },
-                    onDelete: { alert = .delete(record) }
+                    onDelete: { alert = .delete(record) },
+                    onPayments: onPayments.map { action in { action(record) } }
                 )
             }
             .frame(maxWidth: 620)
@@ -354,6 +407,18 @@ struct SubscriptionDeckView: View {
         }
         .background(LedgerPalette.canvas)
         .accessibilityAction(.escape) { setExpanded(nil) }
+    }
+
+    @ViewBuilder private func detailHeader(_ record: Subscription, metrics: DeckMetrics, allowsPullToClose: Bool) -> some View {
+        let header = VStack(alignment: .leading, spacing: 10) {
+            closeButton
+            matchedFace(record, metrics: metrics)
+        }
+        if allowsPullToClose {
+            header.contentShape(Rectangle()).highPriorityGesture(dismissGesture)
+        } else {
+            header
+        }
     }
 
     private var closeButton: some View {
@@ -497,7 +562,7 @@ struct SubscriptionDeckView: View {
         case .delete(let record):
             return Alert(
                 title: Text("删除「\(record.name)」？"),
-                message: Text("账本会移除这张卡片及其提醒。请到商家处取消实际订阅。"),
+                message: Text("账本会移除这张卡片及其提醒，已记录的付款和退款会保留。请到商家处取消实际订阅。"),
                 primaryButton: .destructive(Text("删除")) {
                     DispatchQueue.main.async { delete(record) }
                 },
@@ -512,6 +577,7 @@ struct SubscriptionDeckView: View {
 private struct DeckMetrics {
     let width: CGFloat
     let sizeCategory: ContentSizeCategory
+    var hasInspector = false
 
     var overlaps: Bool {
         switch sizeCategory {
@@ -521,9 +587,9 @@ private struct DeckMetrics {
     }
 
     var stacksHeader: Bool { sizeCategory.isAccessibilityCategory || width < (overlaps ? 338 : 450) }
-    var faceHeight: CGFloat { width >= 560 ? 228 : 214 }
-    var stripHeight: CGFloat { 59 }
-    var gutter: CGFloat { width < 360 ? 14 : 22 }
+    var faceHeight: CGFloat { width >= 560 ? 143 : 137 }
+    var stripHeight: CGFloat { 72 }
+    var gutter: CGFloat { width < 360 ? 16 : 20 }
 }
 
 private struct CardDrag {

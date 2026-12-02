@@ -8,12 +8,13 @@
 | 副标题 | 续费提醒与订阅支出管理 |
 | 类别 | 财务 |
 | 关键词 | 续费提醒,账单管理,试用到期,扣费周期,每月预算,会员管理,支出统计 |
-| 版本 | 1.4.0 |
+| 版本 | 1.5.0 |
 
-把 App Store、网站和其他渠道的订阅放进一本账。打开应用即可查看订阅卡片，点开任意卡片查看价格、续费日期和其他详情。
+把 App Store、网站和其他渠道的订阅放进一本账。首页按币种展示已记录的实际支出与预计扣费。打开订阅卡片可查看价格、套餐和续费日期。
 
+- 手动记录付款和退款，按日期和原币种查看历史。删除一张订阅卡片后，该订阅的付款和退款记录仍保留。
 - 添加、搜索和编辑卡片，拖动调整顺序，或把卡片移到归档。归档后的订阅仍按自身状态参与预算、日历和提醒。
-- 从常用服务模板或已有记录开始录入，填写价格、货币、扣费周期与试用日期，按分类和状态查找。
+- 从常用服务模板或已有记录开始录入。可填写套餐、支付方式名称、开始日期、原始币种并设置自动续费，按分类和状态查找。
 - 在续费日历按币种、预计扣费或试用到期筛选。可跳到指定月份并查看整月日程。
 - 提前收到续费和试用到期提醒，按计划处理订阅。
 - 按货币查看本月分类支出、预算余额，以及未来 7、14、30 或 90 天的预计扣费。
@@ -24,7 +25,7 @@
 
 ## App Review 备注
 
-> SubLedger is an offline ledger for user-entered subscriptions. On the cards screen (订阅卡片), choose Add Subscription (添加订阅), enter a title and price, and set a future billing date. Tap the card to view its details and edit or archive it. The archive (归档) lets you restore archived cards. Archived subscriptions retain their billing status and are counted accordingly in the calendar and budget. Settings (设置) provides optional device-only notifications, per-currency budgets, JSON backup and restore, and the App Store link, which opens Apple's subscription management interface. Users can add a provider’s management URL for other subscriptions. The app does not require sign-in or process payments.
+> SubLedger is an offline ledger for user-entered subscriptions. The home screen shows recorded spending and estimated charges by currency. Open the cards screen (订阅卡片), choose Add Subscription (添加订阅), enter a name and price, and select a billing date. Open its card to edit it or record a payment or refund. These are local records. Purchases and cancellations are handled by the provider. The archive (归档) lets you restore archived cards. Settings (设置) provides device-only notifications, per-currency budgets, JSON backup and restore, and a link to Apple's subscription management interface.
 
 ## 部署目标与上架要求
 
@@ -35,9 +36,9 @@ Apple 已公布 2027 年 4 月起的新要求。届时上传的新构建须使�
 ## 签名、验证与提审
 
 1. 使用加入 Apple Developer Program 的团队，在 Apple 开发者后台注册唯一 Bundle ID。在 Xcode 的 `Signing & Capabilities` 选择该 Team 和 Bundle ID，开启自动签名。以同一个 Bundle ID 在 App Store Connect 创建 iOS 应用记录。 [添加新 App](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app)
-2. 用 Xcode 15.4 在 iOS / iPadOS 14 真机验证源码目标的基本流程。若需要在模拟器中检查精确的 14.0 运行时，可使用配有相应运行时的 macOS Ventura 与 Xcode 14.3.1。分别检查 iPhone 和 iPad，覆盖首次启动、添加和编辑、搜索、拖动排序、归档与恢复、试用日期、通知、预算、备份和深浅色模式。iPad 还应验证横竖屏和分屏。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+2. 用 Xcode 15.4 在 iOS / iPadOS 14 真机验证源码目标的基本流程。若需要在模拟器中检查精确的 14.0 运行时，可使用配有相应运行时的 macOS Ventura 与 Xcode 14.3.1。分别检查 iPhone 和 iPad，覆盖首次启动、添加和编辑、拖动排序、归档与恢复、记录付款和退款、删除订阅后查看历史、预算和备份。iPad 还应验证横竖屏和分屏。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
 3. 在符合提交要求的 Xcode 中选择 `SubLedger` 与通用 iOS 真机目标，使用 `Product → Archive` 生成签名发布归档。在 Organizer 校验签名构建，再分发至 App Store Connect。构建处理后核对最低系统版本和设备类型，并向内部测试员发放 TestFlight 版本。 [上传构建](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [查看构建元数据](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
 4. 在隐私标签中确认这份构建的实际数据行为。账本只在设备上处理订阅数据并且没有遥测，按照 Apple 的定义，这对应「未收集数据」。询问表需以最终构建为准。填写年龄分级、出口合规与审核联系人。 [App 隐私详情](https://developer.apple.com/app-store/app-privacy-details/)
 5. 将 `privacy.html`、`support.html` 和 `support.css` 发布到免登录的公开 HTTPS 站点。为支持页添加发行方真实客服邮箱或联系表单，再将正式隐私政策和支持 URL 填入 App Store Connect。可以使用有权限的静态站点。 [App Review 指南](https://developer.apple.com/app-store/review/guidelines/) · [App Store 页面字段](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
-6. 添加从真实应用界面截取的 iPhone 和 iPad 截图。Apple 当前要求至少一张中等尺寸灵动岛 iPhone 截图（如 iPhone 17 Pro，竖屏 1206 × 2622）以及一张 13 英寸 iPad 截图。使用示例订阅展示卡片首屏、卡片详情、续费日历和 iPad 布局。上传前核对最新设备规格。 [截图规格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+6. 添加从真实应用界面截取的 iPhone 和 iPad 截图。Apple 当前要求至少一张中等尺寸灵动岛 iPhone 截图（如 iPhone 17 Pro，竖屏 1206 × 2622）以及一张 13 英寸 iPad 截图。使用示例记录展示财务首页、订阅卡片、续费日历和 iPad 布局。上传前核对最新设备规格。 [截图规格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 7. 选择通过测试的构建并提交审核，通过审核后按 App Store Connect 中设定的发布方式发布。 [提交审核](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)
