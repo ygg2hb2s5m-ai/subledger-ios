@@ -414,7 +414,7 @@ enum LedgerAnalytics {
     private static func csvLine(_ fields: [String]) -> String {
         fields.map { value in
             let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
-            let startsWithFormula = trimmed.first.map { "=+-@＝＋－＠".contains($0) } ?? false
+            let startsWithFormula = trimmed.unicodeScalars.first.map { "=+-@＝＋－＠".unicodeScalars.contains($0) } ?? false
             let startsWithControl = value.unicodeScalars.first.map { "\t\r\n".unicodeScalars.contains($0) } ?? false
             let safe = (startsWithFormula || startsWithControl ? "'" : "") + value
             return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""

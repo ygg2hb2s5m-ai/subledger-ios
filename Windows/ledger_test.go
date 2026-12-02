@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"hash/fnv"
 	"reflect"
 	"strings"
 	"testing"
@@ -254,6 +255,61 @@ func TestForecastCSV(t *testing.T) {
 		"\"2024-02-29\",\"预计扣费\",\"' \t＝账单，\"\"测试\"\"\",\"USD\",\"999999998.9999\"\r\n"
 	if string(csv) != want {
 		t.Fatalf("expected matching escaped and exact forecast fields, got:\n%s", csv)
+	}
+}
+
+func TestCrossPlatformForecastFixture(t *testing.T) {
+	// Keep these shared fixture fields and expected bytes in sync with the Swift test.
+	const fixture = `{
+  "version": 1, "budgets": {}, "subscriptions": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002", "name": "双周📆,;\\\n续费",
+      "amount": 10.0501, "currencyCode": "USD", "category": "other", "cycle": "biweekly", "status": "active",
+      "renewalDate": {"year": 2024, "month": 2, "day": 15}, "trialEndDate": {"year": 2024, "month": 2, "day": 29},
+      "managementURL": "https://private.example", "notes": "private note"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001", "name": " ＋\u0301半年\"云\"",
+      "amount": 999999998.9999, "currencyCode": "CNY", "category": "other", "cycle": "semiannual", "status": "active",
+      "renewalDate": {"year": 2023, "month": 8, "day": 31}, "managementURL": "", "notes": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003", "name": "边界当日",
+      "amount": 0, "currencyCode": "JPY", "category": "other", "cycle": "once", "status": "active",
+      "renewalDate": {"year": 2024, "month": 5, "day": 28}, "managementURL": "", "notes": ""
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004", "name": "排除下一日",
+      "amount": 1, "currencyCode": "CNY", "category": "other", "cycle": "once", "status": "active",
+      "renewalDate": {"year": 2024, "month": 5, "day": 29}, "managementURL": "", "notes": ""
+    }
+  ]
+}`
+	ledger, err := DecodeBackup(strings.NewReader(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := BillingDay{2024, 2, 29}
+	formats := []struct {
+		name   string
+		encode func(Ledger, BillingDay) ([]byte, error)
+		want   uint64
+	}{
+		{"iCalendar", EncodeForecastICalendar, 0xe84ba3aa367bfe06},
+		{"CSV", EncodeForecastCSV, 0x0f44b89d117f0e33},
+	}
+	for _, format := range formats {
+		t.Run(format.name, func(t *testing.T) {
+			export, err := format.encode(ledger, start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hash := fnv.New64a()
+			_, _ = hash.Write(export)
+			if got := hash.Sum64(); got != format.want {
+				t.Fatalf("shared fixture fingerprint %016x does not match Swift bytes %016x", got, format.want)
+			}
+		})
 	}
 }
 

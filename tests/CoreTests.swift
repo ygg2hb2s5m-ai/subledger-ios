@@ -15,6 +15,7 @@ struct CoreTests {
         try iCalendarExport()
         try forecastCSVExport()
         try forecastBoundariesAndRoundTrip()
+        try crossPlatformForecastFixture()
         try inputValidation()
         try storageAndExport()
         try importRecoveryLifecycle()
@@ -245,6 +246,47 @@ struct CoreTests {
         let finalDates = String(decoding: finalCalendar, as: UTF8.self).components(separatedBy: "\r\n")
             .filter { $0.hasPrefix("DTSTART;VALUE=DATE:") }
         try expect(finalDates == ["DTSTART;VALUE=DATE:99991231"], "The export stays within four-digit RFC calendar years")
+    }
+
+    private static func crossPlatformForecastFixture() throws {
+        // Keep these shared fixture fields and expected bytes in sync with the Windows test.
+        let fixture = #"""
+        {
+          "version": 1, "budgets": {}, "subscriptions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000002", "name": "双周📆,;\\\n续费",
+              "amount": 10.0501, "currencyCode": "USD", "category": "other", "cycle": "biweekly", "status": "active",
+              "renewalDate": {"year": 2024, "month": 2, "day": 15}, "trialEndDate": {"year": 2024, "month": 2, "day": 29},
+              "managementURL": "https://private.example", "notes": "private note"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000001", "name": " ＋\u0301半年\"云\"",
+              "amount": 999999998.9999, "currencyCode": "CNY", "category": "other", "cycle": "semiannual", "status": "active",
+              "renewalDate": {"year": 2023, "month": 8, "day": 31}, "managementURL": "", "notes": ""
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000003", "name": "边界当日",
+              "amount": 0, "currencyCode": "JPY", "category": "other", "cycle": "once", "status": "active",
+              "renewalDate": {"year": 2024, "month": 5, "day": 28}, "managementURL": "", "notes": ""
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000004", "name": "排除下一日",
+              "amount": 1, "currencyCode": "CNY", "category": "other", "cycle": "once", "status": "active",
+              "renewalDate": {"year": 2024, "month": 5, "day": 29}, "managementURL": "", "notes": ""
+            }
+          ]
+        }
+        """#
+        let snapshot = try LedgerStorage.decodeBackup(Data(fixture.utf8))
+        let california = calendar("America/Los_Angeles")
+        let start = day(2024, 2, 29, in: california).addingTimeInterval(18 * 3_600)
+        let ics = LedgerAnalytics.forecastICalendar(snapshot, startingOn: start, calendar: california)
+        let csv = LedgerAnalytics.forecastCSV(snapshot, startingOn: start, calendar: california)
+        func fingerprint(_ data: Data) -> UInt64 {
+            data.reduce(0xcbf29ce484222325) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
+        }
+        try expect(fingerprint(ics) == 0xe84ba3aa367bfe06, "The shared 90-day iCalendar fixture matches Windows bytes")
+        try expect(fingerprint(csv) == 0x0f44b89d117f0e33, "The shared 90-day CSV fixture matches Windows bytes")
     }
 
     private static func inputValidation() throws {
