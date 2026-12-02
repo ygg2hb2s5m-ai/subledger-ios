@@ -99,7 +99,7 @@ final class LedgerStore: ObservableObject {
     }
 
     func setActionSettings(_ settings: LedgerActionSettings) throws {
-        guard settings.hasValidPreferences else { throw LedgerIssue("请检查待办规则和日期。") }
+        guard settings.hasValidPreferences else { throw StoreError.invalidActionSettings }
         var updated = snapshot
         updated.actionCenter = settings.isEmpty ? nil : settings
         if updated != snapshot { try apply(updated, updateReminders: false) }
@@ -298,6 +298,7 @@ final class LedgerStore: ObservableObject {
         case changedSincePreview
         case recordMissing
         case paymentMissing
+        case invalidActionSettings
 
         var errorDescription: String? {
             switch self {
@@ -305,6 +306,7 @@ final class LedgerStore: ObservableObject {
             case .changedSincePreview: return "确认前账本已发生变化，请重新查看当前账本。"
             case .recordMissing: return "找不到该订阅，请返回卡片后重试。"
             case .paymentMissing: return "找不到这笔支付记录。"
+            case .invalidActionSettings: return "请检查待办规则和日期。"
             }
         }
     }

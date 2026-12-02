@@ -136,9 +136,11 @@ function baseCharge(record, from) {
 }
 
 function nextCharge(record, from, reviews) {
-  if (!canSchedule(record, from)) return null;
-  let date = baseCharge(record, from);
-  while (date !== null && canSchedule(record, date)) {
+  const earliest = Math.max(dayOf(record.startsOn) ?? firstSupportedDay, dayOf(record.trialEndDate) ?? firstSupportedDay);
+  const start = Math.max(from, earliest);
+  if (!canSchedule(record, start)) return null;
+  let date = baseCharge(record, start);
+  while (date !== null && date >= earliest && canSchedule(record, date)) {
     if (record.lifecycle?.pauseBilling !== false && billingIsPaused(record, date)) {
       const resumes = dayOf(record.lifecycle.resumesOn);
       if (resumes === null || !repeats(record)) return null;
@@ -2653,6 +2655,7 @@ function startApp() {
   function updateSubscriptionPlan() {
     const renewal = recordInput("renewalDate");
     const trial = recordInput("trialEndDate");
+    const start = recordInput("startsOn");
     const cycle = recordInput("cycle").value;
     const status = recordInput("status").value;
     find("align-trial-charge").hidden = !trial.value || !trial.validity.valid || trial.value === renewal.value;
@@ -2663,7 +2666,9 @@ function startApp() {
     else if (renewal.value && renewal.validity.valid) {
       try {
         const lifecycle = lifecycleFrom(new FormData(subscriptionForm));
-        const date = nextCharge({ id: editingRecord?.id, renewalDate: parseDate(renewal.value), cycle, status, lifecycle }, today, reviewIndex);
+        const record = { id: editingRecord?.id, renewalDate: parseDate(renewal.value), cycle, status, lifecycle,
+          startsOn: start.value ? parseDate(start.value) : null, trialEndDate: trial.value ? parseDate(trial.value) : null };
+        const date = nextCharge(record, today, reviewIndex);
         if (date === null) message = "日期范围内没有下次预计扣费。";
         else message = `${date < today ? "计划扣费已逾期" : "下次预计扣费"} · ${calendarDateLabel(date)}`;
       } catch (error) {

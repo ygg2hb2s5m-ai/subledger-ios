@@ -21,6 +21,7 @@ struct CoreTests {
         try archiveAndDeckOrder()
         try paymentsAndFinanceOverview()
         try lifecycleProjections()
+        try billingEligibility()
         try occurrenceReviewsAndTimeline()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
@@ -344,13 +345,12 @@ struct CoreTests {
         let june1 = day(2024, 6, 1, in: utc)
         let today = day(2024, 6, 15, in: utc)
         let anchor = day(2024, 6, 21, in: utc)
-        let trial = day(2024, 6, 22, in: utc)
-        let start = day(2024, 6, 25, in: utc)
-        let monthly = Subscription(name: "月订阅", amount: 30, renewalDate: anchor, trialEndDate: trial, archived: true,
-                                   planName: "家庭版", paymentMethod: "银行卡 •• 1234", startsOn: start, autoRenew: false, calendar: utc)
+        let nextDay = day(2024, 6, 22, in: utc)
+        let monthly = Subscription(name: "月订阅", amount: 30, renewalDate: anchor, trialEndDate: anchor, archived: true,
+                                   planName: "家庭版", paymentMethod: "银行卡 •• 1234", startsOn: anchor, autoRenew: false, calendar: utc)
         let yearly = Subscription(name: "年订阅", amount: 120, currencyCode: "USD", cycle: .yearly,
                                   renewalDate: day(2024, 5, 31, in: utc), calendar: utc)
-        let once = Subscription(name: "单次购买", amount: 9, cycle: .once, renewalDate: trial, autoRenew: false, calendar: utc)
+        let once = Subscription(name: "单次购买", amount: 9, cycle: .once, renewalDate: nextDay, autoRenew: false, calendar: utc)
         let detached = UUID()
         let paid = LedgerPayment(subscriptionID: detached, subscriptionName: "=旧套餐", date: june1,
                                  amount: Decimal(321_234) / 10_000, currencyCode: "CNY", paymentMethod: "银行卡 •• 4321", calendar: utc)
@@ -377,11 +377,11 @@ struct CoreTests {
         let minimal = String(decoding: try LedgerStorage.encodeBackup(migrated), as: UTF8.self)
         try expect(!minimal.contains("\"payments\""), "An empty payment list remains optional in portable data")
 
-        try expect(monthly.nextRenewal(on: anchor, calendar: utc) == anchor && monthly.nextRenewal(on: trial, calendar: utc) == nil,
+        try expect(monthly.nextRenewal(on: anchor, calendar: utc) == anchor && monthly.nextRenewal(on: nextDay, calendar: utc) == nil,
                    "Disabling auto-renew preserves exactly the explicit charge date")
-        try expect(once.nextRenewal(on: trial, calendar: utc) == trial, "One-time charges remain with auto-renew off")
-        try expect(!monthly.hasStarted(on: anchor, calendar: utc) && monthly.hasStarted(on: start, calendar: utc),
-                   "The start date describes service activation independently from an advance charge")
+        try expect(once.nextRenewal(on: nextDay, calendar: utc) == nextDay, "One-time charges remain with auto-renew off")
+        try expect(!monthly.hasStarted(on: today, calendar: utc) && monthly.hasStarted(on: anchor, calendar: utc),
+                   "The subscription is pending before its configured start day")
 
         guard let overview = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: utc) else {
             throw Failure(message: "Finance overview should be available for June")
@@ -391,7 +391,7 @@ struct CoreTests {
         try expect(overview.currentMonthActual["CNY"]?.net == paid.amount - refund.amount &&
                    overview.currentMonthActual["USD"]?.net == -1 && overview.currentMonthActual["USD"]?.paidCount == 1,
                    "Actual totals are net by original currency and exclude future-dated records from the already-paid metric")
-        try expect(overview.upcomingWeek.map(\.date) == [anchor] && overview.activeCount == 2 &&
+        try expect(overview.upcomingWeek.map(\.date) == [anchor, anchor] && overview.upcomingWeek.map(\.kind) == [.trialEnd, .charge] && overview.activeCount == 2 &&
                    overview.nextTwelveMonths == ["CNY": 39, "USD": 120], "Seven days and twelve months use distinct forecast windows")
         try expect(overview.recentMonthlyTrend.count == 6 && overview.recentMonthlyTrend[4].amounts["CNY"]?.net == 10,
                    "Earlier months use actual payment dates, including detached subscriptions")
@@ -429,17 +429,18 @@ struct CoreTests {
         var record = Subscription(name: "每周服务", amount: 10, cycle: .weekly, renewalDate: jan3,
                                   trialEndDate: jan10, lifecycle: SubscriptionLifecycle(renewalMode: .pendingCancellation,
                                                                                      endsOn: jan10, calendar: utc), calendar: utc)
-        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan10, jan17, jan24],
+        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan10, jan17, jan24],
                    "A pending cancellation is not known to stop billing after the current rights period")
         record.lifecycle?.renewalMode = .disabled
         let disabled = LedgerSnapshot(subscriptions: [record])
         let events = LedgerAnalytics.scheduledEvents(disabled, from: jan3, through: jan24, calendar: utc)
-        try expect(events.map(\.kind) == [.charge, .trialEnd] && events.map(\.date) == [jan3, jan10],
-                   "Disabling repeats preserves an earlier anchor and trial reminder on a known rights end")
+        try expect(events.map(\.kind) == [.trialEnd] && events.map(\.date) == [jan10],
+                   "Disabling repeats removes an ineligible charge but preserves the trial reminder on the rights end")
         let expired = record.lifecycleState(on: jan10, calendar: utc)
         try expect(expired.primary == .expired && expired.primaryTitle == "预计已到期" && expired.verification == .dateEstimate,
                    "Passing a rights estimate cannot silently confirm provider termination")
 
+        record.trialEndDate = nil
         record.lifecycle = SubscriptionLifecycle(renewalMode: .enabled, pausedOn: jan10, resumesOn: jan24,
                                                  trackingPaused: true, pauseBilling: true, calendar: utc)
         try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan24],
@@ -454,9 +455,10 @@ struct CoreTests {
         try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan10] &&
                    record.lifecycleState(on: jan17, calendar: utc).primary == .terminated,
                    "Termination stops charges on and beyond the recorded terminal day")
-        record.lifecycle = SubscriptionLifecycle(renewalMode: .enabled, terminatedOn: jan10, calendar: utc)
-        let terminalTrial = LedgerAnalytics.scheduledEvents(LedgerSnapshot(subscriptions: [record]), from: jan3, through: jan24, calendar: utc)
-        try expect(terminalTrial.map(\.date) == [jan3] && terminalTrial.first?.kind == .charge,
+        let terminated = Subscription(name: "试用终止", amount: 10, cycle: .weekly, renewalDate: jan3, trialEndDate: jan10,
+                                      lifecycle: SubscriptionLifecycle(renewalMode: .enabled, terminatedOn: jan10, calendar: utc), calendar: utc)
+        let terminalTrial = LedgerAnalytics.scheduledEvents(LedgerSnapshot(subscriptions: [terminated]), from: jan3, through: jan24, calendar: utc)
+        try expect(terminalTrial.isEmpty,
                    "An explicit termination supersedes a trial on the terminal day")
         record.status = .paused
         record.lifecycle = SubscriptionLifecycle(resumesOn: jan10, calendar: utc)
@@ -470,6 +472,40 @@ struct CoreTests {
         let restored = try LedgerStorage.decodeBackup(old)
         try expect(restored.version == LedgerSnapshot.formatVersion && restored.billingReviews.isEmpty && restored.lifecycleEvents.isEmpty,
                    "V2 inputs normalize without inventing reviews or events")
+    }
+
+    private static func billingEligibility() throws {
+        let utc = calendar("UTC")
+        let anchor = day(2024, 1, 31, in: utc)
+        let trial = day(2024, 2, 29, in: utc)
+        let march = day(2024, 3, 31, in: utc)
+        let start = day(2024, 2, 15, in: utc)
+        let monthly = Subscription(name: "试用月付", amount: 10, renewalDate: anchor, trialEndDate: trial, startsOn: start, calendar: utc)
+        try expect(monthly.renewalDates(from: anchor, through: march, calendar: utc) == [trial, march],
+                   "A free trial excludes earlier charges, allows its last day, and preserves the month-end anchor")
+
+        var lateStart = monthly
+        lateStart.startsOn = day(2024, 3, 10, in: LedgerCalendar.current)
+        try expect(lateStart.nextRenewal(on: anchor, calendar: utc) == march, "The later service start also bounds the forecast")
+
+        var oneTime = monthly
+        oneTime.cycle = .once
+        try expect(oneTime.nextRenewal(on: march, calendar: utc) == nil && !oneTime.isOverdue(on: march, calendar: utc),
+                   "An ineligible one-time anchor is never relocated or marked overdue")
+        var nonrenewing = monthly
+        nonrenewing.autoRenew = false
+        try expect(nonrenewing.nextRenewal(on: anchor, calendar: utc) == nil,
+                   "An ineligible anchor does not create a later charge when renewal is disabled")
+        let eligibleOnce = Subscription(name: "单次", amount: 10, cycle: .once, renewalDate: trial, trialEndDate: trial, startsOn: start, calendar: utc)
+        try expect(eligibleOnce.isOverdue(on: march, calendar: utc), "An eligible one-time anchor keeps overdue behavior")
+
+        let review = LedgerBillingReview(subscriptionID: monthly.id, date: anchor, amount: 10, currencyCode: "CNY", calendar: utc)
+        let payment = LedgerPayment(subscriptionID: monthly.id, subscriptionName: monthly.name, date: anchor,
+                                    amount: 10, currencyCode: "CNY", billingDate: anchor, calendar: utc)
+        let ledger = LedgerSnapshot(subscriptions: [monthly], payments: [payment], billingReviews: [review])
+        let reviewed = LedgerAnalytics.expectedBills(ledger, from: anchor, through: trial, asOf: trial, calendar: utc)
+        try expect(reviewed.map(\.date) == [anchor, trial] && reviewed.first?.isScheduled == false && reviewed.first?.summary.state == .paid,
+                   "Removing an ineligible forecast leaves manually reviewed amounts and linked actual payments available")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {

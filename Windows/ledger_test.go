@@ -628,3 +628,35 @@ func TestV3RejectsMalformedLifecycleInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestForecastStartsAtRecordedServiceAndTrialBoundary(t *testing.T) {
+	first := BillingDay{2026, 1, 1}
+	last := BillingDay{2026, 4, 30}
+	serviceStart := BillingDay{2026, 2, 9}
+	trialEnd := BillingDay{2026, 2, 28}
+	record := Subscription{
+		ID:   "B7EF6050-22FF-4410-88D0-843BBA4DC12E",
+		Name: "试用期", Amount: 200_000, CurrencyCode: "CNY", Category: "other",
+		Cycle: "monthly", Status: "active", RenewalDate: BillingDay{2026, 1, 31},
+		StartsOn: &serviceStart, TrialEndDate: &trialEnd,
+	}
+	ledger := Ledger{Subscriptions: []Subscription{record}}
+	events, err := ScheduledEvents(ledger, first, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var charges []string
+	for _, event := range events {
+		if event.Kind == ScheduleCharge {
+			charges = append(charges, event.Day.String())
+		}
+	}
+	if want := []string{"2026-02-28", "2026-03-31", "2026-04-30"}; !reflect.DeepEqual(want, charges) {
+		t.Fatalf("free trial shifted the recurrence or produced an early charge: %v", charges)
+	}
+	ledger.Subscriptions[0].Cycle = "once"
+	events, err = ScheduledEvents(ledger, first, last)
+	if err != nil || len(events) != 1 || events[0].Kind != ScheduleTrialEnd {
+		t.Fatalf("one-time quote before a known trial end must not become scheduled: %+v %v", events, err)
+	}
+}

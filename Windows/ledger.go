@@ -689,10 +689,16 @@ func (record Subscription) servicePausedOn(day BillingDay) bool {
 
 func (record Subscription) projectedCharges(first, last time.Time) []time.Time {
 	anchor := record.RenewalDate.utcDate()
+	if record.StartsOn != nil && record.StartsOn.utcDate().After(first) {
+		first = record.StartsOn.utcDate()
+	}
+	if record.TrialEndDate != nil && record.TrialEndDate.utcDate().After(first) {
+		first = record.TrialEndDate.utcDate()
+	}
 	if cutoff := record.forecastCutoff(); cutoff != nil && !last.Before(cutoff.utcDate()) {
 		last = cutoff.utcDate().AddDate(0, 0, -1)
 	}
-	if last.Before(anchor) {
+	if last.Before(anchor) || last.Before(first) {
 		return nil
 	}
 	if !record.renewsAutomatically() {

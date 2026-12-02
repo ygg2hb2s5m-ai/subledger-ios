@@ -383,7 +383,10 @@ struct Subscription: Codable, Equatable, Identifiable {
     func nextRenewal(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Date? {
         guard status != .cancelled, status != .completed else { return nil }
         let day = calendar.startOfDay(for: date)
-        guard var charge = nextAnchoredCharge(on: day, calendar: calendar) else { return nil }
+        let firstEligibleDay = [start?.date(in: calendar), trialEnding(in: calendar)].compactMap { $0 }.max()
+        let searchDay = firstEligibleDay.map { max(day, $0) } ?? day
+        guard var charge = nextAnchoredCharge(on: searchDay, calendar: calendar),
+              firstEligibleDay.map({ charge >= $0 }) ?? true else { return nil }
         if lifecycle?.pauseBilling != false && isServicePaused(on: charge, calendar: calendar) {
             guard cycle != .once, let resume = lifecycle?.resume?.date(in: calendar),
                   let resumedCharge = nextAnchoredCharge(on: resume, calendar: calendar) else { return nil }
