@@ -250,6 +250,7 @@ function startApp() {
   const restoreConfirm = find("restore-confirm");
   const undoBackup = find("undo-backup");
   const calendarGrid = find("calendar-grid");
+  const calendarCurrency = find("calendar-currency-filter");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
   const currencyFilter = find("currency-filter");
@@ -717,12 +718,15 @@ function startApp() {
   }
 
   function renderCalendar(moveFocus = false) {
+    updateCurrencyOptions(calendarCurrency);
+    const currency = calendarCurrency.value;
+    const visibleRecords = currency ? snapshot.subscriptions.filter(record => record.currencyCode === currency) : snapshot.subscriptions;
     const { year, month } = dateParts(calendarDay);
     const title = `${year} 年 ${month} 月`;
     const monthTitle = find("calendar-month");
     if (monthTitle.textContent !== title) monthTitle.textContent = title;
     find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
-    const schedule = calendarMonth(snapshot.subscriptions, calendarDay);
+    const schedule = calendarMonth(visibleRecords, calendarDay);
     find("calendar-previous").disabled = schedule.first === firstSupportedDay;
     find("calendar-next").disabled = schedule.last === lastSupportedDay;
     const focus = moveFocus || calendarGrid.contains(document.activeElement);
@@ -1016,6 +1020,7 @@ function startApp() {
   optionList(find("category-filter"), categories, "全部分类");
   optionList(find("cycle-filter"), cycles, "全部周期");
   optionList(currencyFilter, {}, "全部币种");
+  optionList(calendarCurrency, {}, "全部币种");
   optionList(recordInput("status"), statuses);
   optionList(recordInput("category"), categories);
   optionList(recordInput("cycle"), cycles);
@@ -1031,6 +1036,7 @@ function startApp() {
   find("calendar-previous").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), -1)));
   find("calendar-next").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), 1)));
   find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
+  calendarCurrency.addEventListener("change", () => renderCalendar());
   calendarGrid.addEventListener("keydown", onCalendarKey);
   calendarGrid.addEventListener("click", event => {
     const button = event.target.closest(".calendar-day");
