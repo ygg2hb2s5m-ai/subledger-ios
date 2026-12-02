@@ -252,6 +252,8 @@ function startApp() {
   const calendarGrid = find("calendar-grid");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
+  const currencyFilter = find("currency-filter");
+  const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter"];
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
   const views = ["dashboard", "subscriptions", "calendar", "settings"];
@@ -278,6 +280,15 @@ function startApp() {
   function optionList(select, entries, blank) {
     if (blank) select.append(new Option(blank, ""));
     for (const [value, label] of Object.entries(entries)) select.append(new Option(label, value));
+  }
+
+  function updateCurrencyOptions(select) {
+    const codes = [...new Set(snapshot.subscriptions.map(record => record.currencyCode))].sort();
+    const options = [...select.options].slice(1).map(option => option.value);
+    if (codes.length === options.length && codes.every((code, index) => code === options[index])) return;
+    const selected = select.value;
+    select.replaceChildren(new Option("全部币种", ""), ...codes.map(code => new Option(code, code)));
+    select.value = codes.includes(selected) ? selected : "";
   }
 
   function navigate(view) {
@@ -623,14 +634,17 @@ function startApp() {
   }
 
   function renderSubscriptions() {
+    updateCurrencyOptions(currencyFilter);
     const terms = searchTerms(find("search").value);
     const status = find("status-filter").value;
     const category = find("category-filter").value;
     const cycle = find("cycle-filter").value;
-    find("reset-filters").hidden = !status && !category && !cycle;
+    const currency = currencyFilter.value;
+    find("reset-filters").hidden = !status && !category && !cycle && !currency;
 
     const matches = snapshot.subscriptions.filter(record => (!status || status === record.status)
       && (!category || category === record.category) && (!cycle || cycle === record.cycle)
+      && (!currency || currency === record.currencyCode)
       && matchesSearch(record, terms));
     const sorted = matches.map(record => ({ record, date: nextCharge(record, today) }))
       .sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record));
@@ -979,6 +993,7 @@ function startApp() {
   optionList(find("status-filter"), statuses, "全部状态");
   optionList(find("category-filter"), categories, "全部分类");
   optionList(find("cycle-filter"), cycles, "全部周期");
+  optionList(currencyFilter, {}, "全部币种");
   optionList(recordInput("status"), statuses);
   optionList(recordInput("category"), categories);
   optionList(recordInput("cycle"), cycles);
@@ -1001,9 +1016,9 @@ function startApp() {
   });
   for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
   for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-  for (const id of ["search", "status-filter", "category-filter", "cycle-filter"]) find(id).addEventListener("input", renderSubscriptions);
+  for (const id of ["search", ...listFilters]) find(id).addEventListener("input", renderSubscriptions);
   find("reset-filters").addEventListener("click", () => {
-    for (const id of ["status-filter", "category-filter", "cycle-filter"]) find(id).value = "";
+    for (const id of listFilters) find(id).value = "";
     renderSubscriptions();
   });
   recordInput("managementURL").addEventListener("input", updateManagementLink);
