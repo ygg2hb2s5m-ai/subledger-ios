@@ -205,6 +205,65 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	}
 }
 
+func TestWritesProtectTheNewContentsOfAnExternallyModifiedFile(t *testing.T) {
+	const initial = `{"version":1,"subscriptions":[],"budgets":{"CNY":11}}`
+	const changed = `{"version":1,"subscriptions":[],"budgets":{"CNY":12}}`
+	for _, test := range []struct {
+		name, original, external, method, endpoint, request string
+	}{
+		{"existing modified ledger", initial, changed, "PUT", "api/ledger", `{"subscriptions":[],"budgets":{}}`},
+		{"new ledger created while open", "", changed, "PUT", "api/ledger", `{"subscriptions":[],"budgets":{}}`},
+		{"original ledger removed while open", initial, "", "PUT", "api/ledger", `{"subscriptions":[],"budgets":{}}`},
+		{"corrupt original repaired in another program", "damaged", changed, "POST", "api/backup", initial},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := t.TempDir()
+			file := filepath.Join(directory, "ledger.json")
+			var oldTime time.Time
+			if test.original != "" {
+				if err := os.WriteFile(file, []byte(test.original), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				info, err := os.Stat(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				oldTime = info.ModTime()
+			}
+			handler := testHandler(directory, func() {})
+			etag := performRequest(handler, "GET", "api/ledger", "", "").Header().Get("ETag")
+			if etag == "" {
+				etag = "*"
+			}
+			if test.external == "" {
+				if err := os.Remove(file); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.WriteFile(file, []byte(test.external), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if !oldTime.IsZero() {
+					if err := os.Chtimes(file, oldTime, oldTime); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			reply := performRequest(handler, test.method, test.endpoint, etag, test.request)
+			if reply.Code != 409 || !strings.Contains(reply.Body.String(), staleDisk) {
+				t.Fatalf("save missed the external disk change: %d %s", reply.Code, reply.Body)
+			}
+			actual, err := os.ReadFile(file)
+			if test.external == "" && errors.Is(err, os.ErrNotExist) {
+				return
+			}
+			if err != nil || string(actual) != test.external {
+				t.Fatalf("externally changed file was overwritten: %q %v", actual, err)
+			}
+		})
+	}
+}
+
 func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	directory := t.TempDir()
 	file := filepath.Join(directory, "ledger.json")

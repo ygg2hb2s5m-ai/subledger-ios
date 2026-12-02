@@ -39,6 +39,7 @@ const (
 	unreadableMessage  = "账本文件无法读取。请保留原文件，或导入有效的 JSON 备份恢复。"
 	saveFailureMessage = "无法保存账本。请检查数据目录的写入权限和可用空间后重试。"
 	staleRevision      = "账本已更新。请重新读取最新数据后再试。"
+	staleDisk          = "账本文件已在应用外更改。请重新读取后再试。"
 	undoUnavailable    = "当前没有可以撤销的导入。"
 )
 
@@ -269,6 +270,7 @@ type ledgerStore struct {
 	file              string
 	ledger            Ledger
 	digest            string
+	disk              ledgerDiskRevision
 	revision          uint64
 	unreadable        bool
 	rollbackAvailable bool
@@ -282,10 +284,16 @@ func openLedgerStore(directory string) *ledgerStore {
 		ledger:    NewLedger(),
 		revision:  1,
 	}
-	ledger, digest, err := readLedgerFile(store.file)
+	data, observed, err := readLedgerBytes(store.file)
+	store.disk = observed
+	var ledger Ledger
+	if err == nil {
+		ledger, err = DecodeBackup(bytes.NewReader(data))
+	}
 	if err == nil {
 		store.ledger = ledger
-		store.digest = digest
+		digest := observed.digest
+		store.digest = observed.digest
 		if real, _ := isRollbackDirectory(filepath.Dir(store.rollbackFile(digest))); real {
 			_, _, undoError := readLedgerFile(store.rollbackFile(digest))
 			store.rollbackAvailable = undoError == nil
@@ -299,7 +307,7 @@ func openLedgerStore(directory string) *ledgerStore {
 }
 
 func readLedgerFile(path string) (Ledger, string, error) {
-	data, err := readLedgerBytes(path)
+	data, observed, err := readLedgerBytes(path)
 	if err != nil {
 		return Ledger{}, "", err
 	}
@@ -307,27 +315,78 @@ func readLedgerFile(path string) (Ledger, string, error) {
 	if err != nil {
 		return Ledger{}, "", err
 	}
-	return ledger, digestOf(data), nil
+	return ledger, observed.digest, nil
 }
 
-func readLedgerBytes(path string) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
+type ledgerDiskRevision struct {
+	info    os.FileInfo
+	digest  string
+	missing bool
+}
+
+func (d ledgerDiskRevision) matches(now ledgerDiskRevision) bool {
+	if d.missing || now.missing {
+		return d.missing && now.missing
 	}
+	if d.digest != "" || now.digest != "" {
+		return d.digest == now.digest
+	}
+	// This fallback protects an oversized or unreadable original without
+	// reading it into memory. A file we couldn't identify is never matched.
+	return sameFileMetadata(d.info, now.info)
+}
+
+func sameFileMetadata(first, second os.FileInfo) bool {
+	return first != nil && second != nil && os.SameFile(first, second) &&
+		first.Size() == second.Size() && first.ModTime().Equal(second.ModTime()) && first.Mode() == second.Mode()
+}
+
+func openLedgerFile(path string) (*os.File, ledgerDiskRevision, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, ledgerDiskRevision{missing: errors.Is(err, os.ErrNotExist)}, err
+	}
+	observed := ledgerDiskRevision{info: info}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("账本的位置不是文件。")
+		return nil, observed, errors.New("账本的位置不是文件。")
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, observed, err
+	}
+	opened, err := file.Stat()
+	if err != nil || !sameFileMetadata(info, opened) {
+		_ = file.Close()
+		return nil, ledgerDiskRevision{}, errors.New("读取时账本文件发生变化。")
+	}
+	return file, ledgerDiskRevision{info: opened}, nil
+}
+
+func readLedgerBytes(path string) ([]byte, ledgerDiskRevision, error) {
+	file, observed, err := openLedgerFile(path)
+	if err != nil {
+		return nil, observed, err
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxLedgerSize+1))
-	if err == nil && len(data) > maxLedgerSize {
-		return nil, errors.New("账本文件超过 32 MB。")
+	return readOpenLedgerBytes(file, observed)
+}
+
+func readOpenLedgerBytes(file *os.File, observed ledgerDiskRevision) ([]byte, ledgerDiskRevision, error) {
+	if observed.info.Size() > maxLedgerSize {
+		return nil, observed, errors.New("账本文件超过 32 MB。")
 	}
-	return data, err
+	data, err := io.ReadAll(io.LimitReader(file, maxLedgerSize+1))
+	if err != nil {
+		return nil, observed, err
+	}
+	if len(data) > maxLedgerSize {
+		return nil, ledgerDiskRevision{}, errors.New("账本文件超过 32 MB。")
+	}
+	if after, err := file.Stat(); err != nil || !sameFileMetadata(observed.info, after) {
+		return nil, ledgerDiskRevision{}, errors.New("读取时账本文件发生变化。")
+	}
+	observed.digest = digestOf(data)
+	return data, observed, nil
 }
 
 func digestOf(data []byte) string {
@@ -372,6 +431,10 @@ func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledger
 	} else if expected != s.etag() {
 		return ledgerRevision{}, &requestError{http.StatusPreconditionFailed, staleRevision}
 	}
+	previous, failure := s.expectDiskRevision()
+	if failure != nil {
+		return ledgerRevision{}, failure
+	}
 	digest := digestOf(data)
 	if restore && digest == s.digest {
 		// Restoring identical bytes leaves the most recent real import undo intact.
@@ -382,7 +445,7 @@ func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledger
 	undoPath := s.rollbackFile(digest)
 	keepUndo := restore && !s.unreadable
 	if keepUndo {
-		if failure := s.stageRollback(undoPath); failure != nil {
+		if failure := s.stageRollback(undoPath, previous); failure != nil {
 			return ledgerRevision{}, failure
 		}
 	} else if err := removeRollback(undoPath); err != nil {
@@ -399,14 +462,14 @@ func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledger
 		}
 	}
 	if digest != s.digest {
-		if err := writeLocalFile(s.file, data); err != nil {
+		if failure := s.replaceExpectedDisk(data); failure != nil {
 			if keepUndo {
 				_ = removeRollback(undoPath)
 			}
 			if corruptArchive != "" {
 				_ = removeFile(corruptArchive)
 			}
-			return ledgerRevision{}, s.storageFailure(saveFailureMessage)
+			return ledgerRevision{}, failure
 		}
 	}
 	s.finishSave(ledger, digest, keepUndo)
@@ -428,16 +491,10 @@ func (s *ledgerStore) rollbackFile(digest string) string {
 	return filepath.Join(s.directory, rollbackDirName, "before-"+digest+".json")
 }
 
-func (s *ledgerStore) stageRollback(path string) *requestError {
-	var previous []byte
+func (s *ledgerStore) stageRollback(path string, previous []byte) *requestError {
 	var err error
-	if s.digest == "" {
+	if s.disk.missing {
 		previous, err = EncodeBackup(s.ledger)
-	} else {
-		previous, err = readLedgerBytes(s.file)
-		if err == nil && digestOf(previous) != s.digest {
-			return &requestError{http.StatusConflict, "账本文件在应用外部已更改。请重新打开应用后再导入。"}
-		}
 	}
 	directory := filepath.Dir(path)
 	message := "无法保留导入前的账本。当前账本已保留，请检查数据目录后重试。"
@@ -454,6 +511,7 @@ func (s *ledgerStore) stageRollback(path string) *requestError {
 func (s *ledgerStore) finishSave(ledger Ledger, digest string, rollbackAvailable bool) {
 	s.ledger = ledger
 	s.digest = digest
+	s.disk = ledgerDiskRevision{digest: digest}
 	s.unreadable = false
 	s.rollbackAvailable = rollbackAvailable
 	s.lastMessage = ""
@@ -526,16 +584,14 @@ func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requ
 	if !s.rollbackAvailable {
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, undoUnavailable}
 	}
-	current, err := readLedgerBytes(s.file)
-	if err != nil || digestOf(current) != s.digest {
-		s.rollbackAvailable = false
-		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "导入后的账本文件已更改，无法撤销。"}
+	if _, failure := s.expectDiskRevision(); failure != nil {
+		return Ledger{}, ledgerRevision{}, failure
 	}
 	path := s.rollbackFile(s.digest)
 	if real, err := isRollbackDirectory(filepath.Dir(path)); err != nil || !real {
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "无法读取导入前的账本。"}
 	}
-	data, err := readLedgerBytes(path)
+	data, _, err := readLedgerBytes(path)
 	if err != nil {
 		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, "无法读取导入前的账本。"}
 	}
@@ -548,26 +604,44 @@ func (s *ledgerStore) undoImport(expected string) (Ledger, ledgerRevision, *requ
 		return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
 	}
 	if digest != s.digest {
-		if err := writeLocalFile(s.file, data); err != nil {
-			return Ledger{}, ledgerRevision{}, s.storageFailure(saveFailureMessage)
+		if failure := s.replaceExpectedDisk(data); failure != nil {
+			return Ledger{}, ledgerRevision{}, failure
 		}
 	}
 	s.finishSave(ledger, digest, false)
 	return ledger, s.currentRevision(), nil
 }
 
+func (s *ledgerStore) expectDiskRevision() ([]byte, *requestError) {
+	data, observed, _ := readLedgerBytes(s.file)
+	if !s.disk.matches(observed) {
+		s.rollbackAvailable = false
+		s.lastMessage = staleDisk
+		return nil, &requestError{http.StatusConflict, staleDisk}
+	}
+	return data, nil
+}
+
+func (s *ledgerStore) replaceExpectedDisk(data []byte) *requestError {
+	name, err := writeTemporaryFile(s.directory, ".ledger-candidate-*", bytes.NewReader(data))
+	if err != nil {
+		return s.storageFailure(saveFailureMessage)
+	}
+	defer os.Remove(name)
+	if _, failure := s.expectDiskRevision(); failure != nil {
+		return failure
+	}
+	if err := replaceFile(name, s.file); err != nil {
+		return s.storageFailure(saveFailureMessage)
+	}
+	return nil
+}
+
 func (s *ledgerStore) archiveUnreadableLedger() (string, error) {
-	info, err := os.Stat(s.file)
+	file, _, err := openLedgerFile(s.file)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("账本的位置不是文件。")
-	}
-	file, err := os.Open(s.file)
 	if err != nil {
 		return "", err
 	}
