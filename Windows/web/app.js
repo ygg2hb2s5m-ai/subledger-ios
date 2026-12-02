@@ -316,9 +316,10 @@ function startApp() {
         control.removeAttribute("tabindex");
       }
     }
-    for (const id of ["import-backup", "refresh-ledger", "quit"]) {
+    for (const id of ["import-backup", "refresh-ledger", "download-diagnostics", "download-original", "quit"]) {
       find(id).disabled = busy || storage === "loading" || storage === "closed";
     }
+    find("download-original").hidden = storage !== "unreadable";
     for (const form of [subscriptionForm, budgetForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
@@ -341,6 +342,25 @@ function startApp() {
     throw error;
   }
 
+  async function download(path, filename, stream = false) {
+    const response = await api(path, stream ? { headers: { Range: "bytes=0-0" } } : undefined);
+    let address;
+    if (stream) {
+      // Check access first, then let the browser stream the original to disk.
+      await response.body?.cancel();
+      address = `./api/${path}`;
+    } else {
+      address = URL.createObjectURL(await response.blob());
+    }
+    const link = node("a");
+    link.href = address;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if (!stream) window.setTimeout(() => URL.revokeObjectURL(address), 1000);
+  }
+
   async function acceptLedger(response) {
     const data = await response.json();
     const revision = response.headers.get("ETag");
@@ -354,9 +374,10 @@ function startApp() {
     render();
   }
 
-  async function refresh() {
+  async function refresh(reloadDisk = false) {
     try {
-      await acceptLedger(await api("ledger"));
+      const response = reloadDisk ? await api("reload", { method: "POST" }) : await api("ledger");
+      await acceptLedger(response);
       find("storage-message").hidden = true;
     } catch (error) {
       etag = null;
@@ -971,8 +992,14 @@ function startApp() {
   find("add-budget").addEventListener("click", () => openBudget());
   find("notice-close").addEventListener("click", () => notify(""));
   find("import-backup").addEventListener("click", () => find("backup-file").click());
+  find("download-diagnostics").addEventListener("click", () => operation(
+    () => download("diagnostics", "SubLedger-diagnostics.json"), message => notify(message, true),
+  ));
+  find("download-original").addEventListener("click", () => operation(
+    () => download("recovery/raw", "SubLedger-unreadable-ledger.json", true), message => notify(message, true),
+  ));
   find("refresh-ledger").addEventListener("click", () => operation(async () => {
-    await Promise.all([refresh(), loadStatus()]);
+    await Promise.all([refresh(true), loadStatus()]);
     if (storage === "ready") notify("已重新读取账本。");
   }, message => notify(message, true)));
   find("quit").addEventListener("click", () => {

@@ -169,7 +169,12 @@
               <div><dt>数据目录</dt><dd id="data-directory"></dd></div>
             </dl>
             <p id="storage-message" class="warning-text" hidden></p>
-            <div class="actions"><button id="refresh-ledger" class="secondary" type="button">重新读取</button><button id="quit" class="text-button" type="button">退出程序</button></div>
+            <div class="actions">
+              <button id="refresh-ledger" class="secondary" type="button">从磁盘重新读取</button>
+              <button id="download-diagnostics" class="secondary" type="button">下载诊断</button>
+              <button id="download-original" class="secondary" type="button" hidden>下载无法读取的原文件</button>
+              <button id="quit" class="text-button" type="button">退出程序</button>
+            </div>
           </section>
         </div>
       </section>
