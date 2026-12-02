@@ -433,7 +433,7 @@ struct SubscriptionListView: View {
                 LedgerScreenHeader(title: "全部订阅", onAdd: onAdd)
                 searchField
                 filters
-                sortMenu
+                resultControls(count: subscriptions.count)
 
                 if subscriptions.isEmpty {
                     if snapshot.subscriptions.isEmpty {
@@ -536,19 +536,41 @@ struct SubscriptionListView: View {
         LedgerFilterMenu(title: "类型", values: LedgerSubscriptionKind.allCases, selected: $kind, titleForValue: { $0.title })
         LedgerFilterMenu(title: "周期", values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
         LedgerFilterMenu(title: "币种", values: currencies, selected: $currency, titleForValue: { $0 })
+    }
 
-        if status != nil || category != nil || cycle != nil || currency != nil || kind != nil {
-            Button("清除筛选") {
-                status = nil
-                category = nil
-                cycle = nil
-                currency = nil
-                kind = nil
+    private func resultControls(count: Int) -> some View {
+        let countLabel = Text("共 \(count) 项订阅")
+            .font(.subheadline)
+            .foregroundColor(LedgerPalette.muted)
+
+        return VStack(alignment: .leading, spacing: 4) {
+            if sizeCategory.isAccessibilityCategory {
+                countLabel
+                sortMenu
+            } else {
+                HStack(spacing: 10) {
+                    countLabel
+                    Spacer(minLength: 0)
+                    sortMenu
+                }
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(LedgerPalette.accent)
-            .frame(minHeight: 44)
+
+            if !query.isEmpty || status != nil || category != nil || cycle != nil || currency != nil || kind != nil {
+                Button("清除搜索和筛选", action: resetSearchAndFilters)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .frame(minHeight: 44)
+            }
         }
+    }
+
+    private func resetSearchAndFilters() {
+        query = ""
+        status = nil
+        category = nil
+        cycle = nil
+        currency = nil
+        kind = nil
     }
 
     private var currencies: [String] {
