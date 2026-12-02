@@ -235,6 +235,28 @@ func TestForecastICalendar(t *testing.T) {
 	}
 }
 
+func TestForecastCSV(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(iOSBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger.Subscriptions[0].Name = " \t＝账单，\"测试\""
+	ledger.Subscriptions[0].CurrencyCode = "USD"
+	ledger.Subscriptions[0].Amount = 9_999_999_989_999
+	ledger.Subscriptions[0].Notes = "private note"
+	ledger.Subscriptions[0].ManagementURL = "https://private.example"
+	csv, err := EncodeForecastCSV(ledger, BillingDay{2024, 2, 29})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\uFEFF\"日期\",\"类型\",\"名称\",\"币种\",\"金额\"\r\n" +
+		"\"2024-02-29\",\"试用结束\",\"' \t＝账单，\"\"测试\"\"\",\"\",\"\"\r\n" +
+		"\"2024-02-29\",\"预计扣费\",\"' \t＝账单，\"\"测试\"\"\",\"USD\",\"999999998.9999\"\r\n"
+	if string(csv) != want {
+		t.Fatalf("expected matching escaped and exact forecast fields, got:\n%s", csv)
+	}
+}
+
 func TestExactDecimalAndTransport(t *testing.T) {
 	ledger, err := DecodeLedger(strings.NewReader(`{"subscriptions":[],"budgets":{"EUR":1.230000,"CNY":5e-4,"USD":-0.00,"JPY":999999999}}`))
 	if err != nil {

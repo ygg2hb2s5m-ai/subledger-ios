@@ -325,6 +325,24 @@ func EncodeForecastICalendar(ledger Ledger, start BillingDay) ([]byte, error) {
 	return []byte(output.String()), nil
 }
 
+func EncodeForecastCSV(ledger Ledger, start BillingDay) ([]byte, error) {
+	events, err := forecastSchedule(ledger, start)
+	if err != nil {
+		return nil, err
+	}
+	var output strings.Builder
+	output.WriteString("\uFEFF")
+	writeCSVRow(&output, []string{"日期", "类型", "名称", "币种", "金额"})
+	for _, event := range events {
+		var currency, amount string
+		if event.Kind == ScheduleCharge {
+			currency, amount = event.Subscription.CurrencyCode, event.Subscription.Amount.String()
+		}
+		writeCSVRow(&output, []string{event.Day.String(), event.Kind.title(), event.Subscription.Name, currency, amount})
+	}
+	return []byte(output.String()), nil
+}
+
 func iCalendarText(value string) string {
 	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
 	var escaped strings.Builder
