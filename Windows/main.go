@@ -29,7 +29,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.2.0"
+var appVersion = "1.3.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -674,6 +674,11 @@ func (s *ledgerStore) reload() (Ledger, ledgerRevision, *requestError) {
 	s.digest = observed.digest
 	s.unreadable = false
 	s.rollbackAvailable = same && s.rollbackAvailable && s.validRollback(observed.digest)
+	if !same {
+		// An externally replaced ledger retires the old import undo. Otherwise
+		// putting the earlier imported bytes back could re-arm it on restart.
+		s.pruneRollbacks("")
+	}
 	s.lastMessage = ""
 	return ledger, s.currentRevision(), nil
 }

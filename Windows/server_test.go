@@ -308,6 +308,40 @@ func TestReloadRefreshesTheLedgerAndInvalidatesStaleEditors(t *testing.T) {
 	}
 }
 
+func TestReloadPermanentlyRetiresUndoAfterAnExternalReplacement(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	handler := testHandler(directory, func() {})
+	tag := performRequest(handler, "GET", "api/ledger", "", "").Header().Get("ETag")
+	imported := performRequest(handler, "POST", "api/backup", tag, iOSBackupFixture)
+	if imported.Code != 200 || imported.Header().Get(rollbackHeader) != "true" {
+		t.Fatalf("could not prepare a rollback: %d %s", imported.Code, imported.Body)
+	}
+	importedBytes, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const outsideChange = `{"version":1,"subscriptions":[],"budgets":{"CNY":75}}`
+	if err := os.WriteFile(file, []byte(outsideChange), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := performRequest(handler, "POST", "api/reload", "", "")
+	if reloaded.Code != 200 || reloaded.Header().Get(rollbackHeader) != "false" {
+		t.Fatalf("external replacement did not expire rollback: %d %s", reloaded.Code, reloaded.Body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != outsideChange {
+		t.Fatalf("external reload altered the active ledger: %q %v", raw, err)
+	}
+	if err := os.WriteFile(file, importedBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restarted := testHandler(directory, func() {})
+	read := performRequest(restarted, "GET", "api/ledger", "", "")
+	if read.Code != 200 || read.Header().Get(rollbackHeader) != "false" {
+		t.Fatalf("expired undo came back after restoring identical bytes: %d %s", read.Code, read.Body)
+	}
+}
+
 func TestRawRecoveryDownloadsTheExactUnreadableOriginal(t *testing.T) {
 	directory := t.TempDir()
 	file := filepath.Join(directory, "ledger.json")
