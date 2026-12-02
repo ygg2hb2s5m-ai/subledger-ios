@@ -859,8 +859,10 @@ private struct LedgerBudgetRow: View {
     var body: some View {
         let estimated = LedgerFormatting.amount(forecast, currencyCode: currencyCode)
         let budget = LedgerFormatting.amount(limit, currencyCode: currencyCode)
-        let excess = forecast > limit ? LedgerFormatting.amount(forecast - limit, currencyCode: currencyCode) : nil
-        let excessAnnouncement = excess.map { "，预计超预算 \($0)" } ?? ""
+        let balance = limit - forecast
+        let isOver = balance < 0
+        let difference = LedgerFormatting.amount(isOver ? -balance : balance, currencyCode: currencyCode)
+        let balanceLabel = isOver ? "预计超预算 \(difference)" : "预计剩余 \(difference)"
         let fill = fraction
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -871,7 +873,7 @@ private struct LedgerBudgetRow: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(LedgerPalette.divider)
                     if fill > 0 && width > 0 {
-                        Capsule().fill(excess == nil ? LedgerPalette.accent : LedgerPalette.warning)
+                        Capsule().fill(isOver ? LedgerPalette.warning : LedgerPalette.accent)
                             .frame(width: min(width, max(1, width * fill)))
                     }
                 }
@@ -879,14 +881,12 @@ private struct LedgerBudgetRow: View {
             .frame(height: 6)
             .accessibilityHidden(true)
 
-            if let excess = excess {
-                Text("预计超预算 \(excess)")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(LedgerPalette.warning)
-            }
+            Text(balanceLabel)
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(isOver ? LedgerPalette.warning : LedgerPalette.muted)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(currencyCode)，本月预计扣费 \(estimated)，预算 \(budget)\(excessAnnouncement)"))
+        .accessibilityLabel(Text("\(currencyCode)，本月预计扣费 \(estimated)，预算 \(budget)，\(balanceLabel)"))
     }
 }
 
