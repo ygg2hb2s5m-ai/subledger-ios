@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	backupVersion = 4
+	backupVersion = 5
 	maxLedgerSize = 32 * 1024 * 1024
 	amountScale   = 10_000
 	maxAmount     = 999_999_999 * amountScale
@@ -153,6 +153,7 @@ type Subscription struct {
 	AutoRenew     *bool                  `json:"autoRenew,omitempty"`
 	Lifecycle     *SubscriptionLifecycle `json:"lifecycle,omitempty"`
 	CardTheme     *string                `json:"cardTheme,omitempty"`
+	Appearance    *CardAppearance        `json:"appearance,omitempty"`
 }
 
 type SubscriptionLifecycle struct {
@@ -414,6 +415,7 @@ func (record Subscription) withoutTracking() Subscription {
 	record.ID = strings.ToUpper(record.ID)
 	record.Archived = false
 	record.CardTheme = nil
+	record.Appearance = nil
 	if record.Lifecycle != nil {
 		state := *record.Lifecycle
 		state.TrackingPaused = nil
@@ -1050,6 +1052,9 @@ func (record Subscription) validate() error {
 	}
 	if record.CardTheme != nil && categoryTitles[*record.CardTheme] == "" {
 		return errors.New("请选择有效的卡片主题。")
+	}
+	if !record.Appearance.valid() {
+		return errors.New("请检查卡片外观。图片应为不超过 160 KB、最长边不超过 1280 像素的 JPEG。")
 	}
 	if !record.RenewalDate.valid() || (record.TrialEndDate != nil && !record.TrialEndDate.valid()) {
 		return errors.New("请填写有效的扣费日期和试用结束日期。")

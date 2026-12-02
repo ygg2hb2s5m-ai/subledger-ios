@@ -28,6 +28,7 @@ struct SubscriptionEditorView: View {
     @State private var autoRenew: Bool?
     @State private var managementURL: String
     @State private var notes: String
+    @State private var appearance: CardAppearance?
     @State private var isCopying = false
     @State private var showsFieldIssues = false
     @State private var activeAlert: EditorAlert?
@@ -69,6 +70,7 @@ struct SubscriptionEditorView: View {
         _autoRenew = State(initialValue: initial.autoRenew)
         _managementURL = State(initialValue: initial.managementURL)
         _notes = State(initialValue: initial.notes)
+        _appearance = State(initialValue: initial.appearance)
         _isCopying = State(initialValue: startsAsCopy)
     }
 
@@ -96,7 +98,7 @@ struct SubscriptionEditorView: View {
             || startsOn.map { calendar.startOfDay(for: $0) } != initialDraft.startsOn
             || planName != (initialDraft.planName ?? "") || paymentMethod != (initialDraft.paymentMethod ?? "")
             || autoRenew != initialDraft.autoRenew
-            || managementURL != initialDraft.managementURL || notes != initialDraft.notes
+            || managementURL != initialDraft.managementURL || notes != initialDraft.notes || appearance != initialDraft.appearance
     }
 
     var body: some View {
@@ -109,6 +111,7 @@ struct SubscriptionEditorView: View {
                     trialSection
                     metadataSection
                     managementSection
+                    appearanceSection
 
                     Section(header: Text("备注（选填）")) {
                         TextEditor(text: $notes)
@@ -140,6 +143,28 @@ struct SubscriptionEditorView: View {
             }
         }
         .ledgerProtectedEditor(hasUnsavedChanges, onClose: requestDismiss)
+    }
+
+    private var appearanceSection: some View {
+        Section(header: Text("个性化")) {
+            NavigationLink(destination: CardAppearanceEditor(
+                subscription: appearancePreview,
+                snapshot: LedgerSnapshot(subscriptions: existingSubscriptions),
+                onSave: { appearance = $0 }
+            )) {
+                Label("卡片外观", systemImage: "paintpalette")
+            }
+        }
+    }
+
+    private var appearancePreview: Subscription {
+        var card = schedulePreview(amount: LedgerValidation.parseAmount(amountText) ?? 0)
+        card.name = trimmedName.isEmpty ? "订阅预览" : trimmedName
+        card.category = category
+        card.planName = optionalText(planName)
+        card.cardTheme = original?.cardTheme
+        card.appearance = appearance
+        return card
     }
 
     private var basicsSection: some View {
@@ -462,7 +487,8 @@ struct SubscriptionEditorView: View {
             startsOn: startsOn,
             autoRenew: autoRenew,
             lifecycle: savedLifecycle,
-            cardTheme: original?.cardTheme
+            cardTheme: original?.cardTheme,
+            appearance: appearance
         )
 
         do {

@@ -253,6 +253,75 @@ struct SubscriptionLifecycle: Codable, Equatable {
     }
 }
 
+struct CardAppearance: Codable, Equatable {
+    static let maximumImageBytes = 160 * 1_024
+    static let maximumImageDimension = 1_280
+
+    var preset: String? = nil
+    var imageData: Data? = nil
+    var zoom: Double? = nil
+    var panX: Double? = nil
+    var panY: Double? = nil
+    var rotation: Double? = nil
+    var brightness: Double? = nil
+    var contrast: Double? = nil
+    var saturation: Double? = nil
+    var blur: Double? = nil
+    var overlay: String? = nil
+    var overlayOpacity: Double? = nil
+    var textTone: String? = nil
+
+    var hasValidValues: Bool {
+        let controls: [(Double?, ClosedRange<Double>)] = [
+            (zoom, 1...3), (panX, -1...1), (panY, -1...1), (rotation, -180...180),
+            (brightness, -0.35...0.35), (contrast, 0.7...1.4), (saturation, 0...1.6),
+            (blur, 0...12), (overlayOpacity, 0...0.8)
+        ]
+        return (preset.map(Self.isPresetIdentifier) ?? true)
+            && (overlay.map { ["dark", "light"].contains($0) } ?? true)
+            && (textTone.map { ["auto", "light", "dark"].contains($0) } ?? true)
+            && controls.allSatisfy { value, allowed in value.map { $0.isFinite && allowed.contains($0) } ?? true }
+            && (imageData.map(Self.isPortableJPEG) ?? true)
+    }
+
+    static func isPresetIdentifier(_ id: String) -> Bool {
+        (1...64).contains(id.utf8.count) && id.utf8.allSatisfy { byte in
+            (97...122).contains(byte) || (48...57).contains(byte) || byte == 45
+        }
+    }
+
+    // Read a JPEG frame header before any raster decode. Its dimensions bound
+    // the memory needed when an imported cover is opened on an older device.
+    private static func isPortableJPEG(_ data: Data) -> Bool {
+        guard (12...maximumImageBytes).contains(data.count) else { return false }
+        return data.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            guard bytes[0] == 0xff, bytes[1] == 0xd8,
+                  bytes[bytes.count - 2] == 0xff, bytes[bytes.count - 1] == 0xd9 else { return false }
+            var cursor = 2
+            while cursor < bytes.count - 4 {
+                guard bytes[cursor] == 0xff else { return false }
+                repeat { cursor += 1 } while cursor < bytes.count && bytes[cursor] == 0xff
+                guard cursor + 2 < bytes.count else { return false }
+                let marker = bytes[cursor]
+                cursor += 1
+                let length = (Int(bytes[cursor]) << 8) | Int(bytes[cursor + 1])
+                guard length >= 2, length <= bytes.count - cursor else { return false }
+                if [UInt8(0xc0), 0xc1, 0xc2].contains(marker) {
+                    guard length >= 8, bytes[cursor + 2] == 8,
+                          [UInt8(1), 3].contains(bytes[cursor + 7]) else { return false }
+                    let height = (Int(bytes[cursor + 3]) << 8) | Int(bytes[cursor + 4])
+                    let width = (Int(bytes[cursor + 5]) << 8) | Int(bytes[cursor + 6])
+                    return (1...maximumImageDimension).contains(height) && (1...maximumImageDimension).contains(width)
+                }
+                if marker == 0xda || marker == 0xd9 { return false }
+                cursor += length
+            }
+            return false
+        }
+    }
+}
+
 struct Subscription: Codable, Equatable, Identifiable {
     let id: UUID
     var name: String
@@ -270,6 +339,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var autoRenew: Bool?
     var lifecycle: SubscriptionLifecycle?
     var cardTheme: SubscriptionCategory?
+    var appearance: CardAppearance?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
@@ -334,7 +404,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
-        case planName, paymentMethod, autoRenew, lifecycle, cardTheme
+        case planName, paymentMethod, autoRenew, lifecycle, cardTheme, appearance
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
         case start = "startsOn"
@@ -346,7 +416,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         renewalDate: Date = Date(), status: SubscriptionStatus = .active, reminderDays: Int? = 3,
         trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
         planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
-        lifecycle: SubscriptionLifecycle? = nil, cardTheme: SubscriptionCategory? = nil,
+        lifecycle: SubscriptionLifecycle? = nil, cardTheme: SubscriptionCategory? = nil, appearance: CardAppearance? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -365,6 +435,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.autoRenew = autoRenew
         self.lifecycle = lifecycle
         self.cardTheme = cardTheme
+        self.appearance = appearance
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
         start = startsOn.map { BillingDay($0, calendar: calendar) }
@@ -709,7 +780,7 @@ struct LedgerDeletedSubscription: Codable, Equatable, Identifiable {
 }
 
 struct LedgerSnapshot: Codable, Equatable {
-    static let formatVersion = 4
+    static let formatVersion = 5
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]

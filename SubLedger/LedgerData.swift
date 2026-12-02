@@ -41,6 +41,9 @@ enum LedgerValidation {
         guard subscription.hasConsistentLifecycleDates else {
             throw LedgerIssue("请核对服务开始、试用或暂停与恢复日期的顺序。")
         }
+        guard subscription.appearance?.hasValidValues ?? true else {
+            throw LedgerIssue("请检查卡片外观。图片应为不超过 160 KB、最长边不超过 1280 像素的 JPEG。")
+        }
     }
 
     static func validate(_ payment: LedgerPayment) throws {

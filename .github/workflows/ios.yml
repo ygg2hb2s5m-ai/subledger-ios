@@ -116,7 +116,7 @@ jobs:
       matrix:
         include:
           - device: iPhone
-            runner: macos-26
+            runner: macos-26-intel
           - device: iPad
             runner: macos-26-intel
 

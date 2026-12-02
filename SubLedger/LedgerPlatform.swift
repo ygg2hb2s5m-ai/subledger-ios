@@ -151,6 +151,9 @@ enum LedgerSimulatorSmoke {
     static var verifiesLifecycle: Bool {
         arguments.contains("--verify-smoke") && arguments.contains("--lifecycle-smoke")
     }
+    static var verifiesAppearance: Bool {
+        arguments.contains("--verify-smoke") && arguments.contains("--appearance-smoke")
+    }
 
     static var storage: LedgerStorage {
         if arguments.contains("--verify-smoke"),
@@ -185,8 +188,8 @@ enum LedgerSimulatorSmoke {
 
 extension View {
     @ViewBuilder
-    func ledgerLifecycleSmokeVisibility(_ action: @escaping () -> Void) -> some View {
-        if LedgerSimulatorSmoke.verifiesLifecycle {
+    func ledgerSmokeVisibility(_ enabled: Bool, perform action: @escaping () -> Void) -> some View {
+        if enabled {
             #if os(macOS)
             onAppear(perform: action)
             #else

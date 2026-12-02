@@ -47,6 +47,7 @@ def seed_ledger(ledger):
     subscriptions[0]['lifecycle'] = {
         'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
     }
+    subscriptions[0]['appearance'] = {'preset': 'aurora-motion'}
     subscriptions[1]['lifecycle'] = {'trackingPaused': True}
     reviewed = subscriptions[0]
     reviewed_day = reviewed['renewalDate']
@@ -77,7 +78,7 @@ def seed_ledger(ledger):
     payments[0]['billingDate'] = reviewed_day
     # Only seed fresh simulator containers and temporary macOS ledgers.
     with ledger.open('x', encoding='utf-8') as fixture:
-        json.dump({'version': 3, 'subscriptions': subscriptions, 'payments': payments,
+        json.dump({'version': 5, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
                    'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
     return reviewed['id']
@@ -160,6 +161,7 @@ def smoke_routes(subscription_id, detail_presentation):
             'route': 'detail', 'presentation': detail_presentation, 'subscriptionID': subscription_id,
         }),
         ('-lifecycle', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
+        ('-appearance', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
         ('-actions', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', ['--bills-smoke'], {'route': 'bills'}),
         ('-backup', ['--backup-smoke'], {'route': 'backup'}),

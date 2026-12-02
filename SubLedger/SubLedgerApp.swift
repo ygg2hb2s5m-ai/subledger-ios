@@ -74,6 +74,7 @@ private struct LedgerRootView: View {
     @AppStorage("launchesOnCards") private var launchesOnCards = false
     @State private var selectedTab: LedgerTab = .home
     @State private var selectedCard: Subscription.ID?
+    @State private var insertedCardID: Subscription.ID?
     @State private var configuredLaunch = false
     @State private var sidebarOpen = true
     @State private var sheet: LedgerSheet?
@@ -83,7 +84,7 @@ private struct LedgerRootView: View {
     @State private var showingBackup = false
     @State private var actionError: LedgerActionError?
     #if DEBUG
-    @State private var launchedLifecycleSmoke = false
+    @State private var launchedSheetSmoke = false
     #endif
 
     var body: some View {
@@ -115,7 +116,7 @@ private struct LedgerRootView: View {
                         startsAsCopy: copy,
                         initialRenewalDate: renewalDate,
                         existingSubscriptions: store.snapshot.subscriptions,
-                        onSave: store.save,
+                        onSave: saveSubscription,
                         onDelete: store.delete
                     )
                 case .budget(let code):
@@ -132,14 +133,21 @@ private struct LedgerRootView: View {
                         onDeleteReview: store.deleteBillingReview, billingDate: billingDate
                     )
                     #if DEBUG
-                    .ledgerLifecycleSmokeVisibility {
+                    .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesLifecycle) {
                         LedgerSimulatorSmoke.mark("lifecycle", subscriptionID: subscription.id)
                     }
                     #endif
                 case .theme(let subscription):
-                    LedgerCardThemePicker(subscription: subscription, snapshot: store.snapshot) { theme in
-                        try store.setCardTheme(subscription.id, theme)
+                    LedgerSheetNavigation {
+                        CardAppearanceEditor(subscription: subscription, snapshot: store.snapshot) { appearance in
+                            try store.setCardAppearance(subscription.id, appearance)
+                        }
                     }
+                    #if DEBUG
+                    .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesAppearance) {
+                        LedgerSimulatorSmoke.mark("appearance", subscriptionID: subscription.id)
+                    }
+                    #endif
                 }
             }
             .accentColor(LedgerPalette.accent)
@@ -341,7 +349,8 @@ private struct LedgerRootView: View {
                 )
                 #if DEBUG
                 .onAppear { LedgerSimulatorSmoke.mark("finance") }
-                .ledgerLifecycleSmokeVisibility(launchLifecycleSmoke)
+                .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
+                                       perform: launchSheetSmoke)
                 #endif
             }
         case .overview:
@@ -396,7 +405,9 @@ private struct LedgerRootView: View {
                     onCopy: { sheet = .subscription($0, renewalDate: nil, copy: true) },
                     onTheme: { sheet = .theme($0) },
                     onTracking: setTrackingPaused,
-                    selection: $selectedCard
+                    selection: $selectedCard,
+                    onRestore: store.restoreDeletedSubscription,
+                    insertedCardID: insertedCardID
                 )
                 .transition(.opacity)
             }
@@ -419,6 +430,12 @@ private struct LedgerRootView: View {
 
     private func add() {
         add(renewingOn: nil)
+    }
+
+    private func saveSubscription(_ record: Subscription) throws {
+        let isNew = !store.snapshot.subscriptions.contains { $0.id == record.id }
+        try store.save(record)
+        if isNew && selectedTab == .subscriptions { insertedCardID = record.id }
     }
 
     private func add(renewingOn date: Date?) {
@@ -468,7 +485,7 @@ private struct LedgerRootView: View {
             selectedTab = .settings
             return
         }
-        if LedgerSimulatorSmoke.verifiesLifecycle {
+        if LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
             selectedTab = .home
             return
         }
@@ -481,11 +498,14 @@ private struct LedgerRootView: View {
     }
 
     #if DEBUG
-    private func launchLifecycleSmoke() {
-        guard !launchedLifecycleSmoke,
+    private func launchSheetSmoke() {
+        guard !launchedSheetSmoke,
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
-        launchedLifecycleSmoke = true
-        DispatchQueue.main.async { showLifecycle(for: sample) }
+        launchedSheetSmoke = true
+        DispatchQueue.main.async {
+            if LedgerSimulatorSmoke.verifiesAppearance { sheet = .theme(sample) }
+            else { showLifecycle(for: sample) }
+        }
     }
     #endif
 
@@ -503,76 +523,6 @@ private struct LedgerRootView: View {
 private struct LedgerActionError: Identifiable {
     let id = UUID()
     let message: String
-}
-
-private struct LedgerCardThemePicker: View {
-    @Environment(\.presentationMode) private var presentationMode
-    @State private var selected: SubscriptionCategory?
-    @State private var actionError: LedgerActionError?
-    let subscription: Subscription
-    let snapshot: LedgerSnapshot
-    let onSave: (SubscriptionCategory?) throws -> Void
-
-    init(subscription: Subscription, snapshot: LedgerSnapshot, onSave: @escaping (SubscriptionCategory?) throws -> Void) {
-        self.subscription = subscription
-        self.snapshot = snapshot
-        self.onSave = onSave
-        _selected = State(initialValue: subscription.cardTheme)
-    }
-
-    var body: some View {
-        LedgerSheetNavigation {
-            ScrollView {
-                VStack(spacing: 24) {
-                    SubscriptionCardFace(subscription: preview, presentation: cardPresentation)
-                        .frame(height: 206)
-                    Picker("主题", selection: $selected) {
-                        Text("跟随分类").tag(nil as SubscriptionCategory?)
-                        ForEach(SubscriptionCategory.allCases) { theme in
-                            Text(theme.title).tag(Optional(theme))
-                        }
-                    }
-                    .pickerStyle(MenuPickerStyle())
-                }
-                .frame(maxWidth: 360)
-                .padding(24)
-                .frame(maxWidth: .infinity)
-            }
-            .background(LedgerPalette.canvas)
-            .navigationTitle("修改卡片主题")
-            .ledgerInlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { presentationMode.wrappedValue.dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save).disabled(selected == subscription.cardTheme)
-                }
-            }
-            .alert(item: $actionError) { issue in
-                Alert(title: Text("无法保存主题"), message: Text(issue.message), dismissButton: .default(Text("好")))
-            }
-        }
-    }
-
-    private var preview: Subscription {
-        var card = subscription
-        card.cardTheme = selected
-        return card
-    }
-
-    private var cardPresentation: SubscriptionPresentation {
-        SubscriptionPresentation(state: LedgerAnalytics.lifecycleState(for: subscription, in: snapshot), today: Date())
-    }
-
-    private func save() {
-        do {
-            try onSave(selected)
-            presentationMode.wrappedValue.dismiss()
-        } catch {
-            actionError = LedgerActionError(message: error.localizedDescription)
-        }
-    }
 }
 
 #if os(macOS)

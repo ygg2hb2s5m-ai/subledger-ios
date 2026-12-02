@@ -48,16 +48,21 @@ final class LedgerStore: ObservableObject {
     }
 
     func save(_ subscription: Subscription) throws {
-        try saveLifecycle(subscription, nil)
+        try saveSubscription(subscription, reason: nil, preservesAppearance: false)
     }
 
     func saveLifecycle(_ subscription: Subscription, _ reason: String?) throws {
+        try saveSubscription(subscription, reason: reason, preservesAppearance: true)
+    }
+
+    private func saveSubscription(_ subscription: Subscription, reason: String?, preservesAppearance: Bool) throws {
         let previous = snapshot.subscriptions.first { $0.id == subscription.id }
         var updated = snapshot
         if let index = updated.subscriptions.firstIndex(where: { $0.id == subscription.id }) {
             var edited = subscription
             edited.archived = updated.subscriptions[index].archived
             edited.cardTheme = updated.subscriptions[index].cardTheme
+            if preservesAppearance { edited.appearance = updated.subscriptions[index].appearance }
             updated.subscriptions[index] = edited
         } else {
             updated.subscriptions.append(subscription)
@@ -167,13 +172,13 @@ final class LedgerStore: ObservableObject {
         try apply(updated, updateReminders: false)
     }
 
-    func setCardTheme(_ id: UUID, _ theme: SubscriptionCategory?) throws {
+    func setCardAppearance(_ id: UUID, _ appearance: CardAppearance?) throws {
         var updated = snapshot
         guard let index = updated.subscriptions.firstIndex(where: { $0.id == id }) else {
             throw StoreError.recordMissing
         }
-        guard updated.subscriptions[index].cardTheme != theme else { return }
-        updated.subscriptions[index].cardTheme = theme
+        guard updated.subscriptions[index].appearance != appearance else { return }
+        updated.subscriptions[index].appearance = appearance
         try apply(updated, updateReminders: false)
     }
 

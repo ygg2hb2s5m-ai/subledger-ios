@@ -362,8 +362,26 @@ label { display: grid; gap: .24rem; }
   pointer-events: none;
   transition: filter 140ms ease, box-shadow 140ms ease;
 }
+.deck-card.with-art-gloss::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at var(--art-pointer-x, 50%) var(--art-pointer-y, 15%), #ffffff28, transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .deck-card.with-art-gloss:is(.is-selected, .is-front):hover::after { opacity: 1; }
+  .deck-card.with-art-tilt:is(.is-selected, .is-front):not(.is-moving, .is-dragging):hover {
+    transform: perspective(920px) rotateX(var(--art-tilt-x, 0deg)) rotateY(var(--art-tilt-y, 0deg));
+  }
+}
 .deck-card-face {
   position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   grid-template-rows: auto 1fr auto;
@@ -459,6 +477,7 @@ label { display: grid; gap: .24rem; }
 .deck-card.is-dragging .deck-card-face { cursor: grabbing; }
 .deck-drag-handle {
   position: absolute;
+  z-index: 3;
   inset-block-start: calc((var(--deck-strip) - 2.75rem) / 2);
   inset-inline-end: .12rem;
   display: grid;
@@ -479,6 +498,103 @@ label { display: grid; gap: .24rem; }
 .deck-drag-handle:hover { color: white; background: #13242b52; }
 .deck-drag-handle:active { cursor: grabbing; }
 .deck-drag-handle:focus-visible { outline-color: #fff; outline-offset: -3px; }
+.deck-card.is-removal-source { visibility: hidden; }
+
+.card-deletion-effect { position: fixed; z-index: 40; display: block; pointer-events: none; }
+.deck-undo-toast {
+  position: fixed;
+  z-index: 45;
+  inset: auto max(.72rem, env(safe-area-inset-right)) max(.72rem, env(safe-area-inset-bottom)) auto;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  max-width: calc(100vw - 1.44rem);
+  padding: .54rem .6rem .54rem .8rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  box-shadow: 0 .65rem 2rem #10241f36;
+  color: var(--ink);
+  font-size: .91rem;
+}
+.deck-undo-toast span { min-width: 0; overflow-wrap: anywhere; }
+.card-motion-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .58rem .8rem; }
+.card-motion-options .check-field { align-items: flex-start; }
+.card-motion-options input { flex: none; margin-top: .24rem; }
+.editor-appearance-entry { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.editor-appearance-entry span { font-size: .88rem; }
+.appearance-dialog { max-width: min(48rem, calc(100% - 1.25rem)); }
+.appearance-dialog form { gap: 1rem; }
+.appearance-preview-frame {
+  position: sticky;
+  z-index: 4;
+  top: -.35rem;
+  display: grid;
+  justify-items: center;
+  padding: .65rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: var(--canvas);
+}
+.appearance-preview {
+  --deck-height: calc(100cqw / 1.586);
+  --deck-radius: 22px;
+  --deck-strip: 67px;
+  --deck-shadow: 0 5px 14px #172a2526;
+  width: min(100%, 25rem, 58vh);
+  min-width: 0;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.appearance-preview .deck-card-face { pointer-events: none; cursor: default; }
+.appearance-preview .deck-card-top { padding-inline-end: 0; }
+.appearance-controls { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .55rem .9rem; }
+.appearance-controls label { min-width: min(13rem, 100%); }
+.appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .6rem;
+  min-width: 0;
+}
+.appearance-choice {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: .25rem;
+  min-width: 0;
+  min-height: 2.8rem;
+  padding: .3rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  font-size: .81rem;
+  transition: scale 160ms ease, border-color 160ms ease;
+}
+.appearance-choice:hover { border-color: var(--accent); }
+.appearance-choice[aria-pressed="true"] { scale: 1.03; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.appearance-choice[aria-pressed="true"] .appearance-choice-title::after { content: "✓"; margin-inline-start: .38rem; color: var(--accent); }
+.appearance-choice img, .appearance-swatch { aspect-ratio: 1.586; width: 100%; object-fit: cover; border-radius: .42rem; }
+.appearance-swatch { display: block; background: linear-gradient(132deg, #38765f, #12382f); }
+.appearance-choice-title { padding-inline: .18rem; overflow-wrap: anywhere; }
+.appearance-custom { display: grid; min-width: 0; gap: .66rem; border-top: 1px solid var(--line); padding-top: .7rem; }
+.appearance-custom h3 { margin: 0; font-size: 1rem; }
+.appearance-file { overflow-wrap: anywhere; }
+.appearance-file input { min-width: 0; width: 100%; }
+.appearance-slider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .52rem 1.18rem; }
+.appearance-slider-grid label { display: grid; gap: .12rem; min-width: 0; }
+.appearance-slider-grid label > span { display: flex; justify-content: space-between; gap: .35rem; font-size: .86rem; }
+.appearance-slider-grid output { font-variant-numeric: tabular-nums; color: var(--muted); }
+.appearance-slider-grid input[type="range"] { min-height: 2.2rem; padding: 0; accent-color: var(--accent); }
+#appearance-image-controls { display: grid; gap: .5rem; }
+@media (max-width: 26rem) {
+  .appearance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .appearance-slider-grid { gap: .42rem .66rem; }
+  .card-motion-options { grid-template-columns: minmax(0, 1fr); }
+  .appearance-preview { --deck-strip: 60px; }
+}
 
 .deck-empty, .deck-detail {
   display: grid;
@@ -592,7 +708,8 @@ label { display: grid; gap: .24rem; }
   .deck-card::before { border-color: #ffffff46; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .deck-card::before, .deck-card-face, .deck-inspector-summary { transition: none; }
+  .deck-card::before, .deck-card::after, .deck-card-face, .deck-inspector-summary, .appearance-choice { transition: none; }
+  .appearance-choice[aria-pressed="true"] { scale: 1; }
 }
 @media (forced-colors: active) {
   .deck-card::before { border: 1px solid ButtonText; }

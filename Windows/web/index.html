@@ -6,6 +6,9 @@
   <meta name="color-scheme" content="light dark">
   <title>订阅账本</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./card-appearance.css">
+  <script defer src="./card-appearance.js"></script>
+  <script defer src="./card-shred.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -26,6 +29,11 @@
     <main id="main" tabindex="-1" aria-busy="true">
       <div id="notice" class="notice" role="status" hidden>
         <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示">关闭</button>
+      </div>
+      <div id="deck-undo-toast" class="deck-undo-toast" hidden>
+        <span id="deck-undo-message" role="status"></span>
+        <button id="deck-undo-delete" class="secondary" type="button">撤销</button>
+        <button id="deck-undo-close" class="text-button" type="button" aria-label="关闭删除提示">关闭</button>
       </div>
       <section id="deck" class="deck-view" aria-labelledby="deck-title" hidden>
         <header class="page-header deck-header">
@@ -280,7 +288,22 @@
           <section class="panel" aria-labelledby="home-preference-title">
             <h2 id="home-preference-title">启动与显示</h2>
             <label>打开后显示<select id="home-preference"><option value="dashboard">总览</option><option value="deck">卡片</option></select></label>
+          </section>
+          <section class="panel card-motion-settings" aria-labelledby="card-motion-title">
+            <div class="section-header compact"><h2 id="card-motion-title">卡片与动画</h2><button id="default-card-appearance" class="secondary" type="button">选择默认主题</button></div>
+            <p id="card-default-current" class="muted"></p>
             <label>卡片显示密度<select id="card-density-preference"><option value="compact">紧凑</option><option value="standard" selected>标准</option><option value="spacious">舒展</option></select></label>
+            <label>删除效果<select id="card-delete-effect" data-appearance-pref="cardDeleteEffect"><option value="shred">碎纸粒子</option><option value="pixel">像素消散</option><option value="paper">纸片分解</option><option value="fade">简洁淡出</option><option value="none">无动效</option></select></label>
+            <label>动效速度<select id="card-animation-speed" data-appearance-pref="cardAnimationSpeed"><option value="simple">简洁</option><option value="standard">标准</option><option value="immersive">沉浸</option></select></label>
+            <div class="card-motion-options">
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardDynamicBackgrounds">动态背景</label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardGloss">光泽反射</label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardTilt">悬停倾斜</label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardParallax">背景视差</label>
+              <label id="card-sounds-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardSounds">删除音效</label>
+              <label id="card-haptics-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardHaptics">支持时提供触觉反馈</label>
+              <label id="card-low-power-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardReduceOnLowPower">电量低于 20% 时减少动效</label>
+            </div>
           </section>
           <section class="panel" aria-labelledby="settings-budget-title">
             <div class="section-header compact"><h2 id="settings-budget-title">每月预算</h2><button id="add-budget" class="text-button" type="button" data-needs-ledger>添加预算</button></div>
@@ -389,6 +412,7 @@
   <dialog id="subscription-dialog" aria-labelledby="editor-title">
     <form id="subscription-form" class="dialog-content">
       <header class="section-header compact"><h2 id="editor-title">添加订阅</h2><button class="text-button" type="button" data-close="subscription-dialog">关闭</button></header>
+      <div class="editor-appearance-entry"><button id="edit-card-appearance" class="secondary" type="button">卡片外观</button><span id="editor-appearance-summary" class="muted"></span></div>
       <div class="form-grid">
         <label id="preset-choice" class="full">从常用服务添加<select id="subscription-preset"></select></label>
         <label class="full">名称<input name="name" required autofocus placeholder="例如 音乐会员"></label>
@@ -437,6 +461,32 @@
         <a id="editor-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>打开服务商</a>
         <button class="primary" type="submit">保存订阅</button>
       </footer>
+    </form>
+  </dialog>
+
+  <dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title">
+    <form id="appearance-form" class="dialog-content">
+      <header class="section-header compact"><h2 id="appearance-title">卡片外观</h2><button class="text-button" type="button" data-close="appearance-dialog">取消</button></header>
+      <div class="appearance-preview-frame"><div id="appearance-preview" class="appearance-preview" aria-label="订阅卡片实时预览"></div></div>
+      <div class="appearance-controls">
+        <label>主题分类<select id="appearance-group"></select></label>
+        <button id="appearance-reset" class="text-button" type="button">恢复默认外观</button>
+      </div>
+      <div id="appearance-grid" class="appearance-grid" aria-label="卡片主题"></div>
+      <div id="appearance-custom" class="appearance-custom">
+        <div class="section-header compact"><h3>本地封面</h3><button id="appearance-remove-image" class="text-button" type="button" hidden>移除封面</button></div>
+        <label class="appearance-file">从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）<input id="appearance-photo" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"></label>
+        <div id="appearance-image-controls" hidden>
+          <div class="appearance-controls"><p class="muted">图片会缩小后保存在本机账本，可随备份恢复。</p><button id="appearance-reset-image" class="text-button" type="button">还原图片调整</button></div>
+          <div id="appearance-sliders" class="appearance-slider-grid"></div>
+        </div>
+        <div class="appearance-slider-grid appearance-finish-controls">
+          <label>文字颜色<select id="appearance-text-tone" data-art-field="textTone"><option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+          <label id="appearance-mask-control">图片遮罩<select id="appearance-overlay" data-art-field="overlay"><option value="dark">深色</option><option value="light">浅色</option></select></label>
+        </div>
+      </div>
+      <p id="appearance-error" class="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions"><button class="secondary" type="button" data-close="appearance-dialog">取消</button><button id="appearance-save" class="primary" type="submit">完成</button></footer>
     </form>
   </dialog>
 

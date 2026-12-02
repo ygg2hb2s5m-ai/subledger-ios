@@ -6,11 +6,11 @@ import UserNotifications
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
     @AppStorage("launchesOnCards") private var launchesOnCards = false
-    @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
     @AppStorage("privateReminders") private var privateReminders = false
     @State private var showPrivacy = false
     var showBackup: Binding<Bool>? = nil
     @State private var showsLocalBackup = false
+    @State private var showsCardAnimations = false
 
     init(store: LedgerStore, onEditBudget: @escaping (String?) -> Void, showBackup: Binding<Bool>? = nil) {
         self.store = store
@@ -30,6 +30,8 @@ import UserNotifications
     var body: some View {
         if backupNavigation.wrappedValue {
             BackupCenterView(store: store) { backupNavigation.wrappedValue = false }
+        } else if showsCardAnimations {
+            CardAnimationSettings { showsCardAnimations = false }
         } else {
             settingsPage
         }
@@ -81,20 +83,13 @@ import UserNotifications
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
                 Divider().padding(.leading, 14)
-                HStack {
-                    Text("订阅卡片密度")
-                        .font(.body.weight(.medium))
-                    Spacer()
-                    Picker("订阅卡片密度", selection: $cardDensity) {
-                        ForEach(DeckDensity.allCases) { density in
-                            Text(density.title).tag(density.rawValue)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(MenuPickerStyle())
+                Button {
+                    showsCardAnimations = true
+                } label: {
+                    SettingsRow(title: "卡片与动画", detail: "默认主题、堆叠密度和删除效果",
+                                symbol: "rectangle.stack", accessory: "chevron.right")
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
+                .buttonStyle(PlainButtonStyle())
             }
         }
     }
@@ -227,6 +222,74 @@ import UserNotifications
         }
     }
 
+}
+
+private struct CardAnimationSettings: View {
+    let onBack: () -> Void
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
+    @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
+    @AppStorage("cardGloss") private var gloss = true
+    @AppStorage("cardTilt") private var tilt = true
+    @AppStorage("cardParallax") private var parallax = true
+    @AppStorage("cardHaptics") private var haptics = true
+    @AppStorage("cardSounds") private var sounds = false
+    @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
+    @AppStorage("cardDeleteEffect") private var deleteEffect = "shred"
+    @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: onBack) { Label("返回设置", systemImage: "chevron.left").frame(minHeight: 44) }
+                .buttonStyle(PlainButtonStyle())
+                .keyboardShortcut(.cancelAction)
+                .foregroundColor(LedgerPalette.accent)
+                .padding(.horizontal, 22)
+            Form {
+                Section(header: Text("卡片外观")) {
+                    Picker("默认主题", selection: $defaultPreset) {
+                        Text("随订阅分类").tag("")
+                        ForEach(CardBackgroundCatalog.presets, id: \.id) { preset in
+                            Text(preset.title).tag(preset.id)
+                        }
+                    }
+                    Picker("堆叠密度", selection: $cardDensity) {
+                        ForEach(DeckDensity.allCases) { density in Text(density.title).tag(density.rawValue) }
+                    }
+                }
+                Section(header: Text("视觉反馈")) {
+                    Toggle("动态背景", isOn: $dynamicBackgrounds)
+                    Toggle("材质光泽", isOn: $gloss)
+                    #if os(macOS)
+                    Toggle("指针倾斜", isOn: $tilt)
+                    #endif
+                    Toggle("图片视差", isOn: $parallax)
+                    Toggle("触觉反馈", isOn: $haptics)
+                    Toggle("低电量模式下降低动效", isOn: $reduceOnLowPower)
+                }
+                Section(header: Text("删除反馈")) {
+                    Picker("删除动画", selection: $deleteEffect) {
+                        Text("碎纸粒子").tag("shred")
+                        Text("像素消散").tag("pixel")
+                        Text("纸片分解").tag("paper")
+                        Text("简洁淡出").tag("fade")
+                        Text("无动画").tag("none")
+                    }
+                    Picker("动画速度", selection: $animationSpeed) {
+                        Text("简洁").tag("simple")
+                        Text("标准").tag("standard")
+                        Text("沉浸").tag("immersive")
+                    }
+                    Toggle("碎纸音效", isOn: $sounds)
+                }
+            }
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .background(LedgerPalette.canvas)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("卡片与动画"))
+    }
 }
 
 @MainActor func settingsHeading(_ title: String) -> some View {

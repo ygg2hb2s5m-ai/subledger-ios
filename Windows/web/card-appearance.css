@@ -1,0 +1,90 @@
+.deck-card[data-card-appearance]::before {
+  background: transparent;
+  border-color: transparent;
+}
+
+.card-art {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 1px solid #ffffff38;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: filter 170ms ease;
+}
+
+.deck-card.is-selected .card-art {
+  border-color: #fff8;
+}
+
+.deck-card[data-card-ink="dark"] .card-art {
+  border-color: #112c4450;
+}
+
+.deck-card[data-card-appearance] {
+  --card-art-text: #f8fffb;
+  --card-art-muted: #f2f9f4;
+  --card-art-warning: #fff0b8;
+  --card-art-attention: #ffdace;
+  --card-art-stroke: #ffffff68;
+  --card-art-chip: #14283255;
+}
+
+.deck-card[data-card-ink="dark"] {
+  --card-art-text: #132332;
+  --card-art-muted: #1e3643;
+  --card-art-warning: #5f3313;
+  --card-art-attention: #752b26;
+  --card-art-stroke: #122c4350;
+  --card-art-chip: #fbfffa4d;
+}
+
+.deck-card[data-card-appearance] :is(.deck-card-face, .deck-drag-handle, .deck-card-badge) {
+  color: var(--card-art-text);
+}
+
+.deck-card[data-card-appearance] :is(.deck-card-context, .deck-card-cycle, .deck-card-caption) {
+  color: var(--card-art-muted);
+}
+
+.deck-card[data-card-appearance] :is(.deck-card-logo, .deck-card-badge) {
+  background: var(--card-art-chip);
+  border-color: var(--card-art-stroke);
+}
+
+.deck-card[data-card-appearance][data-lifecycle-tone="notice"] :is(.deck-card-context, .deck-card-badge) {
+  color: var(--card-art-warning);
+}
+
+.deck-card[data-card-appearance][data-lifecycle-tone="attention"] :is(.deck-card-context, .deck-card-badge) {
+  color: var(--card-art-attention);
+}
+
+.deck-card[data-card-ink="dark"] .deck-card-face:focus-visible {
+  outline-color: #17344b;
+  box-shadow: inset 0 0 0 3px #fff8;
+}
+
+.deck-card[data-lifecycle-tone="past"] .card-art {
+  filter: saturate(.66);
+}
+
+.deck-cards > .deck-card.is-dragging:not(.is-front) .card-art {
+  clip-path: inset(0 0 calc(100% - var(--deck-strip)) 0 round var(--deck-radius));
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .deck-card:has(.deck-card-face:hover) .card-art { filter: brightness(1.04); }
+  .deck-card[data-lifecycle-tone="past"]:has(.deck-card-face:hover) .card-art { filter: saturate(.66) brightness(1.04); }
+}
+
+@media (prefers-contrast: more) {
+  .deck-card[data-card-appearance] { --card-art-muted: #fff; }
+  .deck-card[data-card-ink="dark"] { --card-art-muted: #08121b; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-art { transition: none; }
+}

@@ -6,7 +6,7 @@ import Foundation
         let password = " 互通 password🔒 "
         let encrypted = try readEncrypted(fixture)
         let ledger = try encrypted.decrypt(password: password)
-        precondition(ledger.version == 4 && ledger.budgets["CNY"] == Decimal(string: "88.125"))
+        precondition(ledger.version == LedgerSnapshot.formatVersion && ledger.budgets["CNY"] == Decimal(string: "88.125"))
         precondition(ledger.actionCenter?.disabledKinds == ["trialEnding"])
 
         let authenticationError = "密码不正确或备份已损坏。"

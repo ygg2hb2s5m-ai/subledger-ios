@@ -6,13 +6,32 @@ struct SubscriptionCardFace: View {
 
     let subscription: Subscription
     let presentation: SubscriptionPresentation
+    var allowsMotion = false
+    var allowsLighting = true
+    var lightOffset: CGSize = .zero
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
     @ScaledMetric(relativeTo: .title2) private var amountSize: CGFloat = 23
 
-    private var theme: SubscriptionCardTheme {
-        SubscriptionCardTheme(category: subscription.cardTheme ?? subscription.category)
+    private var preset: CardBackgroundPreset {
+        CardBackgroundCatalog.resolved(appearance: subscription.appearance, defaultID: defaultPreset,
+                                       category: subscription.cardTheme ?? subscription.category)
+    }
+
+    private var ink: CardBackgroundInk {
+        CardBackgroundInk(preset: preset, appearance: subscription.appearance)
+    }
+
+    private var statusTint: Color {
+        switch presentation.tone {
+        case .neutral: return ink.accent
+        case .muted: return ink.secondary
+        case .information: return ink.information
+        case .warning: return ink.warning
+        case .critical: return ink.critical
+        }
     }
 
     private var stacksText: Bool {
@@ -33,7 +52,7 @@ struct SubscriptionCardFace: View {
         .padding(.top, 12)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundColor(SubscriptionCardTheme.ink)
+        .foregroundColor(ink.primary)
         .background(cardSurface)
         .accessibilityElement(children: .combine)
     }
@@ -59,9 +78,9 @@ struct SubscriptionCardFace: View {
         HStack(spacing: 8) {
             Image(systemName: subscription.category.symbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(theme.accent)
+                .foregroundColor(ink.accent)
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 10).fill(theme.accent.opacity(0.14)))
+                .background(RoundedRectangle(cornerRadius: 10).fill(ink.accent.opacity(0.14)))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -76,7 +95,7 @@ struct SubscriptionCardFace: View {
                         .minimumScaleFactor(0.76)
                 }
                 .font(.caption2.weight(.medium))
-                .foregroundColor(theme.tint(for: presentation.tone))
+                .foregroundColor(statusTint)
             }
         }
         .accessibilityElement(children: .combine)
@@ -87,19 +106,19 @@ struct SubscriptionCardFace: View {
             if let trialPrice = presentation.trialPriceDescription(for: subscription) {
                 Text(trialPrice)
                     .font(.caption.weight(.medium))
-                    .foregroundColor(theme.accent)
+                    .foregroundColor(ink.accent)
                     .lineLimit(stacksText ? nil : 1)
                     .minimumScaleFactor(0.76)
             }
             if let plan = subscription.planName {
                 Text(plan)
                     .font(.caption)
-                    .foregroundColor(SubscriptionCardTheme.secondary)
+                    .foregroundColor(ink.secondary)
                     .lineLimit(stacksText ? nil : 1)
             } else if !presentation.isFreeTrial {
                 Text(subscription.category.title)
                     .font(.caption)
-                    .foregroundColor(SubscriptionCardTheme.secondary)
+                    .foregroundColor(ink.secondary)
             }
         }
     }
@@ -114,7 +133,7 @@ struct SubscriptionCardFace: View {
                 ? "试用费 · \(subscription.currencyCode) · \(subscription.cycle.title)"
                 : "\(subscription.cycle.title) · \(subscription.currencyCode)")
                 .font(.caption2.weight(.medium))
-                .foregroundColor(theme.accent)
+                .foregroundColor(ink.accent)
                 .lineLimit(stacksText ? nil : 1)
                 .minimumScaleFactor(0.78)
         }
@@ -125,7 +144,7 @@ struct SubscriptionCardFace: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle()
-                .fill(SubscriptionCardTheme.ink.opacity(contrast == .increased ? 0.45 : 0.18))
+                .fill(ink.primary.opacity(contrast == .increased ? 0.45 : 0.18))
                 .frame(height: 1)
                 .accessibilityHidden(true)
 
@@ -150,7 +169,7 @@ struct SubscriptionCardFace: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.title)
                     .font(.caption)
-                    .foregroundColor(SubscriptionCardTheme.secondary)
+                    .foregroundColor(ink.secondary)
                 Text(date, style: .date)
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .lineLimit(stacksText ? nil : 1)
@@ -161,7 +180,7 @@ struct SubscriptionCardFace: View {
     }
 
     private var statusBadge: some View {
-        let tint = theme.tint(for: presentation.tone)
+        let tint = statusTint
         return HStack(spacing: 5) {
             Image(systemName: presentation.symbol)
                 .accessibilityHidden(true)
@@ -178,16 +197,13 @@ struct SubscriptionCardFace: View {
 
     private var cardSurface: some View {
         let outline = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        let increasedContrast = contrast == .increased
-        return outline
-            .fill(LinearGradient(gradient: Gradient(colors: [increasedContrast ? theme.dark : theme.light, theme.dark]),
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(
-                SubscriptionCardContours()
-                    .stroke(theme.accent.opacity(increasedContrast ? 0 : 0.08), lineWidth: 1)
-                    .clipShape(outline)
-            )
-            .overlay(outline.strokeBorder(theme.accent.opacity(increasedContrast ? 0.60 : 0.18), lineWidth: 1))
+        return CardBackgroundView(preset: preset, appearance: subscription.appearance,
+                                  allowsMotion: allowsMotion, allowsLighting: allowsLighting,
+                                  lightOffset: lightOffset, identitySeed: subscription.id.uuidString,
+                                  protectsText: true)
+            .clipShape(outline)
+            .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.24), lineWidth: 1))
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
@@ -316,83 +332,5 @@ struct SubscriptionPresentation {
             return "\(year) 年 \(suffix)"
         }
         return suffix
-    }
-}
-
-private struct SubscriptionCardTheme {
-    let light: Color
-    let dark: Color
-    let accent: Color
-
-    static let ink = rgb(0xF5F4EF)
-    static let secondary = rgb(0xD0D5D8)
-    private static let caution = rgb(0xFFDBAE)
-    private static let critical = rgb(0xFFB9B1)
-    private static let informational = rgb(0xB9D8FF)
-
-    init(category: SubscriptionCategory) {
-        switch category {
-        case .entertainment:
-            light = Self.rgb(0x4F3732)
-            dark = Self.rgb(0x292328)
-            accent = Self.rgb(0xF2C1A2)
-        case .education:
-            light = Self.rgb(0x353858)
-            dark = Self.rgb(0x1D2539)
-            accent = Self.rgb(0xC8CDF1)
-        case .productivity:
-            light = Self.rgb(0x24453C)
-            dark = Self.rgb(0x16312D)
-            accent = Self.rgb(0xB2DBC5)
-        case .health:
-            light = Self.rgb(0x443451)
-            dark = Self.rgb(0x2E253F)
-            accent = Self.rgb(0xE5C7EC)
-        case .utilities:
-            light = Self.rgb(0x203F3C)
-            dark = Self.rgb(0x172F33)
-            accent = Self.rgb(0xAADECD)
-        case .storage:
-            light = Self.rgb(0x263B50)
-            dark = Self.rgb(0x182937)
-            accent = Self.rgb(0xC6E0F0)
-        case .other:
-            light = Self.rgb(0x343B43)
-            dark = Self.rgb(0x202832)
-            accent = Self.rgb(0xCBD7DD)
-        }
-    }
-
-    func tint(for tone: SubscriptionPresentation.Tone) -> Color {
-        switch tone {
-        case .neutral: return accent
-        case .muted: return Self.secondary
-        case .information: return Self.informational
-        case .warning: return Self.caution
-        case .critical: return Self.critical
-        }
-    }
-
-    private static func rgb(_ hex: UInt32) -> Color {
-        Color(
-            red: Double((hex >> 16) & 255) / 255,
-            green: Double((hex >> 8) & 255) / 255,
-            blue: Double(hex & 255) / 255
-        )
-    }
-}
-
-private struct SubscriptionCardContours: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for index in 0..<2 {
-            let inset = CGFloat(index) * 11
-            path.move(to: CGPoint(x: rect.width * 0.59 + inset, y: rect.maxY))
-            path.addQuadCurve(
-                to: CGPoint(x: rect.maxX + 3, y: rect.height * 0.37 + inset),
-                control: CGPoint(x: rect.width * 0.75 + inset, y: rect.height * 0.60 + inset)
-            )
-        }
-        return path
     }
 }

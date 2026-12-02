@@ -138,8 +138,8 @@ func TestPaymentHistorySurvivesLedgerEditsAndBackupRollback(t *testing.T) {
 	restarted := testHandler(directory, func() {})
 	backup := performRequest(restarted, "GET", "api/backup", "", "")
 	persisted, err := DecodeBackup(bytes.NewReader(backup.Body.Bytes()))
-	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 4`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
-		t.Fatalf("edited ledger did not persist its detached history as v4: %d %s (%v)", backup.Code, backup.Body, err)
+	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 5`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
+		t.Fatalf("edited ledger did not persist its detached history as v5: %d %s (%v)", backup.Code, backup.Body, err)
 	}
 	current := performRequest(restarted, "GET", "api/ledger", "", "")
 	legacy := performRequest(restarted, "POST", "api/backup", current.Header().Get("ETag"), iOSBackupFixture)
@@ -162,16 +162,21 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 	handler := testHandler(directory, func() {})
 	initial := performRequest(handler, "GET", "api/ledger", "", "")
 	backup := performRequest(handler, "GET", "api/backup", "", "")
-	if get := performRequest(handler, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"dashboard","cardDensity":"standard"}` {
+	matchesPreference := func(reply *httptest.ResponseRecorder, home, density string) bool {
+		var prefs appPreferences
+		return reply.Code == 200 && json.Unmarshal(reply.Body.Bytes(), &prefs) == nil &&
+			prefs.HomeView == home && prefs.CardDensity == density && prefs.CardDeleteEffect == "shred"
+	}
+	if get := performRequest(handler, "GET", "api/preferences", "", ""); !matchesPreference(get, "dashboard", "standard") {
 		t.Fatalf("default home view was not the dashboard: %d %s", get.Code, get.Body)
 	}
 	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); saved.Code != 200 {
 		t.Fatalf("could not save the chosen home: %d %s", saved.Code, saved.Body)
 	}
-	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"cardDensity":"spacious"}`); saved.Code != 200 || strings.TrimSpace(saved.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"cardDensity":"spacious"}`); !matchesPreference(saved, "deck", "spacious") {
 		t.Fatalf("could not save density without changing the chosen home: %d %s", saved.Code, saved.Body)
 	}
-	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); saved.Code != 200 || strings.TrimSpace(saved.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); !matchesPreference(saved, "deck", "spacious") {
 		t.Fatalf("legacy home change erased density: %d %s", saved.Code, saved.Body)
 	}
 	if invalid := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"calendar"}`); invalid.Code != 400 {
@@ -184,7 +189,7 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 		t.Fatal("the default view affected the contents of the ledger backup")
 	}
 	restarted := testHandler(directory, func() {})
-	if get := performRequest(restarted, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
+	if get := performRequest(restarted, "GET", "api/preferences", "", ""); !matchesPreference(get, "deck", "spacious") {
 		t.Fatalf("chosen home view did not survive a process restart: %d %s", get.Code, get.Body)
 	}
 }
@@ -347,7 +352,7 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	if status.Code != 200 || !strings.Contains(status.Body.String(), `"storageState":"unreadable"`) {
 		t.Fatalf("corruption status missing: %d %s", status.Code, status.Body)
 	}
-	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":5,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
+	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":6,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
 		t.Fatalf("invalid restore returned %d", reply.Code)
 	}
 	if reply := performRequest(handler, "PUT", "api/ledger", "*", `{"subscriptions":[],"budgets":{}}`); reply.Code != 409 {

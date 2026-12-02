@@ -30,7 +30,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.8.0"
+var appVersion = "1.9.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -782,7 +782,7 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'")
 	if r.Host != a.host || !strings.HasPrefix(r.URL.Path, a.prefix) {
 		http.NotFound(w, r)
 		return
@@ -1122,15 +1122,35 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request, filename string
 }
 
 type appPreferences struct {
-	HomeView    string `json:"homeView"`
-	CardDensity string `json:"cardDensity"`
+	HomeView               string `json:"homeView"`
+	CardDensity            string `json:"cardDensity"`
+	CardDefaultPreset      string `json:"cardDefaultPreset"`
+	CardDynamicBackgrounds bool   `json:"cardDynamicBackgrounds"`
+	CardGloss              bool   `json:"cardGloss"`
+	CardTilt               bool   `json:"cardTilt"`
+	CardParallax           bool   `json:"cardParallax"`
+	CardHaptics            bool   `json:"cardHaptics"`
+	CardReduceOnLowPower   bool   `json:"cardReduceOnLowPower"`
+	CardSounds             bool   `json:"cardSounds"`
+	CardDeleteEffect       string `json:"cardDeleteEffect"`
+	CardAnimationSpeed     string `json:"cardAnimationSpeed"`
 }
 
 const maxPreferencesBytes = 1024
 
 type preferenceUpdate struct {
-	HomeView    *string `json:"homeView"`
-	CardDensity *string `json:"cardDensity"`
+	HomeView               *string `json:"homeView"`
+	CardDensity            *string `json:"cardDensity"`
+	CardDefaultPreset      *string `json:"cardDefaultPreset"`
+	CardDynamicBackgrounds *bool   `json:"cardDynamicBackgrounds"`
+	CardGloss              *bool   `json:"cardGloss"`
+	CardTilt               *bool   `json:"cardTilt"`
+	CardParallax           *bool   `json:"cardParallax"`
+	CardHaptics            *bool   `json:"cardHaptics"`
+	CardReduceOnLowPower   *bool   `json:"cardReduceOnLowPower"`
+	CardSounds             *bool   `json:"cardSounds"`
+	CardDeleteEffect       *string `json:"cardDeleteEffect"`
+	CardAnimationSpeed     *string `json:"cardAnimationSpeed"`
 }
 
 func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
@@ -1139,11 +1159,16 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 	if err != nil {
 		return update, err
 	}
-	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &update) != nil || (update.HomeView == nil && update.CardDensity == nil) {
+	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &update) != nil || update == (preferenceUpdate{}) {
 		return preferenceUpdate{}, errors.New("请选择有效的启动或卡片显示设置。")
 	}
 	if !optionalOption(update.HomeView, "dashboard", "deck") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
 		return preferenceUpdate{}, errors.New("请选择有效的启动页面和卡片密度。")
+	}
+	if (update.CardDefaultPreset != nil && *update.CardDefaultPreset != "" && !validCardPreset(*update.CardDefaultPreset)) ||
+		!optionalOption(update.CardDeleteEffect, "shred", "pixel", "paper", "fade", "none") ||
+		!optionalOption(update.CardAnimationSpeed, "simple", "standard", "immersive") {
+		return preferenceUpdate{}, errors.New("请选择有效的外观和动画设置。")
 	}
 	return update, nil
 }
@@ -1155,11 +1180,45 @@ func (update preferenceUpdate) apply(preferences appPreferences) appPreferences 
 	if update.CardDensity != nil {
 		preferences.CardDensity = *update.CardDensity
 	}
+	if update.CardDefaultPreset != nil {
+		preferences.CardDefaultPreset = *update.CardDefaultPreset
+	}
+	if update.CardDynamicBackgrounds != nil {
+		preferences.CardDynamicBackgrounds = *update.CardDynamicBackgrounds
+	}
+	if update.CardGloss != nil {
+		preferences.CardGloss = *update.CardGloss
+	}
+	if update.CardTilt != nil {
+		preferences.CardTilt = *update.CardTilt
+	}
+	if update.CardParallax != nil {
+		preferences.CardParallax = *update.CardParallax
+	}
+	if update.CardHaptics != nil {
+		preferences.CardHaptics = *update.CardHaptics
+	}
+	if update.CardReduceOnLowPower != nil {
+		preferences.CardReduceOnLowPower = *update.CardReduceOnLowPower
+	}
+	if update.CardSounds != nil {
+		preferences.CardSounds = *update.CardSounds
+	}
+	if update.CardDeleteEffect != nil {
+		preferences.CardDeleteEffect = *update.CardDeleteEffect
+	}
+	if update.CardAnimationSpeed != nil {
+		preferences.CardAnimationSpeed = *update.CardAnimationSpeed
+	}
 	return preferences
 }
 
 func readPreferences(path string) appPreferences {
-	preferences := appPreferences{HomeView: "dashboard", CardDensity: "standard"}
+	preferences := appPreferences{
+		HomeView: "dashboard", CardDensity: "standard",
+		CardDynamicBackgrounds: true, CardGloss: true, CardTilt: true, CardParallax: true,
+		CardHaptics: true, CardReduceOnLowPower: true, CardDeleteEffect: "shred", CardAnimationSpeed: "standard",
+	}
 	file, _, err := openLedgerFile(path)
 	if err != nil {
 		return preferences

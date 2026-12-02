@@ -67,7 +67,7 @@ func TestIOSBackupRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var original, recreated any
-	originalDecoder := json.NewDecoder(strings.NewReader(strings.Replace(iOSBackupFixture, `"version" : 1`, `"version" : 4`, 1)))
+	originalDecoder := json.NewDecoder(strings.NewReader(strings.Replace(iOSBackupFixture, `"version" : 1`, `"version" : 5`, 1)))
 	originalDecoder.UseNumber()
 	encodedDecoder := json.NewDecoder(bytes.NewReader(encoded))
 	encodedDecoder.UseNumber()
@@ -135,7 +135,7 @@ func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
 
 func TestRejectInvalidCrossPlatformBackup(t *testing.T) {
 	tests := map[string][2]string{
-		"version":          {`"version" : 1`, `"version" : 5`},
+		"version":          {`"version" : 1`, `"version" : 6`},
 		"missing budgets":  {`"budgets"`, `"savedBudgets"`},
 		"unnamed":          {`＝1+1，影音`, ""},
 		"missing amount":   {`"amount" : 10.0501,`, ""},
@@ -426,7 +426,7 @@ func TestPaymentBackupPreservesMetadataAndDetachedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, err := DecodeBackup(bytes.NewReader(backup))
-	if err != nil || !reflect.DeepEqual(ledger, restored) || !bytes.Contains(backup, []byte(`"version": 4`)) {
+	if err != nil || !reflect.DeepEqual(ledger, restored) || !bytes.Contains(backup, []byte(`"version": 5`)) {
 		t.Fatalf("backup failed to preserve metadata or history: %v\n%s", err, backup)
 	}
 	csv, err := EncodePaymentsCSV(restored)

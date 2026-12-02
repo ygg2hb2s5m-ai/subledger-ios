@@ -1,0 +1,722 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+#if os(macOS)
+import CoreTransferable
+#else
+import UIKit
+#endif
+
+struct CardAppearanceEditor: View {
+    let subscription: Subscription
+    let onSave: (CardAppearance?) throws -> Void
+    private let snapshot: LedgerSnapshot?
+
+    @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sizeCategory) private var sizeCategory
+    @State private var draft: CardAppearance
+    @State private var group: CardBackgroundGroup?
+    @State private var showsFiles = false
+    @State private var importing = false
+    @State private var importIssue: String?
+    @State private var saveIssue: CardAppearanceSaveIssue?
+    @State private var previewSize: CGSize = .zero
+    @State private var cardPresentation: SubscriptionPresentation?
+    @State private var reusableCovers: [SavedCardCover] = []
+    @GestureState private var pan: CGSize = .zero
+    @GestureState private var pinch: CGFloat = 1
+    @GestureState private var turn: Angle = .zero
+    #if os(macOS)
+    @State private var photo: PhotosPickerItem?
+    #else
+    @State private var showsPhotos = false
+    #endif
+
+    init(subscription: Subscription, snapshot: LedgerSnapshot? = nil, onSave: @escaping (CardAppearance?) throws -> Void) {
+        self.subscription = subscription
+        self.onSave = onSave
+        self.snapshot = snapshot
+        _draft = State(initialValue: subscription.appearance ?? CardAppearance())
+    }
+
+    private var appearance: CardAppearance? { draft == CardAppearance() ? nil : draft }
+
+    private var stacksPreviewText: Bool {
+        switch sizeCategory {
+        case .extraLarge, .extraExtraLarge, .extraExtraExtraLarge: return true
+        default: return sizeCategory.isAccessibilityCategory
+        }
+    }
+
+    private var previewCard: Subscription {
+        var card = subscription
+        var preview = draft
+        if preview.imageData != nil {
+            preview.zoom = CardAppearanceAdjustment.zoom.clamp((preview.zoom ?? 1) * Double(pinch))
+            preview.rotation = normalizedRotation((preview.rotation ?? 0) + turn.degrees)
+            let change = panDelta(pan, zoom: preview.zoom ?? 1, rotation: preview.rotation ?? 0)
+            preview.panX = CardAppearanceAdjustment.pan.clamp((preview.panX ?? 0) + Double(change.width))
+            preview.panY = CardAppearanceAdjustment.pan.clamp((preview.panY ?? 0) + Double(change.height))
+        }
+        card.appearance = preview == CardAppearance() ? nil : preview
+        return card
+    }
+
+    var body: some View {
+        attachPhotoPicker(to: form)
+            .navigationTitle("卡片外观")
+            .ledgerInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成", action: save)
+                        .disabled(importing || appearance == subscription.appearance)
+                }
+            }
+            .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], onCompletion: importFile)
+            .alert(item: $saveIssue) { issue in
+                Alert(title: Text("无法保存外观"), message: Text(issue.message), dismissButton: .default(Text("知道了")))
+            }
+            .ledgerProtectedEditor(appearance != subscription.appearance, onClose: { presentationMode.wrappedValue.dismiss() })
+            .onAppear(perform: preparePreview)
+    }
+
+    private var form: some View {
+        Form {
+            previewSection
+            gallerySection
+            importSection
+            if draft.imageData != nil { cropSection }
+            adjustmentSection
+            overlaySection
+        }
+    }
+
+    private var previewSection: some View {
+        Section(header: Text("实时预览")) {
+            Group {
+                if draft.imageData != nil {
+                    previewFace
+                        .contentShape(Rectangle())
+                        .gesture(panGesture)
+                        .simultaneousGesture(zoomGesture)
+                        .simultaneousGesture(rotationGesture)
+                } else {
+                    previewFace
+                }
+            }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var previewFace: some View {
+        let today = Date()
+        let presentation = cardPresentation ?? SubscriptionPresentation(state: subscription.lifecycleState(on: today), today: today)
+        let face = SubscriptionCardFace(subscription: previewCard, presentation: presentation, allowsMotion: true)
+        return Group {
+            if stacksPreviewText {
+                face.fixedSize(horizontal: false, vertical: true)
+            } else {
+                face.aspectRatio(SubscriptionCardFace.aspectRatio, contentMode: .fit)
+            }
+        }
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: CardPreviewSizeKey.self, value: geometry.size)
+        })
+        .onPreferenceChange(CardPreviewSizeKey.self) { previewSize = $0 }
+    }
+
+    private func preparePreview() {
+        guard cardPresentation == nil else { return }
+        let today = Date()
+        let state = snapshot.map { LedgerAnalytics.lifecycleState(for: subscription, in: $0, on: today) }
+            ?? subscription.lifecycleState(on: today)
+        cardPresentation = SubscriptionPresentation(state: state, today: today)
+
+        let records = snapshot?.subscriptions ?? []
+        DispatchQueue.global(qos: .utility).async {
+            var imported = Set<Data>()
+            let covers: [SavedCardCover] = records.compactMap { record in
+                guard let data = record.appearance?.imageData, imported.insert(data).inserted else { return nil }
+                return SavedCardCover(id: record.id, name: record.name, data: data)
+            }
+            DispatchQueue.main.async { reusableCovers = covers }
+        }
+    }
+
+    private var gallerySection: some View {
+        Section(header: Text("内置背景")) {
+            Picker("图库分类", selection: $group) {
+                Text("全部").tag(nil as CardBackgroundGroup?)
+                ForEach(CardBackgroundGroup.allCases) { item in
+                    Text(item.title).tag(Optional(item))
+                }
+            }
+            .pickerStyle(MenuPickerStyle())
+
+            Button { updateTheme(to: nil) } label: {
+                HStack {
+                    Text("跟随默认外观")
+                    Spacer(minLength: 0)
+                    if draft.preset == nil && draft.imageData == nil {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+            .accessibilityAddTraits(draft.preset == nil && draft.imageData == nil ? .isSelected : [])
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeCategory.isAccessibilityCategory ? 168 : 94), spacing: 12)], spacing: 14) {
+                ForEach(CardBackgroundCatalog.presets.filter { group == nil || $0.group == group }) { preset in
+                    galleryItem(preset)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .disabled(importing)
+    }
+
+    private func galleryItem(_ preset: CardBackgroundPreset) -> some View {
+        let selected = draft.preset == preset.id && draft.imageData == nil
+        let outline = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { updateTheme(to: preset.id) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                CardBackgroundView(preset: preset)
+                    .aspectRatio(SubscriptionCardFace.aspectRatio, contentMode: .fit)
+                    .clipShape(outline)
+                    .overlay(outline.strokeBorder(selected ? LedgerPalette.accent : LedgerPalette.divider, lineWidth: selected ? 2 : 1))
+                    .overlay(selectionBadge(selected), alignment: .topTrailing)
+                    .accessibilityHidden(true)
+                Text(preset.title)
+                    .font(.caption)
+                    .foregroundColor(LedgerPalette.ink)
+                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scaleEffect(selected && !reduceMotion ? 1.03 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(Text(preset.isAnimated ? "动态背景" : "静态背景"))
+    }
+
+    @ViewBuilder private func selectionBadge(_ selected: Bool) -> some View {
+        if selected {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.6), radius: 2)
+                .padding(5)
+        }
+    }
+
+    private var importSection: some View {
+        Section(header: Text("自定义图片"), footer: Text("JPEG、PNG 和 HEIC 可导入。图片会生成小尺寸副本并随账本保存。")) {
+            #if os(macOS)
+            PhotosPicker(selection: $photo, matching: .images) {
+                Label("从照片选取", systemImage: "photo")
+            }
+            .disabled(importing)
+            #else
+            Button { showsPhotos = true } label: {
+                Label("从照片选取", systemImage: "photo")
+            }
+            .disabled(importing)
+            #endif
+            Button { showsFiles = true } label: {
+                Label("从文件选取", systemImage: "folder")
+            }
+            .disabled(importing)
+
+            if !reusableCovers.isEmpty {
+                DisclosureGroup("使用已有图片") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeCategory.isAccessibilityCategory ? 168 : 94), spacing: 12)], spacing: 12) {
+                        ForEach(reusableCovers) { cover in reusableCover(cover) }
+                    }
+                    .padding(.vertical, 8)
+                }
+                .disabled(importing)
+            }
+
+            if importing {
+                ProgressView("正在处理图片…")
+            } else if let data = draft.imageData {
+                Text("已导入 · \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))")
+                    .foregroundColor(.secondary)
+                Button("移除自定义图片") { updateTheme(to: nil) }
+            }
+            if let issue = importIssue {
+                Text(issue).foregroundColor(LedgerPalette.warning)
+            }
+        }
+    }
+
+    private func reusableCover(_ cover: SavedCardCover) -> some View {
+        let selected = draft.imageData == cover.data
+        let outline = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button { applyImage(.success(cover.data)) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Color.secondary.opacity(0.12)
+                    .aspectRatio(SubscriptionCardFace.aspectRatio, contentMode: .fit)
+                    .overlay(
+                        GeometryReader { geometry in
+                            if let image = CardPhotoImport.thumbnail(for: cover.data) {
+                                Image(decorative: image, scale: 1, orientation: .up)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: geometry.size.width, height: geometry.size.height)
+                            }
+                        }
+                    )
+                    .clipShape(outline)
+                    .overlay(outline.strokeBorder(selected ? LedgerPalette.accent : LedgerPalette.divider, lineWidth: selected ? 2 : 1))
+                    .overlay(selectionBadge(selected), alignment: .topTrailing)
+                    .accessibilityHidden(true)
+                Text(cover.name)
+                    .font(.caption)
+                    .foregroundColor(LedgerPalette.ink)
+                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var cropSection: some View {
+        Section(header: Text("裁剪"), footer: Text("也可拖动、捏合或旋转预览。缩放 1–3 倍，位置 −100%–100%，旋转 −180°–180°。")) {
+            slider("缩放", field: \.zoom, adjustment: .zoom)
+            slider("水平位置", field: \.panX, adjustment: .pan)
+            slider("垂直位置", field: \.panY, adjustment: .pan)
+            slider("旋转", field: \.rotation, adjustment: .rotation)
+            Button("重置裁剪", action: resetCrop)
+        }
+    }
+
+    private var adjustmentSection: some View {
+        Section(header: Text("背景调整"), footer: Text("亮度 −0.35–0.35，对比度 0.7–1.4，饱和度 0–1.6，模糊 0–12。")) {
+            slider("亮度", field: \.brightness, adjustment: .brightness)
+            slider("对比度", field: \.contrast, adjustment: .contrast)
+            slider("饱和度", field: \.saturation, adjustment: .saturation)
+            slider("模糊", field: \.blur, adjustment: .blur)
+            Button("重置背景调整") {
+                draft.brightness = nil
+                draft.contrast = nil
+                draft.saturation = nil
+                draft.blur = nil
+            }
+        }
+    }
+
+    private var overlaySection: some View {
+        Section(header: Text("遮罩与文字"), footer: Text("遮罩透明度 0%–80%。使用自动文字颜色可按背景调整可读性。")) {
+            Picker("遮罩颜色", selection: Binding(get: { draft.overlay ?? "dark" }, set: { draft.overlay = $0 == "dark" ? nil : $0 })) {
+                Text("黑色").tag("dark")
+                Text("白色").tag("light")
+            }
+            slider("遮罩透明度", field: \.overlayOpacity, adjustment: .opacity)
+            Picker("文字颜色", selection: Binding(get: { draft.textTone ?? "auto" }, set: { draft.textTone = $0 == "auto" ? nil : $0 })) {
+                Text("自动").tag("auto")
+                Text("浅色").tag("light")
+                Text("深色").tag("dark")
+            }
+            Button("重置全部外观") {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) { draft = CardAppearance() }
+            }
+        }
+    }
+
+    private func slider(_ label: String, field: WritableKeyPath<CardAppearance, Double?>, adjustment: CardAppearanceAdjustment) -> some View {
+        let selection = Binding(
+            get: { draft[keyPath: field] ?? adjustment.initial },
+            set: { draft[keyPath: field] = adjustment.storedValue($0) }
+        )
+        let readout = adjustment.label(for: selection.wrappedValue)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(label)
+                Spacer(minLength: 8)
+                Text(readout).font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
+            }
+            .accessibilityHidden(true)
+            Slider(value: selection, in: adjustment.range, step: adjustment.step)
+                .accessibilityLabel(Text(label))
+                .accessibilityValue(Text(readout))
+        }
+    }
+
+    private var panGesture: some Gesture {
+        DragGesture(minimumDistance: 2)
+            .updating($pan) { value, current, _ in current = value.translation }
+            .onEnded { value in
+                let zoom = CardAppearanceAdjustment.zoom.clamp((draft.zoom ?? 1) * Double(pinch))
+                let rotation = normalizedRotation((draft.rotation ?? 0) + turn.degrees)
+                let change = panDelta(value.translation, zoom: zoom, rotation: rotation)
+                let x = (draft.panX ?? 0) + Double(change.width)
+                let y = (draft.panY ?? 0) + Double(change.height)
+                draft.panX = CardAppearanceAdjustment.pan.storedValue(x)
+                draft.panY = CardAppearanceAdjustment.pan.storedValue(y)
+            }
+    }
+
+    private var zoomGesture: some Gesture {
+        MagnificationGesture()
+            .updating($pinch) { value, current, _ in current = value }
+            .onEnded { value in
+                draft.zoom = CardAppearanceAdjustment.zoom.storedValue((draft.zoom ?? 1) * Double(value))
+            }
+    }
+
+    private var rotationGesture: some Gesture {
+        RotationGesture()
+            .updating($turn) { value, current, _ in current = value }
+            .onEnded { value in
+                draft.rotation = CardAppearanceAdjustment.rotation.storedValue(normalizedRotation((draft.rotation ?? 0) + value.degrees))
+            }
+    }
+
+    private func normalizedRotation(_ value: Double) -> Double {
+        let angle = value.truncatingRemainder(dividingBy: 360)
+        if angle > 180 { return angle - 360 }
+        if angle < -180 { return angle + 360 }
+        return angle
+    }
+
+    private func panDelta(_ translation: CGSize, zoom: Double, rotation: Double) -> CGSize {
+        guard translation != .zero, let data = draft.imageData,
+              let image = CardPhotoImport.thumbnail(for: data) else { return .zero }
+        let available = CardCoverCrop(
+            image: CGSize(width: image.width, height: image.height), viewport: previewSize,
+            zoom: zoom, rotation: rotation, pan: CGSize(width: 1, height: 1)
+        ).offset
+        let radians = rotation * .pi / 180
+        let cosine = CGFloat(cos(radians))
+        let sine = CGFloat(sin(radians))
+        let x = translation.width * cosine + translation.height * sine
+        let y = -translation.width * sine + translation.height * cosine
+        return CGSize(width: available.width > 1 ? x / available.width : 0,
+                      height: available.height > 1 ? y / available.height : 0)
+    }
+
+    private func updateTheme(to preset: String?) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+            draft.preset = preset
+            draft.imageData = nil
+            resetCrop()
+        }
+        LedgerPlatform.selectionFeedback()
+    }
+
+    private func resetCrop() {
+        draft.zoom = nil
+        draft.panX = nil
+        draft.panY = nil
+        draft.rotation = nil
+    }
+
+    private func importFile(_ selection: Result<URL, Error>) {
+        switch selection {
+        case .failure(let error): showImportError(error)
+        case .success(let url):
+            importing = true
+            importIssue = nil
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try CardPhotoImport.coordinatedJPEG(from: url) }
+                DispatchQueue.main.async { applyImage(result) }
+            }
+        }
+    }
+
+    private func applyImage(_ result: Result<Data, Error>) {
+        importing = false
+        switch result {
+        case .success(let image):
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+                draft.preset = nil
+                draft.imageData = image
+                resetCrop()
+            }
+            importIssue = nil
+            LedgerPlatform.selectionFeedback()
+        case .failure(let error): showImportError(error)
+        }
+    }
+
+    private func showImportError(_ error: Error) {
+        let cocoa = error as NSError
+        if cocoa.domain == NSCocoaErrorDomain && cocoa.code == CocoaError.userCancelled.rawValue { return }
+        importIssue = error.localizedDescription
+    }
+
+    private func save() {
+        do {
+            try onSave(appearance)
+            presentationMode.wrappedValue.dismiss()
+        } catch {
+            saveIssue = CardAppearanceSaveIssue(message: error.localizedDescription)
+        }
+    }
+
+    @ViewBuilder private func attachPhotoPicker<Content: View>(to content: Content) -> some View {
+        #if os(macOS)
+        content.onChange(of: photo) { item in
+            guard let item = item else { return }
+            importing = true
+            importIssue = nil
+            Task { @MainActor in
+                do {
+                    guard let imported = try await item.loadTransferable(type: CardTransferredPhoto.self) else {
+                        throw CardPhotoImportIssue.unreadable
+                    }
+                    applyImage(.success(imported.jpeg))
+                } catch { applyImage(.failure(error)) }
+                photo = nil
+            }
+        }
+        #else
+        content.sheet(isPresented: $showsPhotos) {
+            CardPhotoPicker(didChoose: {
+                importing = true
+                importIssue = nil
+                showsPhotos = false
+            }, cancelled: { showsPhotos = false }, completion: applyImage)
+        }
+        #endif
+    }
+}
+
+private struct CardPreviewSizeKey: PreferenceKey {
+    static let defaultValue = CGSize.zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+}
+
+private struct SavedCardCover: Identifiable {
+    let id: UUID
+    let name: String
+    let data: Data
+}
+
+private struct CardAppearanceSaveIssue: Identifiable {
+    let id = UUID()
+    let message: String
+}
+
+private enum CardAppearanceAdjustment {
+    case zoom, pan, rotation, brightness, contrast, saturation, blur, opacity
+
+    var range: ClosedRange<Double> {
+        switch self {
+        case .zoom: return 1...3
+        case .pan: return -1...1
+        case .rotation: return -180...180
+        case .brightness: return -0.35...0.35
+        case .contrast: return 0.7...1.4
+        case .saturation: return 0...1.6
+        case .blur: return 0...12
+        case .opacity: return 0...0.8
+        }
+    }
+
+    var initial: Double {
+        switch self {
+        case .zoom, .contrast, .saturation: return 1
+        default: return 0
+        }
+    }
+
+    var step: Double {
+        switch self {
+        case .rotation: return 1
+        case .blur: return 0.25
+        default: return 0.01
+        }
+    }
+
+    func clamp(_ value: Double) -> Double { min(range.upperBound, max(range.lowerBound, value)) }
+
+    func storedValue(_ value: Double) -> Double? {
+        let value = clamp(value)
+        return abs(value - initial) < 0.000_001 ? nil : value
+    }
+
+    func label(for value: Double) -> String {
+        switch self {
+        case .pan, .opacity: return "\(Int((value * 100).rounded()))%"
+        case .rotation: return "\(Int(value.rounded()))°"
+        case .zoom: return String(format: "%.2f×", value)
+        default: return String(format: "%.2f", value)
+        }
+    }
+}
+
+enum CardPhotoImport {
+    static let maximumBytes = CardAppearance.maximumImageBytes
+    static let maximumDimension = CardAppearance.maximumImageDimension
+    private static let maximumSourceBytes = 80 * 1_024 * 1_024
+    private final class Thumbnail: NSObject {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+
+    private static let thumbnails: NSCache<NSData, Thumbnail> = {
+        let cache = NSCache<NSData, Thumbnail>()
+        cache.totalCostLimit = 4 * 1_024 * 1_024
+        return cache
+    }()
+
+    static func thumbnail(for data: Data) -> CGImage? {
+        let key = data as NSData
+        if let cached = thumbnails.object(forKey: key) { return cached.image }
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 256,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { return nil }
+        thumbnails.setObject(Thumbnail(thumbnail), forKey: key, cost: thumbnail.bytesPerRow * thumbnail.height + data.count)
+        return thumbnail
+    }
+
+    static func coordinatedJPEG(from location: URL) throws -> Data {
+        let scoped = location.startAccessingSecurityScopedResource()
+        defer { if scoped { location.stopAccessingSecurityScopedResource() } }
+        var issue: NSError?
+        var result: Result<Data, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: location, options: [], error: &issue) { file in
+            result = Result { try jpeg(from: file) }
+        }
+        if let result = result { return try result.get() }
+        if let issue = issue { throw issue }
+        throw CardPhotoImportIssue.unreadable
+    }
+
+    static func jpeg(from location: URL) throws -> Data {
+        let info = try location.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard info.isRegularFile != false else { throw CardPhotoImportIssue.unreadable }
+        guard (info.fileSize ?? 0) <= maximumSourceBytes else { throw CardPhotoImportIssue.sourceTooLarge }
+        guard let source = CGImageSourceCreateWithURL(location as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let identifier = CGImageSourceGetType(source),
+              let type = UTType(identifier as String),
+              type.conforms(to: .jpeg) || type.conforms(to: .png) || type.conforms(to: .heic) || type.conforms(to: .heif) else {
+            throw CardPhotoImportIssue.unsupported
+        }
+        guard var image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumDimension,
+            kCGImageSourceShouldCacheImmediately: true
+        ] as CFDictionary) else { throw CardPhotoImportIssue.unreadable }
+
+        image = try opaqueImage(image, maximumSide: maximumDimension)
+        for size in [maximumDimension, 1_024, 832, 672, 512, 384] {
+            if max(image.width, image.height) > size { image = try opaqueImage(image, maximumSide: size) }
+            for quality in [0.86, 0.76, 0.65, 0.53] {
+                let data = try encode(image, quality: quality)
+                if data.count <= maximumBytes { return data }
+            }
+        }
+        throw CardPhotoImportIssue.processingFailed
+    }
+
+    private static func opaqueImage(_ original: CGImage, maximumSide: Int) throws -> CGImage {
+        let ratio = min(1, Double(maximumSide) / Double(max(original.width, original.height)))
+        let width = max(1, Int((Double(original.width) * ratio).rounded()))
+        let height = max(1, Int((Double(original.height) * ratio).rounded()))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw CardPhotoImportIssue.processingFailed
+        }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(red: 0.11, green: 0.13, blue: 0.16, alpha: 1)
+        context.fill(bounds)
+        context.interpolationQuality = .high
+        context.draw(original, in: bounds)
+        guard let image = context.makeImage() else { throw CardPhotoImportIssue.processingFailed }
+        return image
+    }
+
+    private static func encode(_ image: CGImage, quality: Double) throws -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
+            throw CardPhotoImportIssue.processingFailed
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw CardPhotoImportIssue.processingFailed }
+        return data as Data
+    }
+}
+
+private enum CardPhotoImportIssue: LocalizedError {
+    case unreadable, unsupported, sourceTooLarge, processingFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: return "无法读取所选图片。"
+        case .unsupported: return "请选择 JPEG、PNG 或 HEIC 图片。"
+        case .sourceTooLarge: return "原图片大于 80 MB。请选择较小的图片。"
+        case .processingFailed: return "无法生成卡片图片。请选择另一张图片。"
+        }
+    }
+}
+
+#if os(macOS)
+private struct CardTransferredPhoto: Transferable {
+    let jpeg: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            CardTransferredPhoto(jpeg: try CardPhotoImport.jpeg(from: received.file))
+        }
+    }
+}
+#else
+private struct CardPhotoPicker: UIViewControllerRepresentable {
+    let didChoose: () -> Void
+    let cancelled: () -> Void
+    let completion: (Result<Data, Error>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration()
+        config.filter = .images
+        config.selectionLimit = 1
+        config.preferredAssetRepresentationMode = .compatible
+        let controller = PHPickerViewController(configuration: config)
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: PHPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let parent: CardPhotoPicker
+
+        init(parent: CardPhotoPicker) { self.parent = parent }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            guard let provider = results.first?.itemProvider else { parent.cancelled(); return }
+            parent.didChoose()
+            let completion = parent.completion
+            let identifier = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }
+                ?? UTType.image.identifier
+            provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, issue in
+                let result = Result {
+                    if let issue = issue { throw issue }
+                    guard let url = url else { throw CardPhotoImportIssue.unreadable }
+                    return try CardPhotoImport.jpeg(from: url)
+                }
+                DispatchQueue.main.async { completion(result) }
+            }
+        }
+    }
+}
+#endif

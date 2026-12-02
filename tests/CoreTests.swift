@@ -25,6 +25,7 @@ struct CoreTests {
         try occurrenceReviewsAndTimeline()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
+        try portableCardCover()
         try importRecoveryLifecycle()
         print("Core tests passed")
     }
@@ -655,7 +656,7 @@ struct CoreTests {
         deleted.appendLifecycleEvents(from: edited, on: date)
         let backup = try LedgerStorage.encodeBackup(deleted)
         let reopened = try LedgerStorage.decodeBackup(backup)
-        try expect(reopened == deleted && reopened.version == 4 && reopened.lifecycleEvents.last?.kind == .removed,
+        try expect(reopened == deleted && reopened.version == LedgerSnapshot.formatVersion && reopened.lifecycleEvents.last?.kind == .removed,
                    "Version four retains recyclable subscription fields, action preferences and financial history")
         var restored = reopened
         restored.subscriptions = [deletion.subscription]
@@ -665,8 +666,33 @@ struct CoreTests {
                    "Undoing deletion restores the same subscription and writes truthful restore history")
         let prior = Data(#"{"version":3,"subscriptions":[],"budgets":{}}"#.utf8)
         let migrated = try LedgerStorage.decodeBackup(prior)
-        try expect(migrated.version == 4 && migrated.recentlyDeleted.isEmpty && migrated.actionCenter == nil,
+        try expect(migrated.version == LedgerSnapshot.formatVersion && migrated.recentlyDeleted.isEmpty && migrated.actionCenter == nil,
                    "V3 remains readable with no invented preferences or deletions")
+    }
+
+    private static func portableCardCover() throws {
+        let encoded = try String(contentsOfFile: "tests/fixtures/card-background.b64", encoding: .utf8)
+        guard let photo = Data(base64Encoded: encoded.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw Failure(message: "Expected the portable JPEG fixture")
+        }
+        let record = Subscription(name: "自定义卡片", amount: 8.5)
+        let previous = LedgerSnapshot(subscriptions: [record])
+        var edited = record
+        edited.appearance = CardAppearance(preset: "paper-oat", imageData: photo, zoom: 1.5,
+                                           overlay: "dark", textTone: "auto")
+        var styled = LedgerSnapshot(subscriptions: [edited])
+        styled.appendLifecycleEvents(from: previous)
+        try expect(styled.lifecycleEvents.isEmpty, "Changing visuals does not mutate financial or service history")
+        let removed = LedgerSnapshot(recentlyDeleted: [LedgerDeletedSubscription(subscription: edited, deletedOn: "2026-12-02")])
+        let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(removed))
+        try expect(restored.recentlyDeleted.first?.subscription.appearance == edited.appearance &&
+                   restored.version == LedgerSnapshot.formatVersion, "The cover travels as bytes with the recoverable subscription")
+        edited.appearance?.imageData = photo.dropLast(2)
+        try rejects { try LedgerValidation.validate(edited) }
+        edited.appearance = CardAppearance(preset: "https://example.com/image")
+        try rejects { try LedgerValidation.validate(edited) }
+        edited.appearance = CardAppearance(preset: "paper-oat", zoom: 20)
+        try rejects { try LedgerValidation.validate(edited) }
     }
 
     private static func inputValidation() throws {

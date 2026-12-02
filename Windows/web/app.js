@@ -458,6 +458,8 @@ function startApp() {
   const budgetDialog = find("budget-dialog");
   const restoreDialog = find("restore-dialog");
   const restoreConfirm = find("restore-confirm");
+  const appearanceDialog = find("appearance-dialog");
+  const appearanceForm = find("appearance-form");
   const backupPasswordDialog = find("backup-password-dialog");
   const backupPasswordForm = find("backup-password-form");
   const calendarGrid = find("calendar-grid");
@@ -494,6 +496,11 @@ function startApp() {
   let editingRecord = null;
   let originalManagementURL = null;
   let originalCardTheme = null;
+  let recordAppearance = null;
+  let recordAppearanceBaseline = null;
+  let appearanceSession = null;
+  let appearancePreviewEntry = null;
+  let appearanceImporting = false;
   let editorBaseline = "";
   let copyDraft = false;
   let editingBudget = null;
@@ -508,6 +515,12 @@ function startApp() {
   let paymentsBySubscription = new Map();
   let homeView = "dashboard";
   let cardDensity = "standard";
+  const cardPreferenceDefaults = {
+    cardDefaultPreset: "", cardDynamicBackgrounds: true, cardGloss: true, cardTilt: true, cardParallax: true,
+    cardHaptics: true, cardReduceOnLowPower: true, cardSounds: false, cardDeleteEffect: "shred", cardAnimationSpeed: "standard",
+  };
+  let cardPreferences = { ...cardPreferenceDefaults };
+  let lowBattery = false;
   let userNavigated = false;
   let pendingBackup = null;
   let lockedBackup = null;
@@ -534,6 +547,9 @@ function startApp() {
   let deckOrigin = null;
   let deckTransition = 0;
   let deckDetailAnimation = null;
+  let deckRemoval = null;
+  let undoDeletedCard = null;
+  let undoDeleteTimer = 0;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -557,6 +573,7 @@ function startApp() {
   }
 
   function navigate(view, { focus = true, subscription = null } = {}) {
+    if (view !== "deck") finishDeckEffect();
     if (focus) userNavigated = true;
     if (deckGesture) releaseDeckGesture(deckGesture, true);
     for (const name of views) find(name).hidden = name !== view;
@@ -618,15 +635,19 @@ function startApp() {
     }
     for (const button of all("[data-import-backup]")) button.disabled = busy || !["ready", "unreadable"].includes(storage);
     find("download-original").hidden = storage !== "unreadable";
-    for (const form of [subscriptionForm, budgetForm, paymentForm, billingForm, backupPasswordForm]) {
+    for (const form of [subscriptionForm, budgetForm, paymentForm, billingForm, backupPasswordForm, appearanceForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
+    find("appearance-save").disabled = busy || appearanceImporting;
+    find("appearance-photo").disabled = busy || appearanceImporting;
+    find("deck-undo-delete").disabled = busy || storage !== "ready";
     for (const button of find("payment-list").querySelectorAll("button")) button.disabled = busy || storage !== "ready";
     for (const button of all(".billing-review-button")) button.disabled = busy || storage !== "ready";
     if (editingBill) find("billing-record-payment").disabled = busy || !paymentSubscriptions().has(editingBill.record.id.toLowerCase());
     find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
     find("home-preference").disabled = busy || storage === "loading" || storage === "disconnected" || storage === "closed";
     find("deck-density").disabled = find("card-density-preference").disabled = find("home-preference").disabled;
+    for (const control of all("[data-appearance-pref], #default-card-appearance")) control.disabled = find("home-preference").disabled;
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
     for (const undo of all("[data-undo-backup]")) {
@@ -763,6 +784,12 @@ function startApp() {
     if (["compact", "standard", "spacious"].includes(preferences.cardDensity)) cardDensity = preferences.cardDensity;
     find("deck").dataset.density = cardDensity;
     find("deck-density").value = find("card-density-preference").value = cardDensity;
+    cardPreferences = { ...cardPreferenceDefaults };
+    for (const [key, fallback] of Object.entries(cardPreferenceDefaults)) {
+      if (typeof preferences[key] === typeof fallback) cardPreferences[key] = preferences[key];
+    }
+    displayCardPreferences();
+    refreshArtwork();
   }
 
   async function loadDisplayPreferences() {
@@ -771,21 +798,37 @@ function startApp() {
       if (!userNavigated) navigate(homeView, { focus: false });
     } catch {
       find("home-preference").value = homeView;
+      displayCardPreferences();
     }
+  }
+
+  function displayCardPreferences() {
+    const preset = window.CardAppearance?.presets.find(item => item.id === cardPreferences.cardDefaultPreset);
+    find("card-default-current").textContent = preset ? `默认主题 ${preset.name}` : "默认随订阅分类配色";
+    for (const control of all("[data-appearance-pref]")) {
+      const value = cardPreferences[control.dataset.appearancePref];
+      if (control.type === "checkbox") control.checked = value;
+      else control.value = value;
+    }
+  }
+
+  async function writeDisplayPreference(field, value) {
+    const response = await api("preferences", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }),
+    });
+    const before = deckPositions();
+    acceptDisplayPreferences(await response.json());
+    animateDeck(before, null, null, 180);
   }
 
   function updateDisplayPreference(field, value, message) {
     operation(async () => {
-      const response = await api("preferences", {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }),
-      });
-      const before = deckPositions();
-      acceptDisplayPreferences(await response.json());
-      animateDeck(before, null, null, 180);
+      await writeDisplayPreference(field, value);
       if (message) notify(message);
     }, error => {
       find("home-preference").value = homeView;
       find("deck-density").value = find("card-density-preference").value = cardDensity;
+      displayCardPreferences();
       notify(error, true);
     });
   }
@@ -1273,6 +1316,7 @@ function startApp() {
   }
 
   function changeArchiveMode(archived) {
+    finishDeckEffect();
     if (deckGesture) releaseDeckGesture(deckGesture, true);
     showArchived = archived;
     selectedDeckCard = null;
@@ -1318,9 +1362,69 @@ function startApp() {
     return symbols.slice(0, 2).join("").toUpperCase();
   }
 
-  function buildDeckCard(record) {
+  const artworkEntries = new WeakMap();
+  const artworkVisibility = typeof IntersectionObserver === "function" ? new IntersectionObserver(changes => {
+    for (const change of changes) {
+      const entry = artworkEntries.get(change.target);
+      if (!entry) continue;
+      entry.visible = change.isIntersecting;
+      updateCardArtwork(entry);
+    }
+  }) : null;
+
+  function subduedCardMotion() {
+    return reduceMotion.matches || (cardPreferences.cardReduceOnLowPower && lowBattery);
+  }
+
+  function effectiveArtwork(record, scope) {
+    const selected = record.appearance;
+    if (scope === "default" || selected?.preset || selected?.imageData || record.cardTheme || !cardPreferences.cardDefaultPreset) return selected;
+    return { ...selected, preset: cardPreferences.cardDefaultPreset };
+  }
+
+  function updateCardArtwork(entry) {
+    if (!entry.record) return;
+    const { card } = entry;
+    const shown = entry.visible !== false && !document.hidden && card.isConnected;
+    const selected = card.classList.contains("is-selected") || card.classList.contains("is-front");
+    const active = shown && selected && !card.classList.contains("is-removal-source") && !card.classList.contains("is-art-entrance");
+    const motion = !subduedCardMotion();
+    card.classList.toggle("with-art-gloss", active && motion && cardPreferences.cardGloss);
+    card.classList.toggle("with-art-tilt", active && motion && cardPreferences.cardTilt && !entry.previewScope);
+    const art = effectiveArtwork(entry.record, entry.previewScope);
+    if (art && Object.keys(art).length) {
+      window.CardAppearance?.apply(card, art, { active, motion, dynamic: cardPreferences.cardDynamicBackgrounds,
+        parallax: cardPreferences.cardParallax });
+      entry.hasArtwork = true;
+    } else if (entry.hasArtwork) {
+      window.CardAppearance?.dispose(card);
+      entry.hasArtwork = false;
+    }
+  }
+
+  function refreshArtwork() {
+    for (const entry of deckEntries.values()) updateCardArtwork(entry);
+    if (appearancePreviewEntry) updateCardArtwork(appearancePreviewEntry);
+  }
+
+  function pointArtwork(entry, event) {
+    const { card } = entry;
+    if (event.pointerType !== "mouse" || subduedCardMotion()) return;
+    const bounds = card.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    card.style.setProperty("--art-pointer-x", `${x * 100}%`);
+    card.style.setProperty("--art-pointer-y", `${y * 100}%`);
+    card.style.setProperty("--art-tilt-x", `${(y - .5) * -5}deg`);
+    card.style.setProperty("--art-tilt-y", `${(x - .5) * 5}deg`);
+  }
+
+  const deckTones = { entertainment: "copper", productivity: "teal", storage: "graphite", education: "indigo", health: "sage", utilities: "amber", other: "plum" };
+
+  function buildDeckCard(record, previewScope = null) {
     const card = node("div", "deck-card");
-    card.dataset.cardId = record.id;
+    if (!previewScope) card.dataset.cardId = record.id;
     const face = node("button", "deck-card-face");
     face.type = "button";
     face.setAttribute("aria-controls", "deck-inspector");
@@ -1347,8 +1451,15 @@ function startApp() {
     handle.type = "button";
     handle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
     card.append(face, handle);
-    const entry = { card, face, handle, logo, name, context, price, cycle, caption, date, badge };
-    deckEntries.set(record.id, entry);
+    const entry = { card, face, handle, logo, name, context, price, cycle, caption, date, badge, previewScope };
+    artworkEntries.set(card, entry);
+    artworkVisibility?.observe(card);
+    card.addEventListener("pointermove", event => pointArtwork(entry, event), { passive: true });
+    if (previewScope) {
+      handle.hidden = true;
+      face.tabIndex = -1;
+      face.setAttribute("aria-hidden", "true");
+    } else deckEntries.set(record.id, entry);
     return entry;
   }
 
@@ -1360,8 +1471,7 @@ function startApp() {
     entry.record = record;
     entry.day = today;
     entry.reviews = reviewIndex;
-    const tones = { entertainment: "copper", productivity: "teal", storage: "graphite", education: "indigo", health: "sage", utilities: "amber", other: "plum" };
-    card.dataset.tone = tones[record.cardTheme || record.category] || "graphite";
+    card.dataset.tone = deckTones[record.cardTheme || record.category] || "graphite";
     handle.setAttribute("aria-label", `调整 ${record.name} 的卡片顺序`);
     const next = nextCharge(record, today, reviewIndex);
     const lifecycle = resolveLifecycle(record, today, relevantBill(record), next);
@@ -1532,21 +1642,233 @@ function startApp() {
     return link;
   }
 
-  function deckThemePicker(record) {
-    const theme = node("label", "deck-theme-picker", "卡片配色");
-    const select = node("select");
-    select.id = "deck-theme";
-    optionList(select, categories);
-    select.prepend(new Option("随订阅分类", ""));
-    select.value = record.cardTheme || "";
-    select.addEventListener("change", () => {
-      const replacement = { ...record };
-      if (select.value) replacement.cardTheme = select.value;
-      else delete replacement.cardTheme;
-      replaceDeckRecord(record, replacement, "卡片配色已保存。");
-    });
-    theme.append(select);
-    return theme;
+  const imageAdjustments = [
+    ["zoom", "缩放", 1, 3, .01, 1],
+    ["panX", "横向位置", -1, 1, .01, 0],
+    ["panY", "纵向位置", -1, 1, .01, 0],
+    ["rotation", "旋转", -180, 180, 1, 0, "°"],
+    ["brightness", "亮度", -.35, .35, .01, 0],
+    ["contrast", "对比度", .7, 1.4, .01, 1],
+    ["saturation", "饱和度", 0, 1.6, .01, 1],
+    ["blur", "模糊", 0, 12, .1, 0, " px"],
+    ["overlayOpacity", "遮罩强度", 0, .8, .01, .24],
+  ];
+  const appearanceRanges = new Map();
+
+  function initialiseAppearanceFields() {
+    for (const [key, title, min, max, step, fallback, unit = ""] of imageAdjustments) {
+      const field = node("label");
+      const input = node("input");
+      const heading = node("span");
+      const value = node("output");
+      input.id = `appearance-${key}`;
+      input.type = "range";
+      Object.assign(input, { min, max, step, value: fallback });
+      value.htmlFor = input.id;
+      heading.append(node("span", "", title), value);
+      field.append(heading, input);
+      find("appearance-sliders").append(field);
+      appearanceRanges.set(key, { input, value, fallback, unit });
+      input.addEventListener("input", () => {
+        if (!appearanceSession) return;
+        appearanceSession.draft[key] = Number(input.value);
+        value.textContent = `${input.value}${unit}`;
+        updateAppearancePreview();
+      });
+    }
+    const library = window.CardAppearance;
+    if (!library) return;
+    const groups = find("appearance-group");
+    groups.append(new Option("推荐", "recommended"), new Option("全部主题", "all"));
+    for (const group of library.groups) groups.append(new Option(group.name, group.id));
+  }
+
+  function appearanceTitle(appearance, legacyTheme) {
+    const preset = window.CardAppearance?.presets.find(item => item.id === appearance?.preset);
+    if (appearance?.imageData) return "本地封面";
+    if (preset) return preset.name;
+    return legacyTheme ? categories[legacyTheme] : "随默认主题";
+  }
+
+  function updateEditorArtworkLabel() {
+    find("editor-appearance-summary").textContent = appearanceTitle(recordAppearance, originalCardTheme);
+  }
+
+  function editorArtworkRecord() {
+    const value = key => recordInput(key).value;
+    const date = key => {
+      try { return value(key) ? parseDate(value(key)) : null; } catch { return null; }
+    };
+    let amount = editingRecord?.amount || 0;
+    try { amount = readAmount(value("amount")); } catch { /* keep the last usable quote in the preview */ }
+    return {
+      ...editingRecord, id: editingRecord?.id || "preview-new", name: value("name").trim() || "新订阅", amount,
+      currencyCode: /^[A-Za-z]{3}$/.test(value("currencyCode")) ? value("currencyCode").toUpperCase() : "CNY",
+      category: value("category") || "other", cycle: value("cycle") || "monthly", status: value("status") || "active",
+      renewalDate: date("renewalDate") || dateParts(today), trialEndDate: date("trialEndDate"), startsOn: date("startsOn"),
+      appearance: recordAppearance, cardTheme: originalCardTheme,
+    };
+  }
+
+  function openAppearance(record, scope = "card") {
+    if (busy || !window.CardAppearance) return;
+    appearanceSession = { record, scope, draft: { ...record.appearance }, legacyTheme: record.cardTheme };
+    const group = find("appearance-group");
+    group.value = "recommended";
+    find("appearance-custom").hidden = scope === "default";
+    find("appearance-title").textContent = scope === "default" ? "默认卡片主题" : "卡片外观";
+    find("appearance-photo").value = "";
+    formError("appearance-error", "");
+    appearancePreviewEntry = buildDeckCard(record, scope);
+    appearancePreviewEntry.card.classList.add("is-front");
+    find("appearance-preview").replaceChildren(appearancePreviewEntry.card);
+    populateDeckCard(appearancePreviewEntry, record, false);
+    appearanceDialog.showModal();
+    syncAppearanceEditor(true);
+  }
+
+  function renderAppearanceChoices() {
+    const { draft } = appearanceSession;
+    const library = window.CardAppearance;
+    const group = find("appearance-group").value;
+    const featured = ["graphite", "ivory", "alpine", "sunset", "geometry", "titanium", "marble", "ocean", "flow-motion", "stars-motion"];
+    const entries = group === "all" ? library.presets
+      : group === "recommended" ? featured.map(id => library.presets.find(item => item.id === id)).filter(Boolean)
+        : library.presets.filter(item => item.group === group);
+    const choices = [{ id: "", name: appearanceSession.scope === "default" ? "随分类配色" : "随默认主题" }, ...entries];
+    const grid = find("appearance-grid");
+    grid.replaceChildren(...choices.map(preset => {
+      const tile = node("button", "appearance-choice");
+      tile.type = "button";
+      tile.dataset.appearancePreset = preset.id;
+      tile.setAttribute("aria-pressed", String(!draft.imageData && (draft.preset || "") === preset.id && (preset.id !== "" || !appearanceSession.legacyTheme)));
+      const artwork = preset.id && library.thumbnail(preset.id);
+      const display = artwork ? node("img") : node("span", "appearance-swatch");
+      if (artwork) {
+        display.src = artwork;
+        display.alt = "";
+        display.loading = "lazy";
+      }
+      tile.append(display, node("span", "appearance-choice-title", preset.name));
+      tile.addEventListener("click", () => {
+        const textTone = appearanceSession.draft.textTone;
+        appearanceSession.draft = { ...(preset.id ? { preset: preset.id } : {}), ...(textTone ? { textTone } : {}) };
+        appearanceSession.legacyTheme = null;
+        syncAppearanceEditor();
+        if (cardPreferences.cardHaptics && !find("card-haptics-pref").hidden && !subduedCardMotion()) navigator.vibrate?.(7);
+        for (const button of grid.querySelectorAll("button")) {
+          button.setAttribute("aria-pressed", String(button === tile));
+        }
+      });
+      return tile;
+    }));
+  }
+
+  function updateAppearancePreview() {
+    if (!appearanceSession || !appearancePreviewEntry) return;
+    const { draft, legacyTheme, record } = appearanceSession;
+    const entry = appearancePreviewEntry;
+    entry.record = { ...record, appearance: draft, cardTheme: legacyTheme };
+    entry.card.dataset.tone = deckTones[legacyTheme || record.category] || "graphite";
+    updateCardArtwork(entry);
+  }
+
+  function syncAppearanceEditor(rebuildChoices = false) {
+    if (!appearanceSession) return;
+    const { draft } = appearanceSession;
+    const image = Boolean(draft.imageData);
+    find("appearance-image-controls").hidden = !image;
+    find("appearance-remove-image").hidden = !image;
+    find("appearance-mask-control").hidden = !image;
+    find("appearance-text-tone").value = draft.textTone || "auto";
+    find("appearance-overlay").value = draft.overlay || "dark";
+    for (const [key, { input, value, fallback, unit }] of appearanceRanges) {
+      input.value = draft[key] ?? fallback;
+      value.textContent = `${input.value}${unit}`;
+    }
+    if (rebuildChoices) renderAppearanceChoices();
+    else {
+      for (const tile of find("appearance-grid").querySelectorAll(".appearance-choice")) {
+        const id = tile.dataset.appearancePreset;
+        tile.setAttribute("aria-pressed", String(!image && (draft.preset || "") === id && (id !== "" || !appearanceSession.legacyTheme)));
+      }
+    }
+    updateAppearancePreview();
+  }
+
+  function revertCustomImage(remove = false) {
+    if (!appearanceSession) return;
+    for (const [field] of imageAdjustments) delete appearanceSession.draft[field];
+    delete appearanceSession.draft.overlay;
+    if (remove) delete appearanceSession.draft.imageData;
+    syncAppearanceEditor();
+  }
+
+  function onAppearanceImage(event) {
+    const file = event.target.files[0];
+    const session = appearanceSession;
+    event.target.value = "";
+    if (!file || !session) return;
+    if (file.size > 24 * 1024 * 1024) {
+      formError("appearance-error", "请选择 24 MB 以内的图片。");
+      return;
+    }
+    (async () => {
+      appearanceImporting = true;
+      updateControls();
+      formError("appearance-error", "");
+      try {
+        const head = new Uint8Array(await file.slice(0, 24).arrayBuffer());
+        const jpeg = head[0] === 255 && head[1] === 216 && head[2] === 255;
+        const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => head[index] === byte);
+        const heic = String.fromCharCode(...head.slice(4, 8)) === "ftyp" && /^(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)$/.test(String.fromCharCode(...head.slice(8, 12)));
+        if (!jpeg && !png && !heic) throw new Error("请选择 JPEG、PNG 或受支持的 HEIC 图片。");
+        const imageData = await window.CardAppearance.importImage(file);
+        if (appearanceSession !== session) return;
+        revertCustomImage();
+        session.draft.imageData = imageData;
+        syncAppearanceEditor();
+      } catch (error) {
+        if (appearanceSession === session) {
+          const heic = /\.(heic|heif)$/i.test(file.name);
+          formError("appearance-error", heic ? "当前浏览器无法打开此 HEIC 图片。可在照片应用中另存为 JPEG 或 PNG。" : error.message || "无法读取此 JPEG 或 PNG 图片。");
+        }
+      } finally {
+        if (appearanceSession === session) {
+          appearanceImporting = false;
+          updateControls();
+        }
+      }
+    })();
+  }
+
+  function saveAppearance(event) {
+    event.preventDefault();
+    const session = appearanceSession;
+    if (!session || busy || appearanceImporting) return;
+    const appearance = Object.keys(session.draft).length ? { ...session.draft } : null;
+    if (session.scope === "editor") {
+      recordAppearance = appearance;
+      originalCardTheme = session.legacyTheme;
+      updateEditorArtworkLabel();
+      appearanceDialog.close();
+      return;
+    }
+    operation(async () => {
+      if (session.scope === "default") await writeDisplayPreference("cardDefaultPreset", appearance?.preset || "");
+      else {
+        const record = subscriptionByID(session.record.id);
+        if (!record) throw new Error("找不到此订阅，请重新打开卡片。");
+        const updated = { ...record };
+        if (appearance) updated.appearance = appearance;
+        else delete updated.appearance;
+        if (session.legacyTheme) updated.cardTheme = session.legacyTheme;
+        else delete updated.cardTheme;
+        await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.map(item => item.id === updated.id ? updated : item) });
+      }
+      appearanceDialog.close();
+      notify(session.scope === "default" ? "默认卡片主题已保存。" : "卡片外观已保存。");
+    }, error => formError("appearance-error", error));
   }
 
   function recordedTrialCost(record) {
@@ -1586,7 +1908,7 @@ function startApp() {
       }),
       deckAction("deck-archive", record.archived ? "恢复卡片" : "归档卡片", () => archiveDeckCard(record)),
       deckAction("deck-delete", "删除订阅", () => deleteDeckCard(record), "danger"),
-      deckThemePicker(record),
+      deckAction("deck-appearance", "编辑外观", () => openAppearance(record)),
     );
 
     const fields = node("dl", "deck-detail-layout");
@@ -1680,9 +2002,11 @@ function startApp() {
     else if (!hero) deckPreview.replaceChildren();
     deckStage.classList.toggle("has-selection", Boolean(hero));
     deckInspector.hidden = !hero;
+    for (const record of records) updateCardArtwork(deckEntries.get(record.id));
   }
 
   function renderDeck() {
+    if (deckRemoval) return;
     const records = visibleDeckRecords();
     const selected = records.find(record => record.id === selectedDeckCard);
     if (!selected && selectedDeckCard) {
@@ -1692,7 +2016,11 @@ function startApp() {
     }
     paintDeckOrder(records, selected);
     const present = new Set(snapshot.subscriptions.map(record => record.id));
-    for (const id of deckEntries.keys()) if (!present.has(id)) deckEntries.delete(id);
+    for (const [id, entry] of deckEntries) if (!present.has(id)) {
+      artworkVisibility?.unobserve(entry.card);
+      window.CardAppearance?.dispose(entry.card);
+      deckEntries.delete(id);
+    }
     if (!records.length) {
       const empty = storage === "loading" ? emptyPanel("正在读取卡片", "") : searchTerms(deckSearch.value).length
         ? emptyPanel("没有匹配的卡片", "试试其他关键词。")
@@ -1736,7 +2064,8 @@ function startApp() {
   function animateDeck(firstPositions, hero = null, omit = null, duration = wideDeck.matches ? 235 : 420) {
     // Measure the current presentation before canceling old effects. Rapid reversals start there.
     cancelDeckAnimations();
-    if (reduceMotion.matches) return null;
+    if (subduedCardMotion()) return null;
+    duration *= { simple: .77, standard: 1, immersive: 1.12 }[cardPreferences.cardAnimationSpeed] || 1;
     for (const [card, first] of firstPositions) {
       if (!card.isConnected || card === omit || typeof card.animate !== "function") continue;
       const last = card.getBoundingClientRect();
@@ -1766,6 +2095,7 @@ function startApp() {
   }
 
   function selectDeckCard(id, { gesture, focus = false, openMenu = false } = {}) {
+    if (deckRemoval) finishDeckEffect();
     const previous = selectedDeckCard;
     const origin = deckOrigin;
     if (id === previous && !openMenu) return;
@@ -1798,7 +2128,7 @@ function startApp() {
       hero.addEventListener("cancel", settle, { once: true });
     }
     else settle();
-    if (id && id !== previous && !reduceMotion.matches) {
+    if (id && id !== previous && !subduedCardMotion()) {
       deckDetailAnimation = deckDetail.animate([{ opacity: .18, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }],
         { duration: wideDeck.matches ? 240 : 385, easing: "cubic-bezier(.24,.78,.23,1)" });
     }
@@ -1874,7 +2204,7 @@ function startApp() {
   function placeDeckDrag(gesture) {
     const top = gesture.y + window.scrollY - gesture.grabOffset;
     const offset = top - gesture.baseTop;
-    const lift = reduceMotion.matches ? "" : " scale(1.02)";
+    const lift = subduedCardMotion() ? "" : " scale(1.02)";
     gesture.card.style.transform = `translateY(${offset}px)${lift}`;
   }
 
@@ -1883,7 +2213,7 @@ function startApp() {
     if (gesture.mode === "tuck") {
       const down = Math.max(0, distance);
       const progress = Math.min(1, down / 165);
-      if (!reduceMotion.matches) {
+      if (!subduedCardMotion()) {
         gesture.card.style.transform = `translateY(${down}px) scale(${1 - progress * .05})`;
         deckDetail.style.opacity = String(1 - .63 * progress);
       }
@@ -2061,6 +2391,7 @@ function startApp() {
     deckDetailAnimation?.cancel();
     deckStage.dataset.interaction = selectedDeckCard ? "expanded" : "stacked";
     syncInspectorTitle();
+    refreshArtwork();
   });
   find("deck").addEventListener("keydown", event => {
     if (event.defaultPrevented) return;
@@ -2089,26 +2420,134 @@ function startApp() {
     }
   });
 
+  let activeDeckEffect = null;
+
+  function captureCardEffect(record) {
+    const entry = deckEntries.get(record.id);
+    if (!entry?.card.isConnected || find("deck").hidden || !window.CardAppearance || document.hidden) return null;
+    const bounds = entry.card.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || bounds.bottom <= 0 || bounds.top >= innerHeight) return null;
+    try {
+      const texture = window.CardAppearance.snapshot(entry.card);
+      return texture ? { texture, bounds, entry } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function releaseCardSlots(removal) {
+    if (deckRemoval !== removal) return;
+    const first = deckPositions();
+    removal.entry.card.classList.remove("is-removal-source");
+    deckInspector.inert = false;
+    deckRemoval = null;
+    if (!find("deck").hidden) {
+      renderDeck();
+      animateDeck(first, null, null, 230);
+      find("deck-add").focus({ preventScroll: true });
+    }
+  }
+
+  function finishDeckEffect() {
+    activeDeckEffect?.();
+    if (deckRemoval) releaseCardSlots(deckRemoval);
+  }
+
+  function playCardEffect(effect, type, sound = null) {
+    if (!effect || type === "none" || !window.CardShred) {
+      sound?.dispose();
+      return;
+    }
+    finishDeckEffect();
+    const isDeletion = type !== "archive";
+    if (isDeletion) {
+      deckRemoval = effect;
+      effect.entry.card.classList.add("is-removal-source");
+      updateCardArtwork(effect.entry);
+      deckInspector.inert = true;
+    }
+    const stop = window.CardShred.play(effect.texture, effect.bounds, {
+      type, speed: cardPreferences.cardAnimationSpeed, reduced: subduedCardMotion(),
+      onRelease: isDeletion ? () => releaseCardSlots(effect) : undefined,
+      onFinish: () => { if (activeDeckEffect === stop) activeDeckEffect = null; },
+    });
+    if (!stop) {
+      if (isDeletion) releaseCardSlots(effect);
+      sound?.dispose();
+      return;
+    }
+    activeDeckEffect = stop;
+    if (isDeletion && !subduedCardMotion()) {
+      if (cardPreferences.cardHaptics && !find("card-haptics-pref").hidden) navigator.vibrate?.(12);
+      sound?.play();
+    } else sound?.dispose();
+  }
+
+  function hideDeleteUndo() {
+    window.clearTimeout(undoDeleteTimer);
+    find("deck-undo-toast").hidden = true;
+    undoDeletedCard = null;
+  }
+
+  function showDeleteUndo(record) {
+    hideDeleteUndo();
+    undoDeletedCard = record;
+    find("deck-undo-message").textContent = `${record.name} 已移入最近删除。`;
+    find("deck-undo-toast").hidden = false;
+    undoDeleteTimer = window.setTimeout(hideDeleteUndo, 9500);
+  }
+
+  function undoCardDeletion() {
+    const record = undoDeletedCard;
+    if (!record || !etag || storage !== "ready") return;
+    finishDeckEffect();
+    const first = deckPositions();
+    operation(async () => {
+      await acceptLedger(await api("deleted/restore", {
+        method: "POST", headers: { "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ id: record.id }),
+      }));
+      hideDeleteUndo();
+      animateDeck(first, null, null, 230);
+      const card = deckEntries.get(record.id)?.card;
+      if (card?.isConnected && !subduedCardMotion()) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+      notify("订阅已恢复。");
+    }, error => notify(error, true));
+  }
+
   async function archiveDeckCard(record) {
+    const effect = captureCardEffect(record);
+    const first = deckPositions();
     await operation(async () => {
       const replacement = { ...record };
       if (record.archived) delete replacement.archived;
       else replacement.archived = true;
-      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.map(item => item.id === record.id ? replacement : item) });
-      selectedDeckCard = null;
-      notify(record.archived ? "已恢复到卡片。" : "卡片已归档。");
+      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.map(item => item.id === record.id ? replacement : item) }, () => {
+        selectedDeckCard = null;
+      });
+      playCardEffect(effect, "archive");
+      animateDeck(first, null, null, 230);
+      find("deck-status").textContent += record.archived ? " · 已恢复" : " · 已归档";
     }, message => notify(message, true));
     find("deck-archive-toggle").focus({ preventScroll: true });
   }
 
-  async function deleteDeckCard(record) {
-    if (!window.confirm(`删除订阅「${record.name}」？可在数据与备份中恢复，已记录的付款和退款仍会保留。`)) return;
+  async function deleteDeckCard(record, fromEditor = false) {
+    if (busy || !window.confirm(`删除订阅「${record.name}」？实际订阅请通过服务商管理。此卡片可在数据与备份中恢复，付款和退款会保留。`)) return;
+    const effect = cardPreferences.cardDeleteEffect === "none" ? null : captureCardEffect(record);
+    const sound = effect && cardPreferences.cardSounds && !subduedCardMotion() ? window.CardShred?.prepareSound() : null;
     await operation(async () => {
-      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== record.id) });
-      selectedDeckCard = null;
-      notify("订阅已删除。");
-    }, message => notify(message, true));
-    find("deck-add").focus({ preventScroll: true });
+      if (fromEditor) ensureRecordUnchanged();
+      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== record.id) }, () => {
+        if (fromEditor) subscriptionDialog.close();
+        playCardEffect(effect, cardPreferences.cardDeleteEffect, sound);
+      });
+      showDeleteUndo(record);
+      if (!deckRemoval && !find("deck").hidden) find("deck-add").focus({ preventScroll: true });
+    }, message => {
+      sound?.dispose();
+      if (fromEditor) formError("subscription-error", message);
+      else notify(message, true);
+    });
   }
 
   function restorePreviewRows(preview, filename, backup) {
@@ -2683,7 +3122,7 @@ function startApp() {
   }
 
   function editorHasChanges() {
-    return copyDraft || editorValues() !== editorBaseline;
+    return copyDraft || editorValues() !== editorBaseline || JSON.stringify([recordAppearance, originalCardTheme]) !== recordAppearanceBaseline;
   }
 
   function paymentHasChanges() {
@@ -2705,6 +3144,8 @@ function startApp() {
     editingRecord = record;
     originalManagementURL = record?.managementURL ?? null;
     originalCardTheme = record?.cardTheme ?? null;
+    recordAppearance = record?.appearance ? { ...record.appearance } : null;
+    recordAppearanceBaseline = JSON.stringify([recordAppearance, originalCardTheme]);
     copyDraft = false;
     const life = record?.lifecycle || {};
     const values = record ? {
@@ -2736,6 +3177,7 @@ function startApp() {
     formError("subscription-error", "");
     updateManagementLink();
     updateSubscriptionPlan();
+    updateEditorArtworkLabel();
     editorBaseline = editorValues();
     subscriptionDialog.showModal();
   }
@@ -2876,6 +3318,7 @@ function startApp() {
       if (reminder !== "") record.reminderDays = Number(reminder);
       if (editingRecord?.archived) record.archived = true;
       if (originalCardTheme) record.cardTheme = originalCardTheme;
+      if (recordAppearance) record.appearance = recordAppearance;
       const plan = optionalLabel(values.get("planName"), "方案名称");
       const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
       if (plan) record.planName = plan;
@@ -2906,13 +3349,7 @@ function startApp() {
   });
 
   find("delete-subscription").addEventListener("click", () => {
-    if (!editingRecord || !window.confirm(`删除订阅「${editingRecord.name}」？可在数据与备份中恢复，已记录的付款和退款仍会保留。`)) return;
-    operation(async () => {
-      ensureRecordUnchanged();
-      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== editingRecord.id) });
-      subscriptionDialog.close();
-      notify("订阅已删除。");
-    }, message => formError("subscription-error", message));
+    if (editingRecord) void deleteDeckCard(editingRecord, true);
   });
 
   find("copy-subscription").addEventListener("click", () => {
@@ -3262,7 +3699,7 @@ function startApp() {
     const dialog = find(button.dataset.close);
     if (canCloseDialog(dialog)) dialog.close();
   });
-  for (const dialog of [subscriptionDialog, paymentDialog, billingDialog, budgetDialog, restoreDialog, backupPasswordDialog]) dialog.addEventListener("cancel", event => {
+  for (const dialog of [subscriptionDialog, paymentDialog, billingDialog, budgetDialog, restoreDialog, backupPasswordDialog, appearanceDialog]) dialog.addEventListener("cancel", event => {
     if (!canCloseDialog(dialog)) event.preventDefault();
   });
   window.addEventListener("beforeunload", event => {
@@ -3292,6 +3729,59 @@ function startApp() {
   for (const id of ["deck-density", "card-density-preference"]) find(id).addEventListener("change", event => {
     updateDisplayPreference("cardDensity", event.target.value);
   });
+  for (const control of all("[data-appearance-pref]")) control.addEventListener("change", () => {
+    updateDisplayPreference(control.dataset.appearancePref, control.type === "checkbox" ? control.checked : control.value);
+  });
+  find("edit-card-appearance").addEventListener("click", () => openAppearance(editorArtworkRecord(), "editor"));
+  find("default-card-appearance").addEventListener("click", () => openAppearance({
+    id: "preview-default", name: "订阅预览", amount: 20, currencyCode: "CNY", cycle: "monthly", category: "productivity", status: "active",
+    renewalDate: dateParts(Math.min(lastSupportedDay, today + 7)), appearance: { ...(cardPreferences.cardDefaultPreset ? { preset: cardPreferences.cardDefaultPreset } : {}) },
+  }, "default"));
+  find("appearance-group").addEventListener("change", () => { if (appearanceSession) renderAppearanceChoices(); });
+  find("appearance-reset").addEventListener("click", () => {
+    if (!appearanceSession) return;
+    appearanceSession.draft = {};
+    appearanceSession.legacyTheme = null;
+    syncAppearanceEditor();
+  });
+  find("appearance-photo").addEventListener("change", onAppearanceImage);
+  find("appearance-reset-image").addEventListener("click", () => revertCustomImage());
+  find("appearance-remove-image").addEventListener("click", () => revertCustomImage(true));
+  for (const field of all("[data-art-field]")) field.addEventListener("change", () => {
+    if (!appearanceSession) return;
+    if (field.dataset.artField === "textTone" && field.value === "auto") delete appearanceSession.draft.textTone;
+    else appearanceSession.draft[field.dataset.artField] = field.value;
+    updateAppearancePreview();
+  });
+  appearanceForm.addEventListener("submit", saveAppearance);
+  appearanceDialog.addEventListener("close", () => {
+    if (appearancePreviewEntry) {
+      artworkVisibility?.unobserve(appearancePreviewEntry.card);
+      window.CardAppearance?.dispose(appearancePreviewEntry.card);
+    }
+    find("appearance-preview").replaceChildren();
+    appearanceSession = null;
+    appearancePreviewEntry = null;
+    appearanceImporting = false;
+    updateControls();
+  });
+  find("deck-undo-delete").addEventListener("click", undoCardDeletion);
+  find("deck-undo-close").addEventListener("click", hideDeleteUndo);
+  find("card-sounds-pref").hidden = !(window.AudioContext || window.webkitAudioContext);
+  find("card-haptics-pref").hidden = typeof navigator.vibrate !== "function" || !window.matchMedia("(any-pointer: coarse)").matches;
+  navigator.getBattery?.().then(battery => {
+    find("card-low-power-pref").hidden = false;
+    const syncPower = () => {
+      lowBattery = !battery.charging && battery.level <= .2;
+      if (subduedCardMotion()) finishDeckEffect();
+      refreshArtwork();
+    };
+    syncPower();
+    battery.addEventListener("levelchange", syncPower);
+    battery.addEventListener("chargingchange", syncPower);
+  }, () => {});
+  initialiseAppearanceFields();
+  displayCardPreferences();
   find("add-budget").addEventListener("click", () => openBudget());
   find("notice-close").addEventListener("click", () => notify(""));
   for (const button of all("[data-import-backup]")) button.addEventListener("click", () => find("backup-file").click());
@@ -3329,7 +3819,10 @@ function startApp() {
   }
 
   window.setInterval(refreshDate, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDate(); });
+  document.addEventListener("visibilitychange", () => {
+    refreshArtwork();
+    if (!document.hidden) refreshDate();
+  });
   updateControls();
   render();
   Promise.all([refresh(), loadStatus(), loadCurrencies(), loadDisplayPreferences()]);
