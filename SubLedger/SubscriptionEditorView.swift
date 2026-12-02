@@ -69,6 +69,7 @@ struct SubscriptionEditorView: View {
             Form {
                 basicsSection
                 scheduleSection
+                estimateSection
                 trialSection
                 managementSection
 
@@ -195,6 +196,28 @@ struct SubscriptionEditorView: View {
             id: original?.id ?? UUID(), name: "", amount: amount, currencyCode: currencyCode,
             cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate
         )
+    }
+
+    @ViewBuilder
+    private var estimateSection: some View {
+        if status == .active, cycle != .once, let amount = LedgerValidation.parseAmount(amountText),
+           let estimate = LedgerAnalytics.totals(LedgerSnapshot(subscriptions: [schedulePreview(amount: amount)])).first {
+            Section(header: Text("费用估算 · \(currencyCode)"), footer: Text("按所选扣费周期估算。")) {
+                estimateRow("月均费用", amount: estimate.monthly)
+                estimateRow("年均费用", amount: estimate.yearly)
+            }
+        }
+    }
+
+    private func estimateRow(_ label: String, amount: Decimal) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            Text(LedgerFormatting.amount(amount, currencyCode: currencyCode))
+                .font(.body.weight(.medium).monospacedDigit())
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var scheduleFooter: some View {
