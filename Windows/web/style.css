@@ -100,6 +100,8 @@ progress::-moz-progress-bar { background: currentColor; border-radius: 999px; }
 .row:first-child { border-top-left-radius: 1.1rem; border-top-right-radius: 1.1rem; }
 .row:last-child { border-bottom-left-radius: 1.1rem; border-bottom-right-radius: 1.1rem; }
 .row + .row { border-top: 1px solid var(--line); }
+.row-group-title { padding: .65rem 1rem .3rem; font-size: .87rem; color: var(--muted); }
+.row + .row-group-title { border-top: 1px solid var(--line); }
 .row-identity, .row-cost { display: grid; gap: .15rem; min-width: 0; unicode-bidi: isolate; }
 .row-title { font-weight: 675; overflow-wrap: anywhere; }
 .row-meta { font-size: .87rem; color: var(--muted); overflow-wrap: anywhere; }

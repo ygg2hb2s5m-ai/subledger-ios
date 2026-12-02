@@ -640,18 +640,34 @@ function startApp() {
     const category = find("category-filter").value;
     const cycle = find("cycle-filter").value;
     const currency = currencyFilter.value;
+    const sort = find("list-sort").value;
     find("reset-filters").hidden = !status && !category && !cycle && !currency;
 
     const matches = snapshot.subscriptions.filter(record => (!status || status === record.status)
       && (!category || category === record.category) && (!cycle || cycle === record.cycle)
       && (!currency || currency === record.currencyCode)
       && matchesSearch(record, terms));
-    const sorted = matches.map(record => ({ record, date: nextCharge(record, today) }))
-      .sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record));
+    const sorted = matches.map(record => ({ record, date: nextCharge(record, today) })).sort((a, b) => {
+      if (sort === "name") return compareRecords(a.record, b.record);
+      if (sort === "price") {
+        return a.record.currencyCode.localeCompare(b.record.currencyCode) || b.record.amount - a.record.amount
+          || compareRecords(a.record, b.record);
+      }
+      return (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record);
+    });
     find("list-count").textContent = `共 ${sorted.length} 项`;
-    find("subscription-list").replaceChildren(...(sorted.length ? sorted.map(item => row(item.record, item.date))
-      : [snapshot.subscriptions.length ? emptyPanel("没有匹配的订阅", "试试其他关键词或清除筛选条件。")
-        : emptyPanel("还没有订阅", "添加第一个订阅，记录价格和下次扣费日期。")]));
+    const rows = document.createDocumentFragment();
+    let groupCurrency;
+    for (const { record, date } of sorted) {
+      if (sort === "price" && !currency && record.currencyCode !== groupCurrency) {
+        groupCurrency = record.currencyCode;
+        rows.append(node("h2", "row-group-title", groupCurrency));
+      }
+      rows.append(row(record, date));
+    }
+    if (!sorted.length) rows.append(snapshot.subscriptions.length ? emptyPanel("没有匹配的订阅", "试试其他关键词或清除筛选条件。")
+      : emptyPanel("还没有订阅", "添加第一个订阅，记录价格和下次扣费日期。"));
+    find("subscription-list").replaceChildren(rows);
   }
 
   function calendarDateLabel(day) {
@@ -1016,7 +1032,7 @@ function startApp() {
   });
   for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
   for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
-  for (const id of ["search", ...listFilters]) find(id).addEventListener("input", renderSubscriptions);
+  for (const id of ["search", "list-sort", ...listFilters]) find(id).addEventListener("input", renderSubscriptions);
   find("reset-filters").addEventListener("click", () => {
     for (const id of listFilters) find(id).value = "";
     renderSubscriptions();
