@@ -1,0 +1,182 @@
+import Combine
+import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+enum LedgerPlatform {
+    #if os(macOS)
+    static let dayChanged = Notification.Name.NSCalendarDayChanged
+    static let notificationsSettings: URL? = nil
+    #else
+    static let dayChanged = UIApplication.significantTimeChangeNotification
+    static let notificationsSettings = URL(string: UIApplication.openSettingsURLString)
+    #endif
+
+    static var dateChanges: AnyPublisher<Notification, Never> {
+        #if os(macOS)
+        return NotificationCenter.default.publisher(for: dayChanged)
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+            .receive(on: RunLoop.main)
+            .eraseToAnyPublisher()
+        #else
+        return NotificationCenter.default.publisher(for: dayChanged).eraseToAnyPublisher()
+        #endif
+    }
+
+    static func selectionFeedback() {
+        DispatchQueue.main.async {
+            #if os(macOS)
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            #else
+            UISelectionFeedbackGenerator().selectionChanged()
+            #endif
+        }
+    }
+
+    static func announce(_ message: String) {
+        DispatchQueue.main.async {
+            #if os(macOS)
+            guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+            NSAccessibility.post(
+                element: NSApplication.shared,
+                notification: .announcementRequested,
+                userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue]
+            )
+            #else
+            guard UIAccessibility.isVoiceOverRunning else { return }
+            UIAccessibility.post(notification: .announcement, argument: message)
+            #endif
+        }
+    }
+
+    static func moveAccessibilityFocus() {
+        DispatchQueue.main.async {
+            #if os(macOS)
+            guard NSWorkspace.shared.isVoiceOverEnabled, let window = NSApp.keyWindow else { return }
+            NSAccessibility.post(element: window, notification: .layoutChanged)
+            #else
+            guard UIAccessibility.isVoiceOverRunning else { return }
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            #endif
+        }
+    }
+}
+
+struct LedgerSheetNavigation<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        #if os(macOS)
+        NavigationStack { content }
+            .frame(minWidth: 500, minHeight: 500)
+        #else
+        NavigationView { content }
+            .navigationViewStyle(StackNavigationViewStyle())
+        #endif
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func ledgerProtectedEditor(_ protects: Bool, onClose: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        interactiveDismissDisabled(protects)
+            .onExitCommand(perform: onClose)
+        #else
+        background(
+            EditorSwipeGuard(protected: protects)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
+        #endif
+    }
+
+    @ViewBuilder
+    func ledgerInlineTitle() -> some View {
+        #if os(macOS)
+        self
+        #else
+        navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+
+    @ViewBuilder
+    func ledgerGroupedList() -> some View {
+        #if os(macOS)
+        listStyle(InsetListStyle())
+        #else
+        listStyle(InsetGroupedListStyle())
+        #endif
+    }
+
+    @ViewBuilder
+    func ledgerDecimalInput() -> some View {
+        #if os(macOS)
+        self
+        #else
+        keyboardType(.decimalPad)
+        #endif
+    }
+
+    @ViewBuilder
+    func ledgerURLInput() -> some View {
+        #if os(macOS)
+        self
+        #else
+        keyboardType(.URL)
+        #endif
+    }
+
+    @ViewBuilder
+    func ledgerNoCapitalization() -> some View {
+        #if os(macOS)
+        self
+        #else
+        autocapitalization(.none)
+        #endif
+    }
+}
+
+#if DEBUG
+enum LedgerSimulatorSmoke {
+    static let arguments = ProcessInfo.processInfo.arguments
+
+    static var storage: LedgerStorage {
+        if arguments.contains("--verify-smoke"),
+           let path = ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_LEDGER"],
+           path.first == "/" {
+            return LedgerStorage(fileURL: URL(fileURLWithPath: path))
+        }
+        return LedgerStorage()
+    }
+
+    static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil) {
+        guard arguments.contains("--verify-smoke") else { return }
+        let fileURL: URL
+        if let path = ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
+            fileURL = URL(fileURLWithPath: path)
+        } else if let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            fileURL = cache.appendingPathComponent("SubLedger-smoke.json")
+        } else {
+            return
+        }
+        var value = ["route": route]
+        value["presentation"] = presentation
+        value["subscriptionID"] = subscriptionID?.uuidString
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(value).write(to: fileURL, options: .atomic)
+        } catch {
+            NSLog("SubLedger smoke marker failed: %@", error.localizedDescription)
+        }
+    }
+}
+#endif

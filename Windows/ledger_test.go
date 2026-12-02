@@ -107,6 +107,8 @@ func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
 	}
 	first, second := ledger.Subscriptions[0], ledger.Subscriptions[1]
 	first.Archived = true
+	theme := "health"
+	first.CardTheme = &theme
 	ledger.Subscriptions = []Subscription{second, first}
 	backup, err := EncodeBackup(ledger)
 	if err != nil {
@@ -116,12 +118,13 @@ func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(roundTrip, ledger) || bytes.Count(backup, []byte(`"archived": true`)) != 1 {
-		t.Fatalf("expected archive flag and deck order to persist:\n%s", backup)
+	if !reflect.DeepEqual(roundTrip, ledger) || bytes.Count(backup, []byte(`"archived": true`)) != 1 ||
+		bytes.Count(backup, []byte(`"cardTheme": "health"`)) != 1 {
+		t.Fatalf("expected archive flag, theme and deck order to persist:\n%s", backup)
 	}
 	afterForecast, err := EncodeForecastICalendar(roundTrip, day)
 	if err != nil || !bytes.Equal(afterForecast, beforeForecast) {
-		t.Fatalf("archive state must not alter forecast or billing status: %v", err)
+		t.Fatalf("archive state and card theme must not alter forecast or billing status: %v", err)
 	}
 	roundTrip.Subscriptions[1].Archived = false
 	restored, err := EncodeBackup(roundTrip)

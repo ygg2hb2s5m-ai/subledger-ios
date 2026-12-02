@@ -1,6 +1,5 @@
 import Combine
 import SwiftUI
-import UIKit
 
 struct FinanceOverviewView: View {
     let snapshot: LedgerSnapshot
@@ -20,7 +19,7 @@ struct FinanceOverviewView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .onAppear { today = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+        .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
         .onChange(of: scenePhase) { phase in

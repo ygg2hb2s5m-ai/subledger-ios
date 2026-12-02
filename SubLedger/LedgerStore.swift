@@ -53,6 +53,7 @@ final class LedgerStore: ObservableObject {
         if let index = updated.subscriptions.firstIndex(where: { $0.id == subscription.id }) {
             var edited = subscription
             edited.archived = updated.subscriptions[index].archived
+            edited.cardTheme = updated.subscriptions[index].cardTheme
             updated.subscriptions[index] = edited
         } else {
             updated.subscriptions.append(subscription)
@@ -87,6 +88,27 @@ final class LedgerStore: ObservableObject {
         guard updated.subscriptions[index].isArchived != archived else { return }
         updated.subscriptions[index].isArchived = archived
         try apply(updated, updateReminders: false)
+    }
+
+    func setCardTheme(_ id: UUID, _ theme: SubscriptionCategory?) throws {
+        var updated = snapshot
+        guard let index = updated.subscriptions.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        guard updated.subscriptions[index].cardTheme != theme else { return }
+        updated.subscriptions[index].cardTheme = theme
+        try apply(updated, updateReminders: false)
+    }
+
+    func setTrackingPaused(_ id: UUID, _ paused: Bool) throws {
+        guard var subscription = snapshot.subscriptions.first(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        guard subscription.isTrackingPaused != paused else { return }
+        var lifecycle = subscription.lifecycle ?? SubscriptionLifecycle()
+        lifecycle.trackingPaused = paused ? true : nil
+        subscription.lifecycle = lifecycle.isEmpty ? nil : lifecycle
+        try saveLifecycle(subscription, nil)
     }
 
     func savePayment(_ payment: LedgerPayment) throws {

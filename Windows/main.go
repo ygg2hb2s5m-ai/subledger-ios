@@ -29,7 +29,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.6.0"
+var appVersion = "1.7.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -1036,22 +1036,62 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request, filename string
 }
 
 type appPreferences struct {
-	HomeView string `json:"homeView"`
+	HomeView    string `json:"homeView"`
+	CardDensity string `json:"cardDensity"`
 }
 
 const maxPreferencesBytes = 1024
 
-func readPreferences(input io.Reader) (appPreferences, error) {
-	var preferences appPreferences
+type preferenceUpdate struct {
+	HomeView    *string `json:"homeView"`
+	CardDensity *string `json:"cardDensity"`
+}
+
+func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
+	var update preferenceUpdate
 	data, err := io.ReadAll(io.LimitReader(input, maxPreferencesBytes+1))
 	if err != nil {
-		return preferences, err
+		return update, err
 	}
-	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &preferences) != nil ||
-		(preferences.HomeView != "dashboard" && preferences.HomeView != "deck") {
-		return appPreferences{}, errors.New("请选择概览或订阅卡片作为启动页面。")
+	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &update) != nil || (update.HomeView == nil && update.CardDensity == nil) {
+		return preferenceUpdate{}, errors.New("请选择有效的启动或卡片显示设置。")
 	}
-	return preferences, nil
+	if !optionalOption(update.HomeView, "dashboard", "deck") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
+		return preferenceUpdate{}, errors.New("请选择有效的启动页面和卡片密度。")
+	}
+	return update, nil
+}
+
+func (update preferenceUpdate) apply(preferences appPreferences) appPreferences {
+	if update.HomeView != nil {
+		preferences.HomeView = *update.HomeView
+	}
+	if update.CardDensity != nil {
+		preferences.CardDensity = *update.CardDensity
+	}
+	return preferences
+}
+
+func readPreferences(path string) appPreferences {
+	preferences := appPreferences{HomeView: "dashboard", CardDensity: "standard"}
+	file, _, err := openLedgerFile(path)
+	if err != nil {
+		return preferences
+	}
+	defer file.Close()
+	update, err := readPreferenceUpdate(file)
+	if err != nil {
+		return preferences
+	}
+	return update.apply(preferences)
+}
+
+func savePreferences(path string, preferences appPreferences) error {
+	data, err := json.Marshal(preferences)
+	if err != nil {
+		return err
+	}
+	return writeLocalFile(path, data)
 }
 
 func (a *appHandler) preferences(w http.ResponseWriter, r *http.Request) {
@@ -1060,14 +1100,8 @@ func (a *appHandler) preferences(w http.ResponseWriter, r *http.Request) {
 	}
 	path := filepath.Join(a.store.directory, "preferences.json")
 	if r.Method == http.MethodGet {
-		preferences := appPreferences{HomeView: "dashboard"}
 		a.store.mu.RLock()
-		if file, _, err := openLedgerFile(path); err == nil {
-			if saved, err := readPreferences(file); err == nil {
-				preferences = saved
-			}
-			_ = file.Close()
-		}
+		preferences := readPreferences(path)
 		a.store.mu.RUnlock()
 		writeJSON(w, preferences)
 		return
@@ -1077,7 +1111,7 @@ func (a *appHandler) preferences(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "请提供 JSON 数据。")
 		return
 	}
-	preferences, err := readPreferences(http.MaxBytesReader(w, r.Body, maxPreferencesBytes))
+	update, err := readPreferenceUpdate(http.MaxBytesReader(w, r.Body, maxPreferencesBytes))
 	if err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) {
@@ -1087,14 +1121,12 @@ func (a *appHandler) preferences(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	data, err := json.Marshal(preferences)
-	if err == nil {
-		a.store.mu.Lock()
-		err = writeLocalFile(path, data)
-		a.store.mu.Unlock()
-	}
+	a.store.mu.Lock()
+	preferences := update.apply(readPreferences(path))
+	err = savePreferences(path, preferences)
+	a.store.mu.Unlock()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "无法保存启动页面设置。")
+		writeError(w, http.StatusInternalServerError, "无法保存显示设置。")
 		return
 	}
 	writeJSON(w, preferences)

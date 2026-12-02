@@ -38,7 +38,7 @@ struct PaymentHistoryView: View {
     }
 
     var body: some View {
-        NavigationView {
+        LedgerSheetNavigation {
             List {
                 Section(header: Text(selected?.name ?? "全部订阅"), footer: Text("实际支出来自你确认的支付和退款记录。")) {
                     if selected != nil || !snapshot.subscriptions.isEmpty {
@@ -66,16 +66,15 @@ struct PaymentHistoryView: View {
                     }
                 }
             }
-            .listStyle(InsetGroupedListStyle())
+            .ledgerGroupedList()
             .navigationTitle("支付记录")
-            .navigationBarTitleDisplayMode(.inline)
+            .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { presentationMode.wrappedValue.dismiss() }
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .onChange(of: snapshot.payments) { payments = $0 }
     }
 
@@ -191,7 +190,7 @@ private struct PaymentEntryView: View {
                 }
                 paymentDateField
                 TextField("实际金额", text: $amount)
-                    .keyboardType(.decimalPad)
+                    .ledgerDecimalInput()
                     .accessibilityLabel(Text("实际金额"))
                 NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                     HStack {
@@ -219,7 +218,7 @@ private struct PaymentEntryView: View {
             }
         }
         .navigationTitle(payment == nil ? "新增支付记录" : "编辑支付记录")
-        .navigationBarTitleDisplayMode(.inline)
+        .ledgerInlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", action: save)

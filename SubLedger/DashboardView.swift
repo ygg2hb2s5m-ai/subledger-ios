@@ -1,33 +1,57 @@
 import Combine
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 enum LedgerPalette {
+    #if os(macOS)
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let panel = Color(nsColor: .controlBackgroundColor)
+    static let ink = Color(nsColor: .labelColor)
+    static let muted = Color(nsColor: .secondaryLabelColor)
+    static let accent = Color.accentColor
+    static let divider = Color(nsColor: .separatorColor).opacity(0.65)
+    #else
     static let canvas = Color(UIColor.systemGroupedBackground)
     static let panel = Color(UIColor.secondarySystemGroupedBackground)
     static let ink = Color(UIColor.label)
     static let muted = Color(UIColor.secondaryLabel)
     static let accent = Color(UIColor.systemIndigo)
     static let divider = Color(UIColor.separator).opacity(0.48)
+    #endif
     static let accentFill = adaptive(0xEEEFFA, 0x2D2C43)
     static let warning = adaptive(0x9A3B23, 0xFFB49E)
     static let heroBackground = adaptive(0x303358, 0x393B66)
-    static let heroForeground = Color(UIColor(rgb: 0xF7F7FF))
+    static let heroForeground = rgb(0xF7F7FF)
+
+    static func rgb(_ value: UInt32) -> Color {
+        let components = channels(value)
+        return Color(red: Double(components.0), green: Double(components.1), blue: Double(components.2))
+    }
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(UIColor { traits in
-            UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+        #if os(macOS)
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let useDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let (red, green, blue) = channels(useDark ? dark : light)
+            return NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
         })
+        #else
+        Color(UIColor { traits in
+            let (red, green, blue) = channels(traits.userInterfaceStyle == .dark ? dark : light)
+            return UIColor(red: red, green: green, blue: blue, alpha: 1)
+        })
+        #endif
     }
-}
 
-private extension UIColor {
-    convenience init(rgb: UInt32) {
-        self.init(
-            red: CGFloat((rgb >> 16) & 255) / 255,
-            green: CGFloat((rgb >> 8) & 255) / 255,
-            blue: CGFloat(rgb & 255) / 255,
-            alpha: 1
+    private static func channels(_ value: UInt32) -> (CGFloat, CGFloat, CGFloat) {
+        (
+            CGFloat((value >> 16) & 255) / 255,
+            CGFloat((value >> 8) & 255) / 255,
+            CGFloat(value & 255) / 255
         )
     }
 }
@@ -50,7 +74,7 @@ struct DashboardView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .onAppear { today = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+        .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
     }
@@ -163,7 +187,7 @@ struct DashboardView: View {
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(LinearGradient(
-                    gradient: Gradient(colors: [LedgerPalette.heroBackground, Color(UIColor(rgb: 0x24243F))]),
+                    gradient: Gradient(colors: [LedgerPalette.heroBackground, LedgerPalette.rgb(0x24243F)]),
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
@@ -478,7 +502,7 @@ struct SubscriptionListView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .onAppear { today = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+        .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
     }

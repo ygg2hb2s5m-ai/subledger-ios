@@ -259,6 +259,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var paymentMethod: String?
     var autoRenew: Bool?
     var lifecycle: SubscriptionLifecycle?
+    var cardTheme: SubscriptionCategory?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
@@ -322,7 +323,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
-        case planName, paymentMethod, autoRenew, lifecycle
+        case planName, paymentMethod, autoRenew, lifecycle, cardTheme
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
         case start = "startsOn"
@@ -334,7 +335,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         renewalDate: Date = Date(), status: SubscriptionStatus = .active, reminderDays: Int? = 3,
         trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
         planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
-        lifecycle: SubscriptionLifecycle? = nil,
+        lifecycle: SubscriptionLifecycle? = nil, cardTheme: SubscriptionCategory? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -352,6 +353,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.paymentMethod = paymentMethod
         self.autoRenew = autoRenew
         self.lifecycle = lifecycle
+        self.cardTheme = cardTheme
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
         start = startsOn.map { BillingDay($0, calendar: calendar) }
@@ -794,6 +796,7 @@ extension LedgerSnapshot {
     private static func withoutPresentation(_ subscription: Subscription) -> Subscription {
         var entry = subscription
         entry.archived = nil
+        entry.cardTheme = nil
         entry.lifecycle?.trackingPaused = nil
         if entry.lifecycle?.isEmpty == true { entry.lifecycle = nil }
         return entry

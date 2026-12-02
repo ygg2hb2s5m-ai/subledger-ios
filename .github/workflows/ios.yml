@@ -1,4 +1,4 @@
-name: iOS and iPadOS
+name: Apple platforms
 
 on:
   push:
@@ -117,6 +117,8 @@ jobs:
             runner: macos-26-intel
 
     steps:
+      - uses: actions/checkout@v6
+
       - name: Download the simulator app
         uses: actions/download-artifact@v4
         with:
@@ -132,176 +134,39 @@ jobs:
           app="$simulator_dir/SubLedger.app"
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
-          mkdir -p "$screenshots"
 
-          python3 -u - "$app" "$bundle_id" "$DEVICE_FAMILY" "$screenshots" <<'PYTHON'
-          import datetime
-          import json
-          import pathlib
-          import re
-          import subprocess
-          import sys
-          import time
-
-          app, bundle_id, family, screenshots = sys.argv[1:]
-
-          def simctl(*arguments, timeout):
-              return subprocess.run(
-                  ['xcrun', 'simctl', *arguments],
-                  check=True, text=True, capture_output=True, timeout=timeout,
-              ).stdout
-
-          def error_detail(error):
-              output = error.stderr or error.stdout or str(error)
-              if isinstance(output, bytes):
-                  output = output.decode(errors='replace')
-              return output.strip()[-600:]
-
-          def retry(arguments, *, budget, attempt_timeout):
-              deadline = time.monotonic() + budget
-              while True:
-                  try:
-                      remaining = max(1, deadline - time.monotonic())
-                      return simctl(*arguments, timeout=min(attempt_timeout, remaining))
-                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-                      detail = error_detail(error)
-                      remaining = deadline - time.monotonic()
-                      if remaining <= 0:
-                          raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from error
-                      print(f'Retrying {arguments[0]}: {detail}')
-                      time.sleep(min(8, remaining))
-
-          print('Discovering installed iOS simulators')
-          devices = json.loads(simctl('list', '-j', 'devices', 'available', timeout=180))['devices']
-          runtimes = sorted(
-              (runtime for runtime in devices if '.iOS-' in runtime),
-              key=lambda runtime: tuple(map(int, runtime.split('.iOS-')[1].split('-'))),
-              reverse=True,
-          )
-
-          matches = next((
-              available for runtime in runtimes
-              if (available := [device for device in devices[runtime] if device['name'].startswith(family)])
-          ), [])
-          if not matches:
-              raise SystemExit(f'No available {family} simulator')
-          preferred = {'iPhone': r' Pro$', 'iPad': r'13-inch'}[family]
-          selected = next((device for device in matches if re.search(preferred, device['name'])), matches[0])
-          device = selected['udid']
-          print(f"Preparing {selected['name']} ({device})")
-          if selected['state'] == 'Shutdown':
-              simctl('boot', device, timeout=120)
-
-          # System-app migration on hosted runners can outlast the boot status wait.
-          print('Waiting for simulator data migration')
-          try:
-              simctl('bootstatus', device, timeout=300)
-          except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-              print(f'Boot status did not finish. Continuing with an actual app install: {error_detail(error)}')
-
-          print('Installing SubLedger')
-          retry(('install', device, app), budget=420, attempt_timeout=180)
-          print('Preparing the sample subscription cards')
-          container = pathlib.Path(retry(('get_app_container', device, bundle_id, 'data'),
-                                         budget=90, attempt_timeout=45).strip())
-          if not container.is_absolute() or not container.is_dir():
-              raise SystemExit('Simulator did not return an app data container')
-          ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
-          ledger.parent.mkdir(parents=True, exist_ok=True)
-          today = datetime.date.today()
-          month_start = today.replace(day=1)
-          examples = [
-              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', None, '个人版', False),
-              ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, '200 GB', False),
-              ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, '季度课程', False),
-              ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, '专业版', False),
-              ('远岸手账', 9, 'CNY', 'other', 'monthly', None, '标准版', True),
-          ]
-
-          def civil_day(day):
-              return {'year': day.year, 'month': day.month, 'day': day.day}
-
-          subscriptions = []
-          for index, (name, amount, currency, category, cycle, days, plan, archived) in enumerate(examples, 1):
-              record = {
-                  'id': f'00000000-0000-4000-8000-{index:012d}',
-                  'name': name, 'amount': amount, 'currencyCode': currency,
-                  'category': category, 'cycle': cycle, 'status': 'active',
-                  'renewalDate': civil_day(month_start if days is None else today + datetime.timedelta(days=days)),
-                  'startsOn': civil_day(today - datetime.timedelta(days=180)),
-                  'planName': plan, 'paymentMethod': '示例支付方式', 'autoRenew': True,
-                  'managementURL': '', 'notes': '',
-              }
-              if archived:
-                  record['archived'] = True
-              subscriptions.append(record)
-
-          subscriptions[0]['lifecycle'] = {
-              'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
-          }
-          subscriptions[1]['lifecycle'] = {'trackingPaused': True}
-          reviewed = subscriptions[0]
-          reviewed_day = reviewed['renewalDate']
-          billing_reviews = [{
-              'subscriptionID': reviewed['id'], 'date': reviewed_day,
-              'amount': reviewed['amount'], 'currencyCode': reviewed['currencyCode'], 'state': 'refundPending',
-          }]
-          lifecycle_events = [{
-              'id': '00000000-0000-4000-8000-000000000201',
-              'subscriptionID': reviewed['id'], 'subscriptionName': reviewed['name'],
-              'kind': 'reviewed', 'recordedAt': f'{today}T00:00:00Z',
-              'effectiveOn': reviewed_day, 'after': 'refundPending', 'source': 'user',
-          }]
-
-          last_month = month_start - datetime.timedelta(days=1)
-          two_months_ago = last_month.replace(day=1) - datetime.timedelta(days=1)
-          payments = []
-          payment_examples = [(0, month_start, 18, 'paid'), (0, today, 3, 'refund'), (1, month_start, 6.5, 'paid'),
-                              (2, last_month, 58, 'paid'), (0, two_months_ago, 18, 'paid')]
-          for index, (subscription_index, date, amount, kind) in enumerate(payment_examples, 101):
-              subscription = subscriptions[subscription_index]
-              payments.append({
-                  'id': f'00000000-0000-4000-8000-{index:012d}',
-                  'subscriptionID': subscription['id'], 'subscriptionName': subscription['name'],
-                  'date': civil_day(date), 'amount': amount, 'currencyCode': subscription['currencyCode'],
-                  'kind': kind, 'paymentMethod': subscription['paymentMethod'],
-              })
-          payments[0]['billingDate'] = reviewed_day
-          # Each hosted runner installs into a fresh container. Never overwrite a ledger.
-          with ledger.open('x', encoding='utf-8') as fixture:
-              json.dump({'version': 3, 'subscriptions': subscriptions, 'payments': payments,
-                         'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
-                         'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
-
-          def capture(filename, *launch_arguments, launch_budget):
-              print(f'Launching SubLedger for {filename}')
-              launch = retry(('launch', '--terminate-running-process', device, bundle_id, *launch_arguments),
-                             budget=launch_budget, attempt_timeout=120).strip()
-              print(launch)
-              pid = launch.rsplit(': ', 1)[-1]
-              if not pid.isdecimal():
-                  raise SystemExit(f'Could not read the launched app PID: {launch}')
-
-              time.sleep(5)
-              screenshot = pathlib.Path(screenshots, filename)
-              retry(('io', device, 'screenshot', str(screenshot)), budget=90, attempt_timeout=45)
-              processes = retry(('spawn', device, 'launchctl', 'list'), budget=75, attempt_timeout=45)
-              if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
-                  raise SystemExit(f'SubLedger stopped after launch on {selected["name"]}')
-
-              with screenshot.open('rb') as image:
-                  if image.read(8) != b'\x89PNG\r\n\x1a\n':
-                      raise SystemExit(f'Simulator did not produce a PNG screenshot: {screenshot}')
-              print(f'Captured {filename} on {selected["name"]}.')
-
-          capture(f'{family}.png', launch_budget=300)
-          capture(f'{family}-cards.png', '--cards-smoke', launch_budget=120)
-          capture(f'{family}-lifecycle.png', '--lifecycle-smoke', launch_budget=120)
-          PYTHON
+          python3 -u tests/app_smoke.py simulator "$app" "$bundle_id" "$DEVICE_FAMILY" "$screenshots"
 
       - name: Upload simulator screenshots
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: SubLedger-${{ matrix.device }}-screenshot
           path: ${{ runner.temp }}/subledger-screenshots
-          if-no-files-found: error
+          if-no-files-found: warn
+
+  macos:
+    name: Build and launch the native macOS app
+    runs-on: macos-26
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build and verify a native macOS app
+        run: |
+          xcodebuild build \
+            -project SubLedger.xcodeproj -scheme SubLedgerMac -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/SubLedgerMac" \
+            CODE_SIGNING_ALLOWED=NO
+
+          app="$RUNNER_TEMP/SubLedgerMac/Build/Products/Debug/SubLedger.app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          xcrun vtool -show-build "$app/Contents/MacOS/$binary" | tee "$RUNNER_TEMP/subledger-macos-macho.txt"
+          awk '$1 == "platform" { platform = 1; if ($2 != "MACOS") invalid = 1 }
+            $1 == "minos" { minimum = 1; if ($2 != "13.0") invalid = 1 }
+            END { exit (!platform || !minimum || invalid) }' "$RUNNER_TEMP/subledger-macos-macho.txt"
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+
+          python3 -u tests/app_smoke.py macos "$app"

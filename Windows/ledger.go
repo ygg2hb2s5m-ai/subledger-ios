@@ -152,6 +152,7 @@ type Subscription struct {
 	StartsOn      *BillingDay            `json:"startsOn,omitempty"`
 	AutoRenew     *bool                  `json:"autoRenew,omitempty"`
 	Lifecycle     *SubscriptionLifecycle `json:"lifecycle,omitempty"`
+	CardTheme     *string                `json:"cardTheme,omitempty"`
 }
 
 type SubscriptionLifecycle struct {
@@ -392,6 +393,7 @@ func (record Subscription) trackingPaused() bool {
 func (record Subscription) withoutTracking() Subscription {
 	record.ID = strings.ToUpper(record.ID)
 	record.Archived = false
+	record.CardTheme = nil
 	if record.Lifecycle != nil {
 		state := *record.Lifecycle
 		state.TrackingPaused = nil
@@ -1011,6 +1013,9 @@ func (record Subscription) validate() error {
 	}
 	if categoryTitles[record.Category] == "" || cycleTitles[record.Cycle] == "" || statusTitles[record.Status] == "" {
 		return errors.New("订阅分类、扣费周期或状态无效。")
+	}
+	if record.CardTheme != nil && categoryTitles[*record.CardTheme] == "" {
+		return errors.New("请选择有效的卡片主题。")
 	}
 	if !record.RenewalDate.valid() || (record.TrialEndDate != nil && !record.TrialEndDate.valid()) {
 		return errors.New("请填写有效的扣费日期和试用结束日期。")

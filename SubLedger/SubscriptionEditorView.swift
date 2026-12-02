@@ -1,5 +1,7 @@
 import SwiftUI
+#if !os(macOS)
 import UIKit
+#endif
 
 struct SubscriptionEditorView: View {
     @Environment(\.presentationMode) private var presentationMode
@@ -32,6 +34,7 @@ struct SubscriptionEditorView: View {
 
     init(
         subscription: Subscription? = nil,
+        startsAsCopy: Bool = false,
         initialRenewalDate: Date? = nil,
         existingSubscriptions: [Subscription],
         onSave: @escaping (Subscription) throws -> Void,
@@ -66,6 +69,7 @@ struct SubscriptionEditorView: View {
         _autoRenew = State(initialValue: initial.autoRenew)
         _managementURL = State(initialValue: initial.managementURL)
         _notes = State(initialValue: initial.notes)
+        _isCopying = State(initialValue: startsAsCopy)
     }
 
     private var subscriptionID: Subscription.ID? { isCopying ? nil : original?.id }
@@ -96,7 +100,7 @@ struct SubscriptionEditorView: View {
     }
 
     var body: some View {
-        NavigationView {
+        LedgerSheetNavigation {
             ScrollViewReader { proxy in
                 Form {
                     basicsSection
@@ -122,7 +126,7 @@ struct SubscriptionEditorView: View {
                     }
                 }
                 .navigationTitle(editorTitle)
-                .navigationBarTitleDisplayMode(.inline)
+                .ledgerInlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(isCopying ? "取消" : "关闭", action: requestDismiss)
@@ -135,13 +139,7 @@ struct SubscriptionEditorView: View {
                 .alert(item: $activeAlert, content: alert(for:))
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        .background(
-            EditorSwipeGuard(protected: hasUnsavedChanges)
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
+        .ledgerProtectedEditor(hasUnsavedChanges, onClose: requestDismiss)
     }
 
     private var basicsSection: some View {
@@ -171,7 +169,7 @@ struct SubscriptionEditorView: View {
                 Text("金额")
                     .accessibilityHidden(true)
                 TextField(LedgerAmountInput.format(0), text: $amountText)
-                    .keyboardType(.decimalPad)
+                    .ledgerDecimalInput()
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(Text("金额"))
             }
@@ -377,8 +375,8 @@ struct SubscriptionEditorView: View {
     private var managementSection: some View {
         Section(header: Text("商家管理")) {
             TextField("商家管理链接（选填）", text: $managementURL)
-                .keyboardType(.URL)
-                .autocapitalization(.none)
+                .ledgerURLInput()
+                .ledgerNoCapitalization()
                 .disableAutocorrection(true)
                 .accessibilityLabel(Text("商家管理链接"))
                 .id(EditorField.link)
@@ -463,7 +461,8 @@ struct SubscriptionEditorView: View {
             paymentMethod: optionalText(paymentMethod),
             startsOn: startsOn,
             autoRenew: autoRenew,
-            lifecycle: savedLifecycle
+            lifecycle: savedLifecycle,
+            cardTheme: original?.cardTheme
         )
 
         do {
@@ -560,6 +559,7 @@ struct SubscriptionEditorView: View {
     }
 }
 
+#if !os(macOS)
 struct EditorSwipeGuard: UIViewControllerRepresentable {
     let protected: Bool
 
@@ -612,6 +612,7 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
         }
     }
 }
+#endif
 
 private enum SubscriptionPreset: String, CaseIterable, Identifiable {
     case tencentVideo = "腾讯视频"
@@ -675,7 +676,7 @@ private struct SubscriptionPresetPicker: View {
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
                 TextField("搜索服务或分类", text: $query)
-                    .autocapitalization(.none)
+                    .ledgerNoCapitalization()
                     .disableAutocorrection(true)
             }
 
@@ -700,9 +701,9 @@ private struct SubscriptionPresetPicker: View {
                 }
             }
         }
-        .listStyle(InsetGroupedListStyle())
+        .ledgerGroupedList()
         .navigationTitle("常用服务")
-        .navigationBarTitleDisplayMode(.inline)
+        .ledgerInlineTitle()
     }
 }
 
@@ -744,7 +745,7 @@ struct SubscriptionCurrencyPicker: View {
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
                 TextField("搜索货币或货币代码", text: $query)
-                    .autocapitalization(.none)
+                    .ledgerNoCapitalization()
                     .disableAutocorrection(true)
             }
 
@@ -762,9 +763,9 @@ struct SubscriptionCurrencyPicker: View {
                 ForEach(matchingCodes, id: \.self, content: row(for:))
             }
         }
-        .listStyle(InsetGroupedListStyle())
+        .ledgerGroupedList()
         .navigationTitle("选择货币")
-        .navigationBarTitleDisplayMode(.inline)
+        .ledgerInlineTitle()
     }
 
     private func name(for code: String) -> String {

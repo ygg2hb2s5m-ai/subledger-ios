@@ -46,7 +46,7 @@ struct LifecycleManagementView: View {
     private var hasChanges: Bool { updated != subscription || !reason.isEmpty }
 
     var body: some View {
-        NavigationView {
+        LedgerSheetNavigation {
             Form {
                 if let billingDate = billingDate { focusedReviewSection(billingDate) }
                 Section(header: Text(subscription.name), footer: Text("服务商的设置或权益变化可通过管理页面核实。")) {
@@ -73,13 +73,10 @@ struct LifecycleManagementView: View {
                 timelineSection
             }
             .navigationTitle("订阅生命周期")
-            .navigationBarTitleDisplayMode(.inline)
+            .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") {
-                        if hasChanges { alert = .discard }
-                        else { presentationMode.wrappedValue.dismiss() }
-                    }
+                    Button("关闭", action: requestDismiss)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存", action: requestSave).disabled(updated == subscription)
@@ -87,14 +84,13 @@ struct LifecycleManagementView: View {
             }
             .alert(item: $alert, content: makeAlert)
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        .background(
-            EditorSwipeGuard(protected: hasChanges)
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        )
+        .ledgerProtectedEditor(hasChanges, onClose: requestDismiss)
         .onChange(of: snapshot.billingReviews) { reviews = $0 }
+    }
+
+    private func requestDismiss() {
+        if hasChanges { alert = .discard }
+        else { presentationMode.wrappedValue.dismiss() }
     }
 
     @ViewBuilder
@@ -382,7 +378,7 @@ private struct LifecycleReviewEditor: View {
                         Text(value.title).tag(value)
                     }
                 }
-                TextField("账单报价", text: $amount).keyboardType(.decimalPad)
+                TextField("账单报价", text: $amount).ledgerDecimalInput()
                 NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                     HStack {
                         Text("货币")
@@ -406,7 +402,7 @@ private struct LifecycleReviewEditor: View {
             }
         }
         .navigationTitle(review == nil ? "新增账单核对" : "编辑账单核对")
-        .navigationBarTitleDisplayMode(.inline)
+        .ledgerInlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("保存", action: save) }
         }

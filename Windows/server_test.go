@@ -162,11 +162,17 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 	handler := testHandler(directory, func() {})
 	initial := performRequest(handler, "GET", "api/ledger", "", "")
 	backup := performRequest(handler, "GET", "api/backup", "", "")
-	if get := performRequest(handler, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"dashboard"}` {
+	if get := performRequest(handler, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"dashboard","cardDensity":"standard"}` {
 		t.Fatalf("default home view was not the dashboard: %d %s", get.Code, get.Body)
 	}
 	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); saved.Code != 200 {
 		t.Fatalf("could not save the chosen home: %d %s", saved.Code, saved.Body)
+	}
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"cardDensity":"spacious"}`); saved.Code != 200 || strings.TrimSpace(saved.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
+		t.Fatalf("could not save density without changing the chosen home: %d %s", saved.Code, saved.Body)
+	}
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); saved.Code != 200 || strings.TrimSpace(saved.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
+		t.Fatalf("legacy home change erased density: %d %s", saved.Code, saved.Body)
 	}
 	if invalid := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"calendar"}`); invalid.Code != 400 {
 		t.Fatalf("unexpected home view was accepted: %d %s", invalid.Code, invalid.Body)
@@ -178,7 +184,7 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 		t.Fatal("the default view affected the contents of the ledger backup")
 	}
 	restarted := testHandler(directory, func() {})
-	if get := performRequest(restarted, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"deck"}` {
+	if get := performRequest(restarted, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"deck","cardDensity":"spacious"}` {
 		t.Fatalf("chosen home view did not survive a process restart: %d %s", get.Code, get.Body)
 	}
 }

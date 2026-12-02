@@ -1,6 +1,5 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import UIKit
 import UserNotifications
 
 struct SettingsView: View {
@@ -8,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
     @AppStorage("launchesOnCards") private var launchesOnCards = false
+    @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
     @AppStorage("privateReminders") private var privateReminders = false
     @State private var showPrivacy = false
     @State private var showImporter = false
@@ -89,6 +89,21 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
+                Divider().padding(.leading, 14)
+                HStack {
+                    Text("订阅卡片密度")
+                        .font(.body.weight(.medium))
+                    Spacer()
+                    Picker("订阅卡片密度", selection: $cardDensity) {
+                        ForEach(DeckDensity.allCases) { density in
+                            Text(density.title).tag(density.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(MenuPickerStyle())
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
             }
         }
     }
@@ -101,7 +116,7 @@ struct SettingsView: View {
                     SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
                 }
                 .buttonStyle(PlainButtonStyle())
-                .disabled(store.requestingNotifications)
+                .disabled(store.requestingNotifications || notificationsManagedInSystem)
                 Divider().padding(.leading, 14)
                 Toggle("隐藏通知详情", isOn: $privateReminders)
                     .padding(.horizontal, 14)
@@ -109,6 +124,9 @@ struct SettingsView: View {
                     .onChange(of: privateReminders) { _ in store.refreshNotifications() }
             }
             footnote("提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。")
+            if notificationsManagedInSystem {
+                footnote("可在 Mac 的「系统设置 > 通知」中管理订阅账本的通知权限。")
+            }
         }
     }
 
@@ -269,11 +287,16 @@ struct SettingsView: View {
         return status == .denied ? "已关闭" : "未授权"
     }
 
+    private var notificationsManagedInSystem: Bool {
+        guard let status = store.authorizationStatus else { return false }
+        return status != .notDetermined && LedgerPlatform.notificationsSettings == nil
+    }
+
     private func manageNotifications() {
         if let status = store.authorizationStatus, status != .notDetermined,
-           let url = URL(string: UIApplication.openSettingsURLString) {
+           let url = LedgerPlatform.notificationsSettings {
             openURL(url)
-        } else {
+        } else if store.authorizationStatus == nil || store.authorizationStatus == .notDetermined {
             store.requestNotificationAccess()
         }
     }
@@ -406,7 +429,7 @@ private struct BackupPreviewView: View {
     let replace: () throws -> Void
 
     var body: some View {
-        NavigationView {
+        LedgerSheetNavigation {
             Form {
                 Section(header: Text("本机账本")) {
                     if let current = preview.current {
@@ -424,7 +447,7 @@ private struct BackupPreviewView: View {
                 }
             }
             .navigationTitle("导入预览")
-            .navigationBarTitleDisplayMode(.inline)
+            .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { presentationMode.wrappedValue.dismiss() }
@@ -434,7 +457,6 @@ private struct BackupPreviewView: View {
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     private func details(_ snapshot: LedgerSnapshot) -> some View {
@@ -515,7 +537,7 @@ struct BudgetEditorView: View {
     }
 
     var body: some View {
-        NavigationView {
+        LedgerSheetNavigation {
             Form {
                 Section(header: Text("每月支出上限"), footer: Text("留空并保存可移除该币种的预算。")) {
                     NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
@@ -526,7 +548,7 @@ struct BudgetEditorView: View {
                         }
                     }
                     TextField("金额", text: $amountText)
-                        .keyboardType(.decimalPad)
+                        .ledgerDecimalInput()
                         .accessibilityLabel(Text("预算金额"))
                 }
                 if let error = error {
@@ -534,7 +556,7 @@ struct BudgetEditorView: View {
                 }
             }
             .navigationTitle("每月预算")
-            .navigationBarTitleDisplayMode(.inline)
+            .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { presentationMode.wrappedValue.dismiss() }
@@ -548,7 +570,6 @@ struct BudgetEditorView: View {
                 error = nil
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     private func save() {

@@ -33,7 +33,14 @@
           <div class="deck-actions">
             <button id="deck-search-toggle" class="secondary" type="button" aria-controls="deck-search-row" aria-expanded="false">搜索</button>
             <button id="deck-archive-toggle" class="secondary" type="button" aria-pressed="false">归档</button>
-            <button class="text-button" type="button" data-view="subscriptions">筛选列表</button>
+            <details class="deck-view-menu">
+              <summary class="secondary">显示</summary>
+              <div class="deck-view-options">
+                <label>排序<select id="deck-sort"><option value="custom">自定义</option><option value="renewal">预计扣费日期</option><option value="name">名称</option></select></label>
+                <label>卡片密度<select id="deck-density"><option value="compact">紧凑</option><option value="standard" selected>标准</option><option value="spacious">舒展</option></select></label>
+                <button class="text-button" type="button" data-view="subscriptions">筛选列表</button>
+              </div>
+            </details>
             <button id="deck-add" class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
           </div>
         </header>
@@ -42,10 +49,17 @@
           <input id="deck-search-field" type="search" autocomplete="off" placeholder="搜索名称、备注、分类等">
         </div>
         <p id="deck-status" class="muted" aria-live="polite"></p>
-        <p id="deck-keyboard" class="visually-hidden">卡片可按上下方向键调整顺序。长按卡片的拖动按钮可以拖动排序。</p>
-        <div class="deck-stage">
+        <p id="deck-keyboard" class="visually-hidden">在自定义排序下可拖动卡片手柄，或在手柄上按上下方向键调整顺序。卡片支持按 Shift+F10 打开更多操作。</p>
+        <div id="deck-stage" class="deck-stage">
           <div id="deck-cards" class="deck-cards" role="group" aria-label="订阅卡片列表" aria-describedby="deck-keyboard"></div>
-          <section id="deck-detail" class="deck-detail" aria-label="选中的订阅"></section>
+          <aside id="deck-inspector" class="deck-inspector" aria-label="订阅详情" hidden>
+            <div id="deck-inspector-bar" class="deck-inspector-bar">
+              <button id="deck-close" class="text-button" type="button">‹ 返回卡片</button>
+              <span id="deck-inspector-summary" class="deck-inspector-summary" aria-hidden="true"></span>
+            </div>
+            <div id="deck-preview" class="deck-preview"></div>
+            <section id="deck-detail" class="deck-detail" aria-label="选中的订阅"></section>
+          </aside>
         </div>
       </section>
 
@@ -202,6 +216,7 @@
           <section class="panel" aria-labelledby="home-preference-title">
             <h2 id="home-preference-title">启动与显示</h2>
             <label>打开后显示<select id="home-preference"><option value="dashboard">总览</option><option value="deck">卡片</option></select></label>
+            <label>卡片显示密度<select id="card-density-preference"><option value="compact">紧凑</option><option value="standard" selected>标准</option><option value="spacious">舒展</option></select></label>
           </section>
           <section class="panel" aria-labelledby="settings-budget-title">
             <div class="section-header compact"><h2 id="settings-budget-title">每月预算</h2><button id="add-budget" class="text-button" type="button" data-needs-ledger>添加预算</button></div>

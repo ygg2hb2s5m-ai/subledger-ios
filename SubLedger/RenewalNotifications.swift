@@ -66,7 +66,11 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func canDeliver(_ status: UNAuthorizationStatus) -> Bool {
+        #if os(macOS)
+        return status == .authorized || status == .provisional
+        #else
         status == .authorized || status == .provisional || status == .ephemeral
+        #endif
     }
 
     static func preferredReminderDate(for date: Date, lead: Int, calendar: Calendar) -> Date? {

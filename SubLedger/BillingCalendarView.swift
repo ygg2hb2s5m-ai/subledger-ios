@@ -1,6 +1,5 @@
 import Combine
 import SwiftUI
-import UIKit
 
 struct BillingCalendarView: View {
     let snapshot: LedgerSnapshot
@@ -26,7 +25,7 @@ struct BillingCalendarView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .onAppear { today = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+        .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
         .onChange(of: scenePhase) { phase in
@@ -187,13 +186,13 @@ struct BillingCalendarView: View {
         let first = calendar.date(from: DateComponents(era: 1, year: 1, month: 1, day: 1)) ?? .distantPast
         let last = calendar.date(from: DateComponents(era: 1, year: 9999, month: 12, day: 31, hour: 23, minute: 59)) ?? .distantFuture
 
-        return NavigationView {
+        return LedgerSheetNavigation {
             Form {
                 DatePicker("日期", selection: $jumpDate, in: first...last, displayedComponents: .date)
                     .datePickerStyle(CompactDatePickerStyle())
             }
             .navigationTitle("跳到日期")
-            .navigationBarTitleDisplayMode(.inline)
+            .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { isChoosingDate = false }
@@ -206,7 +205,6 @@ struct BillingCalendarView: View {
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .environment(\.calendar, calendar)
         .environment(\.locale, Locale(identifier: "zh_Hans"))
     }

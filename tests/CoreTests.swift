@@ -523,6 +523,15 @@ struct CoreTests {
         snapshot.appendLifecycleEvents(from: before, on: retry)
         try expect(snapshot.lifecycleEvents.dropFirst(before.lifecycleEvents.count).map(\.kind) == [.archived, .tracking],
                    "Presentation and tracking changes each append their own event")
+        let beforeTheme = snapshot
+        snapshot.subscriptions[0].cardTheme = .productivity
+        snapshot.appendLifecycleEvents(from: beforeTheme, on: retry)
+        try expect(snapshot.lifecycleEvents == beforeTheme.lifecycleEvents &&
+                   snapshot.subscriptions[0].category == record.category &&
+                   LedgerAnalytics.upcoming(snapshot, on: due, calendar: utc).first?.date == next,
+                   "Card theme is independent from the category, financial rules and audit timeline")
+        let themedBackup = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(snapshot))
+        try expect(themedBackup == snapshot, "V3 retains a card theme when selected")
         let beforeRemoval = snapshot
         snapshot.subscriptions.removeAll()
         snapshot.appendLifecycleEvents(from: beforeRemoval, on: next)

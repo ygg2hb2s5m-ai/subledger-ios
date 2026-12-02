@@ -1,0 +1,284 @@
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import struct
+import subprocess
+import tempfile
+import time
+
+
+MARKER_NAME = 'SubLedger-smoke.json'
+
+
+def seed_ledger(ledger):
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    today = datetime.date.today()
+    month_start = today.replace(day=1)
+    examples = [
+        ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', None, '个人版', False),
+        ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, '200 GB', False),
+        ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, '季度课程', False),
+        ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, '专业版', False),
+        ('远岸手账', 9, 'CNY', 'other', 'monthly', None, '标准版', True),
+    ]
+
+    def civil_day(day):
+        return {'year': day.year, 'month': day.month, 'day': day.day}
+
+    subscriptions = []
+    for index, (name, amount, currency, category, cycle, days, plan, archived) in enumerate(examples, 1):
+        record = {
+            'id': f'00000000-0000-4000-8000-{index:012d}',
+            'name': name, 'amount': amount, 'currencyCode': currency,
+            'category': category, 'cycle': cycle, 'status': 'active',
+            'renewalDate': civil_day(month_start if days is None else today + datetime.timedelta(days=days)),
+            'startsOn': civil_day(today - datetime.timedelta(days=180)),
+            'planName': plan, 'paymentMethod': '示例支付方式', 'autoRenew': True,
+            'managementURL': '', 'notes': '',
+        }
+        if archived:
+            record['archived'] = True
+        subscriptions.append(record)
+
+    subscriptions[0]['lifecycle'] = {
+        'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
+    }
+    subscriptions[1]['lifecycle'] = {'trackingPaused': True}
+    reviewed = subscriptions[0]
+    reviewed_day = reviewed['renewalDate']
+    billing_reviews = [{
+        'subscriptionID': reviewed['id'], 'date': reviewed_day,
+        'amount': reviewed['amount'], 'currencyCode': reviewed['currencyCode'], 'state': 'refundPending',
+    }]
+    lifecycle_events = [{
+        'id': '00000000-0000-4000-8000-000000000201',
+        'subscriptionID': reviewed['id'], 'subscriptionName': reviewed['name'],
+        'kind': 'reviewed', 'recordedAt': f'{today}T00:00:00Z',
+        'effectiveOn': reviewed_day, 'after': 'refundPending', 'source': 'user',
+    }]
+
+    last_month = month_start - datetime.timedelta(days=1)
+    two_months_ago = last_month.replace(day=1) - datetime.timedelta(days=1)
+    payments = []
+    payment_examples = [(0, month_start, 18, 'paid'), (0, today, 3, 'refund'), (1, month_start, 6.5, 'paid'),
+                        (2, last_month, 58, 'paid'), (0, two_months_ago, 18, 'paid')]
+    for index, (subscription_index, date, amount, kind) in enumerate(payment_examples, 101):
+        subscription = subscriptions[subscription_index]
+        payments.append({
+            'id': f'00000000-0000-4000-8000-{index:012d}',
+            'subscriptionID': subscription['id'], 'subscriptionName': subscription['name'],
+            'date': civil_day(date), 'amount': amount, 'currencyCode': subscription['currencyCode'],
+            'kind': kind, 'paymentMethod': subscription['paymentMethod'],
+        })
+    payments[0]['billingDate'] = reviewed_day
+    # Only seed fresh simulator containers and temporary macOS ledgers.
+    with ledger.open('x', encoding='utf-8') as fixture:
+        json.dump({'version': 3, 'subscriptions': subscriptions, 'payments': payments,
+                   'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
+                   'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
+    return reviewed['id']
+
+
+def simctl(*arguments, timeout):
+    return subprocess.run(
+        ['xcrun', 'simctl', *arguments], check=True, text=True, capture_output=True, timeout=timeout,
+    ).stdout
+
+
+def error_detail(error):
+    output = error.stderr or error.stdout or str(error)
+    if isinstance(output, bytes):
+        output = output.decode(errors='replace')
+    return output.strip()[-600:]
+
+
+def retry_simctl(*arguments, budget, attempt_timeout):
+    deadline = time.monotonic() + budget
+    while True:
+        try:
+            remaining = max(1, deadline - time.monotonic())
+            return simctl(*arguments, timeout=min(attempt_timeout, remaining))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            detail = error_detail(error)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from error
+            print(f'Retrying {arguments[0]}: {detail}')
+            time.sleep(min(8, remaining))
+
+
+def select_device(family):
+    devices = json.loads(simctl('list', '-j', 'devices', 'available', timeout=180))['devices']
+    runtimes = sorted(
+        (runtime for runtime in devices if '.iOS-' in runtime),
+        key=lambda runtime: tuple(map(int, runtime.split('.iOS-')[1].split('-'))),
+        reverse=True,
+    )
+    for runtime in runtimes:
+        candidates = [device for device in devices[runtime] if device['name'].startswith(family)]
+        if family == 'iPhone' and candidates:
+            return next((device for device in candidates if re.search(r' Pro$', device['name'])), candidates[0])
+        wide_ipad = next((device for device in candidates if '13-inch' in device['name']), None)
+        if wide_ipad:
+            return wide_ipad
+    raise RuntimeError(f'No available {"13-inch iPad" if family == "iPad" else family} simulator')
+
+
+def read_marker(marker):
+    try:
+        return json.loads(marker.read_text(encoding='utf-8'))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def route_matches(actual, expected):
+    return isinstance(actual, dict) and all(actual.get(key) == value for key, value in expected.items())
+
+
+def wait_for_route(marker, expected, *, process=None, timeout=60):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        actual = read_marker(marker)
+        if process is not None and process.poll() is not None:
+            raise RuntimeError(f'SubLedger exited with status {process.returncode} before presenting {expected}')
+        if route_matches(actual, expected):
+            print(f'Verified view {actual}')
+            return
+        time.sleep(0.25)
+    raise RuntimeError(f'Expected view {expected}, received {read_marker(marker)}')
+
+
+def smoke_routes(subscription_id, detail_presentation):
+    return [
+        ('', [], {'route': 'finance'}),
+        ('-cards', ['--cards-smoke'], {'route': 'deck', 'presentation': detail_presentation}),
+        ('-detail', ['--detail-smoke'], {
+            'route': 'detail', 'presentation': detail_presentation, 'subscriptionID': subscription_id,
+        }),
+        ('-lifecycle', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
+    ]
+
+
+def validate_png(screenshot):
+    with screenshot.open('rb') as image:
+        header = image.read(24)
+    if len(header) != 24 or header[:8] != b'\x89PNG\r\n\x1a\n' or header[12:16] != b'IHDR':
+        raise RuntimeError(f'Simulator did not produce a PNG screenshot: {screenshot}')
+    width, height = struct.unpack('>II', header[16:24])
+    if min(width, height) < 400:
+        raise RuntimeError(f'Simulator screenshot has unexpected dimensions: {width} × {height}')
+
+
+def simulator_smoke(app, bundle_id, family, screenshots):
+    selected = select_device(family)
+    device = selected['udid']
+    print(f'Preparing {selected["name"]} ({device})')
+    if selected['state'] == 'Shutdown':
+        simctl('boot', device, timeout=120)
+
+    # System-app migration on hosted runners can outlast the boot status wait.
+    try:
+        simctl('bootstatus', device, timeout=300)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f'Boot status did not finish. Continuing with an actual app install: {error_detail(error)}')
+
+    retry_simctl('install', device, str(app), budget=420, attempt_timeout=180)
+    container = Path(retry_simctl('get_app_container', device, bundle_id, 'data',
+                                 budget=90, attempt_timeout=45).strip())
+    if not container.is_absolute() or not container.is_dir():
+        raise RuntimeError('Simulator did not return an app data container')
+    subscription_id = seed_ledger(container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json')
+    marker = container / 'Library' / 'Caches' / MARKER_NAME
+    screenshots.mkdir(parents=True, exist_ok=True)
+
+    presentation = 'fullScreen' if family == 'iPhone' else 'inspector'
+    for suffix, arguments, expected in smoke_routes(subscription_id, presentation):
+        marker.unlink(missing_ok=True)
+        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]}')
+        launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
+                              *arguments, budget=120 if suffix else 300, attempt_timeout=120).strip()
+        print(launch)
+        pid = launch.rsplit(': ', 1)[-1]
+        if not pid.isdecimal():
+            raise RuntimeError(f'Could not read the launched app PID: {launch}')
+
+        screenshot = screenshots / f'{family}{suffix}.png'
+        try:
+            wait_for_route(marker, expected)
+        except RuntimeError:
+            # Preserve the wrong screen for diagnosis without concealing the failed route check.
+            try:
+                simctl('io', device, 'screenshot', str(screenshot.with_stem(screenshot.stem + '-failure')), timeout=45)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                print(f'Could not capture failed route: {error_detail(error)}')
+            raise
+
+        # Let the native presentation animation finish after the destination appeared.
+        time.sleep(1)
+        retry_simctl('io', device, 'screenshot', str(screenshot), budget=90, attempt_timeout=45)
+        processes = retry_simctl('spawn', device, 'launchctl', 'list', budget=75, attempt_timeout=45)
+        if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
+            raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
+        if not route_matches(read_marker(marker), expected):
+            raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
+        validate_png(screenshot)
+        print(f'Captured {screenshot.name} on {selected["name"]}')
+
+
+def macos_smoke(app):
+    with (app / 'Contents' / 'Info.plist').open('rb') as info:
+        metadata = plistlib.load(info)
+    if 'MacOSX' not in metadata.get('CFBundleSupportedPlatforms', []):
+        raise RuntimeError('SubLedger did not build as a native macOS application')
+    executable = app / 'Contents' / 'MacOS' / metadata['CFBundleExecutable']
+
+    with tempfile.TemporaryDirectory(prefix='subledger-macos-smoke-') as temp:
+        scratch = Path(temp)
+        ledger = scratch / 'ledger.json'
+        marker = scratch / MARKER_NAME
+        subscription_id = seed_ledger(ledger)
+        environment = dict(os.environ, SUBLEDGER_SMOKE_MARKER=str(marker), SUBLEDGER_SMOKE_LEDGER=str(ledger))
+        for _, arguments, expected in smoke_routes(subscription_id, 'inspector'):
+            marker.unlink(missing_ok=True)
+            print(f'Launching SubLedger on macOS for {expected["route"]}')
+            with (scratch / 'app.log').open('w+', encoding='utf-8') as log:
+                with subprocess.Popen([str(executable), '--verify-smoke', *arguments],
+                                      env=environment, stdout=log, stderr=subprocess.STDOUT) as process:
+                    try:
+                        wait_for_route(marker, expected, process=process)
+                    except RuntimeError:
+                        log.seek(0)
+                        print(log.read()[-4000:])
+                        raise
+                    finally:
+                        if process.poll() is None:
+                            process.terminate()
+                            try:
+                                process.wait(timeout=10)
+                            except subprocess.TimeoutExpired:
+                                process.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Verify live SubLedger app routes.')
+    platform = parser.add_subparsers(dest='platform', required=True)
+    simulator = platform.add_parser('simulator')
+    simulator.add_argument('app', type=Path)
+    simulator.add_argument('bundle_id')
+    simulator.add_argument('family', choices=('iPhone', 'iPad'))
+    simulator.add_argument('screenshots', type=Path)
+    macos = platform.add_parser('macos')
+    macos.add_argument('app', type=Path)
+    arguments = parser.parse_args()
+    if arguments.platform == 'simulator':
+        simulator_smoke(arguments.app, arguments.bundle_id, arguments.family, arguments.screenshots)
+    else:
+        macos_smoke(arguments.app)
+
+
+if __name__ == '__main__':
+    main()
