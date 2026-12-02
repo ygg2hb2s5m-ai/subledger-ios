@@ -397,6 +397,30 @@ enum LedgerAnalytics {
         return Data(output.utf8)
     }
 
+    static func forecastCSV(
+        _ snapshot: LedgerSnapshot, startingOn date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> Data {
+        var output = "\u{FEFF}" + csvLine(["日期", "类型", "名称", "币种", "金额"])
+        for event in forecastEvents(snapshot, startingOn: date, calendar: calendar) {
+            let subscription = event.subscription
+            let isCharge = event.kind == .charge
+            let currency = isCharge ? subscription.currencyCode : ""
+            let amount = isCharge ? NSDecimalNumber(decimal: subscription.amount).stringValue : ""
+            output += csvLine([event.day, event.kind.forecastTitle, subscription.name, currency, amount])
+        }
+        return Data(output.utf8)
+    }
+
+    private static func csvLine(_ fields: [String]) -> String {
+        fields.map { value in
+            let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
+            let startsWithFormula = trimmed.first.map { "=+-@＝＋－＠".contains($0) } ?? false
+            let startsWithControl = value.unicodeScalars.first.map { "\t\r\n".unicodeScalars.contains($0) } ?? false
+            let safe = (startsWithFormula || startsWithControl ? "'" : "") + value
+            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }.joined(separator: ",") + "\r\n"
+    }
+
     private static func forecastEvents(
         _ snapshot: LedgerSnapshot, startingOn date: Date, calendar: Calendar
     ) -> [LedgerCalendarEvent] {

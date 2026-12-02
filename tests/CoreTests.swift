@@ -13,6 +13,7 @@ struct CoreTests {
         try mixedCurrencyAnalytics()
         try monthCalendar()
         try iCalendarExport()
+        try forecastCSVExport()
         try inputValidation()
         try storageAndExport()
         try importRecoveryLifecycle()
@@ -195,6 +196,20 @@ struct CoreTests {
         let escaped = String(repeating: "订阅📆", count: 25) + "\\,\\;\\\\\\nZ"
         try expect(unfolded.contains("SUMMARY:预计扣费 · " + escaped + "\r\n"), "Text escapes commas, semicolons, slashes and CRLF")
         try expect(!unfolded.contains("private note") && !unfolded.contains("private.example"), "Calendar omits private notes and URLs")
+    }
+
+    private static func forecastCSVExport() throws {
+        let utc = calendar("UTC")
+        let start = day(2024, 2, 29, in: utc)
+        let name = " \t＝账单，\"测试\""
+        let amount = Decimal(9_999_999_989_999) / 10_000
+        let record = Subscription(name: name, amount: amount, currencyCode: "USD", cycle: .once, renewalDate: start,
+                                  trialEndDate: start, managementURL: "https://private.example", notes: "private note", calendar: utc)
+        let text = String(decoding: LedgerAnalytics.forecastCSV(LedgerSnapshot(subscriptions: [record]), startingOn: start, calendar: utc), as: UTF8.self)
+        let expected = "\u{FEFF}\"日期\",\"类型\",\"名称\",\"币种\",\"金额\"\r\n" +
+            "\"2024-02-29\",\"试用结束\",\"' \t＝账单，\"\"测试\"\"\",\"\",\"\"\r\n" +
+            "\"2024-02-29\",\"预计扣费\",\"' \t＝账单，\"\"测试\"\"\",\"USD\",\"999999998.9999\"\r\n"
+        try expect(text == expected, "Forecast CSV escapes values and formulas, omits private fields, and preserves exact amounts")
     }
 
     private static func inputValidation() throws {
