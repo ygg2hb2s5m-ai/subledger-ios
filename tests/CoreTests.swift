@@ -156,6 +156,12 @@ struct CoreTests {
         try expect(month.events.last?.subscription.id == oneTime.id && !month.events.contains { $0.subscription.id == paused.id },
                    "A one-time charge appears, and inactive events are excluded")
         try expect(month.totals == ["CNY": 25, "USD": 25], "Month totals separate currencies and exclude trial-only events")
+        let entireRange = LedgerAnalytics.scheduledEvents(snapshot, from: start, through: last, calendar: shanghai)
+        try expect(entireRange.map(\.id) == month.events.map(\.id), "Month and inclusive range use the same projection")
+        let lastDayEvents = LedgerAnalytics.scheduledEvents(snapshot, from: last.addingTimeInterval(3_600), through: last, calendar: shanghai)
+        try expect(lastDayEvents.map(\.kind) == [.trialEnd, .charge], "The range compares local days, ignoring times on either boundary")
+        try expect(LedgerAnalytics.scheduledEvents(snapshot, from: nextMonth, through: last, calendar: shanghai).isEmpty,
+                   "A reversed civil day range returns no schedule")
 
         let utc = calendar("UTC")
         let utcMonth = LedgerAnalytics.month(snapshot, containing: day(2026, 6, 1, in: utc), calendar: utc)
