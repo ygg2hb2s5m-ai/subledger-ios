@@ -776,6 +776,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.rollbackBackup(w, r)
 	case "api/reload":
 		a.reload(w, r)
+	case "api/recovery/raw":
+		a.downloadUnreadableLedger(w, r)
 	case "api/csv":
 		a.csv(w, r)
 	case "api/calendar.ics":
@@ -911,6 +913,43 @@ func (a *appHandler) reload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, ledger)
 }
 
+func (a *appHandler) downloadUnreadableLedger(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	a.store.mu.RLock()
+	defer a.store.mu.RUnlock()
+	if !a.store.unreadable {
+		writeError(w, http.StatusConflict, "当前没有需要下载的损坏账本文件。")
+		return
+	}
+	file, observed, err := openLedgerFile(a.store.file)
+	if err != nil {
+		writeError(w, http.StatusConflict, "无法打开原账本文件。")
+		return
+	}
+	defer file.Close()
+	const (
+		filename  = "SubLedger-unreadable-ledger.json"
+		mediaType = "application/octet-stream"
+	)
+	if observed.info.Size() <= maxLedgerSize {
+		data, observed, err := readOpenLedgerBytes(file, observed)
+		if err != nil || !a.store.disk.matches(observed) {
+			writeError(w, http.StatusConflict, staleDisk)
+			return
+		}
+		writeDownload(w, mediaType, filename, data)
+		return
+	}
+	if !a.store.disk.matches(observed) {
+		writeError(w, http.StatusConflict, staleDisk)
+		return
+	}
+	writeDownloadHeaders(w, mediaType, filename)
+	http.ServeContent(w, r, filename, time.Time{}, file)
+}
+
 func writeLedgerRevision(w http.ResponseWriter, revision ledgerRevision) {
 	w.Header().Set("ETag", revision.tag)
 	w.Header().Set(rollbackHeader, strconv.FormatBool(revision.rollbackAvailable))
@@ -995,10 +1034,14 @@ func (a *appHandler) status(w http.ResponseWriter) {
 }
 
 func writeDownload(w http.ResponseWriter, mediaType, name string, data []byte) {
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-	w.Header().Set("Content-Type", mediaType)
+	writeDownloadHeaders(w, mediaType, name)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
+}
+
+func writeDownloadHeaders(w http.ResponseWriter, mediaType, name string) {
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Type", mediaType)
 }
 
 func writeJSON(w http.ResponseWriter, value any) {

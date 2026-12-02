@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -304,6 +305,65 @@ func TestReloadRefreshesTheLedgerAndInvalidatesStaleEditors(t *testing.T) {
 	}
 	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("reload recreated the missing file: %v", err)
+	}
+}
+
+func TestRawRecoveryDownloadsTheExactUnreadableOriginal(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	original := []byte{0xff, 0, 'J', 'S', 'O', 'N', '\n'}
+	if err := os.WriteFile(file, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	response := performRequest(handler, "GET", "api/recovery/raw", "", "")
+	if response.Code != 200 || response.Header().Get("Content-Type") != "application/octet-stream" ||
+		!strings.Contains(response.Header().Get("Content-Disposition"), "SubLedger-unreadable-ledger.json") ||
+		!bytes.Equal(response.Body.Bytes(), original) {
+		t.Fatalf("raw recovery changed the bytes: %d %q", response.Code, response.Body.Bytes())
+	}
+	if actual, err := os.ReadFile(file); err != nil || !bytes.Equal(actual, original) {
+		t.Fatalf("raw download modified the ledger file: %q %v", actual, err)
+	}
+	const replacement = `{"version":1,"subscriptions":[],"budgets":{}}`
+	if err := os.WriteFile(file, []byte(replacement), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if next := performRequest(handler, "GET", "api/recovery/raw", "", ""); next.Code != 409 {
+		t.Fatalf("raw recovery exposed a replacement file: %d", next.Code)
+	}
+	if next := performRequest(testHandler(directory, func() {}), "GET", "api/recovery/raw", "", ""); next.Code != 409 {
+		t.Fatalf("raw recovery exposed a readable ledger: %d", next.Code)
+	}
+}
+
+func TestRawRecoveryAndRestoreDoNotFollowAnUnrelatedLinkedFile(t *testing.T) {
+	directory, outside := t.TempDir(), t.TempDir()
+	other := filepath.Join(outside, "private-data")
+	const protected = "unrelated file contents"
+	if err := os.WriteFile(other, []byte(protected), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(directory, "ledger.json")
+	if err := os.Symlink(other, file); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating a file symbolic link requires Windows permission: %v", err)
+		}
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	if reply := performRequest(handler, "GET", "api/recovery/raw", "", ""); reply.Code != 409 {
+		t.Fatalf("raw recovery followed a link: %d", reply.Code)
+	}
+	const valid = `{"version":1,"subscriptions":[],"budgets":{}}`
+	if reply := performRequest(handler, "POST", "api/backup", "*", valid); reply.Code != 500 {
+		t.Fatalf("restore replaced a linked unreadable ledger: %d %s", reply.Code, reply.Body)
+	}
+	if raw, err := os.ReadFile(other); err != nil || string(raw) != protected {
+		t.Fatalf("the unrelated file was changed: %q %v", raw, err)
+	}
+	if info, err := os.Lstat(file); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("restore altered the link: %v %v", info, err)
 	}
 }
 
