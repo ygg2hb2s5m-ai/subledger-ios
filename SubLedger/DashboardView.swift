@@ -477,6 +477,7 @@ struct SubscriptionListView: View {
                 .disableAutocorrection(true)
                 .foregroundColor(LedgerPalette.ink)
                 .accessibilityLabel(Text("搜索订阅"))
+                .accessibilityHint(Text("可按名称、备注、分类、状态、周期、币种或管理网址查找。"))
 
             if !query.isEmpty {
                 Button {
@@ -531,14 +532,13 @@ struct SubscriptionListView: View {
     }
 
     private func matchingSubscriptions(renewals: [UUID: UpcomingRenewal]) -> [Subscription] {
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tokens = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
 
         return snapshot.subscriptions.filter { subscription in
             (status == nil || subscription.status == status)
                 && (category == nil || subscription.category == category)
                 && (cycle == nil || subscription.cycle == cycle)
-                && (search.isEmpty || subscription.name.localizedStandardContains(search)
-                    || subscription.notes.localizedStandardContains(search))
+                && matchesSearch(subscription, tokens: tokens)
         }
         .sorted { first, second in
             let firstDate = renewals[first.id]?.date ?? .distantFuture
@@ -547,6 +547,20 @@ struct SubscriptionListView: View {
             let order = first.name.localizedStandardCompare(second.name)
             if order != .orderedSame { return order == .orderedAscending }
             return first.id.uuidString < second.id.uuidString
+        }
+    }
+
+    private func matchesSearch(_ subscription: Subscription, tokens: [String]) -> Bool {
+        guard !tokens.isEmpty else { return true }
+
+        let fields = [
+            subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
+            subscription.category.title, subscription.category.rawValue,
+            subscription.status.title, subscription.status.rawValue,
+            subscription.cycle.title, subscription.cycle.rawValue,
+        ]
+        return tokens.allSatisfy { token in
+            fields.contains { $0.localizedStandardContains(token) }
         }
     }
 }

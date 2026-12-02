@@ -208,8 +208,25 @@ function readAmount(value) {
   return Number(normalized);
 }
 
+function foldedSearch(text) {
+  return text.normalize("NFKD").replace(/\p{Mark}/gu, "").toLocaleLowerCase("zh-CN");
+}
+
+function searchTerms(query) {
+  return foldedSearch(query).split(/[\p{White_Space}\uFEFF]+/u).filter(Boolean);
+}
+
+function matchesSearch(record, terms) {
+  if (!terms.length) return true;
+  const fields = [record.name, record.notes, record.managementURL, record.currencyCode,
+    record.category, categories[record.category], record.cycle, cycles[record.cycle], record.status, statuses[record.status],
+  ].map(foldedSearch);
+  return terms.every(term => fields.some(field => field.includes(term)));
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth, trialsBetween, annualized, units, money, usableURL, readAmount };
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth,
+    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -543,7 +560,7 @@ function startApp() {
   }
 
   function renderSubscriptions() {
-    const search = find("search").value.trim().normalize("NFKC").toLocaleLowerCase("zh-CN");
+    const terms = searchTerms(find("search").value);
     const status = find("status-filter").value;
     const category = find("category-filter").value;
     const cycle = find("cycle-filter").value;
@@ -551,7 +568,7 @@ function startApp() {
 
     const matches = snapshot.subscriptions.filter(record => (!status || status === record.status)
       && (!category || category === record.category) && (!cycle || cycle === record.cycle)
-      && (!search || `${record.name}\n${record.notes}`.normalize("NFKC").toLocaleLowerCase("zh-CN").includes(search)));
+      && matchesSearch(record, terms));
     const sorted = matches.map(record => ({ record, date: nextCharge(record, today) }))
       .sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record));
     find("list-count").textContent = `共 ${sorted.length} 项`;
