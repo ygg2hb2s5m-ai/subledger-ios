@@ -166,11 +166,40 @@ def smoke_routes(subscription_id, detail_presentation):
 def validate_png(screenshot):
     with screenshot.open('rb') as image:
         header = image.read(24)
+        image.seek(-12, os.SEEK_END)
+        terminator = image.read(12)
     if len(header) != 24 or header[:8] != b'\x89PNG\r\n\x1a\n' or header[12:16] != b'IHDR':
         raise RuntimeError(f'Simulator did not produce a PNG screenshot: {screenshot}')
+    if terminator != b'\x00\x00\x00\x00IEND\xaeB\x60\x82':
+        raise RuntimeError(f'Simulator wrote an incomplete screenshot: {screenshot}')
     width, height = struct.unpack('>II', header[16:24])
     if min(width, height) < 400:
         raise RuntimeError(f'Simulator screenshot has unexpected dimensions: {width} × {height}')
+
+
+def capture_simulator_screenshot(device, screenshot):
+    # Hosted simctl can finish writing the frame and still stall during teardown.
+    # Each attempt writes a fresh file and must have a complete PNG before publication.
+    with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
+        candidate = Path(directory) / 'capture.png'
+        for attempt in range(2):
+            candidate.unlink(missing_ok=True)
+            command_error = None
+            try:
+                simctl('io', device, 'screenshot', str(candidate), timeout=90)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+                command_error = error
+            try:
+                validate_png(candidate)
+            except (OSError, RuntimeError) as image_error:
+                if attempt == 1:
+                    raise RuntimeError(f'Could not capture {screenshot.name}') from (command_error or image_error)
+                print(f'Retrying screenshot: {error_detail(command_error) if command_error else image_error}')
+                continue
+            if command_error is not None:
+                print(f'Simulator wrote a complete screenshot despite a capture command error: {screenshot.name}')
+            candidate.replace(screenshot)
+            return
 
 
 def simulator_smoke(app, bundle_id, family, screenshots):
@@ -219,13 +248,12 @@ def simulator_smoke(app, bundle_id, family, screenshots):
 
         # Let the native presentation animation finish after the destination appeared.
         time.sleep(1)
-        retry_simctl('io', device, 'screenshot', str(screenshot), budget=90, attempt_timeout=45)
+        capture_simulator_screenshot(device, screenshot)
         processes = retry_simctl('spawn', device, 'launchctl', 'list', budget=75, attempt_timeout=45)
         if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
             raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
         if not route_matches(read_marker(marker), expected):
             raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
-        validate_png(screenshot)
         print(f'Captured {screenshot.name} on {selected["name"]}')
 
 
