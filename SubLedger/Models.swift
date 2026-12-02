@@ -31,17 +31,27 @@ enum SubscriptionCategory: String, Codable, CaseIterable, Identifiable {
 }
 
 enum BillingCycle: String, Codable, CaseIterable, Identifiable {
-    case weekly, monthly, quarterly, yearly, once
+    case weekly, biweekly, monthly, quarterly, semiannual, yearly, once
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .weekly: return "每周"
+        case .biweekly: return "每两周"
         case .monthly: return "每月"
         case .quarterly: return "每季度"
+        case .semiannual: return "每半年"
         case .yearly: return "每年"
         case .once: return "仅一次"
+        }
+    }
+
+    fileprivate var daysBetweenCharges: Int? {
+        switch self {
+        case .weekly: return 7
+        case .biweekly: return 14
+        case .monthly, .quarterly, .semiannual, .yearly, .once: return nil
         }
     }
 
@@ -49,16 +59,19 @@ enum BillingCycle: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .monthly: return 1
         case .quarterly: return 3
+        case .semiannual: return 6
         case .yearly: return 12
-        case .weekly, .once: return nil
+        case .weekly, .biweekly, .once: return nil
         }
     }
 
     fileprivate var chargesPerYear: Decimal {
         switch self {
         case .weekly: return 52
+        case .biweekly: return 26
         case .monthly: return 12
         case .quarterly: return 4
+        case .semiannual: return 2
         case .yearly: return 1
         case .once: return 0
         }
@@ -190,13 +203,13 @@ struct Subscription: Codable, Equatable, Identifiable {
         let day = calendar.startOfDay(for: date)
         if cycle == .once || day <= anchor { return anchor }
 
-        if cycle == .weekly {
+        if let interval = cycle.daysBetweenCharges {
             guard let elapsedDays = calendar.dateComponents([.day], from: anchor, to: day).day else { return nil }
-            let fullWeeks = elapsedDays / 7
-            guard let candidate = calendar.date(byAdding: .day, value: fullWeeks * 7, to: anchor) else { return nil }
+            let fullIntervals = elapsedDays / interval
+            guard let candidate = calendar.date(byAdding: .day, value: fullIntervals * interval, to: anchor) else { return nil }
             let candidateDay = calendar.startOfDay(for: candidate)
             if candidateDay >= day { return candidateDay }
-            return calendar.date(byAdding: .day, value: (fullWeeks + 1) * 7, to: anchor).map {
+            return calendar.date(byAdding: .day, value: (fullIntervals + 1) * interval, to: anchor).map {
                 calendar.startOfDay(for: $0)
             }
         }

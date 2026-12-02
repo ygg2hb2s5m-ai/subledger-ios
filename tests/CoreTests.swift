@@ -9,11 +9,36 @@ struct CoreTests {
 
     static func main() throws {
         try recurrences()
+        try extendedBillingCycles()
         try mixedCurrencyAnalytics()
         try monthCalendar()
         try inputValidation()
         try storageAndExport()
         print("Core tests passed")
+    }
+
+    private static func extendedBillingCycles() throws {
+        let saoPaulo = calendar("America/Sao_Paulo")
+        let start = saoPaulo.startOfDay(for: day(2018, 11, 4, in: saoPaulo))
+        let last = day(2018, 12, 2, in: saoPaulo)
+        let biweekly = Subscription(name: "双周", amount: 6, cycle: .biweekly, renewalDate: start, calendar: saoPaulo)
+        try expect(biweekly.renewalDates(from: start, through: last, calendar: saoPaulo) == [
+            start, day(2018, 11, 18, in: saoPaulo), last
+        ], "Biweekly billing keeps a 14-day civil interval across a midnight daylight saving gap")
+
+        let utc = calendar("UTC")
+        let anchor = day(2023, 8, 31, in: utc)
+        let semiannual = Subscription(name: "半年", amount: 60, cycle: .semiannual, renewalDate: anchor, calendar: utc)
+        try expect(semiannual.renewalDates(from: anchor, through: day(2024, 8, 31, in: utc), calendar: utc) == [
+            anchor, day(2024, 2, 29, in: utc), day(2024, 8, 31, in: utc)
+        ], "Semiannual billing clamps the anchored day when needed and recovers it afterward")
+
+        let snapshot = LedgerSnapshot(subscriptions: [biweekly, semiannual])
+        let totals = LedgerAnalytics.totals(snapshot)
+        try expect(totals.first?.yearly == 276 && totals.first?.monthly == 23,
+                   "Normalization uses 26 biweekly and two semiannual charges per year")
+        let backup = try LedgerStorage.encodeBackup(snapshot)
+        try expect(try LedgerStorage.decodeBackup(backup) == snapshot, "Version-one backups preserve the added cycle values")
     }
 
     private static func recurrences() throws {

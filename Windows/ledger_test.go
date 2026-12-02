@@ -117,6 +117,32 @@ func TestRejectInvalidCrossPlatformBackup(t *testing.T) {
 	}
 }
 
+func TestExtendedBillingCyclesInExports(t *testing.T) {
+	fixture := strings.NewReplacer(`"cycle" : "yearly"`, `"cycle" : "biweekly"`, `"cycle" : "once"`, `"cycle" : "semiannual"`).Replace(iOSBackupFixture)
+	ledger, err := DecodeBackup(strings.NewReader(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roundTrip, err := DecodeBackup(bytes.NewReader(backup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if roundTrip.Subscriptions[0].Cycle != "biweekly" || roundTrip.Subscriptions[1].Cycle != "semiannual" {
+		t.Fatal("extended billing cycles changed in backup round trip")
+	}
+	csv, err := EncodeCSV(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(csv, []byte(`,"每两周",`)) || !bytes.Contains(csv, []byte(`,"每半年",`)) {
+		t.Fatalf("missing localized cycle labels: %s", csv)
+	}
+}
+
 func TestExactDecimalAndTransport(t *testing.T) {
 	ledger, err := DecodeLedger(strings.NewReader(`{"subscriptions":[],"budgets":{"EUR":1.230000,"CNY":5e-4,"USD":-0.00,"JPY":999999999}}`))
 	if err != nil {

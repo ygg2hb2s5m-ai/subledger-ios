@@ -257,7 +257,8 @@ var categoryTitles = map[string]string{
 }
 
 var cycleTitles = map[string]string{
-	"weekly": "每周", "monthly": "每月", "quarterly": "每季度", "yearly": "每年", "once": "仅一次",
+	"weekly": "每周", "biweekly": "每两周", "monthly": "每月", "quarterly": "每季度",
+	"semiannual": "每半年", "yearly": "每年", "once": "仅一次",
 }
 
 var statusTitles = map[string]string{

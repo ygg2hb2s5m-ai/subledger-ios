@@ -4,7 +4,7 @@ const categories = {
   entertainment: "影音娱乐", productivity: "效率办公", storage: "云存储", education: "学习教育",
   health: "健康运动", utilities: "生活服务", other: "其他",
 };
-const cycles = { weekly: "每周", monthly: "每月", quarterly: "每季度", yearly: "每年", once: "仅一次" };
+const cycles = { weekly: "每周", biweekly: "每两周", monthly: "每月", quarterly: "每季度", semiannual: "每半年", yearly: "每年", once: "仅一次" };
 const statuses = { active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" };
 const servicePresets = {
   "腾讯视频": "entertainment",
@@ -18,8 +18,9 @@ const servicePresets = {
   "Google One": "storage",
   "YouTube Premium": "entertainment",
 };
-const chargesPerYear = { weekly: 52n, monthly: 12n, quarterly: 4n, yearly: 1n, once: 0n };
-const intervalMonths = { monthly: 1, quarterly: 3, yearly: 12 };
+const chargesPerYear = { weekly: 52n, biweekly: 26n, monthly: 12n, quarterly: 4n, semiannual: 2n, yearly: 1n, once: 0n };
+const intervalDays = { weekly: 7, biweekly: 14 };
+const intervalMonths = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
 const dayMilliseconds = 86400000;
 const scale = 10000n;
 const firstSupportedDay = serialDay({ year: 1, month: 1, day: 1 });
@@ -65,8 +66,9 @@ function nextCharge(record, from) {
   if (record.status !== "active") return null;
   const anchor = serialDay(record.renewalDate);
   if (record.cycle === "once" || from <= anchor) return anchor;
-  if (record.cycle === "weekly") {
-    const date = anchor + Math.ceil((from - anchor) / 7) * 7;
+  const dayInterval = intervalDays[record.cycle];
+  if (dayInterval) {
+    const date = anchor + Math.ceil((from - anchor) / dayInterval) * dayInterval;
     return date <= lastSupportedDay ? date : null;
   }
   const current = dateParts(from);
