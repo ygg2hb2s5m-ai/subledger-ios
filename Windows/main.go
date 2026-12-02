@@ -880,10 +880,21 @@ func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	statusCounts := make(map[string]int, len(statusTitles))
+	for status := range statusTitles {
+		statusCounts[status] = 0
+	}
+	currencyCounts := make(map[string]int)
+	for _, record := range ledger.Subscriptions {
+		statusCounts[record.Status]++
+		currencyCounts[record.CurrencyCode]++
+	}
 	writeJSON(w, struct {
-		Subscriptions int `json:"subscriptions"`
-		Budgets       int `json:"budgets"`
-	}{len(ledger.Subscriptions), len(ledger.Budgets)})
+		Subscriptions  int            `json:"subscriptions"`
+		Budgets        int            `json:"budgets"`
+		StatusCounts   map[string]int `json:"statusCounts"`
+		CurrencyCounts map[string]int `json:"currencyCounts"`
+	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts})
 }
 
 func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {

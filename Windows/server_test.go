@@ -410,7 +410,8 @@ func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	handler := testHandler(directory, func() {})
 	initial := performRequest(handler, "GET", "api/ledger", "", "")
 	preview := performRequest(handler, "POST", "api/backup/preview", "", iOSBackupFixture)
-	if preview.Code != 200 || strings.TrimSpace(preview.Body.String()) != `{"subscriptions":2,"budgets":2}` {
+	const expected = `{"subscriptions":2,"budgets":2,"statusCounts":{"active":1,"cancelled":0,"completed":0,"paused":1},"currencyCounts":{"CNY":1,"JPY":1}}`
+	if preview.Code != 200 || strings.TrimSpace(preview.Body.String()) != expected {
 		t.Fatalf("preview returned %d %s", preview.Code, preview.Body)
 	}
 	if reply := performRequest(handler, "POST", "api/backup/preview", "", `{"version":99,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
