@@ -260,6 +260,7 @@ function startApp() {
   let today = todaySerial();
   let calendarDay = today;
   let editingRecord = null;
+  let originalManagementURL = null;
   let editingBudget = null;
 
   function node(tag, className, text) {
@@ -722,6 +723,7 @@ function startApp() {
   function openRecord(record = null, renewalDay = today) {
     if (storage !== "ready" || busy) return;
     editingRecord = record;
+    originalManagementURL = record?.managementURL ?? null;
     const values = record ? {
       ...record,
       reminderDays: record.reminderDays ?? "",
@@ -734,6 +736,7 @@ function startApp() {
     find("preset-choice").hidden = Boolean(record);
     find("editor-title").textContent = record ? "编辑订阅" : "添加订阅";
     find("delete-subscription").hidden = !record;
+    find("copy-subscription").hidden = !record;
     formError("subscription-error", "");
     updateManagementLink();
     subscriptionDialog.showModal();
@@ -801,7 +804,7 @@ function startApp() {
         id: editingRecord?.id || uniqueID(), name, amount: readAmount(values.get("amount")),
         currencyCode: values.get("currencyCode").trim().toUpperCase(), category: values.get("category"),
         cycle: values.get("cycle"), status: values.get("status"), renewalDate: parseDate(values.get("renewalDate")),
-        managementURL: managementAddress === editingRecord?.managementURL ? managementAddress : managementURL?.href || "",
+        managementURL: managementAddress === originalManagementURL ? managementAddress : managementURL?.href || "",
         notes,
       };
       if (trial) record.trialEndDate = parseDate(trial);
@@ -824,6 +827,16 @@ function startApp() {
       subscriptionDialog.close();
       notify("订阅已删除。");
     }, message => formError("subscription-error", message));
+  });
+
+  find("copy-subscription").addEventListener("click", () => {
+    if (!editingRecord || busy) return;
+    editingRecord = null;
+    find("editor-title").textContent = "复制订阅";
+    find("delete-subscription").hidden = true;
+    find("copy-subscription").hidden = true;
+    formError("subscription-error", "");
+    recordInput("name").focus();
   });
 
   budgetForm.addEventListener("submit", event => {

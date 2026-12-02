@@ -21,6 +21,7 @@ struct SubscriptionEditorView: View {
     @State private var trialEndDate: Date?
     @State private var managementURL: String
     @State private var notes: String
+    @State private var isCopying = false
     @State private var activeAlert: EditorAlert?
 
     init(
@@ -56,7 +57,12 @@ struct SubscriptionEditorView: View {
         _notes = State(initialValue: initial.notes)
     }
 
-    private var subscriptionID: Subscription.ID? { original?.id }
+    private var subscriptionID: Subscription.ID? { isCopying ? nil : original?.id }
+
+    private var editorTitle: String {
+        if isCopying { return "新增订阅副本" }
+        return subscriptionID == nil ? "新增订阅" : "编辑订阅"
+    }
 
     var body: some View {
         NavigationView {
@@ -79,11 +85,11 @@ struct SubscriptionEditorView: View {
                     }
                 }
             }
-            .navigationTitle(subscriptionID == nil ? "新增订阅" : "编辑订阅")
+            .navigationTitle(editorTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭", action: dismiss)
+                    Button(isCopying ? "取消" : "关闭", action: dismiss)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
@@ -97,6 +103,15 @@ struct SubscriptionEditorView: View {
 
     private var basicsSection: some View {
         Section(header: Text("基本信息")) {
+            if subscriptionID != nil {
+                Button {
+                    isCopying = true
+                } label: {
+                    Label("复制为新订阅", systemImage: "doc.on.doc")
+                }
+                .accessibilityHint(Text("使用当前表单内容新建记录"))
+            }
+
             if original == nil {
                 Menu {
                     ForEach(SubscriptionPreset.allCases) { preset in
@@ -177,13 +192,15 @@ struct SubscriptionEditorView: View {
     private var reminderTimingNotice: String? {
         guard status == .active, let lead = reminderDays else { return nil }
         let calendar = LedgerCalendar.current
-        if let original = original, original.status == status, original.cycle == cycle,
+        if !isCopying, let original = original, original.status == status, original.cycle == cycle,
            original.reminderDays == lead, original.trialEndDate == trialEndDate,
            calendar.isDate(original.renewalDate, inSameDayAs: renewalDate) { return nil }
 
         let now = Date()
         let today = calendar.startOfDay(for: now)
-        let draft = Subscription(name: "", amount: 0, cycle: cycle, renewalDate: renewalDate, calendar: calendar)
+        let draft = Subscription(
+            id: original?.id ?? UUID(), name: "", amount: 0, cycle: cycle, renewalDate: renewalDate, calendar: calendar
+        )
         let events = [draft.nextRenewal(on: today, calendar: calendar), trialEndDate]
         guard let nextEvent = events.compactMap({ $0 }).filter({ $0 >= today }).min(),
               let reminder = RenewalNotifications.preferredReminderDate(for: nextEvent, lead: lead, calendar: calendar),
