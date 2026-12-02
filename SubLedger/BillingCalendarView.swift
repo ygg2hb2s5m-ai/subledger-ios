@@ -60,6 +60,8 @@ struct BillingCalendarView: View {
                     dayPanel(dayEvents, calendar: calendar)
                     if selectedKind != .trialEnd { totalPanel(totals) }
                 }
+
+                agendaPanel(eventsByDay, calendar: calendar)
             }
             .frame(maxWidth: 1040)
             .padding(.horizontal, width < 360 ? 6 : 20)
@@ -374,12 +376,7 @@ struct BillingCalendarView: View {
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(events) { event in
-                        if event.id != events.first?.id { Divider() }
-                        eventButton(event)
-                    }
-                }
+                eventRows(events)
             }
         }
         .padding(16)
@@ -390,6 +387,47 @@ struct BillingCalendarView: View {
         if snapshot.subscriptions.isEmpty { return "添加订阅后，日历会显示扣费和试用结束日期。" }
         if selectedCurrency != nil || selectedKind != nil { return "当天没有符合筛选条件的安排。" }
         return "当天没有计划扣费或试用结束。"
+    }
+
+    private func agendaPanel(_ eventsByDay: [Date: [LedgerCalendarEvent]], calendar: Calendar) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("当月日程", systemImage: "list.bullet")
+                .font(.headline)
+                .foregroundColor(LedgerPalette.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            if eventsByDay.isEmpty {
+                Text(selectedCurrency != nil || selectedKind != nil
+                    ? "当月没有符合筛选条件的安排。"
+                    : "当月没有计划扣费或试用结束。")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(eventsByDay.keys.sorted(), id: \.self) { date in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(dayTitle(date, calendar: calendar))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(LedgerPalette.accent)
+                                .accessibilityAddTraits(.isHeader)
+                            eventRows(eventsByDay[date] ?? [])
+                        }
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .billingCalendarPanel()
+    }
+
+    private func eventRows(_ events: [LedgerCalendarEvent]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(events) { event in
+                if event.id != events.first?.id { Divider() }
+                eventButton(event)
+            }
+        }
     }
 
     private func eventButton(_ event: LedgerCalendarEvent) -> some View {
