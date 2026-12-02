@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import signal
 import struct
 import subprocess
 import tempfile
 import time
+import uuid
 
 
 MARKER_NAME = 'SubLedger-smoke.json'
@@ -148,7 +150,7 @@ def wait_for_route(marker, expected, *, process=None, timeout=60):
             raise RuntimeError(f'SubLedger exited with status {process.returncode} before presenting {expected}')
         if route_matches(actual, expected):
             print(f'Verified view {actual}')
-            return
+            return actual
         time.sleep(0.25)
     raise RuntimeError(f'Expected view {expected}, received {read_marker(marker)}')
 
@@ -173,10 +175,13 @@ def localization_launch_arguments(language):
     return ['-AppleLanguages', f'({language})', '-AppleLocale', locale]
 
 
-def localized_expectations(route, language, pid):
+def localized_expectations(route, language, pid=None):
     finance_title = 'نظرة مالية عامة' if language == 'ar' else 'Financial overview'
-    return {**route, 'language': language, 'pid': str(pid),
-            'direction': 'rtl' if language == 'ar' else 'ltr', 'financeTitle': finance_title}
+    expected = {**route, 'language': language, 'direction': 'rtl' if language == 'ar' else 'ltr',
+                'financeTitle': finance_title}
+    if pid is not None:
+        expected['pid'] = str(pid)
+    return expected
 
 
 def validate_png(screenshot):
@@ -276,7 +281,19 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         print(f'Captured {screenshot.name} on {selected["name"]}')
 
 
+def find_macos_smoke_process(executable, session_argument):
+    listing = subprocess.run(['/bin/ps', '-axww', '-o', 'pid=', '-o', 'command='], check=True,
+                             text=True, capture_output=True, timeout=8).stdout
+    prefix = str(executable) + ' '
+    for line in listing.splitlines():
+        parts = line.strip().split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith(prefix) and session_argument in parts[1].split():
+            return int(parts[0])
+    return None
+
+
 def macos_smoke(app):
+    app = app.resolve()
     with (app / 'Contents' / 'Info.plist').open('rb') as info:
         metadata = plistlib.load(info)
     if 'MacOSX' not in metadata.get('CFBundleSupportedPlatforms', []):
@@ -290,33 +307,48 @@ def macos_smoke(app):
     with tempfile.TemporaryDirectory(prefix='subledger-macos-smoke-') as temp:
         scratch = Path(temp)
         ledger = scratch / 'ledger.json'
-        marker = scratch / MARKER_NAME
         subscription_id = seed_ledger(ledger)
-        environment = dict(os.environ, SUBLEDGER_SMOKE_MARKER=str(marker), SUBLEDGER_SMOKE_LEDGER=str(ledger))
         for _, arguments, expected in smoke_routes(subscription_id, 'inspector'):
-            marker.unlink(missing_ok=True)
             language = 'ar' if expected['route'] in ('detail', 'appearance') else 'en'
             print(f'Launching SubLedger on macOS for {expected["route"]} with {language}')
-            with (scratch / 'app.log').open('w+', encoding='utf-8') as log:
-                with subprocess.Popen([str(executable), '--verify-smoke', *arguments, *localization_launch_arguments(language)],
-                                      env=environment, stdout=log, stderr=subprocess.STDOUT) as process:
+            session = uuid.uuid4().hex
+            session_argument = f'--smoke-session={session}'
+            marker = scratch / f'{session}.json'
+            stdout = scratch / f'{session}.out'
+            stderr = scratch / f'{session}.err'
+            command = ['/usr/bin/open', '-n', '-F', '-W', '-a', str(app), '--stdout', str(stdout), '--stderr', str(stderr),
+                       '--env', f'SUBLEDGER_SMOKE_MARKER={marker}', '--env', f'SUBLEDGER_SMOKE_LEDGER={ledger}',
+                       '--args', '--verify-smoke', session_argument, *arguments, '-ledgerLanguage', language]
+            target = None
+            with (scratch / 'launcher.log').open('w+', encoding='utf-8') as log:
+                with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT) as process:
                     try:
-                        wait_for_route(marker, localized_expectations(expected, language, process.pid), process=process)
+                        proof = wait_for_route(marker, localized_expectations(expected, language), process=process)
+                        target = int(proof['pid'])
+                        os.kill(target, 0)
                     except RuntimeError:
                         log.seek(0)
                         print(log.read()[-4000:])
-                        if process.poll() is None:
+                        for output in (stdout, stderr):
+                            if output.is_file():
+                                print(output.read_text(encoding='utf-8', errors='replace')[-4000:])
+                        target = find_macos_smoke_process(executable, session_argument)
+                        if target is not None:
                             report = scratch / 'app-sample.txt'
                             try:
-                                subprocess.run(['/usr/bin/sample', str(process.pid), '2', '1', '-file', str(report)],
+                                subprocess.run(['/usr/bin/sample', str(target), '2', '1', '-file', str(report)],
                                                capture_output=True, check=True, timeout=12)
                                 print(report.read_text(encoding='utf-8', errors='replace')[:10000])
                             except (OSError, subprocess.SubprocessError) as error:
                                 print(f'Could not sample the stalled process: {error}')
                         raise
                     finally:
+                        if target is not None:
+                            try:
+                                os.kill(target, signal.SIGTERM)
+                            except ProcessLookupError:
+                                pass
                         if process.poll() is None:
-                            process.terminate()
                             try:
                                 process.wait(timeout=10)
                             except subprocess.TimeoutExpired:
