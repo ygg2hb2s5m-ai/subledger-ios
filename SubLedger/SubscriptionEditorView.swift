@@ -173,6 +173,13 @@ struct SubscriptionEditorView: View {
                     Button("标为已完成") { status = .completed }
                         .accessibilityHint(Text("保存后更新账本状态"))
                 }
+                if subscriptionID != nil && status == .paused {
+                    Button("在账本中恢复") { status = .active }
+                        .accessibilityHint(Text("保存后恢复账本中的扣费计划和提醒"))
+                } else if subscriptionID != nil && status == .active && cycle != .once {
+                    Button("在账本中暂停") { status = .paused }
+                        .accessibilityHint(Text("保存后暂停账本中的扣费计划和提醒"))
+                }
             }
         }
     }
