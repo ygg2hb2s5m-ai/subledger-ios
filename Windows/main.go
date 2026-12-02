@@ -788,6 +788,10 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if allowMethod(w, r, http.MethodGet) {
 			a.status(w)
 		}
+	case "api/diagnostics":
+		if allowMethod(w, r, http.MethodGet) {
+			a.diagnostics(w)
+		}
 	case "api/currencies":
 		if allowMethod(w, r, http.MethodGet) {
 			writeJSON(w, CurrencyCodes())
@@ -1031,6 +1035,25 @@ func (a *appHandler) status(w http.ResponseWriter) {
 		"issuesURL":         repositoryURL + "/issues",
 		"rollbackAvailable": a.store.rollbackAvailable,
 	})
+}
+
+func (a *appHandler) diagnostics(w http.ResponseWriter) {
+	ledger, revision, ready := a.store.current()
+	report := struct {
+		AppVersion        string `json:"appVersion"`
+		StorageState      string `json:"storageState"`
+		SubscriptionCount *int   `json:"subscriptionCount"`
+		BudgetCount       *int   `json:"budgetCount"`
+		RollbackAvailable bool   `json:"rollbackAvailable"`
+	}{AppVersion: appVersion, StorageState: "unreadable"}
+	if ready {
+		subscriptions, budgets := len(ledger.Subscriptions), len(ledger.Budgets)
+		report.StorageState = "ready"
+		report.SubscriptionCount = &subscriptions
+		report.BudgetCount = &budgets
+		report.RollbackAvailable = revision.rollbackAvailable
+	}
+	writeJSON(w, report)
 }
 
 func writeDownload(w http.ResponseWriter, mediaType, name string, data []byte) {

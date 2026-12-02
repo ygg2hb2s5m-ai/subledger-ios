@@ -367,6 +367,39 @@ func TestRawRecoveryAndRestoreDoNotFollowAnUnrelatedLinkedFile(t *testing.T) {
 	}
 }
 
+func TestDiagnosticsContainsOnlyShareableFields(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	if err := os.WriteFile(file, []byte(iOSBackupFixture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string]any{
+		"appVersion": appVersion, "storageState": "ready", "subscriptionCount": float64(2),
+		"budgetCount": float64(2), "rollbackAvailable": false,
+	}
+	check := func() {
+		t.Helper()
+		handler := testHandler(directory, func() {})
+		reply := performRequest(handler, "GET", "api/diagnostics", "", "")
+		var data map[string]any
+		if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &data) != nil || len(data) != len(expected) {
+			t.Fatalf("diagnostics exposed additional data: %d %s", reply.Code, reply.Body)
+		}
+		for key, want := range expected {
+			if actual, exists := data[key]; !exists || actual != want {
+				t.Fatalf("unexpected diagnostic field %s: %v", key, actual)
+			}
+		}
+	}
+	check()
+	if err := os.WriteFile(file, []byte("private, unreadable ledger contents"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expected["storageState"] = "unreadable"
+	expected["subscriptionCount"], expected["budgetCount"] = nil, nil
+	check()
+}
+
 func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	directory := t.TempDir()
 	file := filepath.Join(directory, "ledger.json")
