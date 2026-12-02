@@ -10,6 +10,7 @@ struct SubscriptionEditorView: View {
     private let onSave: (Subscription) throws -> Void
     private let onDelete: ((Subscription.ID) throws -> Void)?
 
+    @State private var initialDraft: Subscription
     @State private var name: String
     @State private var amountText: String
     @State private var currencyCode: String
@@ -45,6 +46,7 @@ struct SubscriptionEditorView: View {
             } ?? "CNY",
             renewalDate: initialRenewalDate ?? Date()
         )
+        _initialDraft = State(initialValue: initial)
         _name = State(initialValue: initial.name)
         _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? "")
         _currencyCode = State(initialValue: initial.currencyCode)
@@ -63,6 +65,16 @@ struct SubscriptionEditorView: View {
     private var editorTitle: String {
         if isCopying { return "新增订阅副本" }
         return subscriptionID == nil ? "新增订阅" : "编辑订阅"
+    }
+
+    private var hasUnsavedChanges: Bool {
+        let calendar = LedgerCalendar.current
+        let initialAmountText = original == nil ? "" : LedgerAmountInput.format(initialDraft.amount)
+        return isCopying || name != initialDraft.name || amountText != initialAmountText
+            || currencyCode != initialDraft.currencyCode || category != initialDraft.category || cycle != initialDraft.cycle
+            || !calendar.isDate(renewalDate, inSameDayAs: initialDraft.renewalDate) || status != initialDraft.status
+            || reminderDays != initialDraft.reminderDays || trialEndDate.map { calendar.startOfDay(for: $0) } != initialDraft.trialEndDate
+            || managementURL != initialDraft.managementURL || notes != initialDraft.notes
     }
 
     var body: some View {
@@ -94,7 +106,7 @@ struct SubscriptionEditorView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(isCopying ? "取消" : "关闭", action: dismiss)
+                        Button(isCopying ? "取消" : "关闭", action: requestDismiss)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") { save(scrollProxy: proxy) }
@@ -105,6 +117,12 @@ struct SubscriptionEditorView: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .background(
+            EditorSwipeGuard(protected: hasUnsavedChanges)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        )
     }
 
     private var basicsSection: some View {
@@ -403,6 +421,11 @@ struct SubscriptionEditorView: View {
         presentationMode.wrappedValue.dismiss()
     }
 
+    private func requestDismiss() {
+        if hasUnsavedChanges { activeAlert = .confirmDiscard }
+        else { dismiss() }
+    }
+
     private func alert(for item: EditorAlert) -> Alert {
         switch item {
         case .confirmDeletion:
@@ -423,6 +446,12 @@ struct SubscriptionEditorView: View {
                 },
                 secondaryButton: .cancel(Text("返回编辑"))
             )
+        case .confirmDiscard:
+            return Alert(
+                title: Text("放弃未保存的修改？"),
+                primaryButton: .destructive(Text("放弃修改"), action: dismiss),
+                secondaryButton: .cancel(Text("继续编辑"))
+            )
         }
     }
 
@@ -430,18 +459,73 @@ struct SubscriptionEditorView: View {
         case confirmDeletion
         case error(String)
         case confirmDuplicate
+        case confirmDiscard
 
         var id: Int {
             switch self {
             case .confirmDeletion: return 0
             case .error: return 1
             case .confirmDuplicate: return 2
+            case .confirmDiscard: return 3
             }
         }
     }
 
     private enum EditorField: Hashable, CaseIterable {
         case name, amount, link, notes
+    }
+}
+
+private struct EditorSwipeGuard: UIViewControllerRepresentable {
+    let protected: Bool
+
+    func makeUIViewController(context: Context) -> Observer { Observer() }
+
+    func updateUIViewController(_ observer: Observer, context: Context) {
+        observer.protectsSheet = protected
+        observer.applyProtection()
+    }
+
+    static func dismantleUIViewController(_ observer: Observer, coordinator: ()) {
+        observer.restorePresentation()
+    }
+
+    final class Observer: UIViewController {
+        var protectsSheet = false
+        private weak var presentation: UIViewController?
+        private var wasProtected = false
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            applyProtection()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            applyProtection()
+        }
+
+        func applyProtection() {
+            var ancestor = parent
+            while let controller = ancestor {
+                if controller.presentingViewController?.presentedViewController === controller {
+                    if presentation !== controller {
+                        restorePresentation()
+                        presentation = controller
+                        wasProtected = controller.isModalInPresentation
+                    }
+                    controller.isModalInPresentation = wasProtected || protectsSheet
+                    return
+                }
+                ancestor = controller.parent
+            }
+            restorePresentation()
+        }
+
+        func restorePresentation() {
+            presentation?.isModalInPresentation = wasProtected
+            presentation = nil
+        }
     }
 }
 
