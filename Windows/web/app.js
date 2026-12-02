@@ -369,7 +369,8 @@ function billingSnapshot(record, date, today, review, payments = []) {
     }
   }
   let state = review?.state;
-  if (!["skipped", "voided", "refundPending", "disputed"].includes(state)) {
+  const retainsReview = ["skipped", "voided", "disputed"].includes(state) || (state === "refundPending" && refunded === 0n);
+  if (!retainsReview) {
     if (refunded > 0n && paid > 0n) state = refunded >= paid ? "refunded" : "partiallyRefunded";
     else if (refunded > 0n) state = "refundRecorded";
     else if (received && paid > 0n && paid < units(amount)) state = "partiallyPaid";
@@ -1466,15 +1467,29 @@ function startApp() {
     const reminders = [];
     for (const record of snapshot.subscriptions) {
       if (record.reminderDays == null || record.lifecycle?.trackingPaused || !canSchedule(record, today)) continue;
-      const within = date => date !== null && date >= today && date - today <= record.reminderDays;
+      const byDay = new Map();
+      const add = (date, kind) => {
+        if (date !== null && date >= today && date - today <= record.reminderDays && canSchedule(record, date)) {
+          byDay.set(date, { record, date, kind });
+        }
+      };
       const next = nextCharge(record, today, reviewIndex);
-      if (within(next)) reminders.push({ record, date: next, kind: "续费" });
+      if (next !== null) {
+        const bill = billAt(record, next);
+        const settled = ["paid", "refunded", "partiallyRefunded"].includes(bill.state)
+          || (bill.paid > 0n && bill.paid >= units(bill.amount));
+        if (!settled) add(next, "续费");
+      }
+      add(dayOf(record.lifecycle?.endsOn), "权益到期");
       const trial = dayOf(record.trialEndDate);
-      if (within(trial) && canSchedule(record, trial) && !billingIsPaused(record, trial)) reminders.push({ record, date: trial, kind: "试用到期" });
-      const end = dayOf(record.lifecycle?.endsOn);
-      if (within(end)) reminders.push({ record, date: end, kind: "权益到期" });
-      const grace = dayOf(record.lifecycle?.graceEndsOn || relevantBill(record)?.review?.graceEndsOn);
-      if (within(grace)) reminders.push({ record, date: grace, kind: "宽限期结束" });
+      if (trial !== null && !billingIsPaused(record, trial)) add(trial, "试用到期");
+      const focusBill = relevantBill(record);
+      if (focusBill && ["failed", "retrying"].includes(focusBill.state)) {
+        add(dayOf(focusBill.review?.retryOn), "预计重试");
+        add(dayOf(focusBill.review?.graceEndsOn), "宽限期结束");
+      }
+      add(dayOf(record.lifecycle?.graceEndsOn), "宽限期结束");
+      reminders.push(...byDay.values());
     }
     find("reminders-section").hidden = !reminders.length;
     find("reminders").replaceChildren(...reminders.sort(compareDates).map(item => row(item.record, item.date, item.kind)));

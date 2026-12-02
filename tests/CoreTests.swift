@@ -495,6 +495,15 @@ struct CoreTests {
         try expect(issue.primary == .paymentIssue && issue.focusKind == .retry && issue.focusDate == retry && issue.entitlement == .unknown,
                    "A confirmed billing issue takes focus without assuming service rights")
         try expect(summary(on: retry).state == .partiallyPaid, "A linked confirmed partial payment supersedes a stale failed review")
+        snapshot.billingReviews[0].state = .refundPending
+        try expect(summary(on: retry).state == .refundPending, "A requested refund does not count as a confirmed refund")
+        var fullyPaid = snapshot
+        fullyPaid.payments.append(LedgerPayment(
+            subscriptionID: record.id, subscriptionName: record.name, date: retry, amount: 10,
+            currencyCode: "USD", billingDate: due, calendar: utc
+        ))
+        try expect(LedgerAnalytics.isOccurrenceSettled(fullyPaid, subscription: record, date: due, asOf: retry, calendar: utc),
+                   "A pending refund does not reopen the charge reminder for a fully paid bill")
         snapshot.payments.append(refund)
         try expect(summary(on: retry).state == .refunded && summary(on: retry).refunded == 10,
                    "Full refund compares to actual paid, not the larger quoted amount")

@@ -1172,7 +1172,7 @@ enum LedgerAnalytics {
         case .skipped?: state = .skipped
         case .voided?: state = .voided
         case .disputed?: state = .disputed
-        case .refundPending?: state = .refundPending
+        case .refundPending? where refunded == 0: state = .refundPending
         default:
             if refunded > 0 && paid > 0 { state = refunded >= paid ? .refunded : .partiallyRefunded }
             else if refunded > 0 { state = .refundRecorded }
@@ -1188,7 +1188,8 @@ enum LedgerAnalytics {
 
     static func isOccurrenceSettled(_ snapshot: LedgerSnapshot, subscription: Subscription, date: Date,
                                     asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
-        billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar).state.settled
+        let bill = billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar)
+        return bill.state.settled || (bill.paid > 0 && bill.paid >= bill.quotedAmount)
     }
 
     static func lifecycleState(for subscription: Subscription, in snapshot: LedgerSnapshot, on date: Date = Date(),
