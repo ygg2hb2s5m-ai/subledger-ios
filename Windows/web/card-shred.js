@@ -3,32 +3,42 @@
 window.CardShred = (() => {
   const speeds = { simple: .74, standard: 1, immersive: 1.1 };
   const durations = { shred: 1080, pixel: 740, paper: 850, fade: 180, archive: 270 };
+  const shredStart = .02;
+  const shredEnd = .74;
   const limit = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
   const ease = value => { const t = limit(value); return t * t * (3 - 2 * t); };
 
-  function makeStrips(width, height) {
-    const count = Math.round(limit(width / 19, 18, 30));
-    const weights = Array.from({ length: count }, () => .72 + Math.random() * .56);
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    let position = 0;
-    return weights.flatMap(weight => {
-      const stripWidth = width * weight / total;
-      const x = position;
-      position += stripWidth;
-      const split = [.28 + Math.random() * .12, .58 + Math.random() * .12, 1];
-      return split.map((end, row) => {
-        const top = row ? split[row - 1] : 0;
-        const length = height * (end - top);
-        return {
-          x, y: height * top, width: stripWidth, height: length,
-          birth: .2 + .37 * (1 - end) + Math.random() * .07,
-          duration: .34 + Math.random() * .2,
-          vx: (x / width - .5) * 108 + (Math.random() - .5) * 75,
-          vy: 56 + Math.random() * 100,
-          turn: (Math.random() - .5) * 2.1,
-          swing: 3 + Math.random() * 11,
-        };
-      });
+  function shredEdge(width, sweep, y) {
+    const unevenness = .64 * Math.sin(y * 67) + .36 * Math.sin(y * 193 + 1.7);
+    const taper = Math.min(1, sweep * 22, (1 - sweep) * 22);
+    return limit(width * (1 - sweep) + unevenness * taper * Math.min(5, width * .012), 0, width);
+  }
+
+  function makeShredFragments(texture) {
+    const { width, height } = texture;
+    let pixels = null;
+    try { pixels = texture.getContext("2d").getImageData(0, 0, width, height).data; } catch { /* Use texture crops when readback is unavailable. */ }
+    const cores = navigator.hardwareConcurrency || 4;
+    const count = cores < 4 ? 270 : cores < 8 ? 380 : 520;
+    return Array.from({ length: count }, (_, index) => {
+      const column = (index + Math.random()) / count;
+      const row = Math.random();
+      const x = Math.floor(column * width), y = Math.floor(row * height);
+      const pixel = (y * width + x) * 4;
+      const birth = shredStart + (1 - column) * (shredEnd - shredStart) + Math.random() * .014;
+      const textured = !pixels || Math.random() < .34;
+      const size = (textured ? 2 : .9) + Math.random() * (textured ? 4 : 2.1);
+      const sampleWidth = Math.min(7, width - x);
+      const sampleHeight = Math.min(5, height - y);
+      return {
+        column, row, x, y, sampleWidth, sampleHeight, textured, size, birth,
+        color: pixels ? `rgb(${pixels[pixel]},${pixels[pixel + 1]},${pixels[pixel + 2]})` : "",
+        alpha: pixels ? pixels[pixel + 3] / 255 : 1,
+        duration: Math.min(.12 + Math.random() * .16, .995 - birth),
+        vx: 160 + Math.random() * 280,
+        vy: (Math.random() - .47) * 151 + (row - .5) * 29,
+        turn: (Math.random() - .5) * 12,
+      };
     });
   }
 
@@ -50,28 +60,6 @@ window.CardShred = (() => {
       }
     }
     return tiles;
-  }
-
-  function makeDust(texture, strips) {
-    const { width, height } = texture;
-    let data;
-    try { data = texture.getContext("2d").getImageData(0, 0, width, height).data; } catch { return []; }
-    const cores = navigator.hardwareConcurrency || 4;
-    const count = cores < 4 ? 100 : cores < 8 ? 170 : 264;
-    return Array.from({ length: count }, () => {
-      const strip = strips[Math.floor(Math.random() * strips.length)];
-      const x = limit(Math.floor(strip.x + Math.random() * strip.width), 0, width - 1);
-      const y = limit(Math.floor(strip.y + Math.random() * strip.height), 0, height - 1);
-      const index = (y * width + x) * 4;
-      return {
-        x, strip, color: `rgb(${data[index]},${data[index + 1]},${data[index + 2]})`, alpha: data[index + 3] / 255,
-        birth: strip.birth + .14 + Math.random() * .21,
-        duration: .16 + Math.random() * .29,
-        vx: strip.vx + (Math.random() - .5) * 205,
-        vy: strip.vy * .52 + Math.random() * 80,
-        size: 1.15 + Math.random() * 2.4,
-      };
-    });
   }
 
   function play(texture, bounds, { type = "shred", speed = "standard", reduced = false, onRelease, onFinish } = {}) {
@@ -99,9 +87,8 @@ window.CardShred = (() => {
 
     const sourceX = bounds.left - left, sourceY = bounds.top - top;
     const sx = width / texture.width, sy = height / texture.height;
-    const pieces = type === "shred" ? makeStrips(texture.width, texture.height)
-      : type === "pixel" || type === "paper" ? makeTiles(texture.width, texture.height, type) : [];
-    const dust = type === "shred" ? makeDust(texture, pieces) : [];
+    const pieces = type === "pixel" || type === "paper" ? makeTiles(texture.width, texture.height, type) : [];
+    const fragments = type === "shred" ? makeShredFragments(texture) : [];
     const duration = (durations[type] || durations.shred) * (type === "fade" ? 1 : (speeds[speed] || 1));
     let frame = 0, start = null, released = false, finished = false;
 
@@ -126,57 +113,82 @@ window.CardShred = (() => {
       if (document.hidden) stop();
     }
 
-    function paintIntact(progress) {
-      const travel = ease((progress - .14) / .48);
-      const remaining = 1 - travel;
-      if (remaining < .008) return;
-      const lift = .02 * ease(progress / .135) * (1 - travel);
-      const rise = 7 * ease(progress / .135) * (1 - travel);
-      const sourceHeight = texture.height * remaining;
-      context.drawImage(texture, 0, 0, texture.width, sourceHeight,
-        sourceX - width * lift / 2, sourceY + height * travel - rise, width * (1 + lift), height * remaining * (1 + lift));
+    function paintIntact(sweep) {
+      if (sweep >= 1) return;
+      context.save();
+      if (sweep > 0) {
+        context.beginPath();
+        context.moveTo(sourceX, sourceY);
+        for (let y = 0; y < height; y += 5) {
+          context.lineTo(sourceX + shredEdge(width, sweep, y / height), sourceY + y);
+        }
+        context.lineTo(sourceX + shredEdge(width, sweep, 1), sourceY + height);
+        context.lineTo(sourceX, sourceY + height);
+        context.closePath();
+        context.clip();
+      }
+      context.drawImage(texture, sourceX, sourceY, width, height);
+      context.restore();
     }
 
     function paintPiece(piece, progress) {
       const age = progress - piece.birth;
-      if (age < 0 && type !== "shred") {
+      if (age < 0) {
         context.globalAlpha = 1;
         context.drawImage(texture, piece.x, piece.y, piece.width, piece.height,
           sourceX + piece.x * sx, sourceY + piece.y * sy, piece.width * sx, piece.height * sy);
         return;
       }
-      if (age < 0 || age >= piece.duration) return;
+      if (age >= piece.duration) return;
       const life = age / piece.duration;
       const gravity = type === "pixel" ? 44 : 250;
       const ageTime = age * .98;
       const friction = ageTime / (1 + .85 * ageTime);
       const wave = Math.sin(ageTime * 14 + piece.x * .043) * piece.swing * life;
-      const strip = type === "shred";
       const x = sourceX + (piece.x + piece.width / 2) * sx + piece.vx * friction + wave;
-      const y = sourceY + (strip ? height : piece.y * sy) + piece.vy * ageTime + gravity * ageTime * ageTime;
+      const y = sourceY + piece.y * sy + piece.vy * ageTime + gravity * ageTime * ageTime;
       const shrink = 1 - .78 * ease((life - .39) / .61);
-      const curl = strip ? .53 + .47 * Math.abs(Math.cos(ageTime * 14 + piece.x)) : 1;
-      const w = Math.max(.55, piece.width * sx * shrink * curl);
-      const h = Math.max(.65, piece.height * sy * shrink * (strip ? .35 + .65 * ease(ageTime / .09) : 1));
+      const w = Math.max(.55, piece.width * sx * shrink);
+      const h = Math.max(.65, piece.height * sy * shrink);
       context.save();
       context.translate(x, y);
       context.rotate(piece.turn * ageTime);
       context.globalAlpha = 1 - ease((life - .39) / .61);
-      context.drawImage(texture, piece.x, piece.y, piece.width, piece.height, -w / 2, strip ? 0 : -h / 2, w, h);
+      context.drawImage(texture, piece.x, piece.y, piece.width, piece.height, -w / 2, -h / 2, w, h);
       context.restore();
     }
 
-    function paintDust(progress) {
-      for (const fleck of dust) {
-        const age = progress - fleck.birth;
-        if (age < 0 || age >= fleck.duration || !fleck.alpha) continue;
-        const life = age / fleck.duration;
-        const x = sourceX + fleck.x * sx + fleck.strip.vx * .17 + fleck.vx * age;
-        const y = sourceY + height + fleck.strip.vy * .13 + fleck.vy * age + 250 * age * age;
-        context.fillStyle = fleck.color;
-        context.globalAlpha = fleck.alpha * (1 - life);
-        const size = Math.max(.43, fleck.size * (1 - life));
-        context.fillRect(x, y, size, size * .72);
+    function paintFragments(progress, sweep) {
+      for (const fragment of fragments) {
+        const age = progress - fragment.birth;
+        if (age < 0 || age >= fragment.duration || !fragment.alpha) continue;
+        const localX = fragment.column * width;
+        if (localX < shredEdge(width, sweep, fragment.row)) continue;
+        const life = age / fragment.duration;
+        const drift = age / (1 + 3.3 * age);
+        const x = sourceX + localX + fragment.vx * drift;
+        const y = sourceY + fragment.row * height + fragment.vy * drift + 67 * age * age;
+        const size = Math.max(.45, fragment.size * (1 - .76 * ease(life)));
+        context.globalAlpha = fragment.alpha * (1 - ease((life - .17) / .83));
+        if (fragment.textured) {
+          context.save();
+          context.translate(x, y);
+          context.rotate(fragment.turn * age);
+          context.beginPath();
+          context.moveTo(-size * .5, -size * .12);
+          context.lineTo(size * .04, -size * .33);
+          context.lineTo(size * .5, -size * .21);
+          context.lineTo(size * .34, size * .19);
+          context.lineTo(-size * .23, size * .33);
+          context.closePath();
+          context.clip();
+          context.drawImage(texture, fragment.x, fragment.y, fragment.sampleWidth, fragment.sampleHeight,
+            -size / 2, -size * .33, size, size * .66);
+          context.restore();
+        } else {
+          context.fillStyle = fragment.color;
+          context.fillRect(x, y, size, size * .78);
+        }
       }
       context.globalAlpha = 1;
     }
@@ -199,11 +211,15 @@ window.CardShred = (() => {
         context.drawImage(texture, sourceX + width * (1 - scale) / 2 + (archive ? 45 * change : 0),
           sourceY + height * (1 - scale) / 2, width * scale, height * scale);
         if (progress >= .34) release();
+      } else if (type === "shred") {
+        const sweep = limit((progress - shredStart) / (shredEnd - shredStart));
+        canvas.dataset.phase = progress < shredStart ? "lift" : sweep < 1 ? "cut" : "dissipate";
+        paintIntact(sweep);
+        paintFragments(progress, sweep);
+        if (sweep >= 1) release();
       } else {
         canvas.dataset.phase = progress < .14 ? "lift" : progress < .62 ? "cut" : "dissipate";
-        if (type === "shred") paintIntact(progress);
         for (const piece of pieces) paintPiece(piece, progress);
-        paintDust(progress);
         if (progress >= .62) release();
       }
       if (!finished) frame = requestAnimationFrame(draw);

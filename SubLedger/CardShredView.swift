@@ -14,8 +14,6 @@ enum LedgerCardShredStyle: String {
     case none
 }
 
-private let shredCutProgress: CGFloat = 0.59
-
 struct LedgerCardShredSnapshot {
     fileprivate let image: CGImage
 
@@ -175,7 +173,7 @@ private final class ShredPlayback {
             playedSound = true
             player = ShredPaperSound.play()
         }
-        if progress >= shredCutProgress && !sentCut {
+        if progress >= scene.cutProgress && !sentCut {
             sentCut = true
             onCut()
         }
@@ -261,8 +259,10 @@ private final class ShredSurface: UIView {
 private struct ShredScene {
     let image: CGImage
     let style: LedgerCardShredStyle
-    private let strips: [Strip]
+    private let sweepFragments: [SweepFragment]
     private let fragments: [Fragment]
+
+    var cutProgress: CGFloat { style == .shred ? ShredSweep.end : 0.59 }
 
     init(image: CGImage, style: LedgerCardShredStyle) {
         self.image = image
@@ -270,13 +270,11 @@ private struct ShredScene {
         var random = ShredRandom(seed: UInt64(image.width) &* 9_701 &+ UInt64(image.height))
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let capacity = cores <= 4 ? 112 : (cores <= 8 ? 176 : 252)
-        let cutStrips = style == .shred ? Self.strips(in: image, count: cores <= 4 ? 19 : 25, random: &random) : []
-        strips = cutStrips
+        sweepFragments = style == .shred ? Self.sweepPieces(in: image, count: capacity * 2, random: &random) : []
         switch style {
-        case .shred: fragments = Self.flakes(in: image, strips: cutStrips, count: capacity, random: &random)
         case .pixels: fragments = Self.tiles(in: image, count: capacity, paper: false, random: &random)
         case .paper: fragments = Self.tiles(in: image, count: max(72, capacity / 2), paper: true, random: &random)
-        case .fade, .none: fragments = []
+        case .shred, .fade, .none: fragments = []
         }
     }
 
@@ -291,6 +289,11 @@ private struct ShredScene {
             return
         }
 
+        if style == .shred {
+            drawSweep(in: context, bounds: bounds, card: card, progress: progress)
+            return
+        }
+
         let region = CGRect(x: card.minX - card.width * 0.22, y: card.minY - 20,
                             width: card.width * 1.44, height: card.height * 1.86 + 20).intersection(bounds)
         guard !region.isNull, !region.isEmpty else { return }
@@ -299,18 +302,66 @@ private struct ShredScene {
         let blade = card.maxY + 1
         drawFace(in: context, card: card, blade: blade, progress: progress)
 
-        if progress >= 0.14 {
-            context.saveGState()
-            context.clip(to: CGRect(x: region.minX, y: blade, width: region.width, height: max(0, region.maxY - blade)))
-            for strip in strips { drawStrip(strip, in: context, card: card, blade: blade, progress: progress) }
-            context.restoreGState()
-        }
         for fragment in fragments { drawFragment(fragment, in: context, card: card, blade: blade, progress: progress) }
         context.restoreGState()
     }
 
+    private func drawSweep(in context: CGContext, bounds: CGRect, card: CGRect, progress: CGFloat) {
+        guard progress > ShredSweep.start else {
+            drawUpright(image, in: card, context)
+            return
+        }
+
+        let region = card.insetBy(dx: -card.width * 0.36, dy: -card.height * 0.36).intersection(bounds)
+        guard !region.isNull, !region.isEmpty else { return }
+        context.saveGState()
+        context.clip(to: region)
+
+        if progress < ShredSweep.end {
+            let intact = CGMutablePath()
+            intact.move(to: CGPoint(x: card.minX, y: card.minY))
+            for row in 0...72 {
+                let y = CGFloat(row) / 72
+                let x = ShredSweep.front(progress: progress, y: y)
+                intact.addLine(to: CGPoint(x: card.minX + x * card.width, y: card.minY + y * card.height))
+            }
+            intact.addLine(to: CGPoint(x: card.minX, y: card.maxY))
+            intact.closeSubpath()
+
+            context.saveGState()
+            context.addPath(intact)
+            context.clip()
+            drawUpright(image, in: card, context)
+            context.restoreGState()
+
+            // Keep newly detached fragments away from the face that has yet to dissolve.
+            let dissolved = CGMutablePath()
+            dissolved.addRect(region)
+            dissolved.addPath(intact)
+            context.addPath(dissolved)
+            context.clip(using: .evenOdd)
+        }
+
+        for fragment in sweepFragments {
+            let age = (progress - fragment.birth) / fragment.life
+            guard age >= 0, age < 1 else { continue }
+            let drift = 1 - (1 - age) * (1 - age)
+            let flutter = sin(fragment.phase + age * 8) * age
+            let x = fragment.patch.midX + fragment.travel * drift + flutter * 0.011
+            let y = fragment.patch.midY + fragment.spread * drift + 0.14 * age * age
+            let center = CGPoint(x: card.minX + x * card.width, y: card.minY + y * card.height)
+            let scale = 1 - 0.78 * Self.smooth(age)
+            let size = CGSize(width: fragment.patch.width * card.width * scale,
+                              height: fragment.patch.height * card.height * scale)
+            let opacity = 1 - Self.smooth((age - 0.08) / 0.92)
+            drawPiece(fragment.image, in: context, center: center, size: size,
+                      angle: fragment.spin * age + flutter * 0.21, opacity: opacity, jagged: true)
+        }
+        context.restoreGState()
+    }
+
     private func drawFace(in context: CGContext, card: CGRect, blade: CGFloat, progress: CGFloat) {
-        guard progress < shredCutProgress else { return }
+        guard progress < cutProgress else { return }
         let lift = Self.smooth(progress / 0.14) * (1 - Self.smooth((progress - 0.14) / 0.17))
         let size = 1 + lift * 0.02
         let feed = Self.smooth((progress - 0.14) / 0.43)
@@ -323,21 +374,6 @@ private struct ShredScene {
                                 width: card.width + width * 0.08, height: blade - card.minY + 18))
         drawUpright(image, in: moving, context)
         context.restoreGState()
-    }
-
-    private func drawStrip(_ strip: Strip, in context: CGContext, card: CGRect, blade: CGFloat, progress: CGFloat) {
-        let transported = Self.smooth((progress - 0.14 - strip.delay) / 0.41)
-        let age = max(0, progress - 0.23 - strip.delay)
-        let opacity = 1 - Self.smooth((progress - strip.breakAt) / 0.22)
-        guard transported > 0, opacity > 0 else { return }
-        let center = CGPoint(
-            x: card.minX + card.width * (strip.center + strip.drift * age * 0.15),
-            y: blade + card.height * (transported - 0.5 + age * age * 1.54)
-        )
-        let sway = CGFloat(sin(Double(age * 10 + strip.center * 6))) * age
-        drawPiece(strip.image, in: context, center: center,
-                  size: CGSize(width: card.width * strip.width * (1 - age * 0.42), height: card.height),
-                  angle: strip.drift * age * 0.56 + sway * 0.11, opacity: opacity, jagged: false)
     }
 
     private func drawFragment(_ fragment: Fragment, in context: CGContext, card: CGRect, blade: CGFloat, progress: CGFloat) {
@@ -390,13 +426,15 @@ private struct ShredScene {
         return t * t * (3 - 2 * t)
     }
 
-    private struct Strip {
+    private struct SweepFragment {
         let image: CGImage
-        let center: CGFloat
-        let width: CGFloat
-        let delay: CGFloat
-        let drift: CGFloat
-        let breakAt: CGFloat
+        let patch: CGRect
+        let birth: CGFloat
+        let life: CGFloat
+        let travel: CGFloat
+        let spread: CGFloat
+        let spin: CGFloat
+        let phase: CGFloat
     }
 
     private struct Fragment {
@@ -430,43 +468,25 @@ private struct ShredScene {
         }
     }
 
-    private static func strips(in image: CGImage, count: Int, random: inout ShredRandom) -> [Strip] {
-        let weights = (0..<count).map { _ in random.between(0.65, 1.4) }
-        let total = weights.reduce(0, +)
-        let fullWidth = CGFloat(image.width)
-        var edge: CGFloat = 0
-        var previous = 0
-        var output: [Strip] = []
-        for weight in weights {
-            edge += weight / total * fullWidth
-            let end = min(image.width, Int(edge.rounded()))
-            let width = end - previous
-            defer { previous = end }
-            guard width > 0,
-                  let pixel = image.cropping(to: CGRect(x: previous, y: 0, width: width, height: image.height)) else { continue }
-            output.append(Strip(image: pixel, center: (CGFloat(previous) + CGFloat(width) / 2) / fullWidth,
-                                width: CGFloat(width) / fullWidth, delay: random.between(-0.014, 0.035),
-                                drift: random.between(-1, 1), breakAt: random.between(0.48, 0.64)))
-        }
-        return output
-    }
-
-    private static func flakes(in image: CGImage, strips: [Strip], count: Int, random: inout ShredRandom) -> [Fragment] {
-        guard !strips.isEmpty else { return [] }
-        return (0..<count).compactMap { index in
-            let strip = strips[index % strips.count]
-            let birth = strip.breakAt + random.between(-0.025, 0.056)
-            let age = max(0, birth - 0.23 - strip.delay)
-            let stripTop = smooth((birth - 0.14 - strip.delay) / 0.41) - 1 + age * age * 1.54
-            let width = min(strip.width * 0.7, random.between(0.009, 0.034))
-            let height = random.between(0.015, 0.062)
-            let x = strip.center + random.between(-0.13, 0.13) * strip.width
-            let y = random.between(max(0.035, -stripTop + height / 2), 0.96)
+    private static func sweepPieces(in image: CGImage, count: Int, random: inout ShredRandom) -> [SweepFragment] {
+        let aspect = CGFloat(image.width) / CGFloat(image.height)
+        let columns = max(8, min(36, Int(sqrt(CGFloat(count) * aspect))))
+        let rows = max(4, count / columns)
+        return (0..<(columns * rows)).compactMap { index in
+            let column = CGFloat(index % columns)
+            let row = CGFloat(index / columns)
+            let x = (column + random.between(0.16, 0.84)) / CGFloat(columns)
+            let y = (row + random.between(0.14, 0.86)) / CGFloat(rows)
+            let width = random.between(0.15, 0.64) / CGFloat(columns)
+            let height = random.between(0.14, 0.66) / CGFloat(rows)
             let patch = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
-            guard let sample = crop(image, normalized: patch) else { return nil }
-            return Fragment(image: sample, x: x + strip.drift * age * 0.15, width: width, height: height,
-                            depth: stripTop + y, birth: birth, life: random.between(0.17, 0.27),
-                            jagged: true, random: &random)
+                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard let texture = crop(image, normalized: patch) else { return nil }
+            let birth = ShredSweep.crossing(x: patch.midX, y: patch.midY)
+            let life = min(1 - birth, random.between(0.20, 0.34))
+            return SweepFragment(image: texture, patch: patch, birth: birth, life: life,
+                                 travel: random.between(0.065, 0.30), spread: random.between(-0.16, 0.18),
+                                 spin: random.between(-3.1, 3.1), phase: random.between(0, 2 * .pi))
         }
     }
 
@@ -500,6 +520,31 @@ private struct ShredScene {
         let slice = pixels.intersection(CGRect(origin: .zero, size: size))
         guard slice.width > 0, slice.height > 0 else { return nil }
         return image.cropping(to: slice)
+    }
+}
+
+private enum ShredSweep {
+    static let start: CGFloat = 0.02
+    static let end: CGFloat = 0.74
+
+    static func front(progress: CGFloat, y: CGFloat) -> CGFloat {
+        guard progress > start else { return 1 }
+        guard progress < end else { return 0 }
+        let travel = (progress - start) / (end - start)
+        let broad = sin(y * 32 + 0.8) * 0.015
+        let fine = sin(y * 88 + 1.9) * 0.008 + sin(y * 151) * 0.004
+        return 1 - travel + (broad + fine) * sin(.pi * travel)
+    }
+
+    static func crossing(x: CGFloat, y: CGFloat) -> CGFloat {
+        var before = start
+        var after = end
+        for _ in 0..<14 {
+            let candidate = (before + after) / 2
+            if front(progress: candidate, y: y) > x { before = candidate }
+            else { after = candidate }
+        }
+        return after
     }
 }
 

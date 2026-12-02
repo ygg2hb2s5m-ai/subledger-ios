@@ -269,7 +269,7 @@ private struct CardAnimationSettings: View {
                 }
                 Section(header: Text("删除反馈")) {
                     Picker("删除动画", selection: $deleteEffect) {
-                        Text("碎纸粒子").tag("shred")
+                        Text("粒子消散（从右往左）").tag("shred")
                         Text("像素消散").tag("pixel")
                         Text("纸片分解").tag("paper")
                         Text("简洁淡出").tag("fade")
@@ -280,7 +280,7 @@ private struct CardAnimationSettings: View {
                         Text("标准").tag("standard")
                         Text("沉浸").tag("immersive")
                     }
-                    Toggle("碎纸音效", isOn: $sounds)
+                    Toggle("删除音效", isOn: $sounds)
                 }
             }
             .frame(maxWidth: 680)
