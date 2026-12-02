@@ -246,6 +246,8 @@ function startApp() {
   const preset = find("subscription-preset");
   const budgetForm = find("budget-form");
   const budgetDialog = find("budget-dialog");
+  const restoreDialog = find("restore-dialog");
+  const restoreConfirm = find("restore-confirm");
   const calendarGrid = find("calendar-grid");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
@@ -262,6 +264,7 @@ function startApp() {
   let editingRecord = null;
   let originalManagementURL = null;
   let editingBudget = null;
+  let pendingBackup = null;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -317,6 +320,8 @@ function startApp() {
     for (const form of [subscriptionForm, budgetForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
+    for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
+    restoreConfirm.disabled = busy || !pendingBackup;
     find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
     const local = find("device-status");
     local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
@@ -373,7 +378,7 @@ function startApp() {
       const message = error.status === 412
         ? "账本在另一个窗口发生了变化。已重新读取，请核对后再提交。"
         : error instanceof TypeError ? "本机服务连接中断，请重新读取账本。" : error.message;
-      onError(message);
+      onError(message, error);
     } finally {
       busy = false;
       updateControls();
@@ -867,18 +872,50 @@ function startApp() {
   find("backup-file").addEventListener("change", event => {
     const file = event.target.files[0];
     event.target.value = "";
-    if (!file || !window.confirm(`用「${file.name}」替换整个本机账本？`)) return;
+    if (!file) return;
     operation(async () => {
       const revision = storage === "unreadable" ? "*" : etag;
       if (!revision) throw new Error("请先重新读取账本。");
       if (file.size > 32 * 1024 * 1024) throw new Error("备份不能超过 32 MB。");
-      const body = await file.text();
-      try { JSON.parse(body); } catch { throw new Error("无法读取此 JSON 备份。"); }
-      await acceptLedger(await api("backup", { method: "POST", headers: { "Content-Type": "application/json", "If-Match": revision }, body }));
-      find("storage-message").hidden = true;
-      notify("备份已恢复。");
+      const body = await file.arrayBuffer();
+      const preview = await (await api("backup/preview", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body,
+      })).json();
+      if (![preview.subscriptions, preview.budgets].every(count => Number.isSafeInteger(count) && count >= 0)) {
+        throw new Error("本机服务返回了无效的备份预览。");
+      }
+      pendingBackup = { body, revision };
+      find("restore-summary").replaceChildren(
+        metric("备份文件", file.name),
+        metric("订阅记录", `${preview.subscriptions} 项`),
+        metric("预算", `${preview.budgets} 个`),
+      );
+      formError("restore-error", "");
+      restoreDialog.showModal();
     }, message => notify(message, true));
   });
+
+  restoreConfirm.addEventListener("click", () => {
+    if (!pendingBackup) return;
+    operation(async () => {
+      const { body, revision } = pendingBackup;
+      formError("restore-error", "");
+      await acceptLedger(await api("backup", {
+        method: "POST", headers: { "Content-Type": "application/json", "If-Match": revision }, body,
+      }));
+      restoreDialog.close();
+      find("storage-message").hidden = true;
+      notify("备份已恢复。");
+    }, (message, error) => {
+      if (error.status === 409 || error.status === 412) {
+        pendingBackup = null;
+        formError("restore-error", "账本状态已更新。请关闭预览并重新选择备份。");
+      } else {
+        formError("restore-error", message);
+      }
+    });
+  });
+  restoreDialog.addEventListener("close", () => { pendingBackup = null; });
 
   forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(`${days} 天`, String(days))));
   forecastHorizon.value = "30";
@@ -908,7 +945,7 @@ function startApp() {
     if (button) selectCalendarDay(Number(button.dataset.day), true);
   });
   for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
-  for (const dialog of [subscriptionDialog, budgetDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   for (const id of ["search", "status-filter", "category-filter", "cycle-filter"]) find(id).addEventListener("input", renderSubscriptions);
   find("reset-filters").addEventListener("click", () => {
     for (const id of ["status-filter", "category-filter", "cycle-filter"]) find(id).value = "";

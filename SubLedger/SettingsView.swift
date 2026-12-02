@@ -234,7 +234,7 @@ struct SettingsView: View {
                 DispatchQueue.main.async {
                     readingBackup = false
                     switch result {
-                    case .success(let snapshot): alert = .replace(snapshot)
+                    case .success(let snapshot): alert = .replace(snapshot, current: store.readableSnapshot)
                     case .failure(let error): alert = .error("无法导入备份", error.localizedDescription)
                     }
                 }
@@ -259,12 +259,15 @@ struct SettingsView: View {
         switch item {
         case .error(let title, let message):
             return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
-        case .replace(let backup):
+        case .replace(let backup, let current):
+            let currentCounts = current.map { "当前账本有 \($0.subscriptions.count) 项订阅和 \($0.budgets.count) 项预算。" }
+                ?? "当前账本无法读取，现有订阅和预算数量未知。"
+            let backupCounts = "备份有 \(backup.subscriptions.count) 项订阅和 \(backup.budgets.count) 项预算。"
             return Alert(
                 title: Text("用备份替换当前账本？"),
-                message: Text("备份包含 \(backup.subscriptions.count) 项订阅和 \(backup.budgets.count) 项预算。继续会替换本机账本。"),
+                message: Text("\(currentCounts)\n\(backupCounts)\n继续会替换本机账本。"),
                 primaryButton: .destructive(Text("替换账本")) {
-                    do { try store.replaceWithBackup(backup) }
+                    do { try store.replaceWithBackup(backup, replacing: current) }
                     catch {
                         let message = error.localizedDescription
                         DispatchQueue.main.async { alert = .error("无法恢复账本", message) }
@@ -401,7 +404,7 @@ struct BudgetEditorView: View {
 
 private enum SettingsAlert: Identifiable {
     case error(String, String)
-    case replace(LedgerSnapshot)
+    case replace(LedgerSnapshot, current: LedgerSnapshot?)
 
     var id: String {
         switch self {

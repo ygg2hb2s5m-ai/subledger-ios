@@ -8,6 +8,8 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
 
+    var readableSnapshot: LedgerSnapshot? { loadError == nil ? snapshot : nil }
+
     private let storage: LedgerStorage
     private let reminders = RenewalNotifications()
 
@@ -52,7 +54,8 @@ final class LedgerStore: ObservableObject {
         try apply(updated)
     }
 
-    func replaceWithBackup(_ backup: LedgerSnapshot) throws {
+    func replaceWithBackup(_ backup: LedgerSnapshot, replacing expectedSnapshot: LedgerSnapshot?) throws {
+        guard readableSnapshot == expectedSnapshot else { throw StoreError.changedSincePreview }
         try storage.save(backup)
         snapshot = backup
         loadError = nil
@@ -83,9 +86,13 @@ final class LedgerStore: ObservableObject {
 
     private enum StoreError: LocalizedError {
         case unreadable
+        case changedSincePreview
 
         var errorDescription: String? {
-            "账本无法读取。请在设置中重试，或导入备份恢复账本。"
+            switch self {
+            case .unreadable: return "账本无法读取。请在设置中重试，或导入备份恢复账本。"
+            case .changedSincePreview: return "确认前账本已发生变化。请重新打开备份查看最新数量。"
+            }
         }
     }
 }

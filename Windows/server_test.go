@@ -142,6 +142,39 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	}
 }
 
+func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	const existing = `{"version":1,"subscriptions":[],"budgets":{"CNY":16}}`
+	if err := os.WriteFile(file, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	initial := performRequest(handler, "GET", "api/ledger", "", "")
+	preview := performRequest(handler, "POST", "api/backup/preview", "", iOSBackupFixture)
+	if preview.Code != 200 || strings.TrimSpace(preview.Body.String()) != `{"subscriptions":2,"budgets":2}` {
+		t.Fatalf("preview returned %d %s", preview.Code, preview.Body)
+	}
+	if reply := performRequest(handler, "POST", "api/backup/preview", "", `{"version":99,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
+		t.Fatalf("invalid backup preview returned %d", reply.Code)
+	}
+	request := httptest.NewRequest("POST", testOrigin+testPath+"api/backup/preview", nil)
+	request.Header.Set("Content-Type", "application/json")
+	request.ContentLength = maxLedgerSize + 1
+	oversized := httptest.NewRecorder()
+	handler.ServeHTTP(oversized, request)
+	if oversized.Code != 413 {
+		t.Fatalf("oversized preview returned %d", oversized.Code)
+	}
+	read := performRequest(handler, "GET", "api/ledger", "", "")
+	if read.Code != 200 || read.Header().Get("ETag") != initial.Header().Get("ETag") || read.Body.String() != initial.Body.String() {
+		t.Fatalf("preview altered the active ledger: %d %s", read.Code, read.Body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != existing {
+		t.Fatalf("preview altered the on-disk ledger: %q %v", raw, err)
+	}
+}
+
 func TestLedgerDirectoryLockIsReleased(t *testing.T) {
 	directory := t.TempDir()
 	first, err := lockDataDirectory(directory)

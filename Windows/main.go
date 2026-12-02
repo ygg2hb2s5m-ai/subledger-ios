@@ -397,6 +397,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.ledger(w, r, false)
 	case "api/backup":
 		a.ledger(w, r, true)
+	case "api/backup/preview":
+		a.previewBackup(w, r)
 	case "api/csv":
 		a.csv(w, r)
 	case "api/status":
@@ -461,32 +463,17 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 		}
 		return
 	}
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "请提供 JSON 数据。")
-		return
-	}
 	expected := r.Header.Get("If-Match")
 	if expected == "" {
 		writeError(w, http.StatusPreconditionRequired, "请重新读取当前账本后再保存。")
-		return
-	}
-	if r.ContentLength > maxLedgerSize {
-		writeError(w, http.StatusRequestEntityTooLarge, "文件超过 32 MB，无法导入。")
 		return
 	}
 	decode := DecodeLedger
 	if backup {
 		decode = DecodeBackup
 	}
-	ledger, err := decode(http.MaxBytesReader(w, r.Body, maxLedgerSize))
-	if err != nil {
-		var limit *http.MaxBytesError
-		if errors.As(err, &limit) {
-			writeError(w, http.StatusRequestEntityTooLarge, "文件超过 32 MB，无法导入。")
-		} else {
-			writeError(w, http.StatusBadRequest, err.Error())
-		}
+	ledger, ok := readLedgerRequest(w, r, decode)
+	if !ok {
 		return
 	}
 	tag, failure := a.store.save(ledger, expected, backup)
@@ -496,6 +483,43 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 	}
 	w.Header().Set("ETag", tag)
 	writeJSON(w, ledger)
+}
+
+func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	ledger, ok := readLedgerRequest(w, r, DecodeBackup)
+	if !ok {
+		return
+	}
+	writeJSON(w, struct {
+		Subscriptions int `json:"subscriptions"`
+		Budgets       int `json:"budgets"`
+	}{len(ledger.Subscriptions), len(ledger.Budgets)})
+}
+
+func readLedgerRequest(w http.ResponseWriter, r *http.Request, decode func(io.Reader) (Ledger, error)) (Ledger, bool) {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "请提供 JSON 数据。")
+		return Ledger{}, false
+	}
+	if r.ContentLength > maxLedgerSize {
+		writeError(w, http.StatusRequestEntityTooLarge, "文件超过 32 MB，无法导入。")
+		return Ledger{}, false
+	}
+	ledger, err := decode(http.MaxBytesReader(w, r.Body, maxLedgerSize))
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			writeError(w, http.StatusRequestEntityTooLarge, "文件超过 32 MB，无法导入。")
+		} else {
+			writeError(w, http.StatusBadRequest, err.Error())
+		}
+		return Ledger{}, false
+	}
+	return ledger, true
 }
 
 func (a *appHandler) csv(w http.ResponseWriter, r *http.Request) {
