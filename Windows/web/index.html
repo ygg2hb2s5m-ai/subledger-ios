@@ -110,6 +110,10 @@
               <label>币种<select id="calendar-currency-filter"></select></label>
               <label>事件<select id="calendar-kind-filter"><option value="">全部事件</option><option value="charges">预计扣费</option><option value="trials">试用到期</option></select></label>
             </div>
+            <form id="calendar-jump" class="filters">
+              <label>跳到日期<input id="calendar-jump-date" type="date" min="0001-01-01" max="9999-12-31" required></label>
+              <button class="secondary" type="submit">跳转</button>
+            </form>
             <p id="calendar-keys" class="visually-hidden">用方向键移动日期，按 Page Up 或 Page Down 换月。</p>
             <div id="calendar-grid" role="grid" aria-labelledby="calendar-month" aria-describedby="calendar-keys"></div>
             <div class="calendar-legend">
@@ -129,6 +133,10 @@
             </section>
           </div>
         </div>
+        <section aria-labelledby="calendar-agenda-title">
+          <div class="section-header"><h2 id="calendar-agenda-title">本月日程</h2></div>
+          <div id="calendar-agenda" class="panel row-panel"></div>
+        </section>
       </section>
 
       <section id="settings" aria-labelledby="settings-title" hidden>

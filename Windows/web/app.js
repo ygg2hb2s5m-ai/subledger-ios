@@ -256,6 +256,8 @@ function startApp() {
   const calendarGrid = find("calendar-grid");
   const calendarCurrency = find("calendar-currency-filter");
   const calendarKind = find("calendar-kind-filter");
+  const calendarJump = find("calendar-jump");
+  const calendarJumpDate = find("calendar-jump-date");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
   const currencyFilter = find("currency-filter");
@@ -722,6 +724,30 @@ function startApp() {
     return cell;
   }
 
+  function calendarEventRows(events) {
+    return [
+      ...events.charges.sort(compareRecords).map(record => recordRow(record, "预计扣费")),
+      ...events.trials.sort(compareRecords).map(record => recordRow(record, "试用到期", { showAmount: false })),
+    ];
+  }
+
+  function renderCalendarAgenda(days) {
+    const agenda = document.createDocumentFragment();
+    for (const [date, events] of [...days].sort(([left], [right]) => left - right)) {
+      const heading = node("h3", "agenda-day");
+      const jump = node("button", "text-button", calendarDateLabel(date));
+      jump.type = "button";
+      jump.addEventListener("click", () => {
+        selectCalendarDay(date, true);
+        calendarGrid.scrollIntoView({ block: "nearest" });
+      });
+      heading.append(jump);
+      agenda.append(heading, ...calendarEventRows(events));
+    }
+    if (!days.size) agenda.append(emptyPanel("本月没有符合条件的日程", "选择其他月份或调整筛选条件。"));
+    find("calendar-agenda").replaceChildren(agenda);
+  }
+
   function renderCalendar(moveFocus = false) {
     updateCurrencyOptions(calendarCurrency);
     const currency = calendarCurrency.value;
@@ -732,6 +758,7 @@ function startApp() {
     const monthTitle = find("calendar-month");
     if (monthTitle.textContent !== title) monthTitle.textContent = title;
     find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
+    calendarJumpDate.value = dateString(calendarDay);
     const schedule = calendarMonth(visibleRecords, calendarDay, kind);
     find("calendar-charge-legend").hidden = kind === "trials";
     find("calendar-trial-legend").hidden = kind === "charges";
@@ -765,11 +792,9 @@ function startApp() {
       : [node("p", "muted", "当月没有预计扣费。") ]));
 
     const events = schedule.days.get(calendarDay);
-    const details = events ? [
-      ...events.charges.sort(compareRecords).map(record => recordRow(record, "预计扣费")),
-      ...events.trials.sort(compareRecords).map(record => recordRow(record, "试用到期", { showAmount: false })),
-    ] : [emptyPanel("当日没有计划事项", "选择其他日期查看扣费和试用到期。")];
+    const details = events ? calendarEventRows(events) : [emptyPanel("当日没有计划事项", "选择其他日期或调整筛选条件。")];
     find("calendar-events").replaceChildren(...details);
+    renderCalendarAgenda(schedule.days);
   }
 
   function selectCalendarDay(day, focus = false) {
@@ -1047,6 +1072,16 @@ function startApp() {
   find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
   calendarCurrency.addEventListener("change", () => renderCalendar());
   calendarKind.addEventListener("change", () => renderCalendar());
+  calendarJump.addEventListener("submit", event => {
+    event.preventDefault();
+    try {
+      selectCalendarDay(serialDay(parseDate(calendarJumpDate.value)), true);
+    } catch (error) {
+      calendarJumpDate.setCustomValidity(error.message);
+      calendarJumpDate.reportValidity();
+    }
+  });
+  calendarJumpDate.addEventListener("input", () => calendarJumpDate.setCustomValidity(""));
   calendarGrid.addEventListener("keydown", onCalendarKey);
   calendarGrid.addEventListener("click", event => {
     const button = event.target.closest(".calendar-day");
