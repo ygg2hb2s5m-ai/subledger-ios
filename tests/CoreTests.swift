@@ -12,6 +12,7 @@ struct CoreTests {
         try extendedBillingCycles()
         try mixedCurrencyAnalytics()
         try monthCalendar()
+        try iCalendarExport()
         try inputValidation()
         try storageAndExport()
         try importRecoveryLifecycle()
@@ -169,6 +170,31 @@ struct CoreTests {
         let july = LedgerAnalytics.month(snapshot, containing: nextMonth, calendar: shanghai)
         try expect(july?.events.first?.date == nextMonth && july?.events.first?.kind == .charge,
                    "A charge on the next month boundary belongs to the next month")
+    }
+
+    private static func iCalendarExport() throws {
+        let utc = calendar("UTC")
+        let start = day(2024, 2, 29, in: utc)
+        let name = String(repeating: "订阅📆", count: 25) + ",;\\\r\nZ"
+        let record = Subscription(name: name, amount: 9, cycle: .once, renewalDate: start, trialEndDate: start,
+                                  managementURL: "https://private.example", notes: "private note", calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [record])
+        let contents = LedgerAnalytics.forecastICalendar(snapshot, startingOn: start, calendar: utc)
+        guard let text = String(data: contents, encoding: .utf8) else { throw Failure(message: "Calendar export is invalid UTF-8") }
+        let lines = text.components(separatedBy: "\r\n")
+        try expect(lines.allSatisfy { $0.utf8.count <= 75 } && lines.contains { $0.hasPrefix(" ") },
+                   "iCalendar folds long physical lines within 75 UTF-8 bytes")
+        let unfolded = text.replacingOccurrences(of: "\r\n ", with: "")
+        let id = record.id.uuidString.lowercased()
+        try expect(text.hasPrefix("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && text.hasSuffix("END:VCALENDAR\r\n"),
+                   "iCalendar has a valid container with CRLF line endings")
+        try expect(unfolded.contains("UID:\(id)-trialEnd-20240229@subledger.local") &&
+                   unfolded.contains("UID:\(id)-charge-20240229@subledger.local"), "Same-day trial and charge have distinct calendar UIDs")
+        try expect(unfolded.components(separatedBy: "DTSTART;VALUE=DATE:20240229\r\n").count == 3,
+                   "Trial and charge are separate all-day events")
+        let escaped = String(repeating: "订阅📆", count: 25) + "\\,\\;\\\\\\nZ"
+        try expect(unfolded.contains("SUMMARY:预计扣费 · " + escaped + "\r\n"), "Text escapes commas, semicolons, slashes and CRLF")
+        try expect(!unfolded.contains("private note") && !unfolded.contains("private.example"), "Calendar omits private notes and URLs")
     }
 
     private static func inputValidation() throws {

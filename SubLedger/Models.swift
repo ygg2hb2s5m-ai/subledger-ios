@@ -283,6 +283,13 @@ struct CurrencyTotals: Identifiable {
 struct LedgerCalendarEvent: Identifiable {
     enum Kind: String {
         case charge, trialEnd
+
+        fileprivate var forecastTitle: String {
+            switch self {
+            case .charge: return "预计扣费"
+            case .trialEnd: return "试用结束"
+            }
+        }
     }
 
     let id: String
@@ -369,6 +376,73 @@ enum LedgerAnalytics {
             totals[event.subscription.currencyCode, default: 0] += event.subscription.amount
         }
         return LedgerMonth(interval: interval, events: events, totals: totals)
+    }
+
+    static func forecastICalendar(
+        _ snapshot: LedgerSnapshot, startingOn date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> Data {
+        let lineBreak = "\r\n"
+        var output = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SubLedger//90 Day Forecast//ZH-CN", "CALSCALE:GREGORIAN"]
+            .joined(separator: lineBreak) + lineBreak
+        let stamp = BillingDay(date, calendar: calendar).isoString.replacingOccurrences(of: "-", with: "") + "T000000Z"
+        for event in forecastEvents(snapshot, startingOn: date, calendar: calendar) {
+            let day = event.day.replacingOccurrences(of: "-", with: "")
+            let uid = "\(event.subscription.id.uuidString.lowercased())-\(event.kind.rawValue)-\(day)@subledger.local"
+            let summary = iCalendarText("\(event.kind.forecastTitle) · \(event.subscription.name)")
+            let lines = ["BEGIN:VEVENT", "UID:\(uid)", "DTSTAMP:\(stamp)", "DTSTART;VALUE=DATE:\(day)",
+                         "SUMMARY:\(summary)", "TRANSP:TRANSPARENT", "END:VEVENT"]
+            output += lines.map(foldICalendarLine).joined(separator: lineBreak) + lineBreak
+        }
+        output += "END:VCALENDAR" + lineBreak
+        return Data(output.utf8)
+    }
+
+    private static func forecastEvents(
+        _ snapshot: LedgerSnapshot, startingOn date: Date, calendar: Calendar
+    ) -> [LedgerCalendarEvent] {
+        let start = calendar.startOfDay(for: date)
+        let year = BillingDay(start, calendar: calendar).year
+        guard (1...9999).contains(year),
+              let end = calendar.date(byAdding: .day, value: 89, to: start),
+              let lastSupportedDay = calendar.date(from: DateComponents(year: 9999, month: 12, day: 31, hour: 12)) else { return [] }
+        return scheduledEvents(snapshot, from: start, through: min(end, lastSupportedDay), calendar: calendar)
+            .sorted { left, right in
+                if left.day != right.day { return left.day < right.day }
+                if left.kind != right.kind { return left.kind == .trialEnd }
+                return left.id < right.id
+            }
+    }
+
+    private static func iCalendarText(_ value: String) -> String {
+        let normalized = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var escaped = ""
+        for scalar in normalized.unicodeScalars {
+            switch scalar {
+            case "\\": escaped += "\\\\"
+            case ";": escaped += "\\;"
+            case ",": escaped += "\\,"
+            case "\n": escaped += "\\n"
+            default:
+                if scalar.value < 0x20 || scalar.value == 0x7F { escaped += " " }
+                else { escaped.unicodeScalars.append(scalar) }
+            }
+        }
+        return escaped
+    }
+
+    private static func foldICalendarLine(_ line: String) -> String {
+        var folded = ""
+        var length = 0
+        for scalar in line.unicodeScalars {
+            let width = String(scalar).utf8.count
+            if length + width > 75 {
+                folded += "\r\n "
+                length = 1
+            }
+            folded.unicodeScalars.append(scalar)
+            length += width
+        }
+        return folded
     }
 
     static func totals(_ snapshot: LedgerSnapshot) -> [CurrencyTotals] {
