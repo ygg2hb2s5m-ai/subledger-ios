@@ -119,15 +119,7 @@ struct SubscriptionEditorView: View {
             }
 
             if original == nil {
-                Menu {
-                    ForEach(SubscriptionPreset.allCases) { preset in
-                        Button(preset.rawValue) {
-                            name = preset.rawValue
-                            category = preset.category
-                            cycle = .monthly
-                        }
-                    }
-                } label: {
+                NavigationLink(destination: SubscriptionPresetPicker(onSelect: applyPreset)) {
                     Label("从常用服务添加", systemImage: "list.bullet.rectangle")
                 }
                 .accessibilityHint(Text("填入名称、分类和每月扣费周期"))
@@ -182,6 +174,12 @@ struct SubscriptionEditorView: View {
                 }
             }
         }
+    }
+
+    private func applyPreset(_ preset: SubscriptionPreset) {
+        name = preset.rawValue
+        category = preset.category
+        cycle = .monthly
     }
 
     private var scheduleSection: some View {
@@ -450,23 +448,93 @@ struct SubscriptionEditorView: View {
 private enum SubscriptionPreset: String, CaseIterable, Identifiable {
     case tencentVideo = "腾讯视频"
     case bilibili = "哔哩哔哩大会员"
+    case iqiyi = "爱奇艺"
+    case youku = "优酷"
     case netEaseMusic = "网易云音乐"
+    case qqMusic = "QQ 音乐"
     case appleMusic = "Apple Music"
+    case appleTV = "Apple TV+"
     case iCloud = "iCloud+"
     case netflix = "Netflix"
+    case disney = "Disney+"
     case spotify = "Spotify"
     case microsoft365 = "Microsoft 365"
     case googleOne = "Google One"
     case youtubePremium = "YouTube Premium"
+    case baiduCloud = "百度网盘"
+    case quarkCloud = "夸克网盘"
+    case dropbox = "Dropbox"
+    case adobe = "Adobe Creative Cloud"
+    case notion = "Notion"
+    case canva = "Canva"
+    case chatGPT = "ChatGPT Plus"
+    case githubCopilot = "GitHub Copilot"
+    case strava = "Strava"
+    case duolingo = "Duolingo"
 
     var id: Self { self }
 
     var category: SubscriptionCategory {
         switch self {
-        case .iCloud, .googleOne: return .storage
-        case .microsoft365: return .productivity
+        case .iCloud, .googleOne, .baiduCloud, .quarkCloud, .dropbox: return .storage
+        case .microsoft365, .adobe, .notion, .canva, .chatGPT, .githubCopilot: return .productivity
+        case .strava: return .health
+        case .duolingo: return .education
         default: return .entertainment
         }
+    }
+}
+
+private struct SubscriptionPresetPicker: View {
+    let onSelect: (SubscriptionPreset) -> Void
+
+    @Environment(\.presentationMode) private var presentationMode
+    @State private var query = ""
+
+    private var matches: [SubscriptionPreset] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return SubscriptionPreset.allCases.filter { preset in
+            words.allSatisfy { word in
+                preset.rawValue.localizedStandardContains(word) || preset.category.title.localizedStandardContains(word)
+            }
+        }
+    }
+
+    var body: some View {
+        List {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.secondary)
+                    .accessibilityHidden(true)
+                TextField("搜索服务或分类", text: $query)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+
+            let results = matches
+            if results.isEmpty {
+                Text("未找到匹配的服务")
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(results) { preset in
+                    Button {
+                        onSelect(preset)
+                        presentationMode.wrappedValue.dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(preset.rawValue)
+                                .foregroundColor(.primary)
+                            Text(preset.category.title)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(InsetGroupedListStyle())
+        .navigationTitle("常用服务")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
