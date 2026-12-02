@@ -41,6 +41,7 @@ struct DashboardView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @State private var today = Date()
     @State private var forecastDays = 30
+    @State private var reportCurrency: String?
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 43
 
     var body: some View {
@@ -61,7 +62,8 @@ struct DashboardView: View {
         let spending = totals.filter { $0.monthly != 0 || $0.yearly != 0 }
         let charges = LedgerAnalytics.renewals(snapshot, from: today, through: forecastEnd, calendar: calendar)
         let forecast = LedgerAnalytics.expenses(for: charges)
-        let monthForecast = currentMonthExpenses(on: today, calendar: calendar)
+        let monthCharges = currentMonthCharges(on: today, calendar: calendar)
+        let monthForecast = LedgerAnalytics.expenses(for: monthCharges)
         let upcoming = Array(LedgerAnalytics.upcoming(snapshot, on: today, calendar: calendar).prefix(6))
 
         return ScrollView {
@@ -88,6 +90,8 @@ struct DashboardView: View {
                 if !wide {
                     budgetCard(monthForecast)
                 }
+
+                categoryReport(monthCharges, currencyTotals: monthForecast)
             }
             .frame(maxWidth: 1040)
             .padding(.horizontal, 20)
@@ -97,13 +101,11 @@ struct DashboardView: View {
         }
     }
 
-    private func currentMonthExpenses(on date: Date, calendar: Calendar) -> [String: Decimal] {
-        guard !snapshot.budgets.isEmpty,
-              let month = calendar.dateInterval(of: .month, for: date),
-              let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end) else { return [:] }
+    private func currentMonthCharges(on date: Date, calendar: Calendar) -> [UpcomingRenewal] {
+        guard let month = calendar.dateInterval(of: .month, for: date),
+              let lastDay = calendar.date(byAdding: .day, value: -1, to: month.end) else { return [] }
 
-        let charges = LedgerAnalytics.renewals(snapshot, from: month.start, through: lastDay, calendar: calendar)
-        return LedgerAnalytics.expenses(for: charges)
+        return LedgerAnalytics.renewals(snapshot, from: month.start, through: lastDay, calendar: calendar)
     }
 
     private func spendingCard(_ totals: [CurrencyTotals]) -> some View {
@@ -225,6 +227,77 @@ struct DashboardView: View {
             }
         }
         .ledgerPanel()
+    }
+
+    private func categoryReport(_ charges: [UpcomingRenewal], currencyTotals: [String: Decimal]) -> some View {
+        let currencies = currencyTotals.keys.sorted()
+        let currency = currencies.first { $0 == reportCurrency }
+            ?? currencies.first { $0 == "CNY" }
+            ?? currencies.first
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Label("本月分类支出", systemImage: "chart.bar")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+
+            if let currency = currency {
+                if currencies.count > 1 {
+                    Menu {
+                        ForEach(currencies, id: \.self) { code in
+                            Button {
+                                reportCurrency = code
+                            } label: {
+                                if code == currency {
+                                    Label(code, systemImage: "checkmark")
+                                } else {
+                                    Text(code)
+                                }
+                            }
+                        }
+                    } label: {
+                        LedgerMenuLabel(title: currency)
+                    }
+                    .accessibilityLabel(Text("分类支出币种"))
+                    .accessibilityValue(Text(currency))
+                }
+
+                LedgerMetric(
+                    label: "预计扣费合计（\(currency)）",
+                    value: LedgerFormatting.amount(currencyTotals[currency, default: 0], currencyCode: currency),
+                    muted: LedgerPalette.muted
+                )
+                Divider().accessibilityHidden(true)
+                categoryRows(charges, currency: currency)
+            } else {
+                Text("本月没有预计扣费。")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
+            }
+        }
+        .ledgerPanel()
+    }
+
+    private func categoryRows(_ charges: [UpcomingRenewal], currency: String) -> some View {
+        let totals = charges.reduce(into: [SubscriptionCategory: Decimal]()) { totals, charge in
+            let subscription = charge.subscription
+            if subscription.currencyCode == currency {
+                totals[subscription.category, default: 0] += subscription.amount
+            }
+        }
+        let categories = totals.keys.sorted { first, second in
+            let firstAmount = totals[first, default: 0]
+            let secondAmount = totals[second, default: 0]
+            if firstAmount != secondAmount { return firstAmount > secondAmount }
+            return first.title.localizedStandardCompare(second.title) == .orderedAscending
+        }
+
+        return ForEach(categories, id: \.self) { category in
+            LedgerMetric(
+                label: category.title,
+                value: LedgerFormatting.amount(totals[category, default: 0], currencyCode: currency),
+                muted: LedgerPalette.muted
+            )
+        }
     }
 
     private func upcomingSection(_ upcoming: [UpcomingRenewal], today: Date) -> some View {

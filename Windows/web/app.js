@@ -114,6 +114,17 @@ function monthForecast(subscriptions, today) {
   return forecast(subscriptions, first, last);
 }
 
+function categorySpending(subscriptions, today) {
+  const { first, last } = monthBounds(today);
+  const totals = new Map();
+  for (const { record } of scheduledCharges(subscriptions, first, last)) {
+    if (!totals.has(record.currencyCode)) totals.set(record.currencyCode, new Map());
+    const amounts = totals.get(record.currencyCode);
+    amounts.set(record.category, (amounts.get(record.category) || 0n) + units(record.amount));
+  }
+  return totals;
+}
+
 function calendarMonth(subscriptions, selectedDay) {
   const { first, last } = monthBounds(selectedDay);
   const days = new Map();
@@ -192,7 +203,7 @@ function readAmount(value) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, calendarMonth, annualized, units, money, usableURL, readAmount };
+  module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth, annualized, units, money, usableURL, readAmount };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -207,6 +218,7 @@ function startApp() {
   const budgetDialog = find("budget-dialog");
   const calendarGrid = find("calendar-grid");
   const forecastHorizon = find("forecast-horizon");
+  const categoryCurrency = find("category-currency");
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
   const views = ["dashboard", "subscriptions", "calendar", "settings"];
@@ -435,6 +447,31 @@ function startApp() {
     );
   }
 
+  function renderCategorySpending() {
+    const totals = categorySpending(snapshot.subscriptions, today);
+    const codes = [...totals.keys()].sort();
+    const previous = categoryCurrency.value;
+    const currency = totals.has(previous) ? previous : codes[0];
+    if (codes.join(",") !== [...categoryCurrency.options].map(option => option.value).join(",")) {
+      categoryCurrency.replaceChildren(...codes.map(code => new Option(code, code)));
+    }
+    categoryCurrency.disabled = codes.length < 2;
+    if (currency) categoryCurrency.value = currency;
+    const report = find("category-spending");
+    if (!currency) {
+      report.replaceChildren(node("p", "muted", "本月没有预计扣费。"));
+      return;
+    }
+    const amounts = [...totals.get(currency)];
+    const total = amounts.reduce((sum, [, amount]) => sum + amount, 0n);
+    amounts.sort(([leftCategory, left], [rightCategory, right]) => left === right
+      ? nameCollator.compare(categories[leftCategory], categories[rightCategory]) : left > right ? -1 : 1);
+    report.replaceChildren(
+      metric(`预计扣费合计（${currency}）`, money(total, currency)),
+      ...amounts.map(([category, amount]) => metric(categories[category], money(amount, currency))),
+    );
+  }
+
   function renderDashboard() {
     const annual = annualized(snapshot.subscriptions);
     const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
@@ -454,6 +491,7 @@ function startApp() {
     }
 
     renderForecast();
+    renderCategorySpending();
 
     const budgets = Object.keys(snapshot.budgets).sort();
     const budgetPanel = find("budget-progress");
@@ -795,6 +833,7 @@ function startApp() {
   forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(`${days} 天`, String(days))));
   forecastHorizon.value = "30";
   forecastHorizon.addEventListener("change", renderForecast);
+  categoryCurrency.addEventListener("change", renderCategorySpending);
   optionList(find("status-filter"), statuses, "全部状态");
   optionList(find("category-filter"), categories, "全部分类");
   optionList(find("cycle-filter"), cycles, "全部周期");
