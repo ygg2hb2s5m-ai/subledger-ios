@@ -125,7 +125,7 @@ function categorySpending(subscriptions, today) {
   return totals;
 }
 
-function calendarMonth(subscriptions, selectedDay) {
+function calendarMonth(subscriptions, selectedDay, kind = "") {
   const { first, last } = monthBounds(selectedDay);
   const days = new Map();
   const totals = new Map();
@@ -135,11 +135,15 @@ function calendarMonth(subscriptions, selectedDay) {
     days.get(date)[kind].push(record);
   }
 
-  for (const { record, date } of scheduledCharges(subscriptions, first, last)) {
-    add(date, "charges", record);
-    increment(totals, record.currencyCode, units(record.amount));
+  if (kind !== "trials") {
+    for (const { record, date } of scheduledCharges(subscriptions, first, last)) {
+      add(date, "charges", record);
+      increment(totals, record.currencyCode, units(record.amount));
+    }
   }
-  for (const { record, date } of trialsBetween(subscriptions, first, last)) add(date, "trials", record);
+  if (kind !== "charges") {
+    for (const { record, date } of trialsBetween(subscriptions, first, last)) add(date, "trials", record);
+  }
   return { first, last, days, totals };
 }
 
@@ -251,6 +255,7 @@ function startApp() {
   const undoBackup = find("undo-backup");
   const calendarGrid = find("calendar-grid");
   const calendarCurrency = find("calendar-currency-filter");
+  const calendarKind = find("calendar-kind-filter");
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
   const currencyFilter = find("currency-filter");
@@ -720,13 +725,17 @@ function startApp() {
   function renderCalendar(moveFocus = false) {
     updateCurrencyOptions(calendarCurrency);
     const currency = calendarCurrency.value;
+    const kind = calendarKind.value;
     const visibleRecords = currency ? snapshot.subscriptions.filter(record => record.currencyCode === currency) : snapshot.subscriptions;
     const { year, month } = dateParts(calendarDay);
     const title = `${year} 年 ${month} 月`;
     const monthTitle = find("calendar-month");
     if (monthTitle.textContent !== title) monthTitle.textContent = title;
     find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
-    const schedule = calendarMonth(visibleRecords, calendarDay);
+    const schedule = calendarMonth(visibleRecords, calendarDay, kind);
+    find("calendar-charge-legend").hidden = kind === "trials";
+    find("calendar-trial-legend").hidden = kind === "charges";
+    find("calendar-total-panel").hidden = kind === "trials";
     find("calendar-previous").disabled = schedule.first === firstSupportedDay;
     find("calendar-next").disabled = schedule.last === lastSupportedDay;
     const focus = moveFocus || calendarGrid.contains(document.activeElement);
@@ -1037,6 +1046,7 @@ function startApp() {
   find("calendar-next").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), 1)));
   find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
   calendarCurrency.addEventListener("change", () => renderCalendar());
+  calendarKind.addEventListener("change", () => renderCalendar());
   calendarGrid.addEventListener("keydown", onCalendarKey);
   calendarGrid.addEventListener("click", event => {
     const button = event.target.closest(".calendar-day");

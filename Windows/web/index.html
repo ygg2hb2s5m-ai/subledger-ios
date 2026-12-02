@@ -108,16 +108,17 @@
             </div>
             <div class="filters calendar-filters">
               <label>币种<select id="calendar-currency-filter"></select></label>
+              <label>事件<select id="calendar-kind-filter"><option value="">全部事件</option><option value="charges">预计扣费</option><option value="trials">试用到期</option></select></label>
             </div>
             <p id="calendar-keys" class="visually-hidden">用方向键移动日期，按 Page Up 或 Page Down 换月。</p>
             <div id="calendar-grid" role="grid" aria-labelledby="calendar-month" aria-describedby="calendar-keys"></div>
             <div class="calendar-legend">
-              <span><span class="calendar-mark charge" aria-hidden="true"></span>预计扣费</span>
-              <span><span class="calendar-mark trial" aria-hidden="true"></span>试用到期</span>
+              <span id="calendar-charge-legend"><span class="calendar-mark charge" aria-hidden="true"></span>预计扣费</span>
+              <span id="calendar-trial-legend"><span class="calendar-mark trial" aria-hidden="true"></span>试用到期</span>
             </div>
           </section>
           <div class="stack">
-            <section class="panel" aria-labelledby="calendar-total-title">
+            <section id="calendar-total-panel" class="panel" aria-labelledby="calendar-total-title">
               <h2 id="calendar-total-title">当月预计扣费</h2>
               <div id="calendar-totals" class="metric-stack"></div>
               <p class="muted">按当前订阅计划估算。</p>
