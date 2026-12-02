@@ -185,18 +185,18 @@ private struct LedgerRootView: View {
                 get: { selectedTab },
                 set: { if let tab = $0 { selectedTab = tab } }
             )) {
-                Label(LedgerTab.home.title, systemImage: LedgerTab.home.symbol).tag(LedgerTab.home)
+                Label(LedgerTab.home.title(in: language), systemImage: LedgerTab.home.symbol).tag(LedgerTab.home)
                 Section("订阅管理") {
-                    Label(LedgerTab.subscriptions.title, systemImage: LedgerTab.subscriptions.symbol).tag(LedgerTab.subscriptions)
+                    Label(LedgerTab.subscriptions.title(in: language), systemImage: LedgerTab.subscriptions.symbol).tag(LedgerTab.subscriptions)
                 }
                 Section("财务") {
-                    Label(LedgerTab.calendar.title, systemImage: LedgerTab.calendar.symbol).tag(LedgerTab.calendar)
-                    Label(LedgerTab.overview.title, systemImage: LedgerTab.overview.symbol).tag(LedgerTab.overview)
+                    Label(LedgerTab.calendar.title(in: language), systemImage: LedgerTab.calendar.symbol).tag(LedgerTab.calendar)
+                    Label(LedgerTab.overview.title(in: language), systemImage: LedgerTab.overview.symbol).tag(LedgerTab.overview)
                     Button { showPayments() } label: { Label("支付记录", systemImage: "list.bullet.rectangle") }
                         .buttonStyle(PlainButtonStyle())
                 }
                 Section("系统") {
-                    Label(LedgerTab.settings.title, systemImage: LedgerTab.settings.symbol).tag(LedgerTab.settings)
+                    Label(LedgerTab.settings.title(in: language), systemImage: LedgerTab.settings.symbol).tag(LedgerTab.settings)
                 }
             }
             .listStyle(SidebarListStyle())
