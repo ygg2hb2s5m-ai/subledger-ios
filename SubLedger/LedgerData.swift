@@ -103,6 +103,11 @@ struct LedgerImportRecovery {
     let snapshot: LedgerSnapshot
 }
 
+struct LedgerDamagedOriginal {
+    fileprivate let url: URL
+    fileprivate let isCurrent: Bool
+}
+
 struct LedgerStorage {
     private static let maximumBackupSize = 32 * 1_024 * 1_024
     private static let maximumStoredSize = maximumBackupSize + 128
@@ -123,6 +128,27 @@ struct LedgerStorage {
             try? recoverySnapshot(id, nextTo: url)
         }
         return (ledger.snapshot, recovery)
+    }
+
+    func damagedOriginal(currentIsUnreadable: Bool) -> LedgerDamagedOriginal? {
+        guard let url = try? destination() else { return nil }
+        if currentIsUnreadable && Self.isReadableOriginal(url) {
+            return LedgerDamagedOriginal(url: url, isCurrent: true)
+        }
+        return Self.latestDamagedArchive(nextTo: url).map { LedgerDamagedOriginal(url: $0, isCurrent: false) }
+    }
+
+    static func readDamagedOriginal(_ original: LedgerDamagedOriginal) throws -> Data {
+        guard isReadableOriginal(original.url) else { throw LedgerIssue("原始文件已无法读取。") }
+        let data = try Data(contentsOf: original.url, options: .mappedIfSafe)
+        if original.isCurrent, data.count <= maximumStoredSize, (try? decodeStoredLedger(data)) != nil {
+            // Another window may have restored the ledger while this export was being prepared.
+            guard let archive = latestDamagedArchive(nextTo: original.url) else {
+                throw LedgerIssue("原始文件已不可用。")
+            }
+            return try Data(contentsOf: archive, options: .mappedIfSafe)
+        }
+        return data
     }
 
     func save(_ snapshot: LedgerSnapshot, discardingRecovery id: UUID? = nil) throws {
@@ -160,8 +186,13 @@ struct LedgerStorage {
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                 throw LedgerIssue("无法保留现有账本文件。")
             }
-            retained = directory.appendingPathComponent("\(url.lastPathComponent)-unreadable-\(UUID().uuidString)")
-            try manager.copyItem(at: url, to: retained)
+            let timestamp = Int64(Date().timeIntervalSince1970 * 1_000)
+            let token = UUID().uuidString
+            retained = directory.appendingPathComponent("\(url.lastPathComponent)-unreadable-\(timestamp)_\(token)")
+            let staged = directory.appendingPathComponent(".subledger-copy-\(token)")
+            defer { try? manager.removeItem(at: staged) }
+            try manager.copyItem(at: url, to: staged)
+            try manager.moveItem(at: staged, to: retained)
         }
         // The atomic ledger write is the commit point. The prior recovery stays valid until it succeeds.
         do {
@@ -197,12 +228,42 @@ struct LedgerStorage {
             if missingFile { return StoredLedger(snapshot: LedgerSnapshot(), recoveryID: nil) }
             throw error
         }
+        return try Self.decodeStoredLedger(data)
+    }
+
+    private static func decodeStoredLedger(_ data: Data) throws -> StoredLedger {
         guard let ledger = try? JSONDecoder().decode(StoredLedger.self, from: data) else {
             throw LedgerIssue("无法读取账本文件。")
         }
         try Self.validate(ledger.snapshot)
         if ledger.recoveryID == nil { try Self.checkBackupSize(data.count) }
         return ledger
+    }
+
+    private static func latestDamagedArchive(nextTo url: URL) -> URL? {
+        let directory = url.deletingLastPathComponent()
+        let prefix = "\(url.lastPathComponent)-unreadable-"
+        let candidates = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
+        )) ?? []
+        return candidates.compactMap { file -> (date: Int64, file: URL)? in
+            let name = file.lastPathComponent
+            guard name.hasPrefix(prefix), isReadableOriginal(file) else { return nil }
+            let suffix = name.dropFirst(prefix.count).split(separator: "_", maxSplits: 1)
+            guard let token = suffix.last, UUID(uuidString: String(token)) != nil else { return nil }
+            let timestamp = suffix.count == 2 ? Int64(suffix[0]) : 0
+            guard let timestamp = timestamp else { return nil }
+            return (timestamp, file)
+        }.max { left, right in
+            if left.date != right.date { return left.date < right.date }
+            return left.file.lastPathComponent < right.file.lastPathComponent
+        }?.file
+    }
+
+    private static func isReadableOriginal(_ url: URL) -> Bool {
+        guard let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              properties.isRegularFile == true, properties.isSymbolicLink != true else { return false }
+        return FileManager.default.isReadableFile(atPath: url.path)
     }
 
     private static let changedSincePreview = LedgerIssue("确认前账本已发生变化，请重新查看当前账本。")

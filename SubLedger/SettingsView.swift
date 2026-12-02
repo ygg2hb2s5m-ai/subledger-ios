@@ -133,6 +133,18 @@ struct SettingsView: View {
                     .padding(14)
                     Divider().padding(.leading, 48)
                 }
+                if store.damagedOriginal != nil {
+                    Button { export(.damagedOriginal) } label: {
+                        SettingsRow(
+                            title: preparingExport == .damagedOriginal ? "正在读取原始文件…" : "保存损坏的原始账本",
+                            detail: "将原始文件保存到文件 App",
+                            symbol: "square.and.arrow.up"
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(preparingExport != nil || readingBackup)
+                    Divider().padding(.leading, 48)
+                }
                 Button { export(.backup) } label: {
                     SettingsRow(
                         title: preparingExport == .backup ? "正在准备 JSON 备份…" : "导出 JSON 备份",
@@ -232,7 +244,10 @@ struct SettingsView: View {
     }
 
     private func export(_ kind: LedgerExport) {
-        guard preparingExport == nil, !readingBackup, let snapshot = store.readableSnapshot else { return }
+        guard preparingExport == nil, !readingBackup else { return }
+        let original = store.damagedOriginal
+        guard kind == .damagedOriginal ? original != nil : store.readableSnapshot != nil else { return }
+        let snapshot = store.snapshot
         let start = Date()
         preparingExport = kind
         DispatchQueue.global(qos: .userInitiated).async {
@@ -242,6 +257,9 @@ struct SettingsView: View {
                 case .subscriptions: return LedgerStorage.exportCSV(snapshot)
                 case .calendar: return LedgerAnalytics.forecastICalendar(snapshot, startingOn: start)
                 case .forecast: return LedgerAnalytics.forecastCSV(snapshot, startingOn: start)
+                case .damagedOriginal:
+                    guard let original = original else { throw CocoaError(.fileReadNoSuchFile) }
+                    return try LedgerStorage.readDamagedOriginal(original)
                 }
             }
             DispatchQueue.main.async {
@@ -467,11 +485,11 @@ private enum SettingsAlert: Identifiable {
 }
 
 private enum LedgerExport {
-    case backup, subscriptions, calendar, forecast
+    case backup, subscriptions, calendar, forecast, damagedOriginal
 
     var contentType: UTType {
         switch self {
-        case .backup: return .json
+        case .backup, .damagedOriginal: return .json
         case .subscriptions, .forecast: return .commaSeparatedText
         case .calendar: return .calendarEvent
         }
@@ -483,6 +501,7 @@ private enum LedgerExport {
         case .subscriptions: return "订阅账本-订阅列表"
         case .calendar: return "订阅账本-未来90天"
         case .forecast: return "订阅账本-未来90天预测"
+        case .damagedOriginal: return "订阅账本-损坏原件"
         }
     }
 }

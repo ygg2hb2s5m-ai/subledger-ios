@@ -5,6 +5,7 @@ import UserNotifications
 final class LedgerStore: ObservableObject {
     @Published private(set) var snapshot = LedgerSnapshot()
     @Published private(set) var loadError: String?
+    @Published private(set) var damagedOriginal: LedgerDamagedOriginal?
     @Published private(set) var importRecovery: LedgerImportRecovery?
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
@@ -29,6 +30,7 @@ final class LedgerStore: ObservableObject {
             importRecovery = nil
             loadError = error.localizedDescription
         }
+        damagedOriginal = storage.damagedOriginal(currentIsUnreadable: loadError != nil)
     }
 
     func save(_ subscription: Subscription) throws {
@@ -65,6 +67,7 @@ final class LedgerStore: ObservableObject {
             snapshot = backup
             importRecovery = recovery
             loadError = nil
+            damagedOriginal = storage.damagedOriginal(currentIsUnreadable: false)
         } catch {
             reload()
             refreshNotifications()
