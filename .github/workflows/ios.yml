@@ -50,7 +50,7 @@ jobs:
 
           app="$RUNNER_TEMP/SubLedgerDerived/Build/Products/Debug-iphonesimulator/SubLedger.app"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
-          xcrun lipo -verify_arch arm64 x86_64 "$app/$executable"
+          xcrun lipo "$app/$executable" -verify_arch arm64 x86_64
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/SubLedger-simulator.zip"
 
       - name: Build an unsigned release archive
