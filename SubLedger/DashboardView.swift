@@ -420,6 +420,7 @@ struct SubscriptionListView: View {
     @State private var category: SubscriptionCategory?
     @State private var cycle: BillingCycle?
     @State private var currency: String?
+    @State private var sort = LedgerSubscriptionOrder.nextCharge
     @State private var today = Date()
 
     var body: some View {
@@ -431,6 +432,7 @@ struct SubscriptionListView: View {
                 LedgerScreenHeader(title: "全部订阅", onAdd: onAdd)
                 searchField
                 filters
+                sortMenu
 
                 if subscriptions.isEmpty {
                     if snapshot.subscriptions.isEmpty {
@@ -440,15 +442,27 @@ struct SubscriptionListView: View {
                     }
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(subscriptions) { subscription in
-                            if subscription.id != subscriptions.first?.id {
-                                Divider()
-                                    .background(LedgerPalette.divider)
+                        ForEach(grouped(subscriptions)) { group in
+                            if let currency = group.currency {
+                                Text(currency)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(LedgerPalette.accent)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 16)
+                                    .padding(.top, 12)
+                                    .accessibilityAddTraits(.isHeader)
                             }
 
-                            LedgerSubscriptionRow(subscription: subscription, renewal: renewals[subscription.id], today: today) {
-                                onEdit(subscription)
+                            ForEach(group.subscriptions) { subscription in
+                                if subscription.id != group.subscriptions.first?.id {
+                                    Divider()
+                                        .background(LedgerPalette.divider)
+                                        .padding(.horizontal, 16)
+                                }
+
+                                LedgerSubscriptionRow(subscription: subscription, renewal: renewals[subscription.id], today: today) {
+                                    onEdit(subscription)
+                                }
                             }
                         }
                     }
@@ -538,6 +552,34 @@ struct SubscriptionListView: View {
         Set(snapshot.subscriptions.map(\.currencyCode)).sorted()
     }
 
+    private var sortMenu: some View {
+        Menu {
+            ForEach(LedgerSubscriptionOrder.allCases, id: \.self) { order in
+                Button {
+                    sort = order
+                } label: {
+                    if sort == order {
+                        Label(order.title, systemImage: "checkmark")
+                    } else {
+                        Text(order.title)
+                    }
+                }
+            }
+        } label: {
+            LedgerMenuLabel(title: sort.title)
+        }
+        .accessibilityLabel(Text("排序"))
+        .accessibilityValue(Text(sort.title))
+    }
+
+    private func grouped(_ subscriptions: [Subscription]) -> [LedgerSubscriptionGroup] {
+        guard sort == .amount else { return [LedgerSubscriptionGroup(currency: nil, subscriptions: subscriptions)] }
+        let groups = Dictionary(grouping: subscriptions, by: \.currencyCode)
+        return groups.keys.sorted().map { currency in
+            LedgerSubscriptionGroup(currency: currency, subscriptions: groups[currency, default: []])
+        }
+    }
+
     private func matchingSubscriptions(renewals: [UUID: UpcomingRenewal]) -> [Subscription] {
         let tokens = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
 
@@ -549,12 +591,7 @@ struct SubscriptionListView: View {
                 && matchesSearch(subscription, tokens: tokens)
         }
         .sorted { first, second in
-            let firstDate = renewals[first.id]?.date ?? .distantFuture
-            let secondDate = renewals[second.id]?.date ?? .distantFuture
-            if firstDate != secondDate { return firstDate < secondDate }
-            let order = first.name.localizedStandardCompare(second.name)
-            if order != .orderedSame { return order == .orderedAscending }
-            return first.id.uuidString < second.id.uuidString
+            sort.precedes(first, second, renewals: renewals)
         }
     }
 
@@ -570,6 +607,42 @@ struct SubscriptionListView: View {
         return tokens.allSatisfy { token in
             fields.contains { $0.localizedStandardContains(token) }
         }
+    }
+}
+
+private struct LedgerSubscriptionGroup: Identifiable {
+    let currency: String?
+    let subscriptions: [Subscription]
+
+    var id: String { currency ?? "" }
+}
+
+private enum LedgerSubscriptionOrder: CaseIterable {
+    case nextCharge, name, amount
+
+    var title: String {
+        switch self {
+        case .nextCharge: return "按下次扣费排序"
+        case .name: return "按名称排序"
+        case .amount: return "同币种金额从高到低"
+        }
+    }
+
+    func precedes(_ first: Subscription, _ second: Subscription, renewals: [UUID: UpcomingRenewal]) -> Bool {
+        switch self {
+        case .nextCharge:
+            let firstDate = renewals[first.id]?.date ?? .distantFuture
+            let secondDate = renewals[second.id]?.date ?? .distantFuture
+            if firstDate != secondDate { return firstDate < secondDate }
+        case .name:
+            break
+        case .amount:
+            if first.currencyCode != second.currencyCode { return first.currencyCode < second.currencyCode }
+            if first.amount != second.amount { return first.amount > second.amount }
+        }
+        let names = first.name.localizedStandardCompare(second.name)
+        if names != .orderedSame { return names == .orderedAscending }
+        return first.id.uuidString < second.id.uuidString
     }
 }
 
