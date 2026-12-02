@@ -420,6 +420,7 @@ struct SubscriptionListView: View {
     @State private var category: SubscriptionCategory?
     @State private var cycle: BillingCycle?
     @State private var currency: String?
+    @State private var kind: LedgerSubscriptionKind?
     @State private var sort = LedgerSubscriptionOrder.nextCharge
     @State private var today = Date()
 
@@ -532,15 +533,17 @@ struct SubscriptionListView: View {
     @ViewBuilder private var filterMenus: some View {
         LedgerFilterMenu(title: "状态", values: SubscriptionStatus.allCases, selected: $status, titleForValue: { $0.title })
         LedgerFilterMenu(title: "分类", values: SubscriptionCategory.allCases, selected: $category, titleForValue: { $0.title })
+        LedgerFilterMenu(title: "类型", values: LedgerSubscriptionKind.allCases, selected: $kind, titleForValue: { $0.title })
         LedgerFilterMenu(title: "周期", values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
         LedgerFilterMenu(title: "币种", values: currencies, selected: $currency, titleForValue: { $0 })
 
-        if status != nil || category != nil || cycle != nil || currency != nil {
+        if status != nil || category != nil || cycle != nil || currency != nil || kind != nil {
             Button("清除筛选") {
                 status = nil
                 category = nil
                 cycle = nil
                 currency = nil
+                kind = nil
             }
             .font(.subheadline.weight(.semibold))
             .foregroundColor(LedgerPalette.accent)
@@ -588,6 +591,7 @@ struct SubscriptionListView: View {
                 && (category == nil || subscription.category == category)
                 && (cycle == nil || subscription.cycle == cycle)
                 && (currency == nil || subscription.currencyCode == currency)
+                && (kind?.matches(subscription) ?? true)
                 && matchesSearch(subscription, tokens: tokens)
         }
         .sorted { first, second in
@@ -606,6 +610,26 @@ struct SubscriptionListView: View {
         ]
         return tokens.allSatisfy { token in
             fields.contains { $0.localizedStandardContains(token) }
+        }
+    }
+}
+
+private enum LedgerSubscriptionKind: CaseIterable {
+    case trial, oneTime, recurring
+
+    var title: String {
+        switch self {
+        case .trial: return "有试用日期"
+        case .oneTime: return "一次性扣费"
+        case .recurring: return "定期扣费"
+        }
+    }
+
+    func matches(_ subscription: Subscription) -> Bool {
+        switch self {
+        case .trial: return subscription.trialEndDate != nil
+        case .oneTime: return subscription.cycle == .once
+        case .recurring: return subscription.cycle != .once
         }
     }
 }
