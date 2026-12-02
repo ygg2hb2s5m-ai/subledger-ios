@@ -11,6 +11,7 @@ struct BillingCalendarView: View {
     @State private var selectedDate = Date()
     @State private var today = Date()
     @State private var selectedCurrency: String?
+    @State private var selectedKind: LedgerCalendarEvent.Kind?
 
     private static let weekdays = ["日", "一", "二", "三", "四", "五", "六"]
     private static let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
@@ -29,7 +30,10 @@ struct BillingCalendarView: View {
     private func content(width: CGFloat) -> some View {
         let calendar = LedgerCalendar.current
         let month = LedgerAnalytics.month(snapshot, containing: selectedDate, calendar: calendar)
-        let events = (month?.events ?? []).filter { selectedCurrency == nil || $0.subscription.currencyCode == selectedCurrency }
+        let events = (month?.events ?? []).filter { event in
+            (selectedCurrency == nil || event.subscription.currencyCode == selectedCurrency)
+                && (selectedKind == nil || event.kind == selectedKind)
+        }
         let totals = (month?.totals ?? [:]).filter { selectedCurrency == nil || $0.key == selectedCurrency }
         let eventsByDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
         let dayEvents = eventsByDay[calendar.startOfDay(for: selectedDate)] ?? []
@@ -38,7 +42,7 @@ struct BillingCalendarView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                LedgerFilterMenu(title: "币种", values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
+                calendarFilters
                     .padding(.horizontal, 8)
 
                 if wide {
@@ -47,14 +51,14 @@ struct BillingCalendarView: View {
                             .frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
                             dayPanel(dayEvents, calendar: calendar)
-                            totalPanel(totals)
+                            if selectedKind != .trialEnd { totalPanel(totals) }
                         }
                         .frame(width: min(366, width * 0.41))
                     }
                 } else {
                     monthPanel(month, eventsByDay: eventsByDay, calendar: calendar)
                     dayPanel(dayEvents, calendar: calendar)
-                    totalPanel(totals)
+                    if selectedKind != .trialEnd { totalPanel(totals) }
                 }
             }
             .frame(maxWidth: 1040)
@@ -67,6 +71,21 @@ struct BillingCalendarView: View {
 
     private var currencies: [String] {
         Set(snapshot.subscriptions.map(\.currencyCode)).sorted()
+    }
+
+    private var calendarFilters: some View {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 8) { filterMenus }
+            } else {
+                HStack(spacing: 8) { filterMenus }
+            }
+        }
+    }
+
+    @ViewBuilder private var filterMenus: some View {
+        LedgerFilterMenu(title: "币种", values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
+        LedgerFilterMenu(title: "事项", values: [.charge, .trialEnd], selected: $selectedKind, titleForValue: eventTitle)
     }
 
     private var header: some View {
@@ -138,8 +157,8 @@ struct BillingCalendarView: View {
                 monthGrid(month.interval, eventsByDay: eventsByDay, calendar: calendar)
 
                 HStack(spacing: 14) {
-                    legend(.charge)
-                    legend(.trialEnd)
+                    if selectedKind != .trialEnd { legend(.charge) }
+                    if selectedKind != .charge { legend(.trialEnd) }
                 }
                 .padding(.horizontal, 16)
             }
@@ -350,9 +369,7 @@ struct BillingCalendarView: View {
                 .accessibilityAddTraits(.isHeader)
 
             if events.isEmpty {
-                Text(snapshot.subscriptions.isEmpty
-                    ? "添加订阅后，日历会显示扣费和试用结束日期。"
-                    : "当天没有计划扣费或试用结束。")
+                Text(emptyDayMessage)
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -367,6 +384,12 @@ struct BillingCalendarView: View {
         }
         .padding(16)
         .billingCalendarPanel()
+    }
+
+    private var emptyDayMessage: String {
+        if snapshot.subscriptions.isEmpty { return "添加订阅后，日历会显示扣费和试用结束日期。" }
+        if selectedCurrency != nil || selectedKind != nil { return "当天没有符合筛选条件的安排。" }
+        return "当天没有计划扣费或试用结束。"
     }
 
     private func eventButton(_ event: LedgerCalendarEvent) -> some View {
