@@ -21,6 +21,7 @@ const servicePresets = {
 const chargesPerYear = { weekly: 52n, biweekly: 26n, monthly: 12n, quarterly: 4n, semiannual: 2n, yearly: 1n, once: 0n };
 const intervalDays = { weekly: 7, biweekly: 14 };
 const intervalMonths = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
+const forecastHorizons = [7, 14, 30, 90];
 const dayMilliseconds = 86400000;
 const scale = 10000n;
 const firstSupportedDay = serialDay({ year: 1, month: 1, day: 1 });
@@ -205,6 +206,7 @@ function startApp() {
   const budgetForm = find("budget-form");
   const budgetDialog = find("budget-dialog");
   const calendarGrid = find("calendar-grid");
+  const forecastHorizon = find("forecast-horizon");
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
   const views = ["dashboard", "subscriptions", "calendar", "settings"];
@@ -423,6 +425,16 @@ function startApp() {
     return button;
   }
 
+  function renderForecast() {
+    const days = Number(forecastHorizon.value);
+    const upcomingForecast = forecast(snapshot.subscriptions, today, today + days - 1);
+    find("forecast-title").textContent = `未来 ${days} 天`;
+    find("forecast").replaceChildren(
+      node("p", "muted", upcomingForecast.count ? `预计扣费 ${upcomingForecast.count} 笔` : "没有计划扣费"),
+      ...[...upcomingForecast.totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, total]) => metric(code, money(total, code))),
+    );
+  }
+
   function renderDashboard() {
     const annual = annualized(snapshot.subscriptions);
     const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
@@ -441,11 +453,7 @@ function startApp() {
       spending.replaceChildren(node("strong", "", "暂无定期支出"), node("p", "muted", "添加定期订阅后，即可查看月均和年均支出。"));
     }
 
-    const upcomingForecast = forecast(snapshot.subscriptions, today, today + 29);
-    find("forecast").replaceChildren(
-      node("p", "muted", upcomingForecast.count ? `预计扣费 ${upcomingForecast.count} 笔` : "没有计划扣费"),
-      ...[...upcomingForecast.totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, total]) => metric(code, money(total, code))),
-    );
+    renderForecast();
 
     const budgets = Object.keys(snapshot.budgets).sort();
     const budgetPanel = find("budget-progress");
@@ -784,6 +792,9 @@ function startApp() {
     }, message => notify(message, true));
   });
 
+  forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(`${days} 天`, String(days))));
+  forecastHorizon.value = "30";
+  forecastHorizon.addEventListener("change", renderForecast);
   optionList(find("status-filter"), statuses, "全部状态");
   optionList(find("category-filter"), categories, "全部分类");
   optionList(find("cycle-filter"), cycles, "全部周期");

@@ -40,6 +40,7 @@ struct DashboardView: View {
 
     @Environment(\.sizeCategory) private var sizeCategory
     @State private var today = Date()
+    @State private var forecastDays = 30
     @ScaledMetric(relativeTo: .largeTitle) private var heroNumberSize: CGFloat = 43
 
     var body: some View {
@@ -55,7 +56,7 @@ struct DashboardView: View {
 
     private func dashboard(wide: Bool) -> some View {
         let calendar = LedgerCalendar.current
-        let forecastEnd = calendar.date(byAdding: .day, value: 29, to: today) ?? today
+        let forecastEnd = calendar.date(byAdding: .day, value: forecastDays - 1, to: today) ?? today
         let totals = LedgerAnalytics.totals(snapshot)
         let spending = totals.filter { $0.monthly != 0 || $0.yearly != 0 }
         let charges = LedgerAnalytics.renewals(snapshot, from: today, through: forecastEnd, calendar: calendar)
@@ -167,9 +168,27 @@ struct DashboardView: View {
 
     private func forecastCard(_ forecast: [String: Decimal], count: Int) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("未来 30 天", systemImage: "calendar")
+            Label("续费预测", systemImage: "calendar")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
+
+            Menu {
+                ForEach([7, 14, 30, 90], id: \.self) { days in
+                    Button {
+                        forecastDays = days
+                    } label: {
+                        if forecastDays == days {
+                            Label("未来 \(days) 天", systemImage: "checkmark")
+                        } else {
+                            Text("未来 \(days) 天")
+                        }
+                    }
+                }
+            } label: {
+                LedgerMenuLabel(title: "未来 \(forecastDays) 天")
+            }
+            .accessibilityLabel(Text("预测范围"))
+            .accessibilityValue(Text("未来 \(forecastDays) 天"))
 
             Text(count == 0 ? "没有计划扣费" : "预计扣费 \(count) 笔")
                 .font(.subheadline)
@@ -468,6 +487,25 @@ private struct LedgerSectionHeader: View {
             }
             .buttonStyle(PlainButtonStyle())
         }
+    }
+}
+
+private struct LedgerMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .accessibilityHidden(true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundColor(LedgerPalette.accent)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(Capsule().fill(LedgerPalette.accentFill))
     }
 }
 

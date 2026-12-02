@@ -37,7 +37,11 @@
           </section>
           <div class="summary-side">
             <section class="panel" aria-labelledby="forecast-title">
-              <h2 id="forecast-title">未来 30 天</h2><div id="forecast" class="metric-stack"></div>
+              <div class="section-header compact">
+                <h2 id="forecast-title">未来 30 天</h2>
+                <label class="inline-select"><span class="visually-hidden">预计扣费范围</span><select id="forecast-horizon"></select></label>
+              </div>
+              <div id="forecast" class="metric-stack"></div>
             </section>
             <section class="panel" aria-labelledby="budget-title">
               <h2 id="budget-title">每月预算</h2><div id="budget-progress" class="metric-stack"></div>
