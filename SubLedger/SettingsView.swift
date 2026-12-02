@@ -230,6 +230,16 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 14)
+                Divider().padding(.leading, 48)
+                Button { export(.diagnostics) } label: {
+                    SettingsRow(
+                        title: preparingExport == .diagnostics ? "正在准备诊断摘要…" : "导出诊断摘要",
+                        detail: "包含应用版本、账本数量与读取状态",
+                        symbol: "doc.text"
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(preparingExport != nil || readingBackup)
             }
         }
     }
@@ -253,7 +263,8 @@ struct SettingsView: View {
     private func export(_ kind: LedgerExport) {
         guard preparingExport == nil, !readingBackup else { return }
         let original = store.damagedOriginal
-        guard kind == .damagedOriginal ? original != nil : store.readableSnapshot != nil else { return }
+        let diagnostics = kind == .diagnostics ? store.diagnostics : nil
+        guard diagnostics != nil || (kind == .damagedOriginal ? original != nil : store.readableSnapshot != nil) else { return }
         let snapshot = store.snapshot
         let start = Date()
         preparingExport = kind
@@ -267,6 +278,9 @@ struct SettingsView: View {
                 case .damagedOriginal:
                     guard let original = original else { throw CocoaError(.fileReadNoSuchFile) }
                     return try LedgerStorage.readDamagedOriginal(original)
+                case .diagnostics:
+                    guard let diagnostics = diagnostics else { throw CocoaError(.fileReadUnknown) }
+                    return try LedgerStorage.encodeDiagnostics(diagnostics)
                 }
             }
             DispatchQueue.main.async {
@@ -542,11 +556,11 @@ private enum SettingsAlert: Identifiable {
 }
 
 private enum LedgerExport {
-    case backup, subscriptions, calendar, forecast, damagedOriginal
+    case backup, subscriptions, calendar, forecast, damagedOriginal, diagnostics
 
     var contentType: UTType {
         switch self {
-        case .backup, .damagedOriginal: return .json
+        case .backup, .damagedOriginal, .diagnostics: return .json
         case .subscriptions, .forecast: return .commaSeparatedText
         case .calendar: return .calendarEvent
         }
@@ -559,6 +573,7 @@ private enum LedgerExport {
         case .calendar: return "订阅账本-未来90天"
         case .forecast: return "订阅账本-未来90天预测"
         case .damagedOriginal: return "订阅账本-损坏原件"
+        case .diagnostics: return "订阅账本-诊断摘要"
         }
     }
 }

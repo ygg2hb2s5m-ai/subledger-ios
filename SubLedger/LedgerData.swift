@@ -108,6 +108,29 @@ struct LedgerDamagedOriginal {
     fileprivate let isCurrent: Bool
 }
 
+struct LedgerDiagnostics: Encodable {
+    let appVersion: String?
+    let appBuild: String?
+    let ledgerFormatVersion: Int?
+    let storageState: String
+    let subscriptionCount: Int?
+    let budgetCount: Int?
+    let importUndoAvailable: Bool
+    let damagedOriginalAvailable: Bool
+
+    init(appVersion: String?, appBuild: String?, snapshot: LedgerSnapshot?,
+         importUndoAvailable: Bool, damagedOriginalAvailable: Bool) {
+        self.appVersion = appVersion
+        self.appBuild = appBuild
+        ledgerFormatVersion = snapshot?.version
+        storageState = snapshot == nil ? "unreadable" : "ready"
+        subscriptionCount = snapshot?.subscriptions.count
+        budgetCount = snapshot?.budgets.count
+        self.importUndoAvailable = importUndoAvailable
+        self.damagedOriginalAvailable = damagedOriginalAvailable
+    }
+}
+
 struct LedgerStorage {
     private static let maximumBackupSize = 32 * 1_024 * 1_024
     private static let maximumStoredSize = maximumBackupSize + 128
@@ -286,6 +309,10 @@ struct LedgerStorage {
         let data = try encoder().encode(snapshot)
         try checkBackupSize(data.count)
         return data
+    }
+
+    static func encodeDiagnostics(_ diagnostics: LedgerDiagnostics) throws -> Data {
+        try encoder().encode(diagnostics)
     }
 
     private static func encoder() -> JSONEncoder {

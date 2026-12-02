@@ -12,6 +12,16 @@ final class LedgerStore: ObservableObject {
 
     var readableSnapshot: LedgerSnapshot? { loadError == nil ? snapshot : nil }
 
+    var diagnostics: LedgerDiagnostics {
+        LedgerDiagnostics(
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+            snapshot: readableSnapshot,
+            importUndoAvailable: importRecovery != nil,
+            damagedOriginalAvailable: damagedOriginal != nil
+        )
+    }
+
     private let storage: LedgerStorage
     private let reminders = RenewalNotifications()
 
