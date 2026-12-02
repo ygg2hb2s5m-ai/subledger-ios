@@ -163,9 +163,15 @@ struct SubscriptionEditorView: View {
                     Text(category.title).tag(category)
                 }
             }
-            Picker("状态", selection: $status) {
-                ForEach(SubscriptionStatus.allCases) { status in
-                    Text(status.title).tag(status)
+            Group {
+                Picker("状态", selection: $status) {
+                    ForEach(SubscriptionStatus.allCases) { status in
+                        Text(status.title).tag(status)
+                    }
+                }
+                if cycle == .once && (status == .active || status == .paused) {
+                    Button("标为已完成") { status = .completed }
+                        .accessibilityHint(Text("保存后更新账本状态"))
                 }
             }
         }
@@ -232,7 +238,7 @@ struct SubscriptionEditorView: View {
     private var scheduleFooter: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(cycle == .once
-                ? "一次性扣费支付后可将状态设为“已完成”。提醒时间为当地时间上午 9:00。"
+                ? "一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。"
                 : "提醒时间为当地时间上午 9:00。")
             if let notice = reminderTimingNotice {
                 Text(notice)
