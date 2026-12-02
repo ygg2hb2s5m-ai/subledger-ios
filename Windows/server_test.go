@@ -264,6 +264,49 @@ func TestWritesProtectTheNewContentsOfAnExternallyModifiedFile(t *testing.T) {
 	}
 }
 
+func TestReloadRefreshesTheLedgerAndInvalidatesStaleEditors(t *testing.T) {
+	directory := t.TempDir()
+	file := filepath.Join(directory, "ledger.json")
+	const original = `{"version":1,"subscriptions":[],"budgets":{"CNY":61}}`
+	const external = `{"version":1,"subscriptions":[],"budgets":{"CNY":63}}`
+	if err := os.WriteFile(file, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	first := performRequest(handler, "GET", "api/ledger", "", "")
+	tag := first.Header().Get("ETag")
+	unchanged := performRequest(handler, "POST", "api/reload", "", "")
+	if unchanged.Code != 200 || unchanged.Header().Get("ETag") != tag {
+		t.Fatalf("reloading unchanged bytes rotated the revision: %d %s", unchanged.Code, unchanged.Body)
+	}
+	if err := os.WriteFile(file, []byte(external), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := performRequest(handler, "POST", "api/reload", "", "")
+	if reloaded.Code != 200 || reloaded.Header().Get("ETag") == tag || !strings.Contains(reloaded.Body.String(), `"CNY":63`) {
+		t.Fatalf("reload failed to read the external ledger: %d %s", reloaded.Code, reloaded.Body)
+	}
+	if reply := performRequest(handler, "PUT", "api/ledger", tag, first.Body.String()); reply.Code != 412 {
+		t.Fatalf("an editor holding the old file revision could still save: %d", reply.Code)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != external {
+		t.Fatalf("reload rewrote the external file: %q %v", data, err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if reply := performRequest(handler, "POST", "api/reload", "", ""); reply.Code != 409 {
+		t.Fatalf("missing existing ledger was silently reset: %d %s", reply.Code, reply.Body)
+	}
+	status := performRequest(handler, "GET", "api/status", "", "")
+	if !strings.Contains(status.Body.String(), `"storageState":"unreadable"`) {
+		t.Fatalf("reload did not report the now missing file: %s", status.Body)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("reload recreated the missing file: %v", err)
+	}
+}
+
 func TestBackupPreviewValidatesWithoutReplacingTheLedger(t *testing.T) {
 	directory := t.TempDir()
 	file := filepath.Join(directory, "ledger.json")

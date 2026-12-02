@@ -293,11 +293,8 @@ func openLedgerStore(directory string) *ledgerStore {
 	if err == nil {
 		store.ledger = ledger
 		digest := observed.digest
-		store.digest = observed.digest
-		if real, _ := isRollbackDirectory(filepath.Dir(store.rollbackFile(digest))); real {
-			_, _, undoError := readLedgerFile(store.rollbackFile(digest))
-			store.rollbackAvailable = undoError == nil
-		}
+		store.digest = digest
+		store.rollbackAvailable = store.validRollback(digest)
 		store.pruneRollbacks(digest)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		store.unreadable = true
@@ -491,6 +488,15 @@ func (s *ledgerStore) rollbackFile(digest string) string {
 	return filepath.Join(s.directory, rollbackDirName, "before-"+digest+".json")
 }
 
+func (s *ledgerStore) validRollback(digest string) bool {
+	path := s.rollbackFile(digest)
+	if real, _ := isRollbackDirectory(filepath.Dir(path)); !real {
+		return false
+	}
+	_, _, err := readLedgerFile(path)
+	return err == nil
+}
+
 func (s *ledgerStore) stageRollback(path string, previous []byte) *requestError {
 	var err error
 	if s.disk.missing {
@@ -637,6 +643,41 @@ func (s *ledgerStore) replaceExpectedDisk(data []byte) *requestError {
 	return nil
 }
 
+func (s *ledgerStore) reload() (Ledger, ledgerRevision, *requestError) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, observed, err := readLedgerBytes(s.file)
+	same := s.disk.matches(observed)
+	if observed.missing && s.disk.missing && !s.unreadable {
+		s.lastMessage = ""
+		return s.ledger, s.currentRevision(), nil
+	}
+	var ledger Ledger
+	if err == nil {
+		ledger, err = DecodeBackup(bytes.NewReader(data))
+	}
+	if !same || s.unreadable != (err != nil) {
+		s.revision++
+	}
+	s.disk = observed
+	if err != nil {
+		s.unreadable = true
+		s.digest = ""
+		s.rollbackAvailable = false
+		s.lastMessage = unreadableMessage
+		if observed.missing {
+			s.lastMessage = "找不到原账本文件。请恢复原文件，或导入有效的 JSON 备份。"
+		}
+		return Ledger{}, ledgerRevision{}, &requestError{http.StatusConflict, s.lastMessage}
+	}
+	s.ledger = ledger
+	s.digest = observed.digest
+	s.unreadable = false
+	s.rollbackAvailable = same && s.rollbackAvailable && s.validRollback(observed.digest)
+	s.lastMessage = ""
+	return ledger, s.currentRevision(), nil
+}
+
 func (s *ledgerStore) archiveUnreadableLedger() (string, error) {
 	file, _, err := openLedgerFile(s.file)
 	if errors.Is(err, os.ErrNotExist) {
@@ -733,6 +774,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.previewBackup(w, r)
 	case "api/backup/rollback":
 		a.rollbackBackup(w, r)
+	case "api/reload":
+		a.reload(w, r)
 	case "api/csv":
 		a.csv(w, r)
 	case "api/calendar.ics":
@@ -847,6 +890,19 @@ func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ledger, revision, failure := a.store.undoImport(expected)
+	if failure != nil {
+		writeError(w, failure.status, failure.message)
+		return
+	}
+	writeLedgerRevision(w, revision)
+	writeJSON(w, ledger)
+}
+
+func (a *appHandler) reload(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodPost) {
+		return
+	}
+	ledger, revision, failure := a.store.reload()
 	if failure != nil {
 		writeError(w, failure.status, failure.message)
 		return
