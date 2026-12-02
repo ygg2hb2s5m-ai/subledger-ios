@@ -10,7 +10,7 @@ struct SettingsView: View {
     @State private var showPrivacy = false
     @State private var showImporter = false
     @State private var readingBackup = false
-    @State private var preparingExport: UTType?
+    @State private var preparingExport: LedgerExport?
     @State private var showExporter = false
     @State private var exportDocument: LedgerDocument?
     @State private var alert: SettingsAlert?
@@ -133,19 +133,28 @@ struct SettingsView: View {
                     .padding(14)
                     Divider().padding(.leading, 48)
                 }
-                Button { export(as: .json) } label: {
+                Button { export(.backup) } label: {
                     SettingsRow(
-                        title: preparingExport == .json ? "正在准备 JSON 备份…" : "导出 JSON 备份",
+                        title: preparingExport == .backup ? "正在准备 JSON 备份…" : "导出 JSON 备份",
                         symbol: "square.and.arrow.up"
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
-                Button { export(as: .commaSeparatedText) } label: {
+                Button { export(.subscriptions) } label: {
                     SettingsRow(
-                        title: preparingExport == .commaSeparatedText ? "正在准备 CSV 表格…" : "导出 CSV 表格",
+                        title: preparingExport == .subscriptions ? "正在准备 CSV 表格…" : "导出 CSV 表格",
                         symbol: "tablecells"
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
+                Divider().padding(.leading, 48)
+                Button { export(.calendar) } label: {
+                    SettingsRow(
+                        title: preparingExport == .calendar ? "正在准备日历文件…" : "导出未来 90 天日历（ICS）",
+                        symbol: "calendar"
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -213,19 +222,23 @@ struct SettingsView: View {
         }
     }
 
-    private func export(as type: UTType) {
-        guard preparingExport == nil, !readingBackup else { return }
-        let snapshot = store.snapshot
-        preparingExport = type
+    private func export(_ kind: LedgerExport) {
+        guard preparingExport == nil, !readingBackup, let snapshot = store.readableSnapshot else { return }
+        let start = Date()
+        preparingExport = kind
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                try type == .json ? LedgerStorage.encodeBackup(snapshot) : LedgerStorage.exportCSV(snapshot)
+                switch kind {
+                case .backup: return try LedgerStorage.encodeBackup(snapshot)
+                case .subscriptions: return LedgerStorage.exportCSV(snapshot)
+                case .calendar: return LedgerAnalytics.forecastICalendar(snapshot, startingOn: start)
+                }
             }
             DispatchQueue.main.async {
                 preparingExport = nil
                 switch result {
                 case .success(let data):
-                    exportDocument = LedgerDocument(data: data, type: type)
+                    exportDocument = LedgerDocument(data: data, type: kind.contentType, filename: kind.filename)
                     showExporter = true
                 case .failure(let error):
                     alert = .error("导出失败", error.localizedDescription)
@@ -443,23 +456,44 @@ private enum SettingsAlert: Identifiable {
     }
 }
 
+private enum LedgerExport {
+    case backup, subscriptions, calendar
+
+    var contentType: UTType {
+        switch self {
+        case .backup: return .json
+        case .subscriptions: return .commaSeparatedText
+        case .calendar: return .calendarEvent
+        }
+    }
+
+    var filename: String {
+        switch self {
+        case .backup: return "订阅账本-备份"
+        case .subscriptions: return "订阅账本-订阅列表"
+        case .calendar: return "订阅账本-未来90天"
+        }
+    }
+}
+
 private struct LedgerDocument: FileDocument {
-    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText]
+    static let readableContentTypes: [UTType] = [.json, .commaSeparatedText, .calendarEvent]
 
     let data: Data
     let type: UTType
+    let filename: String
 
-    var filename: String { type == .json ? "订阅账本-备份" : "订阅账本-订阅列表" }
-
-    init(data: Data, type: UTType) {
+    init(data: Data, type: UTType, filename: String) {
         self.data = data
         self.type = type
+        self.filename = filename
     }
 
     init(configuration: ReadConfiguration) throws {
         guard let contents = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
         data = contents
         type = configuration.contentType
+        filename = configuration.file.preferredFilename ?? "订阅账本"
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
