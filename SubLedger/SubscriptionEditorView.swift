@@ -169,6 +169,18 @@ struct SubscriptionEditorView: View {
                 }
             }
             DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
+            let now = Date()
+            if let plannedCharge = schedulePreview().nextRenewal(on: now) {
+                let dateLabel = LedgerCalendar.current.startOfDay(for: now) > plannedCharge ? "已逾期扣费" : "下次计划扣费"
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(dateLabel)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Text(plannedCharge, style: .date)
+                        .font(.body.weight(.medium))
+                }
+                .accessibilityElement(children: .combine)
+            }
             Picker("到期提醒", selection: $reminderDays) {
                 Text("关闭").tag(nil as Int?)
                 ForEach(0...30, id: \.self) { day in
@@ -176,6 +188,13 @@ struct SubscriptionEditorView: View {
                 }
             }
         }
+    }
+
+    private func schedulePreview(amount: Decimal = 0) -> Subscription {
+        Subscription(
+            id: original?.id ?? UUID(), name: "", amount: amount, currencyCode: currencyCode,
+            cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate
+        )
     }
 
     private var scheduleFooter: some View {
@@ -198,9 +217,7 @@ struct SubscriptionEditorView: View {
 
         let now = Date()
         let today = calendar.startOfDay(for: now)
-        let draft = Subscription(
-            id: original?.id ?? UUID(), name: "", amount: 0, cycle: cycle, renewalDate: renewalDate, calendar: calendar
-        )
+        let draft = schedulePreview()
         let events = [draft.nextRenewal(on: today, calendar: calendar), trialEndDate]
         guard let nextEvent = events.compactMap({ $0 }).filter({ $0 >= today }).min(),
               let reminder = RenewalNotifications.preferredReminderDate(for: nextEvent, lead: lead, calendar: calendar),
