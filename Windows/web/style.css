@@ -525,10 +525,12 @@ label { display: grid; gap: .24rem; }
 .editor-appearance-entry span { font-size: .88rem; }
 .appearance-dialog { max-width: min(48rem, calc(100% - 1.25rem)); }
 .appearance-dialog form { gap: 1rem; }
+.appearance-toolbar { position: sticky; z-index: 6; top: 0; background: var(--panel); padding-block: .16rem; }
+.appearance-toolbar .form-error { flex-basis: 100%; }
 .appearance-preview-frame {
   position: sticky;
   z-index: 4;
-  top: -.35rem;
+  top: 3.25rem;
   display: grid;
   justify-items: center;
   padding: .65rem .75rem;

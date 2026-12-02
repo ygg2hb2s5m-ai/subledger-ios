@@ -466,7 +466,11 @@
 
   <dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title">
     <form id="appearance-form" class="dialog-content">
-      <header class="section-header compact"><h2 id="appearance-title">卡片外观</h2><button class="text-button" type="button" data-close="appearance-dialog">取消</button></header>
+      <header class="section-header compact appearance-toolbar">
+        <h2 id="appearance-title">卡片外观</h2>
+        <div class="actions"><button class="text-button" type="button" data-close="appearance-dialog">取消</button><button id="appearance-save" class="primary" type="submit">完成</button></div>
+        <p id="appearance-error" class="form-error" role="alert" hidden></p>
+      </header>
       <div class="appearance-preview-frame"><div id="appearance-preview" class="appearance-preview" aria-label="订阅卡片实时预览"></div></div>
       <div class="appearance-controls">
         <label>主题分类<select id="appearance-group"></select></label>
@@ -485,8 +489,6 @@
           <label id="appearance-mask-control">图片遮罩<select id="appearance-overlay" data-art-field="overlay"><option value="dark">深色</option><option value="light">浅色</option></select></label>
         </div>
       </div>
-      <p id="appearance-error" class="form-error" role="alert" hidden></p>
-      <footer class="dialog-actions"><button class="secondary" type="button" data-close="appearance-dialog">取消</button><button id="appearance-save" class="primary" type="submit">完成</button></footer>
     </form>
   </dialog>
 

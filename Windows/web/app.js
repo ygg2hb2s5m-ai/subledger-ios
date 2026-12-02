@@ -547,6 +547,7 @@ function startApp() {
   let deckOrigin = null;
   let deckTransition = 0;
   let deckDetailAnimation = null;
+  let arrivingDeckCard = null;
   let deckRemoval = null;
   let undoDeletedCard = null;
   let undoDeleteTimer = 0;
@@ -1908,7 +1909,7 @@ function startApp() {
       }),
       deckAction("deck-archive", record.archived ? "恢复卡片" : "归档卡片", () => archiveDeckCard(record)),
       deckAction("deck-delete", "删除订阅", () => deleteDeckCard(record), "danger"),
-      deckAction("deck-appearance", "编辑外观", () => openAppearance(record)),
+      deckAction("deck-appearance", "编辑外观", () => { menu.open = false; openAppearance(record); }),
     );
 
     const fields = node("dl", "deck-detail-layout");
@@ -1982,6 +1983,7 @@ function startApp() {
   function paintDeckOrder(records, selected = null) {
     const cards = records.map((record, index) => {
       const entry = deckEntries.get(record.id) || buildDeckCard(record);
+      if (arrivingDeckCard === record.id) entry.card.classList.add("is-art-entrance");
       populateDeckCard(entry, record, record === selected);
       entry.card.classList.toggle("is-front", index === records.length - 1 && record !== selected);
       if (record !== selected) return entry.card;
@@ -2051,6 +2053,20 @@ function startApp() {
       if (rect.width && rect.height) bounds.set(card, rect);
     }
     return bounds;
+  }
+
+  function revealInsertedCard(id) {
+    arrivingDeckCard = null;
+    const entry = deckEntries.get(id);
+    if (!entry?.card.classList.contains("is-art-entrance")) return;
+    const finish = () => {
+      entry.card.classList.remove("is-art-entrance");
+      updateCardArtwork(entry);
+    };
+    if (subduedCardMotion() || document.hidden) return finish();
+    const animation = entry.card.animate([{ opacity: .2, transform: "translateY(11px)" }, { opacity: 1, transform: "none" }],
+      { duration: 270, easing: "cubic-bezier(.2,.82,.21,1)" });
+    animation.finished.then(finish, finish);
   }
 
   function cancelDeckAnimations() {
@@ -3339,11 +3355,13 @@ function startApp() {
         if (showNewCard) {
           showArchived = false;
           selectedDeckCard = record.id;
+          if (!subduedCardMotion()) arrivingDeckCard = record.id;
           find("deck-archive-toggle").setAttribute("aria-pressed", "false");
           deckSearch.value = "";
         }
       });
       subscriptionDialog.close();
+      if (showNewCard) revealInsertedCard(record.id);
       notify("订阅已保存。");
     }, message => formError("subscription-error", message));
   });

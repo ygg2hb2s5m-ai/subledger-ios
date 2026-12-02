@@ -415,7 +415,12 @@
   const painters = { landscape, abstract, metal, tech: technology, texture, gradient: lightGradient };
 
   function baseArt(preset) {
-    if (art.has(preset.id)) return art.get(preset.id);
+    if (art.has(preset.id)) {
+      const cached = art.get(preset.id);
+      art.delete(preset.id);
+      art.set(preset.id, cached);
+      return cached;
+    }
     const surface = canvas();
     const context = surface.getContext("2d");
     fillGradient(context, preset);
@@ -423,6 +428,7 @@
     haze(context, width * .20, -height * .50, width * .71, preset.accent, .13);
     painters[style.group]?.(context, preset, style.id);
     softGrain(context, preset.id, style.group === "texture" ? .079 : .041);
+    if (art.size >= 18) art.delete(art.keys().next().value);
     art.set(preset.id, surface);
     return surface;
   }

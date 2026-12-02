@@ -271,7 +271,7 @@ struct CardBackgroundView: View {
     }
 
     private var artwork: some View {
-        let phase = phase
+        let artworkPhase = phase
         let ink = CardBackgroundInk(preset: preset, appearance: appearance)
         let cover = appearance?.imageData.flatMap(CardCoverCache.cover)
         return GeometryReader { proxy in
@@ -280,7 +280,7 @@ struct CardBackgroundView: View {
                     if let cover = cover {
                         photo(cover.image, in: proxy.size)
                     } else {
-                        CardPresetArtwork(preset: preset, seed: seed, phase: phase)
+                        CardPresetArtwork(preset: preset, seed: seed, phase: artworkPhase)
                             .frame(width: proxy.size.width + parallaxMargin * 2, height: proxy.size.height + parallaxMargin * 2)
                             .offset(x: pointer.width * parallaxMargin, y: pointer.height * parallaxMargin)
                     }
@@ -362,7 +362,7 @@ private enum CardMotionClock {
             self.sampledAt = sampledAt
         }
 
-        var phase: Double { sin(elapsed / CardMotionClock.period * 2 * .pi) }
+        var phase: Double { CardMotionClock.phase(at: elapsed) }
     }
 
     private static let period: TimeInterval = 18
@@ -372,8 +372,12 @@ private enum CardMotionClock {
         return frames
     }()
 
+    private static func initialElapsed(seed: UInt64) -> TimeInterval { Double(seed % 97) / 97 * period }
+
+    private static func phase(at elapsed: TimeInterval) -> Double { sin(elapsed / period * 2 * .pi) }
+
     static func stillPhase(key: String, seed: UInt64) -> Double {
-        frames.object(forKey: key as NSString)?.phase ?? sin(Double(seed % 97) / 97 * 2 * .pi)
+        frames.object(forKey: key as NSString)?.phase ?? phase(at: initialElapsed(seed: seed))
     }
 
     static func advance(key: String, seed: UInt64, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Frame {
@@ -382,7 +386,7 @@ private enum CardMotionClock {
         let gap = now - (last?.sampledAt ?? now)
         // Static peeks, a detail transition and a captured card all share the last painted frame.
         let delta = (0...0.18).contains(gap) ? gap : 0
-        let elapsed = (last?.elapsed ?? Double(seed % 97) / 97 * period) + delta
+        let elapsed = (last?.elapsed ?? initialElapsed(seed: seed)) + delta
         let frame = Frame(key: key, elapsed: elapsed.truncatingRemainder(dividingBy: period), sampledAt: now)
         frames.setObject(frame, forKey: cacheKey)
         return frame
@@ -457,9 +461,12 @@ private enum CardCoverCache {
             context.interpolationQuality = .low
             context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side)))
             let channels = bytes.bindMemory(to: UInt8.self)
-            let total = stride(from: 0, to: channels.count, by: 4).reduce(0.0) { total, index in
-                total + Double(channels[index]) * 0.2126 + Double(channels[index + 1]) * 0.7152
-                    + Double(channels[index + 2]) * 0.0722
+            var total: Double = 0
+            for index in stride(from: 0, to: channels.count, by: 4) {
+                let red = Double(channels[index]) * 0.2126
+                let green = Double(channels[index + 1]) * 0.7152
+                let blue = Double(channels[index + 2]) * 0.0722
+                total += red + green + blue
             }
             return total / Double(side * side * 255)
         }
