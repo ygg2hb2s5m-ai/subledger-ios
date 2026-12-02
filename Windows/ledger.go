@@ -115,8 +115,20 @@ func (day BillingDay) valid() bool {
 	if day.Year < 1 || day.Year > 9999 || day.Month < 1 || day.Month > 12 || day.Day < 1 || day.Day > 31 {
 		return false
 	}
-	normalized := time.Date(day.Year, time.Month(day.Month), day.Day, 0, 0, 0, 0, time.UTC)
+	normalized := day.utcDate()
 	return normalized.Day() == day.Day && int(normalized.Month()) == day.Month
+}
+
+func (day BillingDay) utcDate() time.Time {
+	return time.Date(day.Year, time.Month(day.Month), day.Day, 0, 0, 0, 0, time.UTC)
+}
+
+func billingDay(date time.Time) BillingDay {
+	return BillingDay{Year: date.Year(), Month: int(date.Month()), Day: date.Day()}
+}
+
+func (day BillingDay) order() int {
+	return day.Year*10_000 + day.Month*100 + day.Day
 }
 
 type Subscription struct {
@@ -160,6 +172,117 @@ func (record *Subscription) UnmarshalJSON(data []byte) error {
 type Ledger struct {
 	Subscriptions []Subscription    `json:"subscriptions"`
 	Budgets       map[string]Amount `json:"budgets"`
+}
+
+type ScheduleKind string
+
+const (
+	ScheduleCharge   ScheduleKind = "charge"
+	ScheduleTrialEnd ScheduleKind = "trialEnd"
+	maxScheduleDays               = 366
+)
+
+type ScheduledEvent struct {
+	ID           string
+	Subscription Subscription
+	Day          BillingDay
+	Kind         ScheduleKind
+}
+
+// ScheduledEvents projects charges and trial endings across an inclusive civil-date range.
+func ScheduledEvents(ledger Ledger, start, end BillingDay) ([]ScheduledEvent, error) {
+	if !start.valid() || !end.valid() || start.order() > end.order() {
+		return nil, errors.New("请选择有效的账期日期范围。")
+	}
+	first, last := start.utcDate(), end.utcDate()
+	if !last.Before(first.AddDate(0, 0, maxScheduleDays)) {
+		return nil, errors.New("账期日期范围最多支持 366 天。")
+	}
+	if err := ledger.validate(); err != nil {
+		return nil, err
+	}
+	var events []ScheduledEvent
+	for _, record := range ledger.Subscriptions {
+		if record.Status != "active" {
+			continue
+		}
+		add := func(day BillingDay, kind ScheduleKind) {
+			id := strings.ToUpper(record.ID) + "-" + string(kind) + "-" + day.String()
+			events = append(events, ScheduledEvent{ID: id, Subscription: record, Day: day, Kind: kind})
+		}
+		for _, charge := range record.projectedCharges(first, last) {
+			add(billingDay(charge), ScheduleCharge)
+		}
+		trial := record.TrialEndDate
+		if trial != nil && trial.order() >= start.order() && trial.order() <= end.order() {
+			add(*trial, ScheduleTrialEnd)
+		}
+	}
+	slices.SortFunc(events, func(left, right ScheduledEvent) int {
+		if order := left.Day.order() - right.Day.order(); order != 0 {
+			return order
+		}
+		if left.Kind != right.Kind {
+			if left.Kind == ScheduleTrialEnd {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(left.ID, right.ID)
+	})
+	return events, nil
+}
+
+func (record Subscription) projectedCharges(first, last time.Time) []time.Time {
+	anchor := record.RenewalDate.utcDate()
+	if last.Before(anchor) {
+		return nil
+	}
+	if record.Cycle == "once" {
+		if first.After(anchor) {
+			return nil
+		}
+		return []time.Time{anchor}
+	}
+
+	var charges []time.Time
+	if record.Cycle == "weekly" || record.Cycle == "biweekly" {
+		interval := 7
+		if record.Cycle == "biweekly" {
+			interval = 14
+		}
+		// Unix seconds allow accurate civil-day differences even across centuries.
+		elapsedDays := max(0, int((first.Unix()-anchor.Unix())/86_400))
+		offset := (elapsedDays + interval - 1) / interval * interval
+		for charge := anchor.AddDate(0, 0, offset); !charge.After(last); charge = charge.AddDate(0, 0, interval) {
+			charges = append(charges, charge)
+		}
+		return charges
+	}
+
+	var months int
+	switch record.Cycle {
+	case "monthly":
+		months = 1
+	case "quarterly":
+		months = 3
+	case "semiannual":
+		months = 6
+	case "yearly":
+		months = 12
+	default:
+		return nil
+	}
+	elapsedMonths := max(0, (first.Year()-anchor.Year())*12+int(first.Month()-anchor.Month()))
+	firstMonth := time.Date(anchor.Year(), anchor.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, elapsedMonths/months*months, 0)
+	for month := firstMonth; !month.After(last); month = month.AddDate(0, months, 0) {
+		lastDay := time.Date(month.Year(), month.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
+		charge := month.AddDate(0, 0, min(anchor.Day(), lastDay)-1)
+		if !charge.Before(first) && !charge.After(last) {
+			charges = append(charges, charge)
+		}
+	}
+	return charges
 }
 
 func NewLedger() Ledger {

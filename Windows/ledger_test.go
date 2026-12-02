@@ -143,6 +143,58 @@ func TestExtendedBillingCyclesInExports(t *testing.T) {
 	}
 }
 
+func TestScheduledCivilDates(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(iOSBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := ledger.Subscriptions[0]
+	record.TrialEndDate = nil
+	tests := []struct {
+		cycle  string
+		anchor BillingDay
+		start  BillingDay
+		end    BillingDay
+		want   []string
+	}{
+		{"weekly", BillingDay{1, 1, 1}, BillingDay{2024, 2, 29}, BillingDay{2024, 3, 11}, []string{"2024-03-04", "2024-03-11"}},
+		{"biweekly", BillingDay{2018, 11, 4}, BillingDay{2018, 11, 4}, BillingDay{2018, 12, 2}, []string{"2018-11-04", "2018-11-18", "2018-12-02"}},
+		{"monthly", BillingDay{2024, 1, 31}, BillingDay{2024, 2, 1}, BillingDay{2024, 3, 31}, []string{"2024-02-29", "2024-03-31"}},
+		{"quarterly", BillingDay{2024, 1, 31}, BillingDay{2024, 3, 1}, BillingDay{2024, 5, 1}, []string{"2024-04-30"}},
+		{"semiannual", BillingDay{2023, 8, 31}, BillingDay{2024, 2, 29}, BillingDay{2024, 8, 31}, []string{"2024-02-29", "2024-08-31"}},
+		{"yearly", BillingDay{2024, 2, 29}, BillingDay{2025, 1, 1}, BillingDay{2025, 3, 1}, []string{"2025-02-28"}},
+		{"once", BillingDay{2024, 2, 29}, BillingDay{2024, 2, 29}, BillingDay{2024, 2, 29}, []string{"2024-02-29"}},
+	}
+	for _, test := range tests {
+		t.Run(test.cycle, func(t *testing.T) {
+			record.Cycle, record.RenewalDate = test.cycle, test.anchor
+			events, err := ScheduledEvents(Ledger{Subscriptions: []Subscription{record}}, test.start, test.end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]string, 0, len(events))
+			for _, event := range events {
+				got = append(got, event.Day.String())
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+
+	leap := BillingDay{2024, 2, 29}
+	events, err := ScheduledEvents(ledger, leap, leap)
+	if err != nil || len(events) != 2 || events[0].Kind != ScheduleTrialEnd || events[1].Kind != ScheduleCharge || events[0].ID == events[1].ID {
+		t.Fatalf("same-day trial and charge must be distinct, with paused entries excluded: %v, %v", events, err)
+	}
+	if _, err := ScheduledEvents(ledger, BillingDay{2024, 3, 1}, leap); err == nil {
+		t.Fatal("accepted reversed range")
+	}
+	if _, err := ScheduledEvents(ledger, leap, BillingDay{2025, 3, 2}); err == nil {
+		t.Fatal("accepted an unbounded forecast")
+	}
+}
+
 func TestExactDecimalAndTransport(t *testing.T) {
 	ledger, err := DecodeLedger(strings.NewReader(`{"subscriptions":[],"budgets":{"EUR":1.230000,"CNY":5e-4,"USD":-0.00,"JPY":999999999}}`))
 	if err != nil {
