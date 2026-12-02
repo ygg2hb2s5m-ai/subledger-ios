@@ -180,7 +180,15 @@ const (
 	ScheduleCharge   ScheduleKind = "charge"
 	ScheduleTrialEnd ScheduleKind = "trialEnd"
 	maxScheduleDays               = 366
+	forecastDays                  = 90
 )
+
+func (kind ScheduleKind) title() string {
+	if kind == ScheduleTrialEnd {
+		return "试用结束"
+	}
+	return "预计扣费"
+}
 
 type ScheduledEvent struct {
 	ID           string
@@ -283,6 +291,73 @@ func (record Subscription) projectedCharges(first, last time.Time) []time.Time {
 		}
 	}
 	return charges
+}
+
+func forecastSchedule(ledger Ledger, start BillingDay) ([]ScheduledEvent, error) {
+	if !start.valid() {
+		return nil, errors.New("请选择有效的预测起始日期。")
+	}
+	last := billingDay(start.utcDate().AddDate(0, 0, forecastDays-1))
+	if last.Year > 9999 {
+		last = BillingDay{Year: 9999, Month: 12, Day: 31}
+	}
+	return ScheduledEvents(ledger, start, last)
+}
+
+func EncodeForecastICalendar(ledger Ledger, start BillingDay) ([]byte, error) {
+	events, err := forecastSchedule(ledger, start)
+	if err != nil {
+		return nil, err
+	}
+	var output strings.Builder
+	output.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SubLedger//90 Day Forecast//ZH-CN\r\nCALSCALE:GREGORIAN\r\n")
+	stamp := strings.ReplaceAll(start.String(), "-", "") + "T000000Z"
+	for _, event := range events {
+		day := strings.ReplaceAll(event.Day.String(), "-", "")
+		uid := strings.ToLower(event.Subscription.ID) + "-" + string(event.Kind) + "-" + day + "@subledger.local"
+		summary := iCalendarText(event.Kind.title() + " · " + event.Subscription.Name)
+		for _, line := range []string{"BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + day,
+			"SUMMARY:" + summary, "TRANSP:TRANSPARENT", "END:VEVENT"} {
+			writeICalendarLine(&output, line)
+		}
+	}
+	output.WriteString("END:VCALENDAR\r\n")
+	return []byte(output.String()), nil
+}
+
+func iCalendarText(value string) string {
+	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
+	var escaped strings.Builder
+	for _, character := range value {
+		switch character {
+		case '\\', ';', ',':
+			escaped.WriteByte('\\')
+			escaped.WriteRune(character)
+		case '\n':
+			escaped.WriteString(`\n`)
+		default:
+			if character < 0x20 || character == 0x7F {
+				escaped.WriteByte(' ')
+			} else {
+				escaped.WriteRune(character)
+			}
+		}
+	}
+	return escaped.String()
+}
+
+func writeICalendarLine(output *strings.Builder, line string) {
+	length := 0
+	for _, character := range line {
+		width := utf8.RuneLen(character)
+		if length+width > 75 {
+			output.WriteString("\r\n ")
+			length = 1
+		}
+		output.WriteRune(character)
+		length += width
+	}
+	output.WriteString("\r\n")
 }
 
 func NewLedger() Ledger {
