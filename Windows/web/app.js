@@ -253,7 +253,7 @@ function startApp() {
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
   const currencyFilter = find("currency-filter");
-  const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter"];
+  const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
   const views = ["dashboard", "subscriptions", "calendar", "settings"];
@@ -640,12 +640,17 @@ function startApp() {
     const category = find("category-filter").value;
     const cycle = find("cycle-filter").value;
     const currency = currencyFilter.value;
+    const type = find("type-filter").value;
     const sort = find("list-sort").value;
-    find("reset-filters").hidden = !status && !category && !cycle && !currency;
+    const filtered = Boolean(terms.length || status || category || cycle || currency || type);
+    find("reset-filters").hidden = !filtered && sort === "renewal";
 
     const matches = snapshot.subscriptions.filter(record => (!status || status === record.status)
       && (!category || category === record.category) && (!cycle || cycle === record.cycle)
       && (!currency || currency === record.currencyCode)
+      && (type !== "trial" || record.trialEndDate)
+      && (type !== "once" || record.cycle === "once")
+      && (type !== "recurring" || record.cycle !== "once")
       && matchesSearch(record, terms));
     const sorted = matches.map(record => ({ record, date: nextCharge(record, today) })).sort((a, b) => {
       if (sort === "name") return compareRecords(a.record, b.record);
@@ -655,7 +660,7 @@ function startApp() {
       }
       return (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record);
     });
-    find("list-count").textContent = `共 ${sorted.length} 项`;
+    find("list-count").textContent = filtered ? `显示 ${sorted.length} / ${snapshot.subscriptions.length} 项` : `共 ${sorted.length} 项`;
     const rows = document.createDocumentFragment();
     let groupCurrency;
     for (const { record, date } of sorted) {
@@ -1034,8 +1039,11 @@ function startApp() {
   for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   for (const id of ["search", "list-sort", ...listFilters]) find(id).addEventListener("input", renderSubscriptions);
   find("reset-filters").addEventListener("click", () => {
+    find("search").value = "";
     for (const id of listFilters) find(id).value = "";
+    find("list-sort").value = "renewal";
     renderSubscriptions();
+    find("search").focus();
   });
   recordInput("managementURL").addEventListener("input", updateManagementLink);
   find("add-budget").addEventListener("click", () => openBudget());
