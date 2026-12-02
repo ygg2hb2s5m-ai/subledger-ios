@@ -205,7 +205,7 @@ struct CardAppearanceEditor: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(Text(preset.isAnimated ? "动态背景" : "静态背景"))
+        .accessibilityHint(Text(preset.isAnimated ? LedgerLocalization.text("动态背景") : LedgerLocalization.text("静态背景")))
     }
 
     @ViewBuilder private func selectionBadge(_ selected: Bool) -> some View {
@@ -249,7 +249,7 @@ struct CardAppearanceEditor: View {
             if importing {
                 ProgressView("正在处理图片…")
             } else if let data = draft.imageData {
-                Text("已导入 · \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))")
+                Text(LedgerLocalization.format("已导入 · %@", ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)))
                     .foregroundColor(.secondary)
                 Button("移除自定义图片") { updateTheme(to: nil) }
             }
@@ -340,15 +340,16 @@ struct CardAppearanceEditor: View {
             set: { draft[keyPath: field] = adjustment.storedValue($0) }
         )
         let readout = adjustment.label(for: selection.wrappedValue)
+        let translatedLabel = LedgerLocalization.text(label)
         return VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(label)
+                Text(translatedLabel)
                 Spacer(minLength: 8)
                 Text(readout).font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
             }
             .accessibilityHidden(true)
             Slider(value: selection, in: adjustment.range, step: adjustment.step)
-                .accessibilityLabel(Text(label))
+                .accessibilityLabel(Text(translatedLabel))
                 .accessibilityValue(Text(readout))
         }
     }
@@ -549,10 +550,10 @@ private enum CardAppearanceAdjustment {
 
     func label(for value: Double) -> String {
         switch self {
-        case .pan, .opacity: return "\(Int((value * 100).rounded()))%"
-        case .rotation: return "\(Int(value.rounded()))°"
-        case .zoom: return String(format: "%.2f×", value)
-        default: return String(format: "%.2f", value)
+        case .pan, .opacity: return LedgerLocalization.format("%lld%%", Int((value * 100).rounded()))
+        case .rotation: return LedgerLocalization.format("%lld°", Int(value.rounded()))
+        case .zoom: return LedgerLocalization.format("%.2f×", value)
+        default: return LedgerLocalization.format("%.2f", value)
         }
     }
 }
@@ -659,10 +660,10 @@ private enum CardPhotoImportIssue: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unreadable: return "无法读取所选图片。"
-        case .unsupported: return "请选择 JPEG、PNG 或 HEIC 图片。"
-        case .sourceTooLarge: return "原图片大于 80 MB。请选择较小的图片。"
-        case .processingFailed: return "无法生成卡片图片。请选择另一张图片。"
+        case .unreadable: return LedgerLocalization.text("无法读取所选图片。")
+        case .unsupported: return LedgerLocalization.text("请选择 JPEG、PNG 或 HEIC 图片。")
+        case .sourceTooLarge: return LedgerLocalization.text("原图片大于 80 MB。请选择较小的图片。")
+        case .processingFailed: return LedgerLocalization.text("无法生成卡片图片。请选择另一张图片。")
         }
     }
 }

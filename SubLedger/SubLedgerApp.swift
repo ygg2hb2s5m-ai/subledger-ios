@@ -12,13 +12,28 @@ struct SubLedgerApp: App {
     @StateObject private var store = LedgerStore()
     #endif
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
+    @State private var systemLocale = Locale.current
 
     var body: some Scene {
-        WindowGroup("订阅账本") {
-            LedgerRootView(store: store)
+        let localization = LedgerLocalization.resolve(preference: preferredLanguage, systemLocale: systemLocale)
+        WindowGroup(Text(verbatim: LedgerLocalization.text("订阅账本", language: localization.language))) {
+            LedgerRootView(store: store, language: localization.language)
+                .environment(\.locale, localization.locale)
+                .environment(\.calendar, localization.calendar)
+                .environment(\.layoutDirection, localization.language.isRightToLeft ? .rightToLeft : .leftToRight)
                 .onAppear(perform: refreshLocalServices)
                 .onChange(of: scenePhase) { phase in
-                    if phase == .active { refreshLocalServices() }
+                    if phase == .active {
+                        systemLocale = .current
+                        refreshLocalServices()
+                    }
+                }
+                .onChange(of: localization.language) { _ in
+                    store.refreshNotifications()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+                    systemLocale = .current
                 }
                 .onReceive(LedgerPlatform.dateChanges) { _ in
                     refreshLocalServices()
@@ -28,7 +43,7 @@ struct SubLedgerApp: App {
         .defaultSize(width: 1_200, height: 800)
         .commands {
             SidebarCommands()
-            LedgerCommands()
+            LedgerCommands(language: localization.language)
         }
         #endif
     }
@@ -44,7 +59,7 @@ private enum LedgerTab: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var title: String {
+    var titleKey: String {
         switch self {
         case .home: return "概览"
         case .overview: return "分析"
@@ -52,6 +67,10 @@ private enum LedgerTab: String, CaseIterable, Identifiable {
         case .subscriptions: return "订阅"
         case .settings: return "设置"
         }
+    }
+
+    func title(in language: LedgerLanguage) -> String {
+        LedgerLocalization.text(titleKey, language: language)
     }
 
     var symbol: String {
@@ -71,6 +90,7 @@ private struct LedgerRootView: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var store: LedgerStore
+    let language: LedgerLanguage
     @AppStorage("launchesOnCards") private var launchesOnCards = false
     @State private var selectedTab: LedgerTab = .home
     @State private var selectedCard: Subscription.ID?
@@ -102,7 +122,7 @@ private struct LedgerRootView: View {
                 .buttonStyle(PlainButtonStyle())
             }
 
-            workspace
+            workspace.id(language)
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .accentColor(LedgerPalette.accent)
@@ -184,7 +204,7 @@ private struct LedgerRootView: View {
         } detail: {
             screen(selectedTab)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(selectedTab.title)
+                .navigationTitle(selectedTab.title(in: language))
         }
         .focusedSceneValue(\.ledgerActions, LedgerCommandActions(open: { selectedTab = $0 }, add: add))
         #else
@@ -211,7 +231,7 @@ private struct LedgerRootView: View {
                             }
                             .buttonStyle(PlainButtonStyle())
                             .foregroundColor(LedgerPalette.accent)
-                            .accessibilityLabel(Text(sidebarOpen ? "隐藏侧边栏" : "显示侧边栏"))
+                            .accessibilityLabel(Text(LocalizedStringKey(sidebarOpen ? "隐藏侧边栏" : "显示侧边栏")))
                             .padding(.leading, 14)
                         }
                         screen(selectedTab)
@@ -224,7 +244,7 @@ private struct LedgerRootView: View {
             TabView(selection: $selectedTab) {
                 ForEach(LedgerTab.allCases) { tab in
                     screen(tab)
-                        .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                        .tabItem { Label(tab.title(in: language), systemImage: tab.symbol) }
                         .tag(tab)
                 }
             }
@@ -239,7 +259,7 @@ private struct LedgerRootView: View {
                 Button { selectedTab = tab } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.symbol).font(.body)
-                        Text(tab.title).font(.caption2.weight(.medium))
+                        Text(tab.title(in: language)).font(.caption2.weight(.medium))
                     }
                     .frame(maxWidth: .infinity, minHeight: 49)
                     .contentShape(Rectangle())
@@ -284,7 +304,7 @@ private struct LedgerRootView: View {
 
     private func sidebarGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.caption.weight(.semibold))
                 .foregroundColor(LedgerPalette.muted)
                 .padding(.horizontal, 12)
@@ -295,14 +315,14 @@ private struct LedgerRootView: View {
 
     private func sidebarItem(_ tab: LedgerTab) -> some View {
         Button { selectedTab = tab } label: {
-            sidebarLabel(tab.title, symbol: tab.symbol, selected: tab == selectedTab)
+            sidebarLabel(tab.titleKey, symbol: tab.symbol, selected: tab == selectedTab)
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
     }
 
     private func sidebarLabel(_ title: String, symbol: String, selected: Bool) -> some View {
-        Label(title, systemImage: symbol)
+        Label(LocalizedStringKey(title), systemImage: symbol)
             .font(.body.weight(selected ? .semibold : .regular))
             .foregroundColor(selected ? LedgerPalette.accent : LedgerPalette.ink)
             .padding(.horizontal, 12)
@@ -418,7 +438,7 @@ private struct LedgerRootView: View {
 
     private func returnButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: "chevron.left")
+            Label(LocalizedStringKey(title), systemImage: "chevron.left")
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
                 .padding(.horizontal, 20)
@@ -544,10 +564,11 @@ private extension FocusedValues {
 
 private struct LedgerCommands: Commands {
     @FocusedValue(\.ledgerActions) private var actions
+    let language: LedgerLanguage
 
     var body: some Commands {
-        CommandMenu("账本") {
-            Button("新增订阅") { actions?.add() }
+        CommandMenu(LedgerLocalization.text("账本", language: language)) {
+            Button(LedgerLocalization.text("新增订阅", language: language)) { actions?.add() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(actions == nil)
             Divider()
@@ -560,7 +581,7 @@ private struct LedgerCommands: Commands {
     }
 
     private func tabCommand(_ tab: LedgerTab, key: KeyEquivalent) -> some View {
-        Button(tab.title) { actions?.open(tab) }
+        Button(tab.title(in: language)) { actions?.open(tab) }
             .keyboardShortcut(key)
             .disabled(actions == nil)
     }

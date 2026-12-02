@@ -174,7 +174,14 @@ enum LedgerSimulatorSmoke {
         } else {
             return
         }
-        var value = ["route": route]
+        let localization = LedgerLocalization.current
+        var value = [
+            "route": route,
+            "pid": String(ProcessInfo.processInfo.processIdentifier),
+            "language": localization.language.rawValue,
+            "direction": localization.language.isRightToLeft ? "rtl" : "ltr",
+            "financeTitle": LedgerLocalization.text("财务概览", language: localization.language)
+        ]
         value["presentation"] = presentation
         value["subscriptionID"] = subscriptionID?.uuidString
         do {

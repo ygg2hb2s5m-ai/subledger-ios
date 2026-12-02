@@ -947,9 +947,10 @@
     context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     if ("letterSpacing" in context) context.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
     context.textBaseline = "middle";
+    context.direction = style.direction;
     const align = badge ? "center" : style.textAlign;
     if (align === "center") context.textAlign = "center";
-    else if (align === "right" || align === "end") context.textAlign = "right";
+    else if (align === "right" || (align === "start" && style.direction === "rtl") || (align === "end" && style.direction !== "rtl")) context.textAlign = "right";
     else context.textAlign = "left";
     let text = element.innerText;
     if (style.textOverflow === "ellipsis" && context.measureText(text).width > bounds.width) {

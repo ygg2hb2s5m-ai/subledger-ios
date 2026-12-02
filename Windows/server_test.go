@@ -194,6 +194,39 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 	}
 }
 
+func TestAppLanguagePreferenceMigratesAndPersistsIndependentlyOfTheLedger(t *testing.T) {
+	directory := t.TempDir()
+	preferencesFile := filepath.Join(directory, "preferences.json")
+	if err := os.WriteFile(preferencesFile, []byte(`{"homeView":"deck","cardDensity":"spacious"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	readPreference := func(reply *httptest.ResponseRecorder, language string) {
+		t.Helper()
+		var prefs appPreferences
+		if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &prefs) != nil ||
+			prefs.AppLanguage != language || prefs.HomeView != "deck" || prefs.CardDensity != "spacious" {
+			t.Fatalf("expected language %q and legacy preferences, got %d %s", language, reply.Code, reply.Body)
+		}
+	}
+	readPreference(performRequest(handler, "GET", "api/preferences", "", ""), "system")
+	before := performRequest(handler, "GET", "api/backup", "", "")
+	for _, locale := range []string{"zh-Hans", "zh-Hant", "en", "es", "fr", "de", "pt-BR", "ja", "ko", "hi", "id", "ru", "ar"} {
+		body := `{"appLanguage":"` + locale + `"}`
+		readPreference(performRequest(handler, "PUT", "api/preferences", "", body), locale)
+	}
+	if rejected := performRequest(handler, "PUT", "api/preferences", "", `{"appLanguage":"xx"}`); rejected.Code != 400 {
+		t.Fatalf("unsupported locale was accepted: %d %s", rejected.Code, rejected.Body)
+	}
+	restarted := testHandler(directory, func() {})
+	readPreference(performRequest(restarted, "GET", "api/preferences", "", ""), "ar")
+	readPreference(performRequest(restarted, "PUT", "api/preferences", "", `{"appLanguage":"system"}`), "system")
+	after := performRequest(restarted, "GET", "api/backup", "", "")
+	if before.Code != 200 || after.Code != 200 || after.Body.String() != before.Body.String() {
+		t.Fatal("changing the app language affected the contents of the ledger backup")
+	}
+}
+
 func TestLifecycleHistoryFollowsCommittedEditsAndSurvivesRestart(t *testing.T) {
 	directory := t.TempDir()
 	handler := testHandler(directory, func() {})

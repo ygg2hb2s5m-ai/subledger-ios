@@ -168,6 +168,17 @@ def smoke_routes(subscription_id, detail_presentation):
     ]
 
 
+def localization_launch_arguments(language):
+    locale = 'ar_SA' if language == 'ar' else 'en_US'
+    return ['-AppleLanguages', f'({language})', '-AppleLocale', locale]
+
+
+def localized_expectations(route, language, pid):
+    finance_title = 'نظرة مالية عامة' if language == 'ar' else 'Financial overview'
+    return {**route, 'language': language, 'pid': str(pid),
+            'direction': 'rtl' if language == 'ar' else 'ltr', 'financeTitle': finance_title}
+
+
 def validate_png(screenshot):
     with screenshot.open('rb') as image:
         header = image.read(24)
@@ -230,15 +241,18 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     screenshots.mkdir(parents=True, exist_ok=True)
 
     presentation = 'fullScreen' if family == 'iPhone' else 'inspector'
+    language = 'ar' if family == 'iPad' else 'en'
     for suffix, arguments, expected in smoke_routes(subscription_id, presentation):
         marker.unlink(missing_ok=True)
-        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]}')
+        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}')
         launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
-                              *arguments, budget=120 if suffix else 300, attempt_timeout=120).strip()
+                              *arguments, *localization_launch_arguments(language),
+                              budget=120 if suffix else 300, attempt_timeout=120).strip()
         print(launch)
         pid = launch.rsplit(': ', 1)[-1]
         if not pid.isdecimal():
             raise RuntimeError(f'Could not read the launched app PID: {launch}')
+        expected = localized_expectations(expected, language, pid)
 
         screenshot = screenshots / f'{family}{suffix}.png'
         try:
@@ -267,6 +281,10 @@ def macos_smoke(app):
         metadata = plistlib.load(info)
     if 'MacOSX' not in metadata.get('CFBundleSupportedPlatforms', []):
         raise RuntimeError('SubLedger did not build as a native macOS application')
+    expected_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
+    bundled_languages = {path.parent.stem for path in (app / 'Contents' / 'Resources').glob('*.lproj/Localizable.strings')}
+    if bundled_languages != expected_languages:
+        raise RuntimeError(f'Unexpected macOS language resources: {bundled_languages}')
     executable = app / 'Contents' / 'MacOS' / metadata['CFBundleExecutable']
 
     with tempfile.TemporaryDirectory(prefix='subledger-macos-smoke-') as temp:
@@ -277,12 +295,13 @@ def macos_smoke(app):
         environment = dict(os.environ, SUBLEDGER_SMOKE_MARKER=str(marker), SUBLEDGER_SMOKE_LEDGER=str(ledger))
         for _, arguments, expected in smoke_routes(subscription_id, 'inspector'):
             marker.unlink(missing_ok=True)
-            print(f'Launching SubLedger on macOS for {expected["route"]}')
+            language = 'ar' if expected['route'] in ('detail', 'appearance') else 'en'
+            print(f'Launching SubLedger on macOS for {expected["route"]} with {language}')
             with (scratch / 'app.log').open('w+', encoding='utf-8') as log:
-                with subprocess.Popen([str(executable), '--verify-smoke', *arguments],
+                with subprocess.Popen([str(executable), '--verify-smoke', *arguments, *localization_launch_arguments(language)],
                                       env=environment, stdout=log, stderr=subprocess.STDOUT) as process:
                     try:
-                        wait_for_route(marker, expected, process=process)
+                        wait_for_route(marker, localized_expectations(expected, language, process.pid), process=process)
                     except RuntimeError:
                         log.seek(0)
                         print(log.read()[-4000:])

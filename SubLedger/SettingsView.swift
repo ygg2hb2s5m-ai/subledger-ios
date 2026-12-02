@@ -6,6 +6,7 @@ import UserNotifications
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
     @AppStorage("launchesOnCards") private var launchesOnCards = false
+    @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
     @AppStorage("privateReminders") private var privateReminders = false
     @State private var showPrivacy = false
     var showBackup: Binding<Bool>? = nil
@@ -70,6 +71,23 @@ import UserNotifications
             settingsHeading("显示")
             settingsCard {
                 HStack {
+                    Text("应用语言")
+                        .font(.body.weight(.medium))
+                    Spacer(minLength: 10)
+                    Picker("应用语言", selection: languageSelection) {
+                        Text("跟随系统").tag("")
+                        ForEach(LedgerLanguage.allCases) { language in
+                            Text(verbatim: language.displayName).tag(language.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(MenuPickerStyle())
+                    .accessibilityLabel(Text("应用语言"))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                Divider().padding(.leading, 14)
+                HStack {
                     Text("启动页面")
                         .font(.body.weight(.medium))
                     Spacer()
@@ -92,6 +110,11 @@ import UserNotifications
                 .buttonStyle(PlainButtonStyle())
             }
         }
+    }
+
+    private var languageSelection: Binding<String> {
+        Binding(get: { LedgerLanguage(rawValue: preferredLanguage)?.rawValue ?? "" },
+                set: { preferredLanguage = $0 })
     }
 
     private var notificationSection: some View {
@@ -293,14 +316,14 @@ private struct CardAnimationSettings: View {
 }
 
 @MainActor func settingsHeading(_ title: String) -> some View {
-    Text(title)
+    Text(LocalizedStringKey(title))
         .font(.headline)
         .foregroundColor(LedgerPalette.ink)
         .accessibilityAddTraits(.isHeader)
 }
 
 @MainActor func settingsFootnote(_ message: String) -> some View {
-    Text(message)
+    Text(LocalizedStringKey(message))
         .font(.footnote)
         .foregroundColor(LedgerPalette.muted)
         .fixedSize(horizontal: false, vertical: true)
@@ -325,9 +348,9 @@ struct SettingsRow: View {
                 .frame(width: 23)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.medium)).foregroundColor(LedgerPalette.ink)
+                Text(LocalizedStringKey(title)).font(.body.weight(.medium)).foregroundColor(LedgerPalette.ink)
                 if let detail = detail {
-                    Text(detail).font(.footnote).foregroundColor(LedgerPalette.muted)
+                    Text(LocalizedStringKey(detail)).font(.footnote).foregroundColor(LedgerPalette.muted)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -402,7 +425,7 @@ struct BudgetEditorView: View {
         let input = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         let amount = LedgerValidation.parseAmount(input)
         guard input.isEmpty || amount != nil else {
-            error = "请按系统数字格式填写有效的金额。"
+            error = LedgerLocalization.text("请按系统数字格式填写有效的金额。")
             return
         }
         do {

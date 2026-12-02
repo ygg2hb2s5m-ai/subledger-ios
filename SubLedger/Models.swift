@@ -5,7 +5,9 @@ enum SubscriptionCategory: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { LedgerLocalization.text(titleKey) }
+
+    var titleKey: String {
         switch self {
         case .entertainment: return "影音娱乐"
         case .productivity: return "效率办公"
@@ -35,7 +37,9 @@ enum BillingCycle: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { LedgerLocalization.text(titleKey) }
+
+    var titleKey: String {
         switch self {
         case .weekly: return "每周"
         case .biweekly: return "每两周"
@@ -83,7 +87,9 @@ enum SubscriptionStatus: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { LedgerLocalization.text(titleKey) }
+
+    var titleKey: String {
         switch self {
         case .active: return "订阅中"
         case .paused: return "已暂停"
@@ -94,12 +100,7 @@ enum SubscriptionStatus: String, Codable, CaseIterable, Identifiable {
 }
 
 enum LedgerCalendar {
-    static var current: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = .autoupdatingCurrent
-        calendar.timeZone = .autoupdatingCurrent
-        return calendar
-    }
+    static var current: Calendar { LedgerLocalization.current.calendar }
 }
 
 // Billing dates are local calendar days and retain the same day when exported or moved across time zones.
@@ -147,7 +148,9 @@ struct SubscriptionLifecycle: Codable, Equatable {
     enum RenewalMode: String, Codable, CaseIterable, Identifiable {
         case enabled, disabled, manual, pendingCancellation, unknown, notApplicable
         var id: String { rawValue }
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .enabled: return "已开启"
             case .disabled: return "已关闭"
@@ -163,7 +166,9 @@ struct SubscriptionLifecycle: Codable, Equatable {
     enum Entitlement: String, Codable, CaseIterable, Identifiable {
         case unknown, valid, grace, limited, suspended, expired
         var id: String { rawValue }
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .unknown: return "待确认"
             case .valid: return "有效"
@@ -178,7 +183,9 @@ struct SubscriptionLifecycle: Codable, Equatable {
     enum Verification: String, Codable, CaseIterable, Identifiable {
         case userConfirmed, dateEstimate, unknown
         var id: String { rawValue }
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .userConfirmed: return "用户已确认"
             case .dateEstimate: return "按日期估算"
@@ -551,7 +558,9 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
 
         var id: String { rawValue }
 
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .paid: return "已支付"
             case .refund: return "退款"
@@ -615,7 +624,9 @@ struct LedgerBillingReview: Codable, Equatable, Identifiable {
     enum State: String, Codable, CaseIterable, Identifiable {
         case pending, failed, retrying, skipped, voided, refundPending, disputed
         var id: String { rawValue }
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .pending: return "待确认"
             case .failed: return "扣款失败"
@@ -683,7 +694,9 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
         case created, edited, reviewed, paid, refund, tracking, archived, removed
         case restored, priceChanged, planChanged, paymentMethodChanged, renewalChanged, lifecycleChanged
         var id: String { rawValue }
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .created: return "创建订阅"
             case .edited: return "更新订阅"
@@ -706,7 +719,7 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
     enum Source: String, Codable, CaseIterable, Identifiable {
         case user, imported
         var id: String { rawValue }
-        var title: String { self == .user ? "用户记录" : "导入" }
+        var title: String { LedgerLocalization.text(self == .user ? "用户记录" : "导入") }
     }
 
     let id: UUID
@@ -962,17 +975,17 @@ extension LedgerSnapshot {
     }
 
     private static func lifecycleDescription(_ subscription: Subscription) -> String {
-        var fields = [subscription.name, subscription.status.title, subscription.cycle.title,
-                      subscription.renewalMode.title, subscription.renewalDateText,
+        var fields = [subscription.name, subscription.status.titleKey, subscription.cycle.titleKey,
+                      subscription.renewalMode.titleKey, subscription.renewalDateText,
                       "\(subscription.currencyCode) \(NSDecimalNumber(decimal: subscription.amount).stringValue)"]
         if let plan = subscription.planName { fields.append(plan) }
         if let payment = subscription.paymentMethod { fields.append(payment) }
         if let start = subscription.startDateText { fields.append("开始 \(start)") }
         if let trialEnd = subscription.trialEndDateText { fields.append("试用结束 \(trialEnd)") }
         fields.append(subscription.reminderDays.map { "提前 \($0) 天提醒" } ?? "未设置提醒")
-        if let entitlement = subscription.lifecycle?.entitlement { fields.append(entitlement.title) }
+        if let entitlement = subscription.lifecycle?.entitlement { fields.append(entitlement.titleKey) }
         if let life = subscription.lifecycle {
-            if let verification = life.verification { fields.append(verification.title) }
+            if let verification = life.verification { fields.append(verification.titleKey) }
             if let pauseBilling = life.pauseBilling { fields.append(pauseBilling ? "暂停期间暂不扣费" : "暂停期间仍预计扣费") }
             let dates = [("权益结束", life.end), ("试用开始", life.trialStart), ("暂停", life.pause),
                          ("恢复", life.resume), ("终止", life.termination), ("宽限期结束", life.graceEnd)]
@@ -982,14 +995,14 @@ extension LedgerSnapshot {
     }
 
     private static func reviewDescription(_ review: LedgerBillingReview) -> String {
-        var fields = [review.state.title, "\(review.currencyCode) \(NSDecimalNumber(decimal: review.amount).stringValue)"]
+        var fields = [review.state.titleKey, "\(review.currencyCode) \(NSDecimalNumber(decimal: review.amount).stringValue)"]
         if let retry = review.retry { fields.append("重试 \(retry.isoString)") }
         if let grace = review.graceEnd { fields.append("宽限结束 \(grace.isoString)") }
         return fields.joined(separator: " · ")
     }
 
     private static func paymentDescription(_ payment: LedgerPayment) -> String {
-        var fields = [payment.kind.title, "\(payment.currencyCode) \(NSDecimalNumber(decimal: payment.amount).stringValue)"]
+        var fields = [payment.kind.titleKey, "\(payment.currencyCode) \(NSDecimalNumber(decimal: payment.amount).stringValue)"]
         if let method = payment.paymentMethod { fields.append(method) }
         if let day = payment.billingDay { fields.append("账单 \(day.isoString)") }
         return fields.joined(separator: " · ")
@@ -1074,7 +1087,9 @@ struct LedgerBillingSummary {
         case notDue, unconfirmed, paid, partiallyPaid, failed, retrying, skipped, voided
         case refundPending, partiallyRefunded, refunded, refundRecorded, disputed
 
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .notDue: return "尚未到期"
             case .unconfirmed: return "待确认"
@@ -1128,7 +1143,9 @@ struct LedgerExpectedBill: Identifiable {
 struct SubscriptionLifecycleState {
     enum Phase: String {
         case scheduled, trial, active, paused, expired, terminated, cancelled, completed
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .scheduled: return "待生效"
             case .trial: return "免费试用"
@@ -1145,7 +1162,9 @@ struct SubscriptionLifecycleState {
     enum Primary: String {
         case scheduled, trial, trialEnding, active, renewalSoon, renewalToday, renewalUnconfirmed, expiring, autoRenewOff
         case paused, expired, terminated, cancelled, completed, paymentIssue, graceEnding
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .scheduled: return "待生效"
             case .trial: return "免费试用"
@@ -1169,7 +1188,9 @@ struct SubscriptionLifecycleState {
 
     enum FocusKind: String {
         case start, trialEnd, retry, graceEnd, charge, rightsEnd, terminated, resume
-        var title: String {
+        var title: String { LedgerLocalization.text(titleKey) }
+
+        var titleKey: String {
             switch self {
             case .start: return "预计生效"
             case .trialEnd: return "试用结束"
@@ -1198,13 +1219,13 @@ struct SubscriptionLifecycleState {
     var isActive: Bool { phase == .active || phase == .trial }
     var primaryTitle: String {
         if primary == .paymentIssue { return billing?.state.title ?? primary.title }
-        if primary == .expired && verification != .userConfirmed { return "预计已到期" }
+        if primary == .expired && verification != .userConfirmed { return LedgerLocalization.text("预计已到期") }
         if primary == .autoRenewOff && renewalMode != .disabled { return renewalMode.title }
         if renewalMode == .notApplicable {
             switch primary {
-            case .renewalToday: return "今日扣费"
-            case .renewalSoon: return "即将扣费"
-            case .renewalUnconfirmed: return "扣费待确认"
+            case .renewalToday: return LedgerLocalization.text("今日扣费")
+            case .renewalSoon: return LedgerLocalization.text("即将扣费")
+            case .renewalUnconfirmed: return LedgerLocalization.text("扣费待确认")
             default: break
             }
         }
@@ -1701,7 +1722,7 @@ enum LedgerFormatting {
         return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
-    static func amount(_ value: Decimal, currencyCode: String, locale: Locale = .current) -> String {
+    static func amount(_ value: Decimal, currencyCode: String, locale: Locale = LedgerLocalization.locale) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .currency

@@ -1,142 +1,143 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-Hans" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>订阅账本</title>
+  <title data-i18n="订阅账本">订阅账本</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./card-appearance.css">
+  <script defer src="./i18n.js"></script>
   <script defer src="./card-appearance.js"></script>
   <script defer src="./card-shred.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到内容</a>
+  <a class="skip-link" href="#main" data-i18n="跳到内容">跳到内容</a>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-icon" aria-hidden="true"><span></span></span><span>订阅账本</span></div>
-      <nav aria-label="主要导航">
-        <button class="nav-item" type="button" data-view="dashboard" aria-current="page"><span class="nav-symbol overview-symbol" aria-hidden="true"></span>总览</button>
-        <button class="nav-item" type="button" data-view="deck"><span class="nav-symbol cards-symbol" aria-hidden="true"></span>卡片</button>
-        <button class="nav-item" type="button" data-view="calendar"><span class="nav-symbol calendar-symbol" aria-hidden="true"></span>日历</button>
-        <button class="nav-item" type="button" data-view="payments"><span class="nav-symbol payments-symbol" aria-hidden="true"></span>付款</button>
-        <button class="nav-item" type="button" data-view="settings"><span class="nav-symbol settings-symbol" aria-hidden="true"></span>设置</button>
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><span></span></span><span data-i18n="订阅账本">订阅账本</span></div>
+      <nav aria-label="主要导航" data-i18n-aria-label="主要导航">
+        <button class="nav-item" type="button" data-view="dashboard" aria-current="page"><span class="nav-symbol overview-symbol" aria-hidden="true"></span><span data-i18n="总览">总览</span></button>
+        <button class="nav-item" type="button" data-view="deck"><span class="nav-symbol cards-symbol" aria-hidden="true"></span><span data-i18n="卡片">卡片</span></button>
+        <button class="nav-item" type="button" data-view="calendar"><span class="nav-symbol calendar-symbol" aria-hidden="true"></span><span data-i18n="日历">日历</span></button>
+        <button class="nav-item" type="button" data-view="payments"><span class="nav-symbol payments-symbol" aria-hidden="true"></span><span data-i18n="付款">付款</span></button>
+        <button class="nav-item" type="button" data-view="settings"><span class="nav-symbol settings-symbol" aria-hidden="true"></span><span data-i18n="设置">设置</span></button>
       </nav>
-      <div class="device-status"><span class="status-dot" aria-hidden="true"></span><span id="device-status">正在连接账本</span></div>
+      <div class="device-status"><span class="status-dot" aria-hidden="true"></span><span id="device-status" data-i18n="正在连接账本">正在连接账本</span></div>
     </aside>
 
     <main id="main" tabindex="-1" aria-busy="true">
       <div id="notice" class="notice" role="status" hidden>
-        <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示">关闭</button>
+        <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示" data-i18n-aria-label="关闭提示" data-i18n="关闭">关闭</button>
       </div>
       <div id="deck-undo-toast" class="deck-undo-toast" hidden>
         <span id="deck-undo-message" role="status"></span>
-        <button id="deck-undo-delete" class="secondary" type="button">撤销</button>
-        <button id="deck-undo-close" class="text-button" type="button" aria-label="关闭删除提示">关闭</button>
+        <button id="deck-undo-delete" class="secondary" type="button" data-i18n="撤销">撤销</button>
+        <button id="deck-undo-close" class="text-button" type="button" aria-label="关闭删除提示" data-i18n-aria-label="关闭删除提示" data-i18n="关闭">关闭</button>
       </div>
       <section id="deck" class="deck-view" aria-labelledby="deck-title" hidden>
         <header class="page-header deck-header">
-          <h1 id="deck-title" tabindex="-1">订阅卡片</h1>
+          <h1 id="deck-title" tabindex="-1" data-i18n="订阅卡片">订阅卡片</h1>
           <div class="deck-actions">
-            <button id="deck-search-toggle" class="secondary" type="button" aria-controls="deck-search-row" aria-expanded="false">搜索</button>
-            <button id="deck-archive-toggle" class="secondary" type="button" aria-pressed="false">归档</button>
+            <button id="deck-search-toggle" class="secondary" type="button" aria-controls="deck-search-row" aria-expanded="false" data-i18n="搜索">搜索</button>
+            <button id="deck-archive-toggle" class="secondary" type="button" aria-pressed="false" data-i18n="归档">归档</button>
             <details class="deck-view-menu">
-              <summary class="secondary">显示</summary>
+              <summary class="secondary" data-i18n="显示">显示</summary>
               <div class="deck-view-options">
-                <label>排序<select id="deck-sort"><option value="custom">自定义</option><option value="renewal">预计扣费日期</option><option value="name">名称</option></select></label>
-                <label>卡片密度<select id="deck-density"><option value="compact">紧凑</option><option value="standard" selected>标准</option><option value="spacious">舒展</option></select></label>
-                <button class="text-button" type="button" data-view="subscriptions">筛选列表</button>
+                <label><span data-i18n="排序">排序</span><select id="deck-sort"><option value="custom" data-i18n="自定义">自定义</option><option value="renewal" data-i18n="预计扣费日期">预计扣费日期</option><option value="name" data-i18n="名称">名称</option></select></label>
+                <label><span data-i18n="卡片密度">卡片密度</span><select id="deck-density"><option value="compact" data-i18n="紧凑">紧凑</option><option value="standard" selected data-i18n="标准">标准</option><option value="spacious" data-i18n="舒展">舒展</option></select></label>
+                <button class="text-button" type="button" data-view="subscriptions" data-i18n="筛选列表">筛选列表</button>
               </div>
             </details>
-            <button id="deck-add" class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+            <button id="deck-add" class="primary" type="button" data-add data-needs-ledger data-i18n="＋ 添加订阅">＋ 添加订阅</button>
           </div>
         </header>
         <div id="deck-search-row" class="deck-search-row" hidden>
-          <label for="deck-search-field" class="visually-hidden">搜索订阅卡片</label>
-          <input id="deck-search-field" type="search" autocomplete="off" placeholder="搜索名称、备注、分类等">
+          <label for="deck-search-field" class="visually-hidden" data-i18n="搜索订阅卡片">搜索订阅卡片</label>
+          <input id="deck-search-field" type="search" autocomplete="off" placeholder="搜索名称、备注、分类等" data-i18n-placeholder="搜索名称、备注、分类等">
         </div>
         <p id="deck-status" class="muted" aria-live="polite"></p>
-        <p id="deck-keyboard" class="visually-hidden">在自定义排序下可拖动卡片手柄，或在手柄上按上下方向键调整顺序。卡片支持按 Shift+F10 打开更多操作。</p>
+        <p id="deck-keyboard" class="visually-hidden" data-i18n="在自定义排序下可拖动卡片手柄，或在手柄上按上下方向键调整顺序。卡片支持按 Shift+F10 打开更多操作。">在自定义排序下可拖动卡片手柄，或在手柄上按上下方向键调整顺序。卡片支持按 Shift+F10 打开更多操作。</p>
         <div id="deck-stage" class="deck-stage">
-          <div id="deck-cards" class="deck-cards" role="group" aria-label="订阅卡片列表" aria-describedby="deck-keyboard"></div>
-          <aside id="deck-inspector" class="deck-inspector" aria-label="订阅详情" hidden>
+          <div id="deck-cards" class="deck-cards" role="group" aria-label="订阅卡片列表" aria-describedby="deck-keyboard" data-i18n-aria-label="订阅卡片列表"></div>
+          <aside id="deck-inspector" class="deck-inspector" aria-label="订阅详情" hidden data-i18n-aria-label="订阅详情">
             <div id="deck-inspector-bar" class="deck-inspector-bar">
-              <button id="deck-close" class="text-button" type="button">‹ 返回卡片</button>
+              <button id="deck-close" class="text-button" type="button" data-i18n="‹ 返回卡片">‹ 返回卡片</button>
               <span id="deck-inspector-summary" class="deck-inspector-summary" aria-hidden="true"></span>
             </div>
             <div id="deck-preview" class="deck-preview"></div>
-            <section id="deck-detail" class="deck-detail" aria-label="选中的订阅"></section>
+            <section id="deck-detail" class="deck-detail" aria-label="选中的订阅" data-i18n-aria-label="选中的订阅"></section>
           </aside>
         </div>
       </section>
 
       <section id="dashboard" class="finance-view" aria-labelledby="dashboard-title">
         <header class="page-header finance-heading">
-          <h1 id="dashboard-title" tabindex="-1">订阅总览</h1>
-          <button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+          <h1 id="dashboard-title" tabindex="-1" data-i18n="订阅总览">订阅总览</h1>
+          <button class="primary" type="button" data-add data-needs-ledger data-i18n="＋ 添加订阅">＋ 添加订阅</button>
         </header>
         <section class="panel finance-hero" aria-labelledby="monthly-forecast-title">
           <div class="section-header compact">
-            <h2 id="monthly-forecast-title">本月预计扣费</h2>
-            <button class="text-button" type="button" data-view="calendar">查看日历</button>
+            <h2 id="monthly-forecast-title" data-i18n="本月预计扣费">本月预计扣费</h2>
+            <button class="text-button" type="button" data-view="calendar" data-i18n="查看日历">查看日历</button>
           </div>
           <div id="monthly-forecast" class="metric-stack"></div>
           <p id="monthly-forecast-count" class="muted" hidden></p>
         </section>
         <section class="panel action-overview" aria-labelledby="action-overview-title">
           <div class="section-header compact">
-            <h2 id="action-overview-title">待办事项</h2>
-            <button class="text-button" type="button" data-view="actions">打开待办中心 ›</button>
+            <h2 id="action-overview-title" data-i18n="待办事项">待办事项</h2>
+            <button class="text-button" type="button" data-view="actions" data-i18n="打开待办中心 ›">打开待办中心 ›</button>
           </div>
           <div id="action-overview-content" aria-live="polite"></div>
         </section>
         <section class="panel" aria-labelledby="actual-title">
           <div class="section-header compact">
-            <h2 id="actual-title">本月实际净支出</h2>
-            <button class="text-button" type="button" data-view="payments">付款记录</button>
+            <h2 id="actual-title" data-i18n="本月实际净支出">本月实际净支出</h2>
+            <button class="text-button" type="button" data-view="payments" data-i18n="付款记录">付款记录</button>
           </div>
           <div id="actual-spending" class="metric-stack"></div>
-          <p class="muted">根据记录的付款及退款计算，各币种分别统计。</p>
+          <p class="muted" data-i18n="根据记录的付款及退款计算，各币种分别统计。">根据记录的付款及退款计算，各币种分别统计。</p>
         </section>
         <div class="summary-grid">
           <section class="panel" aria-labelledby="spending-title">
-            <h2 id="spending-title">月均订阅成本</h2><div id="spending" class="metric-stack"></div>
+            <h2 id="spending-title" data-i18n="月均订阅成本">月均订阅成本</h2><div id="spending" class="metric-stack"></div>
           </section>
           <div class="summary-side">
             <section class="panel" aria-labelledby="forecast-title">
               <div class="section-header compact">
-                <h2 id="forecast-title">未来 30 天</h2>
-                <label class="inline-select"><span class="visually-hidden">预计扣费范围</span><select id="forecast-horizon"></select></label>
+                <h2 id="forecast-title" data-i18n="未来 30 天">未来 30 天</h2>
+                <label class="inline-select"><span class="visually-hidden" data-i18n="预计扣费范围">预计扣费范围</span><select id="forecast-horizon"></select></label>
               </div>
               <div id="forecast" class="metric-stack"></div>
             </section>
             <section class="panel" aria-labelledby="budget-title">
-              <h2 id="budget-title">每月预算</h2><div id="budget-progress" class="metric-stack"></div>
+              <h2 id="budget-title" data-i18n="每月预算">每月预算</h2><div id="budget-progress" class="metric-stack"></div>
             </section>
           </div>
         </div>
         <section class="panel" aria-labelledby="category-spending-title">
           <div class="section-header compact">
-            <h2 id="category-spending-title">本月分类支出</h2>
-            <label class="inline-select"><span class="visually-hidden">支出币种</span><select id="category-currency"></select></label>
+            <h2 id="category-spending-title" data-i18n="本月分类支出">本月分类支出</h2>
+            <label class="inline-select"><span class="visually-hidden" data-i18n="支出币种">支出币种</span><select id="category-currency"></select></label>
           </div>
           <div id="category-spending" class="metric-stack"></div>
         </section>
         <section aria-labelledby="reminders-title" id="reminders-section" hidden>
-          <div class="section-header"><h2 id="reminders-title">提醒</h2></div>
+          <div class="section-header"><h2 id="reminders-title" data-i18n="提醒">提醒</h2></div>
           <div id="reminders" class="panel row-panel"></div>
         </section>
         <section id="billing-attention-section" aria-labelledby="billing-attention-title" hidden>
-          <div class="section-header"><h2 id="billing-attention-title">需要跟进的账单</h2></div>
+          <div class="section-header"><h2 id="billing-attention-title" data-i18n="需要跟进的账单">需要跟进的账单</h2></div>
           <div id="billing-attention" class="panel row-panel"></div>
         </section>
         <section aria-labelledby="upcoming-title">
-          <div class="section-header"><h2 id="upcoming-title">即将续费</h2><button class="text-button" type="button" data-view="subscriptions">查看全部</button></div>
+          <div class="section-header"><h2 id="upcoming-title" data-i18n="即将续费">即将续费</h2><button class="text-button" type="button" data-view="subscriptions" data-i18n="查看全部">查看全部</button></div>
           <div id="upcoming" class="panel row-panel"></div>
         </section>
         <section aria-labelledby="trial-agenda-title">
-          <div class="section-header"><h2 id="trial-agenda-title">未来 30 天试用到期</h2></div>
+          <div class="section-header"><h2 id="trial-agenda-title" data-i18n="未来 30 天试用到期">未来 30 天试用到期</h2></div>
           <div id="trial-agenda" class="panel row-panel"></div>
         </section>
       </section>
@@ -144,47 +145,47 @@
       <section id="actions" aria-labelledby="actions-title" hidden>
         <header class="page-header action-page-header">
           <div class="stack">
-            <button class="text-button page-back" type="button" data-view="dashboard">‹ 返回总览</button>
-            <h1 id="actions-title" tabindex="-1">待办中心</h1>
+            <button class="text-button page-back" type="button" data-view="dashboard" data-i18n="‹ 返回总览">‹ 返回总览</button>
+            <h1 id="actions-title" tabindex="-1" data-i18n="待办中心">待办中心</h1>
           </div>
-          <button id="refresh-actions" class="secondary" type="button">重新检查</button>
+          <button id="refresh-actions" class="secondary" type="button" data-i18n="重新检查">重新检查</button>
         </header>
-        <dl id="action-metrics" class="operation-metrics" aria-label="待办摘要"></dl>
+        <dl id="action-metrics" class="operation-metrics" aria-label="待办摘要" data-i18n-aria-label="待办摘要"></dl>
         <section class="panel action-panel" aria-labelledby="action-list-title">
           <div class="section-header compact">
-            <h2 id="action-list-title">订阅待办</h2>
-            <label class="inline-select"><span class="visually-hidden">待办筛选</span><select id="action-filter">
-              <option value="open">待处理和即将发生</option><option value="snoozed">稍后处理</option>
-              <option value="done">本月已处理</option><option value="ignored">已忽略</option>
+            <h2 id="action-list-title" data-i18n="订阅待办">订阅待办</h2>
+            <label class="inline-select"><span class="visually-hidden" data-i18n="待办筛选">待办筛选</span><select id="action-filter">
+              <option value="open" data-i18n="待处理和即将发生">待处理和即将发生</option><option value="snoozed" data-i18n="稍后处理">稍后处理</option>
+              <option value="done" data-i18n="本月已处理">本月已处理</option><option value="ignored" data-i18n="已忽略">已忽略</option>
             </select></label>
           </div>
           <div id="action-list" class="operation-rows" aria-live="polite"></div>
         </section>
         <details id="action-rule-section" class="panel operation-disclosure">
-          <summary>本地规则</summary>
+          <summary data-i18n="本地规则">本地规则</summary>
           <form id="action-rules" class="stack">
             <div id="action-rule-list" class="operation-rows"></div>
-            <div class="actions"><button id="save-action-rules" class="primary" type="submit">保存规则</button></div>
+            <div class="actions"><button id="save-action-rules" class="primary" type="submit" data-i18n="保存规则">保存规则</button></div>
           </form>
         </details>
       </section>
 
       <section id="subscriptions" aria-labelledby="subscriptions-title" hidden>
         <header class="page-header">
-          <h1 id="subscriptions-title" tabindex="-1">全部订阅</h1>
-          <div class="actions"><button type="button" class="secondary" data-view="deck">返回卡片</button><button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button></div>
+          <h1 id="subscriptions-title" tabindex="-1" data-i18n="全部订阅">全部订阅</h1>
+          <div class="actions"><button type="button" class="secondary" data-view="deck" data-i18n="返回卡片">返回卡片</button><button class="primary" type="button" data-add data-needs-ledger data-i18n="＋ 添加订阅">＋ 添加订阅</button></div>
         </header>
         <div class="search-panel stack">
-          <label class="visually-hidden" for="search">搜索订阅</label>
-          <input id="search" type="search" placeholder="搜索名称、备注、分类等" autocomplete="off">
+          <label class="visually-hidden" for="search" data-i18n="搜索订阅">搜索订阅</label>
+          <input id="search" type="search" placeholder="搜索名称、备注、分类等" autocomplete="off" data-i18n-placeholder="搜索名称、备注、分类等">
           <div class="filters">
-            <label>状态<select id="status-filter"></select></label>
-            <label>分类<select id="category-filter"></select></label>
-            <label>周期<select id="cycle-filter"></select></label>
-            <label>币种<select id="currency-filter"></select></label>
-            <label>类型<select id="type-filter"><option value="">全部类型</option><option value="trial">有试用日期</option><option value="once">一次性扣费</option><option value="recurring">定期扣费</option></select></label>
-            <label>排序<select id="list-sort"><option value="renewal">下次扣费</option><option value="name">名称</option><option value="price">金额从高到低（分币种）</option></select></label>
-            <button id="reset-filters" class="text-button" type="button" hidden>重置搜索和筛选</button>
+            <label><span data-i18n="状态">状态</span><select id="status-filter"></select></label>
+            <label><span data-i18n="分类">分类</span><select id="category-filter"></select></label>
+            <label><span data-i18n="周期">周期</span><select id="cycle-filter"></select></label>
+            <label><span data-i18n="币种">币种</span><select id="currency-filter"></select></label>
+            <label><span data-i18n="类型">类型</span><select id="type-filter"><option value="" data-i18n="全部类型">全部类型</option><option value="trial" data-i18n="有试用日期">有试用日期</option><option value="once" data-i18n="一次性扣费">一次性扣费</option><option value="recurring" data-i18n="定期扣费">定期扣费</option></select></label>
+            <label><span data-i18n="排序">排序</span><select id="list-sort"><option value="renewal" data-i18n="下次扣费">下次扣费</option><option value="name" data-i18n="名称">名称</option><option value="price" data-i18n="金额从高到低（分币种）">金额从高到低（分币种）</option></select></label>
+            <button id="reset-filters" class="text-button" type="button" hidden data-i18n="重置搜索和筛选">重置搜索和筛选</button>
           </div>
         </div>
         <p id="list-count" class="muted list-count" aria-live="polite"></p>
@@ -193,10 +194,10 @@
 
       <section id="calendar" aria-labelledby="calendar-title" hidden>
         <header class="page-header">
-          <h1 id="calendar-title" tabindex="-1">续费日历</h1>
+          <h1 id="calendar-title" tabindex="-1" data-i18n="续费日历">续费日历</h1>
           <div class="actions">
-            <button class="secondary" type="button" data-view="bills">账单台账</button>
-            <button class="primary" type="button" data-add="calendar" data-needs-ledger>＋ 添加订阅</button>
+            <button class="secondary" type="button" data-view="bills" data-i18n="账单台账">账单台账</button>
+            <button class="primary" type="button" data-add="calendar" data-needs-ledger data-i18n="＋ 添加订阅">＋ 添加订阅</button>
           </div>
         </header>
         <div class="calendar-layout">
@@ -204,32 +205,32 @@
             <div class="section-header compact">
               <h2 id="calendar-month" aria-live="polite"></h2>
               <div class="calendar-controls">
-                <button id="calendar-previous" class="secondary calendar-arrow" type="button" aria-label="上个月">‹</button>
-                <button id="calendar-today" class="secondary" type="button">今天</button>
-                <button id="calendar-next" class="secondary calendar-arrow" type="button" aria-label="下个月">›</button>
+                <button id="calendar-previous" class="secondary calendar-arrow" type="button" aria-label="上个月" data-i18n-aria-label="上个月">‹</button>
+                <button id="calendar-today" class="secondary" type="button" data-i18n="今天">今天</button>
+                <button id="calendar-next" class="secondary calendar-arrow" type="button" aria-label="下个月" data-i18n-aria-label="下个月">›</button>
               </div>
             </div>
             <div class="filters calendar-filters">
-              <label>币种<select id="calendar-currency-filter"></select></label>
-              <label>事件<select id="calendar-kind-filter"><option value="">全部事件</option><option value="charges">预计扣费</option><option value="trials">试用到期</option></select></label>
+              <label><span data-i18n="币种">币种</span><select id="calendar-currency-filter"></select></label>
+              <label><span data-i18n="事件">事件</span><select id="calendar-kind-filter"><option value="" data-i18n="全部事件">全部事件</option><option value="charges" data-i18n="预计扣费">预计扣费</option><option value="trials" data-i18n="试用到期">试用到期</option></select></label>
             </div>
             <form id="calendar-jump" class="filters">
-              <label>跳到日期<input id="calendar-jump-date" type="date" min="0001-01-01" max="9999-12-31" required></label>
-              <button class="secondary" type="submit">跳转</button>
+              <label><span data-i18n="跳到日期">跳到日期</span><input id="calendar-jump-date" type="date" min="0001-01-01" max="9999-12-31" required></label>
+              <button class="secondary" type="submit" data-i18n="跳转">跳转</button>
             </form>
-            <p id="calendar-keys" class="visually-hidden">用方向键移动日期，按 Page Up 或 Page Down 换月。</p>
+            <p id="calendar-keys" class="visually-hidden" data-i18n="用方向键移动日期，按 Page Up 或 Page Down 换月。">用方向键移动日期，按 Page Up 或 Page Down 换月。</p>
             <div id="calendar-grid" role="grid" aria-labelledby="calendar-month" aria-describedby="calendar-keys"></div>
             <div class="calendar-legend">
-              <span id="calendar-charge-legend"><span class="calendar-mark charge" aria-hidden="true"></span>预计扣费</span>
-              <span id="calendar-trial-legend"><span class="calendar-mark trial" aria-hidden="true"></span>试用到期</span>
-              <span id="calendar-review-legend" hidden><span class="calendar-mark review" aria-hidden="true"></span>跟进记录</span>
+              <span id="calendar-charge-legend"><span class="calendar-mark charge" aria-hidden="true"></span><span data-i18n="预计扣费">预计扣费</span></span>
+              <span id="calendar-trial-legend"><span class="calendar-mark trial" aria-hidden="true"></span><span data-i18n="试用到期">试用到期</span></span>
+              <span id="calendar-review-legend" hidden><span class="calendar-mark review" aria-hidden="true"></span><span data-i18n="跟进记录">跟进记录</span></span>
             </div>
           </section>
           <div class="stack">
             <section id="calendar-total-panel" class="panel" aria-labelledby="calendar-total-title">
-              <h2 id="calendar-total-title">当月预计扣费</h2>
+              <h2 id="calendar-total-title" data-i18n="当月预计扣费">当月预计扣费</h2>
               <div id="calendar-totals" class="metric-stack"></div>
-              <p class="muted">按当前订阅计划估算。</p>
+              <p class="muted" data-i18n="按当前订阅计划估算。">按当前订阅计划估算。</p>
             </section>
             <section aria-labelledby="calendar-day-title">
               <div class="section-header"><h2 id="calendar-day-title"></h2></div>
@@ -238,7 +239,7 @@
           </div>
         </div>
         <section aria-labelledby="calendar-agenda-title">
-          <div class="section-header"><h2 id="calendar-agenda-title">本月日程</h2></div>
+          <div class="section-header"><h2 id="calendar-agenda-title" data-i18n="本月日程">本月日程</h2></div>
           <div id="calendar-agenda" class="panel row-panel"></div>
         </section>
       </section>
@@ -246,24 +247,24 @@
       <section id="bills" aria-labelledby="bills-title" hidden>
         <header class="page-header action-page-header">
           <div class="stack">
-            <button class="text-button page-back" type="button" data-view="calendar">‹ 返回日历</button>
-            <h1 id="bills-title" tabindex="-1">账单台账</h1>
+            <button class="text-button page-back" type="button" data-view="calendar" data-i18n="‹ 返回日历">‹ 返回日历</button>
+            <h1 id="bills-title" tabindex="-1" data-i18n="账单台账">账单台账</h1>
           </div>
-          <label class="inline-select"><span class="visually-hidden">账单筛选</span><select id="bill-ledger-filter">
-            <option value="all">全部账单</option><option value="attention">需要跟进</option>
-            <option value="upcoming">即将扣费</option><option value="settled">已结或跳过</option>
+          <label class="inline-select"><span class="visually-hidden" data-i18n="账单筛选">账单筛选</span><select id="bill-ledger-filter">
+            <option value="all" data-i18n="全部账单">全部账单</option><option value="attention" data-i18n="需要跟进">需要跟进</option>
+            <option value="upcoming" data-i18n="即将扣费">即将扣费</option><option value="settled" data-i18n="已结或跳过">已结或跳过</option>
           </select></label>
         </header>
         <section class="panel action-panel" aria-labelledby="bill-ledger-list-title">
           <div class="section-header compact">
-            <h2 id="bill-ledger-list-title">本机账单</h2>
+            <h2 id="bill-ledger-list-title" data-i18n="本机账单">本机账单</h2>
             <p id="bill-ledger-window" class="muted"></p>
           </div>
           <form id="bill-ledger-range" class="filters">
-            <label>起始日期<input id="bill-ledger-from" type="date" min="0001-01-01" max="9999-12-31"></label>
-            <label>截止日期<input id="bill-ledger-through" type="date" min="0001-01-01" max="9999-12-31"></label>
-            <button class="secondary" type="submit">查看日期范围</button>
-            <button class="text-button" type="reset">恢复默认范围</button>
+            <label><span data-i18n="起始日期">起始日期</span><input id="bill-ledger-from" type="date" min="0001-01-01" max="9999-12-31"></label>
+            <label><span data-i18n="截止日期">截止日期</span><input id="bill-ledger-through" type="date" min="0001-01-01" max="9999-12-31"></label>
+            <button class="secondary" type="submit" data-i18n="查看日期范围">查看日期范围</button>
+            <button class="text-button" type="reset" data-i18n="恢复默认范围">恢复默认范围</button>
           </form>
           <div id="bill-ledger-list" class="operation-rows" aria-live="polite"></div>
         </section>
@@ -271,91 +272,92 @@
 
       <section id="payments" aria-labelledby="payments-title" hidden>
         <header class="page-header">
-          <h1 id="payments-title" tabindex="-1">付款记录</h1>
-          <button id="payment-add" class="primary" type="button" data-needs-ledger>＋ 记录付款</button>
+          <h1 id="payments-title" tabindex="-1" data-i18n="付款记录">付款记录</h1>
+          <button id="payment-add" class="primary" type="button" data-needs-ledger data-i18n="＋ 记录付款">＋ 记录付款</button>
         </header>
         <div id="payment-scope" class="actions" hidden>
           <p id="payment-scope-name" class="muted"></p>
-          <button id="payment-show-all" class="text-button" type="button">查看全部付款</button>
+          <button id="payment-show-all" class="text-button" type="button" data-i18n="查看全部付款">查看全部付款</button>
         </div>
         <p id="payment-list-status" class="muted" aria-live="polite"></p>
         <div id="payment-list" class="panel row-panel"></div>
       </section>
 
       <section id="settings" aria-labelledby="settings-title" hidden>
-        <header class="page-header"><h1 id="settings-title" tabindex="-1">设置</h1></header>
+        <header class="page-header"><h1 id="settings-title" tabindex="-1" data-i18n="设置">设置</h1></header>
         <div class="settings-grid">
           <section class="panel" aria-labelledby="home-preference-title">
-            <h2 id="home-preference-title">启动与显示</h2>
-            <label>打开后显示<select id="home-preference"><option value="dashboard">总览</option><option value="deck">卡片</option></select></label>
+            <h2 id="home-preference-title" data-i18n="启动与显示">启动与显示</h2>
+            <label><span data-i18n="界面语言">界面语言</span><select id="app-language"><option value="system" data-i18n="跟随系统">跟随系统</option></select></label>
+            <label><span data-i18n="打开后显示">打开后显示</span><select id="home-preference"><option value="dashboard" data-i18n="总览">总览</option><option value="deck" data-i18n="卡片">卡片</option></select></label>
           </section>
           <section class="panel card-motion-settings" aria-labelledby="card-motion-title">
-            <div class="section-header compact"><h2 id="card-motion-title">卡片与动画</h2><button id="default-card-appearance" class="secondary" type="button">选择默认主题</button></div>
+            <div class="section-header compact"><h2 id="card-motion-title" data-i18n="卡片与动画">卡片与动画</h2><button id="default-card-appearance" class="secondary" type="button" data-i18n="选择默认主题">选择默认主题</button></div>
             <p id="card-default-current" class="muted"></p>
-            <label>卡片显示密度<select id="card-density-preference"><option value="compact">紧凑</option><option value="standard" selected>标准</option><option value="spacious">舒展</option></select></label>
-            <label>删除效果<select id="card-delete-effect" data-appearance-pref="cardDeleteEffect"><option value="shred">粒子消散（从右往左）</option><option value="pixel">像素消散</option><option value="paper">纸片分解</option><option value="fade">简洁淡出</option><option value="none">无动效</option></select></label>
-            <label>动效速度<select id="card-animation-speed" data-appearance-pref="cardAnimationSpeed"><option value="simple">简洁</option><option value="standard">标准</option><option value="immersive">沉浸</option></select></label>
+            <label><span data-i18n="卡片显示密度">卡片显示密度</span><select id="card-density-preference"><option value="compact" data-i18n="紧凑">紧凑</option><option value="standard" selected data-i18n="标准">标准</option><option value="spacious" data-i18n="舒展">舒展</option></select></label>
+            <label><span data-i18n="删除效果">删除效果</span><select id="card-delete-effect" data-appearance-pref="cardDeleteEffect"><option value="shred" data-i18n="粒子消散（从右往左）">粒子消散（从右往左）</option><option value="pixel" data-i18n="像素消散">像素消散</option><option value="paper" data-i18n="纸片分解">纸片分解</option><option value="fade" data-i18n="简洁淡出">简洁淡出</option><option value="none" data-i18n="无动效">无动效</option></select></label>
+            <label><span data-i18n="动效速度">动效速度</span><select id="card-animation-speed" data-appearance-pref="cardAnimationSpeed"><option value="simple" data-i18n="简洁">简洁</option><option value="standard" data-i18n="标准">标准</option><option value="immersive" data-i18n="沉浸">沉浸</option></select></label>
             <div class="card-motion-options">
-              <label class="check-field"><input type="checkbox" data-appearance-pref="cardDynamicBackgrounds">动态背景</label>
-              <label class="check-field"><input type="checkbox" data-appearance-pref="cardGloss">光泽反射</label>
-              <label class="check-field"><input type="checkbox" data-appearance-pref="cardTilt">悬停倾斜</label>
-              <label class="check-field"><input type="checkbox" data-appearance-pref="cardParallax">背景视差</label>
-              <label id="card-sounds-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardSounds">删除音效</label>
-              <label id="card-haptics-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardHaptics">支持时提供触觉反馈</label>
-              <label id="card-low-power-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardReduceOnLowPower">电量低于 20% 时减少动效</label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardDynamicBackgrounds"><span data-i18n="动态背景">动态背景</span></label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardGloss"><span data-i18n="光泽反射">光泽反射</span></label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardTilt"><span data-i18n="悬停倾斜">悬停倾斜</span></label>
+              <label class="check-field"><input type="checkbox" data-appearance-pref="cardParallax"><span data-i18n="背景视差">背景视差</span></label>
+              <label id="card-sounds-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardSounds"><span data-i18n="删除音效">删除音效</span></label>
+              <label id="card-haptics-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardHaptics"><span data-i18n="支持时提供触觉反馈">支持时提供触觉反馈</span></label>
+              <label id="card-low-power-pref" class="check-field" hidden><input type="checkbox" data-appearance-pref="cardReduceOnLowPower"><span data-i18n="电量低于 20% 时减少动效">电量低于 20% 时减少动效</span></label>
             </div>
           </section>
           <section class="panel" aria-labelledby="settings-budget-title">
-            <div class="section-header compact"><h2 id="settings-budget-title">每月预算</h2><button id="add-budget" class="text-button" type="button" data-needs-ledger>添加预算</button></div>
+            <div class="section-header compact"><h2 id="settings-budget-title" data-i18n="每月预算">每月预算</h2><button id="add-budget" class="text-button" type="button" data-needs-ledger data-i18n="添加预算">添加预算</button></div>
             <div id="budget-list" class="stack"></div>
-            <p class="muted">按币种设置预算，总览会比较本月预计扣费与对应预算。</p>
+            <p class="muted" data-i18n="按币种设置预算，总览会比较本月预计扣费与对应预算。">按币种设置预算，总览会比较本月预计扣费与对应预算。</p>
           </section>
           <section class="panel" aria-labelledby="backups-title">
             <div class="section-header compact">
-              <h2 id="backups-title">数据与备份</h2>
-              <button class="text-button" type="button" data-view="data-manager">数据管理 ›</button>
+              <h2 id="backups-title" data-i18n="数据与备份">数据与备份</h2>
+              <button class="text-button" type="button" data-view="data-manager" data-i18n="数据管理 ›">数据管理 ›</button>
             </div>
             <div class="actions">
-              <a class="secondary" href="./api/backup" download data-needs-ledger>导出 JSON</a>
-              <a class="secondary" href="./api/csv" download data-needs-ledger>导出 CSV</a>
-              <button id="import-backup" class="secondary" type="button" data-import-backup>恢复备份</button>
-              <button id="undo-backup" class="secondary" type="button" data-undo-backup hidden>撤销上次导入</button>
+              <a class="secondary" href="./api/backup" download data-needs-ledger data-i18n="导出 JSON">导出 JSON</a>
+              <a class="secondary" href="./api/csv" download data-needs-ledger data-i18n="导出 CSV">导出 CSV</a>
+              <button id="import-backup" class="secondary" type="button" data-import-backup data-i18n="恢复备份">恢复备份</button>
+              <button id="undo-backup" class="secondary" type="button" data-undo-backup hidden data-i18n="撤销上次导入">撤销上次导入</button>
               <input id="backup-file" type="file" accept=".json,.subledger,application/json" hidden>
             </div>
-            <p class="muted">JSON 可在 Windows、iPhone 和 iPad 之间手动迁移。恢复会替换整个本机账本。</p>
-            <a class="secondary" href="./api/payments.csv" id="payments-export" download data-needs-ledger>导出付款记录（CSV）</a>
+            <p class="muted" data-i18n="JSON 可在 Windows、iPhone 和 iPad 之间手动迁移。恢复会替换整个本机账本。">JSON 可在 Windows、iPhone 和 iPad 之间手动迁移。恢复会替换整个本机账本。</p>
+            <a class="secondary" href="./api/payments.csv" id="payments-export" download data-needs-ledger data-i18n="导出付款记录（CSV）">导出付款记录（CSV）</a>
           </section>
           <section class="panel" aria-labelledby="schedule-export-title">
-            <h2 id="schedule-export-title">未来 90 天日程</h2>
+            <h2 id="schedule-export-title" data-i18n="未来 90 天日程">未来 90 天日程</h2>
             <div class="actions">
-              <a class="secondary" href="./api/calendar.ics" download data-needs-ledger>下载日历（ICS）</a>
-              <a class="secondary" href="./api/forecast.csv" download data-needs-ledger>下载日程（CSV）</a>
+              <a class="secondary" href="./api/calendar.ics" download data-needs-ledger data-i18n="下载日历（ICS）">下载日历（ICS）</a>
+              <a class="secondary" href="./api/forecast.csv" download data-needs-ledger data-i18n="下载日程（CSV）">下载日程（CSV）</a>
             </div>
-            <p class="muted">从今天起算。日历和 CSV 都包含预计扣费和试用到期。</p>
+            <p class="muted" data-i18n="从今天起算。日历和 CSV 都包含预计扣费和试用到期。">从今天起算。日历和 CSV 都包含预计扣费和试用到期。</p>
           </section>
           <section class="panel" aria-labelledby="links-title">
-            <h2 id="links-title">平台与项目</h2>
+            <h2 id="links-title" data-i18n="平台与项目">平台与项目</h2>
             <div class="actions">
-              <a class="secondary" href="https://apps.apple.com/account/subscriptions" rel="noopener noreferrer" target="_blank">Apple 订阅管理</a>
-              <a id="repo-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>GitHub 仓库</a>
-              <a id="actions-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>构建记录</a>
-              <a id="issues-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>查看与反馈问题</a>
+              <a class="secondary" href="https://apps.apple.com/account/subscriptions" rel="noopener noreferrer" target="_blank" data-i18n="Apple 订阅管理">Apple 订阅管理</a>
+              <a id="repo-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden data-i18n="GitHub 仓库">GitHub 仓库</a>
+              <a id="actions-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden data-i18n="构建记录">构建记录</a>
+              <a id="issues-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden data-i18n="查看与反馈问题">查看与反馈问题</a>
             </div>
-            <p class="muted">扣款、变更和取消由 Apple 或服务商处理。</p>
+            <p class="muted" data-i18n="扣款、变更和取消由 Apple 或服务商处理。">扣款、变更和取消由 Apple 或服务商处理。</p>
           </section>
           <section class="panel" aria-labelledby="privacy-title">
-            <h2 id="privacy-title">本机与隐私</h2>
-            <p>账本保存在本机，无需登录。提醒显示在打开的页面中。</p>
+            <h2 id="privacy-title" data-i18n="本机与隐私">本机与隐私</h2>
+            <p data-i18n="账本保存在本机，无需登录。提醒显示在打开的页面中。">账本保存在本机，无需登录。提醒显示在打开的页面中。</p>
             <dl id="local-details" class="local-details" hidden>
-              <div><dt>版本</dt><dd id="app-version"></dd></div>
-              <div><dt>数据目录</dt><dd id="data-directory"></dd></div>
+              <div><dt data-i18n="版本">版本</dt><dd id="app-version"></dd></div>
+              <div><dt data-i18n="数据目录">数据目录</dt><dd id="data-directory"></dd></div>
             </dl>
             <p id="storage-message" class="warning-text" hidden></p>
             <div class="actions">
-              <button id="refresh-ledger" class="secondary" type="button">从磁盘重新读取</button>
-              <button id="download-diagnostics" class="secondary" type="button">下载诊断</button>
-              <button id="download-original" class="secondary" type="button" hidden>下载无法读取的原文件</button>
-              <button id="quit" class="text-button" type="button">退出程序</button>
+              <button id="refresh-ledger" class="secondary" type="button" data-i18n="从磁盘重新读取">从磁盘重新读取</button>
+              <button id="download-diagnostics" class="secondary" type="button" data-i18n="下载诊断">下载诊断</button>
+              <button id="download-original" class="secondary" type="button" hidden data-i18n="下载无法读取的原文件">下载无法读取的原文件</button>
+              <button id="quit" class="text-button" type="button" data-i18n="退出程序">退出程序</button>
             </div>
           </section>
         </div>
@@ -364,43 +366,43 @@
       <section id="data-manager" aria-labelledby="data-manager-title" hidden>
         <header class="page-header action-page-header">
           <div class="stack">
-            <button class="text-button page-back" type="button" data-view="settings">‹ 返回设置</button>
-            <h1 id="data-manager-title" tabindex="-1">数据与备份</h1>
+            <button class="text-button page-back" type="button" data-view="settings" data-i18n="‹ 返回设置">‹ 返回设置</button>
+            <h1 id="data-manager-title" tabindex="-1" data-i18n="数据与备份">数据与备份</h1>
           </div>
-          <button id="create-local-backup" class="primary" type="button" data-needs-ledger>创建本机备份</button>
+          <button id="create-local-backup" class="primary" type="button" data-needs-ledger data-i18n="创建本机备份">创建本机备份</button>
         </header>
-        <dl id="data-metrics" class="operation-metrics" aria-label="本机账本摘要"></dl>
+        <dl id="data-metrics" class="operation-metrics" aria-label="本机账本摘要" data-i18n-aria-label="本机账本摘要"></dl>
         <div class="settings-grid">
           <section class="panel" aria-labelledby="auto-backup-title">
-            <h2 id="auto-backup-title">自动备份</h2>
+            <h2 id="auto-backup-title" data-i18n="自动备份">自动备份</h2>
             <form id="backup-settings-form" class="stack">
-              <label class="check-field"><input id="backup-auto-enabled" type="checkbox"> 每日首次运行时检查备份</label>
-              <label>保留版本数<select id="backup-retention"><option value="7">7 份</option><option value="15">15 份</option><option value="30">30 份</option><option value="90">90 份</option></select></label>
-              <div><button id="save-backup-settings" class="secondary" type="submit">保存备份设置</button></div>
+              <label class="check-field"><input id="backup-auto-enabled" type="checkbox"> <span data-i18n="每日首次运行时检查备份">每日首次运行时检查备份</span></label>
+              <label><span data-i18n="保留版本数">保留版本数</span><select id="backup-retention"><option value="7" data-i18n="7 份">7 份</option><option value="15" data-i18n="15 份">15 份</option><option value="30" data-i18n="30 份">30 份</option><option value="90" data-i18n="90 份">90 份</option></select></label>
+              <div><button id="save-backup-settings" class="secondary" type="submit" data-i18n="保存备份设置">保存备份设置</button></div>
             </form>
             <p id="backup-status" class="muted" aria-live="polite"></p>
           </section>
           <section class="panel" aria-labelledby="data-integrity-title">
-            <h2 id="data-integrity-title">账本完整性</h2>
+            <h2 id="data-integrity-title" data-i18n="账本完整性">账本完整性</h2>
             <p id="integrity-result" class="muted" role="status" tabindex="-1"></p>
-            <div><button id="check-integrity" class="secondary" type="button">检查本机数据</button></div>
+            <div><button id="check-integrity" class="secondary" type="button" data-i18n="检查本机数据">检查本机数据</button></div>
           </section>
         </div>
         <section class="panel action-panel" aria-labelledby="backup-history-title">
           <div class="section-header compact">
-            <h2 id="backup-history-title">本机备份版本</h2>
+            <h2 id="backup-history-title" data-i18n="本机备份版本">本机备份版本</h2>
             <div class="actions">
-              <a class="secondary" href="./api/backup" download data-needs-ledger>导出 JSON</a>
-              <button id="encrypt-backup" class="secondary" type="button" data-needs-ledger>导出加密备份</button>
-              <button class="secondary" type="button" data-import-backup>选择备份恢复</button>
-              <button class="secondary" type="button" data-undo-backup hidden>撤销上次恢复</button>
+              <a class="secondary" href="./api/backup" download data-needs-ledger data-i18n="导出 JSON">导出 JSON</a>
+              <button id="encrypt-backup" class="secondary" type="button" data-needs-ledger data-i18n="导出加密备份">导出加密备份</button>
+              <button class="secondary" type="button" data-import-backup data-i18n="选择备份恢复">选择备份恢复</button>
+              <button class="secondary" type="button" data-undo-backup hidden data-i18n="撤销上次恢复">撤销上次恢复</button>
             </div>
           </div>
-          <p class="muted">本机备份随设备保存。可另外导出到其它设备或移动硬盘。</p>
+          <p class="muted" data-i18n="本机备份随设备保存。可另外导出到其它设备或移动硬盘。">本机备份随设备保存。可另外导出到其它设备或移动硬盘。</p>
           <div id="backup-history" class="operation-rows" aria-live="polite"></div>
         </section>
         <section class="panel action-panel" aria-labelledby="deleted-subscriptions-title">
-          <div class="section-header compact"><h2 id="deleted-subscriptions-title">最近删除</h2><p class="muted">订阅记录保留 30 天</p></div>
+          <div class="section-header compact"><h2 id="deleted-subscriptions-title" data-i18n="最近删除">最近删除</h2><p class="muted" data-i18n="订阅记录保留 30 天">订阅记录保留 30 天</p></div>
           <div id="deleted-subscriptions" class="operation-rows" aria-live="polite"></div>
         </section>
       </section>
@@ -411,55 +413,55 @@
 
   <dialog id="subscription-dialog" aria-labelledby="editor-title">
     <form id="subscription-form" class="dialog-content">
-      <header class="section-header compact"><h2 id="editor-title">添加订阅</h2><button class="text-button" type="button" data-close="subscription-dialog">关闭</button></header>
-      <div class="editor-appearance-entry"><button id="edit-card-appearance" class="secondary" type="button">卡片外观</button><span id="editor-appearance-summary" class="muted"></span></div>
+      <header class="section-header compact"><h2 id="editor-title" data-i18n="添加订阅">添加订阅</h2><button class="text-button" type="button" data-close="subscription-dialog" data-i18n="关闭">关闭</button></header>
+      <div class="editor-appearance-entry"><button id="edit-card-appearance" class="secondary" type="button" data-i18n="卡片外观">卡片外观</button><span id="editor-appearance-summary" class="muted"></span></div>
       <div class="form-grid">
-        <label id="preset-choice" class="full">从常用服务添加<select id="subscription-preset"></select></label>
-        <label class="full">名称<input name="name" required autofocus placeholder="例如 音乐会员"></label>
-        <label>金额<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
-        <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
-        <label>分类<select name="category"></select></label>
-        <label>周期<select name="cycle"></select></label>
-        <label>状态<select name="status"></select></label>
-        <label>方案名称<input name="planName" placeholder="例如 家庭版"></label>
-        <label>支付方式别名<input name="paymentMethod" placeholder="例如 工资卡"></label>
-        <label>订阅开始日<input name="startsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>自动续费<select name="renewalMode" id="renewal-mode"></select></label>
-        <label>首个扣费日<input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>试用到期<input name="trialEndDate" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>提前提醒（天）<input name="reminderDays" type="number" min="0" max="30" step="1" placeholder="留空关闭"></label>
-        <label class="full">服务商管理网址<input name="managementURL" type="url" maxlength="2048" placeholder="https://"></label>
-        <label class="full">备注<textarea name="notes" rows="2"></textarea></label>
+        <label id="preset-choice" class="full"><span data-i18n="从常用服务添加">从常用服务添加</span><select id="subscription-preset"></select></label>
+        <label class="full"><span data-i18n="名称">名称</span><input name="name" required autofocus placeholder="例如 音乐会员" data-i18n-placeholder="例如 音乐会员"></label>
+        <label><span data-i18n="金额">金额</span><input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
+        <label><span data-i18n="币种">币种</span><input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
+        <label><span data-i18n="分类">分类</span><select name="category"></select></label>
+        <label><span data-i18n="周期">周期</span><select name="cycle"></select></label>
+        <label><span data-i18n="状态">状态</span><select name="status"></select></label>
+        <label><span data-i18n="方案名称">方案名称</span><input name="planName" placeholder="例如 家庭版" data-i18n-placeholder="例如 家庭版"></label>
+        <label><span data-i18n="支付方式别名">支付方式别名</span><input name="paymentMethod" placeholder="例如 工资卡" data-i18n-placeholder="例如 工资卡"></label>
+        <label><span data-i18n="订阅开始日">订阅开始日</span><input name="startsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="自动续费">自动续费</span><select name="renewalMode" id="renewal-mode"></select></label>
+        <label><span data-i18n="首个扣费日">首个扣费日</span><input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="试用到期">试用到期</span><input name="trialEndDate" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="提前提醒（天）">提前提醒（天）</span><input name="reminderDays" type="number" min="0" max="30" step="1" placeholder="留空关闭" data-i18n-placeholder="留空关闭"></label>
+        <label class="full"><span data-i18n="服务商管理网址">服务商管理网址</span><input name="managementURL" type="url" maxlength="2048" placeholder="https://"></label>
+        <label class="full"><span data-i18n="备注">备注</span><textarea name="notes" rows="2"></textarea></label>
       </div>
       <details id="subscription-lifecycle" class="editor-plan lifecycle-editor">
-        <summary>服务权益与追踪</summary>
+        <summary data-i18n="服务权益与追踪">服务权益与追踪</summary>
         <div class="form-grid">
-          <label>服务权益<select name="entitlement" id="lifecycle-entitlement"></select></label>
-          <label>确认方式<select name="verification" id="lifecycle-verification"></select></label>
-          <label>权益结束日<input name="endsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label>试用开始日<input name="trialStartsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label>服务暂停日<input name="pausedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label>服务恢复日<input name="resumesOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label>确认终止日<input name="terminatedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label>宽限期结束日<input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-          <label class="check-field"><input name="trackingPaused" type="checkbox">暂停账本提醒</label>
-          <label class="check-field"><input name="pauseBilling" type="checkbox">服务暂停期间停止预计扣费</label>
-          <label class="full">变更原因<input name="changeReason" placeholder="例如 已在服务商处关闭续费"></label>
+          <label><span data-i18n="服务权益">服务权益</span><select name="entitlement" id="lifecycle-entitlement"></select></label>
+          <label><span data-i18n="确认方式">确认方式</span><select name="verification" id="lifecycle-verification"></select></label>
+          <label><span data-i18n="权益结束日">权益结束日</span><input name="endsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label><span data-i18n="试用开始日">试用开始日</span><input name="trialStartsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label><span data-i18n="服务暂停日">服务暂停日</span><input name="pausedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label><span data-i18n="服务恢复日">服务恢复日</span><input name="resumesOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label><span data-i18n="确认终止日">确认终止日</span><input name="terminatedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label><span data-i18n="宽限期结束日">宽限期结束日</span><input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label class="check-field"><input name="trackingPaused" type="checkbox"><span data-i18n="暂停账本提醒">暂停账本提醒</span></label>
+          <label class="check-field"><input name="pauseBilling" type="checkbox"><span data-i18n="服务暂停期间停止预计扣费">服务暂停期间停止预计扣费</span></label>
+          <label class="full"><span data-i18n="变更原因">变更原因</span><input name="changeReason" placeholder="例如 已在服务商处关闭续费" data-i18n-placeholder="例如 已在服务商处关闭续费"></label>
         </div>
       </details>
       <div class="editor-plan">
         <p id="editor-plan-text" class="muted" aria-live="polite"></p>
         <div class="actions">
-          <button id="align-trial-charge" class="secondary" type="button" hidden>试用到期日设为首个扣费日</button>
-          <button id="complete-one-time" class="secondary" type="button" hidden>将一次性扣费标记为完成</button>
+          <button id="align-trial-charge" class="secondary" type="button" hidden data-i18n="试用到期日设为首个扣费日">试用到期日设为首个扣费日</button>
+          <button id="complete-one-time" class="secondary" type="button" hidden data-i18n="将一次性扣费标记为完成">将一次性扣费标记为完成</button>
         </div>
       </div>
       <p id="subscription-error" role="alert" class="form-error" hidden></p>
       <footer class="dialog-actions">
-        <button id="delete-subscription" class="danger" type="button" hidden>删除</button>
-        <button id="copy-subscription" class="secondary" type="button" hidden>复制为新订阅</button>
-        <a id="editor-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden>打开服务商</a>
-        <button class="primary" type="submit">保存订阅</button>
+        <button id="delete-subscription" class="danger" type="button" hidden data-i18n="删除">删除</button>
+        <button id="copy-subscription" class="secondary" type="button" hidden data-i18n="复制为新订阅">复制为新订阅</button>
+        <a id="editor-link" class="secondary" rel="noopener noreferrer" target="_blank" hidden data-i18n="打开服务商">打开服务商</a>
+        <button class="primary" type="submit" data-i18n="保存订阅">保存订阅</button>
       </footer>
     </form>
   </dialog>
@@ -467,26 +469,26 @@
   <dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title">
     <form id="appearance-form" class="dialog-content">
       <header class="section-header compact appearance-toolbar">
-        <h2 id="appearance-title">卡片外观</h2>
-        <div class="actions"><button class="text-button" type="button" data-close="appearance-dialog">取消</button><button id="appearance-save" class="primary" type="submit">完成</button></div>
+        <h2 id="appearance-title" data-i18n="卡片外观">卡片外观</h2>
+        <div class="actions"><button class="text-button" type="button" data-close="appearance-dialog" data-i18n="取消">取消</button><button id="appearance-save" class="primary" type="submit" data-i18n="完成">完成</button></div>
         <p id="appearance-error" class="form-error" role="alert" hidden></p>
       </header>
-      <div class="appearance-preview-frame"><div id="appearance-preview" class="appearance-preview" aria-label="订阅卡片实时预览"></div></div>
+      <div class="appearance-preview-frame"><div id="appearance-preview" class="appearance-preview" aria-label="订阅卡片实时预览" data-i18n-aria-label="订阅卡片实时预览"></div></div>
       <div class="appearance-controls">
-        <label>主题分类<select id="appearance-group"></select></label>
-        <button id="appearance-reset" class="text-button" type="button">恢复默认外观</button>
+        <label><span data-i18n="主题分类">主题分类</span><select id="appearance-group"></select></label>
+        <button id="appearance-reset" class="text-button" type="button" data-i18n="恢复默认外观">恢复默认外观</button>
       </div>
-      <div id="appearance-grid" class="appearance-grid" aria-label="卡片主题"></div>
+      <div id="appearance-grid" class="appearance-grid" aria-label="卡片主题" data-i18n-aria-label="卡片主题"></div>
       <div id="appearance-custom" class="appearance-custom">
-        <div class="section-header compact"><h3>本地封面</h3><button id="appearance-remove-image" class="text-button" type="button" hidden>移除封面</button></div>
-        <label class="appearance-file">从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）<input id="appearance-photo" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"></label>
+        <div class="section-header compact"><h3 data-i18n="本地封面">本地封面</h3><button id="appearance-remove-image" class="text-button" type="button" hidden data-i18n="移除封面">移除封面</button></div>
+        <label class="appearance-file"><span data-i18n="从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）">从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）</span><input id="appearance-photo" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"></label>
         <div id="appearance-image-controls" hidden>
-          <div class="appearance-controls"><p class="muted">图片会缩小后保存在本机账本，可随备份恢复。</p><button id="appearance-reset-image" class="text-button" type="button">还原图片调整</button></div>
+          <div class="appearance-controls"><p class="muted" data-i18n="图片会缩小后保存在本机账本，可随备份恢复。">图片会缩小后保存在本机账本，可随备份恢复。</p><button id="appearance-reset-image" class="text-button" type="button" data-i18n="还原图片调整">还原图片调整</button></div>
           <div id="appearance-sliders" class="appearance-slider-grid"></div>
         </div>
         <div class="appearance-slider-grid appearance-finish-controls">
-          <label>文字颜色<select id="appearance-text-tone" data-art-field="textTone"><option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
-          <label id="appearance-mask-control">图片遮罩<select id="appearance-overlay" data-art-field="overlay"><option value="dark">深色</option><option value="light">浅色</option></select></label>
+          <label><span data-i18n="文字颜色">文字颜色</span><select id="appearance-text-tone" data-art-field="textTone"><option value="auto" data-i18n="自动">自动</option><option value="light" data-i18n="浅色">浅色</option><option value="dark" data-i18n="深色">深色</option></select></label>
+          <label id="appearance-mask-control"><span data-i18n="图片遮罩">图片遮罩</span><select id="appearance-overlay" data-art-field="overlay"><option value="dark" data-i18n="深色">深色</option><option value="light" data-i18n="浅色">浅色</option></select></label>
         </div>
       </div>
     </form>
@@ -494,62 +496,62 @@
 
   <dialog id="payment-dialog" aria-labelledby="payment-editor-title">
     <form id="payment-form" class="dialog-content">
-      <header class="section-header compact"><h2 id="payment-editor-title">记录付款</h2><button class="text-button" type="button" data-close="payment-dialog">关闭</button></header>
+      <header class="section-header compact"><h2 id="payment-editor-title" data-i18n="记录付款">记录付款</h2><button class="text-button" type="button" data-close="payment-dialog" data-i18n="关闭">关闭</button></header>
       <div class="form-grid">
-        <label class="full">关联订阅<select name="subscriptionID" required></select></label>
-        <label>类型<select name="kind"><option value="paid">付款</option><option value="refund">退款</option></select></label>
-        <label>日期<input name="date" required type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>关联账单日<input name="billingDate" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>金额<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
-        <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
-        <label class="full">支付方式别名<input name="paymentMethod" placeholder="例如 工资卡"></label>
+        <label class="full"><span data-i18n="关联订阅">关联订阅</span><select name="subscriptionID" required></select></label>
+        <label><span data-i18n="类型">类型</span><select name="kind"><option value="paid" data-i18n="付款">付款</option><option value="refund" data-i18n="退款">退款</option></select></label>
+        <label><span data-i18n="日期">日期</span><input name="date" required type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="关联账单日">关联账单日</span><input name="billingDate" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="金额">金额</span><input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
+        <label><span data-i18n="币种">币种</span><input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
+        <label class="full"><span data-i18n="支付方式别名">支付方式别名</span><input name="paymentMethod" placeholder="例如 工资卡" data-i18n-placeholder="例如 工资卡"></label>
       </div>
       <p id="payment-error" class="form-error" role="alert" hidden></p>
-      <footer class="dialog-actions"><button id="delete-payment" class="danger" type="button" hidden>删除记录</button><button class="primary" type="submit">保存记录</button></footer>
+      <footer class="dialog-actions"><button id="delete-payment" class="danger" type="button" hidden data-i18n="删除记录">删除记录</button><button class="primary" type="submit" data-i18n="保存记录">保存记录</button></footer>
     </form>
   </dialog>
 
   <dialog id="billing-dialog" aria-labelledby="billing-editor-title">
     <form id="billing-form" class="dialog-content">
-      <header class="section-header compact"><h2 id="billing-editor-title">账单跟进</h2><button class="text-button" type="button" data-close="billing-dialog">关闭</button></header>
+      <header class="section-header compact"><h2 id="billing-editor-title" data-i18n="账单跟进">账单跟进</h2><button class="text-button" type="button" data-close="billing-dialog" data-i18n="关闭">关闭</button></header>
       <div id="billing-summary" class="metric-stack"></div>
       <div class="form-grid">
-        <label class="full">跟进状态<select name="state" id="billing-state"></select></label>
-        <label>预计重试日<input name="retryOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>宽限期结束日<input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label class="full">跟进备注<textarea name="note" rows="2"></textarea></label>
+        <label class="full"><span data-i18n="跟进状态">跟进状态</span><select name="state" id="billing-state"></select></label>
+        <label><span data-i18n="预计重试日">预计重试日</span><input name="retryOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label><span data-i18n="宽限期结束日">宽限期结束日</span><input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label class="full"><span data-i18n="跟进备注">跟进备注</span><textarea name="note" rows="2"></textarea></label>
       </div>
-      <p class="muted">实际支出根据单独记录的付款和退款计算。</p>
+      <p class="muted" data-i18n="实际支出根据单独记录的付款和退款计算。">实际支出根据单独记录的付款和退款计算。</p>
       <p id="billing-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions">
-        <button id="delete-billing-review" class="text-button" type="button" hidden>清除跟进</button>
-        <button id="billing-record-payment" class="secondary" type="button">记录实际付款或退款</button>
-        <button class="primary" type="submit">保存跟进</button>
+        <button id="delete-billing-review" class="text-button" type="button" hidden data-i18n="清除跟进">清除跟进</button>
+        <button id="billing-record-payment" class="secondary" type="button" data-i18n="记录实际付款或退款">记录实际付款或退款</button>
+        <button class="primary" type="submit" data-i18n="保存跟进">保存跟进</button>
       </footer>
     </form>
   </dialog>
 
   <dialog id="budget-dialog" aria-labelledby="budget-editor-title">
     <form id="budget-form" class="dialog-content">
-      <header class="section-header compact"><h2 id="budget-editor-title">添加预算</h2><button class="text-button" type="button" data-close="budget-dialog">关闭</button></header>
+      <header class="section-header compact"><h2 id="budget-editor-title" data-i18n="添加预算">添加预算</h2><button class="text-button" type="button" data-close="budget-dialog" data-i18n="关闭">关闭</button></header>
       <div class="form-grid">
-        <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY" autofocus></label>
-        <label>每月预算<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
+        <label><span data-i18n="币种">币种</span><input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY" autofocus></label>
+        <label><span data-i18n="每月预算">每月预算</span><input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
       </div>
       <p id="budget-error" role="alert" class="form-error" hidden></p>
-      <footer class="dialog-actions"><button id="delete-budget" class="danger" type="button" hidden>删除</button><button class="primary" type="submit">保存预算</button></footer>
+      <footer class="dialog-actions"><button id="delete-budget" class="danger" type="button" hidden data-i18n="删除">删除</button><button class="primary" type="submit" data-i18n="保存预算">保存预算</button></footer>
     </form>
   </dialog>
 
   <dialog id="restore-dialog" aria-labelledby="restore-title">
     <div class="dialog-content">
-      <h2 id="restore-title">核对备份</h2>
+      <h2 id="restore-title" data-i18n="核对备份">核对备份</h2>
       <div id="restore-summary" class="stack"></div>
-      <p class="muted">确认后，备份内容会替换当前账本，包括账单跟进与生命周期记录。</p>
+      <p class="muted" data-i18n="确认后，备份内容会替换当前账本，包括账单跟进与生命周期记录。">确认后，备份内容会替换当前账本，包括账单跟进与生命周期记录。</p>
       <p id="restore-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions">
-        <button class="secondary" type="button" data-close="restore-dialog" autofocus>取消</button>
-        <button id="restore-confirm" class="danger" type="button">替换本机账本</button>
+        <button class="secondary" type="button" data-close="restore-dialog" autofocus data-i18n="取消">取消</button>
+        <button id="restore-confirm" class="danger" type="button" data-i18n="替换本机账本">替换本机账本</button>
       </footer>
     </div>
   </dialog>
@@ -558,16 +560,16 @@
     <form id="backup-password-form" class="dialog-content">
       <header class="section-header compact"><h2 id="backup-password-title"></h2></header>
       <p id="backup-password-hint" class="muted"></p>
-      <label>备份密码<input name="password" type="password" autocomplete="off" required maxlength="1024"></label>
-      <label id="backup-password-confirmation">再次输入密码<input name="confirmation" type="password" autocomplete="off" maxlength="1024"></label>
+      <label><span data-i18n="备份密码">备份密码</span><input name="password" type="password" autocomplete="off" required maxlength="1024"></label>
+      <label id="backup-password-confirmation"><span data-i18n="再次输入密码">再次输入密码</span><input name="confirmation" type="password" autocomplete="off" maxlength="1024"></label>
       <p id="backup-password-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions">
-        <button class="secondary" type="button" data-close="backup-password-dialog">取消</button>
-        <button id="backup-password-submit" class="primary" type="submit">导出加密备份</button>
+        <button class="secondary" type="button" data-close="backup-password-dialog" data-i18n="取消">取消</button>
+        <button id="backup-password-submit" class="primary" type="submit" data-i18n="导出加密备份">导出加密备份</button>
       </footer>
     </form>
   </dialog>
 
-  <noscript><p class="notice">请在浏览器中启用 JavaScript 以打开本机账本。</p></noscript>
+  <noscript><p class="notice" data-i18n="请在浏览器中启用 JavaScript 以打开本机账本。">请在浏览器中启用 JavaScript 以打开本机账本。</p></noscript>
 </body>
 </html>

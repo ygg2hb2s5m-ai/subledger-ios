@@ -130,7 +130,7 @@ struct SubscriptionCardFace: View {
                 .lineLimit(stacksText ? nil : 1)
                 .minimumScaleFactor(0.55)
             Text(presentation.isFreeTrial
-                ? "试用费 · \(subscription.currencyCode) · \(subscription.cycle.title)"
+                ? LedgerLocalization.format("试用费 · %@ · %@", subscription.currencyCode, subscription.cycle.title)
                 : "\(subscription.cycle.title) · \(subscription.currencyCode)")
                 .font(.caption2.weight(.medium))
                 .foregroundColor(ink.accent)
@@ -231,7 +231,7 @@ struct SubscriptionPresentation {
             guard let trialEnd = subscription.trialEndDate else { return false }
             return charge >= trialEnd
         } ?? false
-        let label = willChargeAfterTrial ? "试用后预计费用" : "付费套餐参考价"
+        let label = willChargeAfterTrial ? LedgerLocalization.text("试用后预计费用") : LedgerLocalization.text("付费套餐参考价")
         let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
         return "\(label) \(amount) · \(subscription.cycle.title)"
     }
@@ -239,7 +239,7 @@ struct SubscriptionPresentation {
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
         let amount = "\(subscription.currencyCode) \(cardPrice(for: subscription))"
         if let trial = trialPriceDescription(for: subscription) {
-            return "试用费用，\(amount)，\(trial)"
+            return LedgerLocalization.format("试用费用，%@，%@", amount, trial)
         }
         return "\(amount)，\(subscription.cycle.title)"
     }
@@ -287,9 +287,9 @@ struct SubscriptionPresentation {
         let title = kind.title
         let days = state.daysRemaining ?? 0
         switch days {
-        case 0: return "今天 · \(title)"
-        case 1: return "明天 · \(title)"
-        case 2...: return "\(shortDate(date)) \(title) · \(days) 天后"
+        case 0: return LedgerLocalization.format("今天 · %@", title)
+        case 1: return LedgerLocalization.format("明天 · %@", title)
+        case 2...: return LedgerLocalization.format("%@ %@ · %lld 天后", shortDate(date), title, days)
         default: return "\(shortDate(date)) \(title)"
         }
     }
@@ -304,33 +304,24 @@ struct SubscriptionPresentation {
             [.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: date)
         ).day ?? 0
         if kind == .rightsEnd && days >= 0 && state.renewalMode == .disabled && state.isActive {
-            return days == 0 ? "权益今天结束" : "权益还剩 \(days) 天"
+            return days == 0 ? LedgerLocalization.text("权益今天结束") : LedgerLocalization.format("权益还剩 %lld 天", days)
         }
         let shortTitle: String
         switch kind {
-        case .start: shortTitle = "生效"
-        case .trialEnd: shortTitle = "试用结束"
-        case .retry: shortTitle = "预计重试"
-        case .graceEnd: shortTitle = "宽限期结束"
-        case .charge: shortTitle = "预计扣费"
-        case .rightsEnd: shortTitle = "权益结束"
-        case .terminated: shortTitle = "终止"
-        case .resume: shortTitle = "预计恢复"
+        case .start: shortTitle = LedgerLocalization.text("生效")
+        case .terminated: shortTitle = LedgerLocalization.text("终止")
+        default: shortTitle = kind.title
         }
         switch days {
-        case 0: return "今日\(shortTitle)"
-        case 1: return "明日\(shortTitle)"
-        case 2...: return "\(days) 天后\(shortTitle)"
+        case 0: return LedgerLocalization.format("今日%@", shortTitle)
+        case 1: return LedgerLocalization.format("明日%@", shortTitle)
+        case 2...: return LedgerLocalization.format("%lld 天后%@", days, shortTitle)
         default: return "\(shortDate(date)) \(shortTitle)"
         }
     }
 
     private func shortDate(_ date: Date) -> String {
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let suffix = "\(components.month ?? 0) 月 \(components.day ?? 0) 日"
-        if let year = components.year, year != calendar.component(.year, from: today) {
-            return "\(year) 年 \(suffix)"
-        }
-        return suffix
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: today)
+        return LedgerLocalization.date(date, template: sameYear ? "MMMd" : "yMMMd")
     }
 }

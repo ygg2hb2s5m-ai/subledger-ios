@@ -36,10 +36,10 @@ struct ActionCenterView: View {
                         .actionPanel()
                 }
 
-                section("需优先处理", tasks: overview.priority, limit: 5)
-                section("即将发生", tasks: overview.upcoming, limit: 5)
-                section("待核对的账单", tasks: overview.bills, limit: 6)
-                section("其他待办", tasks: overview.other, limit: 5)
+                section(LedgerLocalization.text("需优先处理"), tasks: overview.priority, limit: 5)
+                section(LedgerLocalization.text("即将发生"), tasks: overview.upcoming, limit: 5)
+                section(LedgerLocalization.text("待核对的账单"), tasks: overview.bills, limit: 6)
+                section(LedgerLocalization.text("其他待办"), tasks: overview.other, limit: 5)
 
                 if !overview.deferred.isEmpty {
                     deferredSection(overview.deferred)
@@ -111,9 +111,9 @@ struct ActionCenterView: View {
     }
 
     @ViewBuilder private func counters(_ overview: LedgerActionOverview) -> some View {
-        ActionCounter(title: "待处理", value: overview.pendingCount)
-        ActionCounter(title: "即将发生", value: overview.upcoming.count)
-        ActionCounter(title: "本月已处理", value: overview.handledThisMonth)
+        ActionCounter(title: LedgerLocalization.text("待处理"), value: overview.pendingCount)
+        ActionCounter(title: LedgerLocalization.text("即将发生"), value: overview.upcoming.count)
+        ActionCounter(title: LedgerLocalization.text("本月已处理"), value: overview.handledThisMonth)
     }
 
     @ViewBuilder private func section(_ title: String, tasks: [LedgerActionTask], limit: Int) -> some View {
@@ -143,7 +143,7 @@ struct ActionCenterView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(LedgerPalette.accent)
                         .frame(minHeight: 44)
-                        .accessibilityLabel(Text("恢复\(item.task.title)的待办"))
+                        .accessibilityLabel(Text(LedgerLocalization.format("恢复%@的待办", item.task.title)))
                     }
                 }
             }
@@ -154,9 +154,10 @@ struct ActionCenterView: View {
 
     private func statusLabel(_ disposition: LedgerActionDisposition) -> String {
         switch disposition.status {
-        case .handled: return "已处理"
-        case .ignored: return "已忽略"
-        case .snoozed: return disposition.until.map { "暂缓至 \($0)" } ?? "已暂缓"
+        case .handled: return LedgerLocalization.text("已处理")
+        case .ignored: return LedgerLocalization.text("已忽略")
+        case .snoozed: return disposition.until.flatMap { BillingDay(isoString: $0)?.date(in: LedgerCalendar.current) }
+            .map { LedgerLocalization.format("暂缓至 %@", LedgerLocalization.date($0)) } ?? LedgerLocalization.text("已暂缓")
         }
     }
 
@@ -232,7 +233,7 @@ private struct ActionTaskSection<Row: View>: View {
                 ForEach(tasks.prefix(shown)) { row($0) }
             }
             if tasks.count > shown {
-                Button("显示更多 · 还有 \(tasks.count - shown) 项") {
+                Button(LedgerLocalization.format("显示更多 · 还有 %lld 项", tasks.count - shown)) {
                     shown += limit
                 }
                 .font(.subheadline.weight(.semibold))
@@ -275,7 +276,7 @@ private struct ActionTaskRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
-            .accessibilityHint(Text("处理\(task.title)的待办"))
+            .accessibilityHint(Text(LedgerLocalization.format("处理%@的待办", task.title)))
         }
         .actionPanel()
     }
@@ -294,15 +295,15 @@ private struct ActionTaskRow: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text("\(task.title)的待办操作"))
+        .accessibilityLabel(Text(LedgerLocalization.format("%@的待办操作", task.title)))
     }
 
     private var openTitle: String {
         switch task.destination {
-        case .subscription: return "编辑订阅"
-        case .bill: return "核对账单"
-        case .budget: return "查看预算"
-        case .backup: return "检查备份"
+        case .subscription: return LedgerLocalization.text("编辑订阅")
+        case .bill: return LedgerLocalization.text("核对账单")
+        case .budget: return LedgerLocalization.text("查看预算")
+        case .backup: return LedgerLocalization.text("检查备份")
         }
     }
 }
@@ -348,7 +349,7 @@ private struct ActionRuleSettingsView: View {
                     Button("预览待办数量") {
                         preview = LedgerActions.overview(snapshot, settings: draft, backupIssue: backupIssue, on: today).visibleCount
                     }
-                    if let preview = preview { Text("保存后会显示 \(preview) 项待办") }
+                    if let preview = preview { Text(LedgerLocalization.format("保存后会显示 %lld 项待办", preview)) }
                 }
             }
             .navigationTitle("待办规则")
@@ -374,7 +375,7 @@ private struct ActionRuleSettingsView: View {
             get: { draft.trialWindow },
             set: { draft.trialLeadDays = $0 == LedgerActionSettings.defaultTrialLeadDays ? nil : $0 }
         )) {
-            ForEach(choices, id: \.self) { days in Text("\(days) 天").tag(days) }
+            ForEach(choices, id: \.self) { days in Text(LedgerLocalization.format("%lld 天", days)).tag(days) }
         }
         .disabled(!draft.isEnabled(.trialEnding))
     }
@@ -385,7 +386,7 @@ private struct ActionRuleSettingsView: View {
             get: { draft.billWindow },
             set: { draft.billLookbackDays = $0 == LedgerActionSettings.defaultBillLookbackDays ? nil : $0 }
         )) {
-            ForEach(choices, id: \.self) { days in Text("\(days) 天").tag(days) }
+            ForEach(choices, id: \.self) { days in Text(LedgerLocalization.format("%lld 天", days)).tag(days) }
         }
         .disabled(!draft.isEnabled(.billUnconfirmed) && !draft.isEnabled(.paymentIssue))
     }

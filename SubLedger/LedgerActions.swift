@@ -7,12 +7,12 @@ enum LedgerActionKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .trialEnding: return "试用即将结束"
-        case .billUnconfirmed: return "账单待核对"
-        case .paymentIssue: return "支付异常"
-        case .budgetExceeded: return "预算预计超支"
-        case .missingDetails: return "订阅资料待补充"
-        case .backupIssue: return "备份异常"
+        case .trialEnding: return LedgerLocalization.text("试用即将结束")
+        case .billUnconfirmed: return LedgerLocalization.text("账单待核对")
+        case .paymentIssue: return LedgerLocalization.text("支付异常")
+        case .budgetExceeded: return LedgerLocalization.text("预算预计超支")
+        case .missingDetails: return LedgerLocalization.text("订阅资料待补充")
+        case .backupIssue: return LedgerLocalization.text("备份异常")
         }
     }
 
@@ -133,9 +133,9 @@ struct LedgerActionTask: Identifiable {
         case .text(let text): return text
         case let .bill(state, currency, amount):
             let quoted = LedgerFormatting.amount(amount, currencyCode: currency)
-            return "\(state.title) · 账单金额 \(currency) \(quoted)"
+            return LedgerLocalization.format("%@ · 账单金额 %@ %@", state.title, currency, quoted)
         case let .budget(currency, excess):
-            return "当月计划扣费预计超出 \(LedgerFormatting.amount(excess, currencyCode: currency))。"
+            return LedgerLocalization.format("当月计划扣费预计超出 %@。", LedgerFormatting.amount(excess, currencyCode: currency))
         }
     }
 }
@@ -221,7 +221,7 @@ enum LedgerActions {
         if settings.isEnabled(.backupIssue), let issue = backupIssue, !issue.isEmpty {
             let key = LedgerActionDates.key(today, calendar: calendar)
             tasks.append(LedgerActionTask(id: "backupIssue:\(key)", kind: .backupIssue,
-                                          title: "检查本地备份", explanation: .text(issue), date: today, destination: .backup))
+                                          title: LedgerLocalization.text("检查本地备份"), explanation: .text(issue), date: today, destination: .backup))
         }
 
         if settings.isEnabled(.paymentIssue) || settings.isEnabled(.billUnconfirmed) {
@@ -239,7 +239,7 @@ enum LedgerActions {
             tasks += events.filter { $0.kind == .trialEnd }.map { event in
                 let record = event.subscription
                 return LedgerActionTask(id: taskID(.trialEnding, subscription: record, date: event.date, calendar: calendar),
-                                        kind: .trialEnding, title: record.name, explanation: .text("试用结束前可核对续费安排。"),
+                                        kind: .trialEnding, title: record.name, explanation: .text(LedgerLocalization.text("试用结束前可核对续费安排。")),
                                         date: event.date, destination: .subscription(record))
             }
         }
@@ -250,7 +250,7 @@ enum LedgerActions {
             for code in snapshot.budgets.keys.sorted() {
                 guard let budget = snapshot.budgets[code], let forecast = month.totals[code], forecast > budget else { continue }
                 tasks.append(LedgerActionTask(id: "budgetExceeded:\(code):\(monthKey)", kind: .budgetExceeded,
-                                              title: "\(code) 预算预计超支", explanation: .budget(currency: code, excess: forecast - budget),
+                                              title: LedgerLocalization.format("%@ 预算预计超支", code), explanation: .budget(currency: code, excess: forecast - budget),
                                               date: nil, destination: .budget(code)))
             }
         }
@@ -260,7 +260,7 @@ enum LedgerActions {
                 guard record.lifecycleState(on: today, calendar: calendar).isActive,
                       record.managementURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 tasks.append(LedgerActionTask(id: "missingDetails:\(record.id.uuidString.lowercased())", kind: .missingDetails,
-                                              title: record.name, explanation: .text("尚未记录续费方式和商家管理网址。"),
+                                              title: record.name, explanation: .text(LedgerLocalization.text("尚未记录续费方式和商家管理网址。")),
                                               date: nil, destination: .subscription(record)))
             }
         }

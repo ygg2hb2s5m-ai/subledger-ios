@@ -8,6 +8,7 @@ struct CoreTests {
     }
 
     static func main() throws {
+        try appLanguageResolution()
         try recurrences()
         try extendedBillingCycles()
         try mixedCurrencyAnalytics()
@@ -28,6 +29,26 @@ struct CoreTests {
         try portableCardCover()
         try importRecoveryLifecycle()
         print("Core tests passed")
+    }
+
+    private static func appLanguageResolution() throws {
+        let regional = Locale(identifier: "fr_CA")
+        let french = LedgerLocalization.resolve(preference: "", preferredLanguages: ["sw-KE", "fr-CA"], systemLocale: regional)
+        try expect(french.language == .french && french.locale.regionCode == "CA",
+                   "Follow System uses the first supported language and preserves its regional format")
+        let fallback = LedgerLocalization.resolve(preference: "", preferredLanguages: ["sw-KE"], systemLocale: regional)
+        try expect(fallback.language == .english, "An unsupported system language falls back to English")
+        let hongKong = LedgerLocalization.resolve(preference: "", preferredLanguages: ["zh-HK"], systemLocale: Locale(identifier: "zh_HK"))
+        try expect(hongKong.language == .traditionalChinese && hongKong.locale.regionCode == "HK",
+                   "Traditional Chinese language matching preserves Hong Kong date and currency conventions")
+        let simplified = LedgerLocalization.resolve(preference: "", preferredLanguages: ["zh-Hans-SG"], systemLocale: Locale(identifier: "zh_SG"))
+        try expect(simplified.language == .simplifiedChinese, "An explicit Simplified Chinese script tag takes precedence")
+        let arabic = LedgerLocalization.resolve(preference: "ar", preferredLanguages: ["en-US"], systemLocale: Locale(identifier: "en_US"))
+        try expect(arabic.language.isRightToLeft && arabic.locale.regionCode == "SA" && arabic.calendar.identifier == .gregorian,
+                   "Manual Arabic selection mirrors the UI and preserves Gregorian billing dates")
+        let brazilian = LedgerLocalization.resolve(preference: "", preferredLanguages: ["pt-PT"], systemLocale: Locale(identifier: "pt_PT"))
+        try expect(brazilian.language == .brazilianPortuguese && brazilian.locale.regionCode == "BR",
+                   "Portuguese uses the Brazilian catalog and number conventions")
     }
 
     private static func extendedBillingCycles() throws {

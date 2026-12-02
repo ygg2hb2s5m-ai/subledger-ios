@@ -11,14 +11,14 @@ enum CardBackgroundGroup: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .solid: return "纯色"
-        case .landscape: return "自然风景"
-        case .abstract: return "抽象艺术"
-        case .metal: return "金属材质"
-        case .tech: return "科技视觉"
-        case .texture: return "质感纹理"
-        case .gradient: return "渐变光影"
-        case .dynamic: return "动态主题"
+        case .solid: return LedgerLocalization.text("纯色")
+        case .landscape: return LedgerLocalization.text("自然风景")
+        case .abstract: return LedgerLocalization.text("抽象艺术")
+        case .metal: return LedgerLocalization.text("金属材质")
+        case .tech: return LedgerLocalization.text("科技视觉")
+        case .texture: return LedgerLocalization.text("质感纹理")
+        case .gradient: return LedgerLocalization.text("渐变光影")
+        case .dynamic: return LedgerLocalization.text("动态主题")
         }
     }
 }
@@ -31,7 +31,7 @@ struct CardBackgroundPreset: Identifiable {
     }
 
     let id: String
-    let title: String
+    fileprivate let titleKey: String
     let group: CardBackgroundGroup
     fileprivate let start: UInt32
     fileprivate let end: UInt32
@@ -39,6 +39,7 @@ struct CardBackgroundPreset: Identifiable {
     fileprivate let pattern: Pattern
     fileprivate var prefersDarkInk = false
 
+    var title: String { LedgerLocalization.text(titleKey) }
     var isAnimated: Bool { group == .dynamic }
 }
 
@@ -137,7 +138,7 @@ enum CardBackgroundCatalog {
     private static func preset(_ id: String, _ title: String, _ group: CardBackgroundGroup,
                                _ start: UInt32, _ end: UInt32, _ accent: UInt32, _ pattern: CardBackgroundPreset.Pattern,
                                darkInk: Bool = false) -> CardBackgroundPreset {
-        CardBackgroundPreset(id: id, title: title, group: group, start: start, end: end,
+        CardBackgroundPreset(id: id, titleKey: title, group: group, start: start, end: end,
                              accent: accent, pattern: pattern, prefersDarkInk: darkInk)
     }
 }

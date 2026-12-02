@@ -326,12 +326,12 @@ struct SubscriptionDeckView: View {
 
     private func header(count: Int, metrics: DeckMetrics) -> some View {
         let heading = VStack(alignment: .leading, spacing: 5) {
-            Text(showsArchive ? "已归档" : "订阅卡片")
+            Text(showsArchive ? LedgerLocalization.text("已归档") : LedgerLocalization.text("订阅卡片"))
                 .font(.largeTitle.weight(.bold))
                 .foregroundColor(LedgerPalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(reorderFocus == nil ? "\(count) 张卡片" : "拖动手柄调整顺序")
+            Text(reorderFocus == nil ? LedgerLocalization.format("%lld 张卡片", count) : LedgerLocalization.text("拖动手柄调整顺序"))
                 .font(.subheadline.monospacedDigit())
                 .foregroundColor(LedgerPalette.muted)
         }
@@ -370,7 +370,7 @@ struct SubscriptionDeckView: View {
                 controlIcon(showsSearch ? "xmark" : "magnifyingglass", filled: false)
             }
             .buttonStyle(PlainButtonStyle())
-            .accessibilityLabel(Text(showsSearch ? "关闭搜索" : "搜索卡片"))
+            .accessibilityLabel(Text(showsSearch ? LedgerLocalization.text("关闭搜索") : LedgerLocalization.text("搜索卡片")))
 
             if showsArchive {
                 Button {
@@ -507,7 +507,7 @@ struct SubscriptionDeckView: View {
                 .font(.title2.weight(.semibold))
                 .foregroundColor(LedgerPalette.accent)
                 .accessibilityHidden(true)
-            Text(searchTokens.isEmpty ? (showsArchive ? "还没有归档卡片" : "还没有订阅卡片") : "没有匹配的卡片")
+            Text(searchTokens.isEmpty ? (showsArchive ? LedgerLocalization.text("还没有归档卡片") : LedgerLocalization.text("还没有订阅卡片")) : LedgerLocalization.text("没有匹配的卡片"))
                 .font(.headline)
                 .foregroundColor(LedgerPalette.ink)
             if !showsArchive && searchTokens.isEmpty {
@@ -567,7 +567,7 @@ struct SubscriptionDeckView: View {
         })
         .accessibilityLabel(Text(record.name))
         .accessibilityValue(Text(accessValue))
-        .accessibilityHint(Text(selected ? "关闭详情" : (reorderFocus == nil ? "打开卡片详情" : "选中此卡片以调整顺序")))
+        .accessibilityHint(Text(selected ? LedgerLocalization.text("关闭详情") : (reorderFocus == nil ? LedgerLocalization.text("打开卡片详情") : LedgerLocalization.text("选中此卡片以调整顺序"))))
         .accessibilityAddTraits(selected || focused ? .isSelected : [])
         .contextMenu {
             Button { onEdit(record) } label: { Label("编辑订阅", systemImage: "pencil") }
@@ -581,14 +581,14 @@ struct SubscriptionDeckView: View {
                 Button { enterReordering(record.id) } label: { Label("调整顺序", systemImage: "arrow.up.arrow.down") }
             }
             Button { toggleArchive(record) } label: {
-                Label(record.isArchived ? "恢复卡片" : "归档卡片", systemImage: "archivebox")
+                Label(record.isArchived ? LedgerLocalization.text("恢复卡片") : LedgerLocalization.text("归档卡片"), systemImage: "archivebox")
             }
             Button { askToDelete(record) } label: {
                 Label("删除订阅", systemImage: "trash").foregroundColor(.red)
             }
         }
-        .modifier(DeckMoveAction(title: "上移卡片", target: moveUp) { move(record.id, to: $0) })
-        .modifier(DeckMoveAction(title: "下移卡片", target: moveDown) { move(record.id, to: $0) })
+        .modifier(DeckMoveAction(title: LedgerLocalization.text("上移卡片"), target: moveUp) { move(record.id, to: $0) })
+        .modifier(DeckMoveAction(title: LedgerLocalization.text("下移卡片"), target: moveDown) { move(record.id, to: $0) })
     }
 
     private func cardHighlight(focused: Bool, inserted: Bool) -> some View {
@@ -776,7 +776,7 @@ struct SubscriptionDeckView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             } else {
-                Label(showsArchive ? "返回归档" : "返回卡片", systemImage: "chevron.left")
+                Label(showsArchive ? LedgerLocalization.text("返回归档") : LedgerLocalization.text("返回卡片"), systemImage: "chevron.left")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(LedgerPalette.accent)
                     .frame(minHeight: 44)
@@ -784,7 +784,7 @@ struct SubscriptionDeckView: View {
             }
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text(showsArchive ? "返回归档" : "返回卡片"))
+        .accessibilityLabel(Text(showsArchive ? LedgerLocalization.text("返回归档") : LedgerLocalization.text("返回卡片")))
     }
 
     @ViewBuilder private func edgeBackGesture(enabled: Bool) -> some View {
@@ -924,7 +924,7 @@ struct SubscriptionDeckView: View {
         interaction = .reordering
         endHover()
         selectionFeedback()
-        LedgerPlatform.announce("已进入排序，拖动卡片手柄或使用移动操作。")
+        LedgerPlatform.announce(LedgerLocalization.text("已进入排序，拖动卡片手柄或使用移动操作。"))
     }
 
     private func exitReordering() {
@@ -993,10 +993,10 @@ struct SubscriptionDeckView: View {
                 if finishingLift { lift = nil }
             }
             selectionFeedback()
-            LedgerPlatform.announce("卡片顺序已更新")
+            LedgerPlatform.announce(LedgerLocalization.text("卡片顺序已更新"))
         } catch {
             if finishingLift { cancelLift() }
-            alert = .failure("无法移动卡片", error.localizedDescription)
+            alert = .failure(LedgerLocalization.text("无法移动卡片"), error.localizedDescription)
         }
     }
 
@@ -1005,7 +1005,7 @@ struct SubscriptionDeckView: View {
             try leaveAfterSaving(record.id) { try onArchive(record.id, !record.isArchived) }
             selectionFeedback()
         } catch {
-            alert = .failure("无法\(record.isArchived ? "恢复" : "归档")卡片", error.localizedDescription)
+            alert = .failure(LedgerLocalization.text(record.isArchived ? "无法恢复卡片" : "无法归档卡片"), error.localizedDescription)
         }
     }
 
@@ -1067,10 +1067,10 @@ struct SubscriptionDeckView: View {
             exitReordering()
             endHover()
             offerUndo(record.id)
-            LedgerPlatform.announce("已移到最近删除，可撤销。")
+            LedgerPlatform.announce(LedgerLocalization.text("已移到最近删除，可撤销。"))
             if artifact == nil { selectionFeedback() }
         } catch {
-            alert = .failure("无法删除卡片", error.localizedDescription)
+            alert = .failure(LedgerLocalization.text("无法删除卡片"), error.localizedDescription)
         }
     }
 
@@ -1145,9 +1145,9 @@ struct SubscriptionDeckView: View {
             undoExpiration = nil
             highlightInsertion(offer.subscriptionID, force: true)
             selectionFeedback()
-            LedgerPlatform.announce("订阅已恢复。")
+            LedgerPlatform.announce(LedgerLocalization.text("订阅已恢复。"))
         } catch {
-            alert = .failure("无法撤销删除", error.localizedDescription)
+            alert = .failure(LedgerLocalization.text("无法撤销删除"), error.localizedDescription)
         }
     }
 
@@ -1181,7 +1181,7 @@ struct SubscriptionDeckView: View {
         switch item {
         case .delete(let record):
             return Alert(
-                title: Text("删除「\(record.name)」？"),
+                title: Text(LedgerLocalization.format("删除「%@」？", record.name)),
                 message: Text("订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。"),
                 primaryButton: .destructive(Text("删除")) {
                     DispatchQueue.main.async { delete(record) }
@@ -1228,9 +1228,9 @@ private enum DeckMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .stack: return "卡片堆叠"
-        case .list: return "紧凑列表"
-        case .grid: return "卡片网格"
+        case .stack: return LedgerLocalization.text("卡片堆叠")
+        case .list: return LedgerLocalization.text("紧凑列表")
+        case .grid: return LedgerLocalization.text("卡片网格")
         }
     }
     var symbol: String {
@@ -1247,9 +1247,9 @@ enum DeckDensity: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .compact: return "紧凑"
-        case .standard: return "标准"
-        case .spacious: return "舒展"
+        case .compact: return LedgerLocalization.text("紧凑")
+        case .standard: return LedgerLocalization.text("标准")
+        case .spacious: return LedgerLocalization.text("舒展")
         }
     }
     var exposedHeight: CGFloat {

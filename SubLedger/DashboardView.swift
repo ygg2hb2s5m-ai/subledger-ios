@@ -93,7 +93,7 @@ struct DashboardView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                LedgerScreenHeader(title: "支出分析", onAdd: onAdd)
+                LedgerScreenHeader(title: LedgerLocalization.text("支出分析"), onAdd: onAdd)
 
                 if wide {
                     HStack(alignment: .top, spacing: 18) {
@@ -157,14 +157,14 @@ struct DashboardView: View {
                     .frame(height: 1)
                     .accessibilityHidden(true)
 
-                LedgerMetric(label: "年均支出", value: LedgerFormatting.amount(featured.yearly, currencyCode: featured.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+                LedgerMetric(label: LedgerLocalization.text("年均支出"), value: LedgerFormatting.amount(featured.yearly, currencyCode: featured.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
 
                 ForEach(totals.filter { $0.id != featured.id }) { total in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(total.currencyCode)
                             .font(.subheadline.weight(.semibold))
-                        LedgerMetric(label: "月均支出", value: LedgerFormatting.amount(total.monthly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
-                        LedgerMetric(label: "年均支出", value: LedgerFormatting.amount(total.yearly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+                        LedgerMetric(label: LedgerLocalization.text("月均支出"), value: LedgerFormatting.amount(total.monthly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
+                        LedgerMetric(label: LedgerLocalization.text("年均支出"), value: LedgerFormatting.amount(total.yearly, currencyCode: total.currencyCode), muted: LedgerPalette.heroForeground.opacity(0.81))
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -206,19 +206,19 @@ struct DashboardView: View {
                         forecastDays = days
                     } label: {
                         if forecastDays == days {
-                            Label("未来 \(days) 天", systemImage: "checkmark")
+                            Label(LedgerLocalization.format("未来 %lld 天", days), systemImage: "checkmark")
                         } else {
-                            Text("未来 \(days) 天")
+                            Text(LedgerLocalization.format("未来 %lld 天", days))
                         }
                     }
                 }
             } label: {
-                LedgerMenuLabel(title: "未来 \(forecastDays) 天")
+                LedgerMenuLabel(title: LedgerLocalization.format("未来 %lld 天", forecastDays))
             }
             .accessibilityLabel(Text("预测范围"))
-            .accessibilityValue(Text("未来 \(forecastDays) 天"))
+            .accessibilityValue(Text(LedgerLocalization.format("未来 %lld 天", forecastDays)))
 
-            Text(count == 0 ? "没有计划扣费" : "预计扣费 \(count) 笔")
+            Text(count == 0 ? LedgerLocalization.text("没有计划扣费") : LedgerLocalization.format("预计扣费 %lld 笔", count))
                 .font(.subheadline)
                 .foregroundColor(LedgerPalette.muted)
 
@@ -288,7 +288,7 @@ struct DashboardView: View {
                 }
 
                 LedgerMetric(
-                    label: "预计扣费合计（\(currency)）",
+                    label: LedgerLocalization.format("预计扣费合计（%@）", currency),
                     value: LedgerFormatting.amount(currencyTotals[currency, default: 0], currencyCode: currency),
                     muted: LedgerPalette.muted
                 )
@@ -328,10 +328,10 @@ struct DashboardView: View {
 
     private func upcomingSection(_ upcoming: [UpcomingRenewal], today: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            LedgerSectionHeader(title: "即将续费", actionTitle: "查看全部", action: onShowAll)
+            LedgerSectionHeader(title: LedgerLocalization.text("即将续费"), actionTitle: LedgerLocalization.text("查看全部"), action: onShowAll)
 
             if upcoming.isEmpty {
-                LedgerEmptyState(symbol: "calendar", title: "没有待续费的订阅", message: "有效订阅的下次扣费会显示在这里。")
+                LedgerEmptyState(symbol: "calendar", title: LedgerLocalization.text("没有待续费的订阅"), message: LedgerLocalization.text("有效订阅的下次扣费会显示在这里。"))
             } else {
                 VStack(spacing: 0) {
                     ForEach(upcoming) { renewal in
@@ -359,7 +359,7 @@ struct DashboardView: View {
                 .accessibilityAddTraits(.isHeader)
 
             if trials.isEmpty {
-                LedgerEmptyState(symbol: "clock", title: "暂无即将到期的试用", message: "有效订阅的试用到期日会显示在这里。")
+                LedgerEmptyState(symbol: "clock", title: LedgerLocalization.text("暂无即将到期的试用"), message: LedgerLocalization.text("有效订阅的试用到期日会显示在这里。"))
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(trials) { trial in
@@ -377,7 +377,7 @@ struct DashboardView: View {
     }
 
     private func trialRow(_ trial: LedgerTrialEnd) -> some View {
-        let date = DateFormatter.localizedString(from: trial.date, dateStyle: .medium, timeStyle: .none)
+        let date = LedgerLocalization.date(trial.date)
 
         return Button {
             onEdit(trial.subscription)
@@ -405,7 +405,7 @@ struct DashboardView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text("\(trial.subscription.name)，\(date) 试用到期"))
+        .accessibilityLabel(Text(LedgerLocalization.format("%@，%@ 试用到期", trial.subscription.name, date)))
     }
 }
 
@@ -454,16 +454,16 @@ struct SubscriptionListView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                LedgerScreenHeader(title: "全部订阅", onAdd: onAdd)
+                LedgerScreenHeader(title: LedgerLocalization.text("全部订阅"), onAdd: onAdd)
                 searchField
                 filters
                 resultControls(count: subscriptions.count)
 
                 if subscriptions.isEmpty {
                     if snapshot.subscriptions.isEmpty {
-                        LedgerEmptyState(symbol: "tray", title: "还没有订阅", message: "添加第一个订阅，记录价格和下次扣费日期。")
+                        LedgerEmptyState(symbol: "tray", title: LedgerLocalization.text("还没有订阅"), message: LedgerLocalization.text("添加第一个订阅，记录价格和下次扣费日期。"))
                     } else {
-                        LedgerEmptyState(symbol: "magnifyingglass", title: "没有匹配的订阅", message: "试试其他关键词，或清除筛选条件。")
+                        LedgerEmptyState(symbol: "magnifyingglass", title: LedgerLocalization.text("没有匹配的订阅"), message: LedgerLocalization.text("试试其他关键词，或清除筛选条件。"))
                     }
                 } else {
                     LazyVStack(spacing: 0) {
@@ -555,15 +555,15 @@ struct SubscriptionListView: View {
     }
 
     @ViewBuilder private var filterMenus: some View {
-        LedgerFilterMenu(title: "状态", values: SubscriptionStatus.allCases, selected: $status, titleForValue: { $0.title })
-        LedgerFilterMenu(title: "分类", values: SubscriptionCategory.allCases, selected: $category, titleForValue: { $0.title })
-        LedgerFilterMenu(title: "类型", values: LedgerSubscriptionKind.allCases, selected: $kind, titleForValue: { $0.title })
-        LedgerFilterMenu(title: "周期", values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
-        LedgerFilterMenu(title: "币种", values: currencies, selected: $currency, titleForValue: { $0 })
+        LedgerFilterMenu(title: LedgerLocalization.text("状态"), values: SubscriptionStatus.allCases, selected: $status, titleForValue: { $0.title })
+        LedgerFilterMenu(title: LedgerLocalization.text("分类"), values: SubscriptionCategory.allCases, selected: $category, titleForValue: { $0.title })
+        LedgerFilterMenu(title: LedgerLocalization.text("类型"), values: LedgerSubscriptionKind.allCases, selected: $kind, titleForValue: { $0.title })
+        LedgerFilterMenu(title: LedgerLocalization.text("周期"), values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
+        LedgerFilterMenu(title: LedgerLocalization.text("币种"), values: currencies, selected: $currency, titleForValue: { $0 })
     }
 
     private func resultControls(count: Int) -> some View {
-        let countLabel = Text("共 \(count) 项订阅")
+        let countLabel = Text(LedgerLocalization.format("共 %lld 项订阅", count))
             .font(.subheadline)
             .foregroundColor(LedgerPalette.muted)
 
@@ -666,9 +666,9 @@ private enum LedgerSubscriptionKind: CaseIterable {
 
     var title: String {
         switch self {
-        case .trial: return "有试用日期"
-        case .oneTime: return "一次性扣费"
-        case .recurring: return "定期扣费"
+        case .trial: return LedgerLocalization.text("有试用日期")
+        case .oneTime: return LedgerLocalization.text("一次性扣费")
+        case .recurring: return LedgerLocalization.text("定期扣费")
         }
     }
 
@@ -693,9 +693,9 @@ private enum LedgerSubscriptionOrder: CaseIterable {
 
     var title: String {
         switch self {
-        case .nextCharge: return "按下次扣费排序"
-        case .name: return "按名称排序"
-        case .amount: return "同币种金额从高到低"
+        case .nextCharge: return LedgerLocalization.text("按下次扣费排序")
+        case .name: return LedgerLocalization.text("按名称排序")
+        case .amount: return LedgerLocalization.text("同币种金额从高到低")
         }
     }
 
@@ -887,7 +887,7 @@ private struct LedgerBudgetRow: View {
         let balance = limit - forecast
         let isOver = balance < 0
         let difference = LedgerFormatting.amount(isOver ? -balance : balance, currencyCode: currencyCode)
-        let balanceLabel = isOver ? "预计超预算 \(difference)" : "预计剩余 \(difference)"
+        let balanceLabel = isOver ? LedgerLocalization.format("预计超预算 %@", difference) : LedgerLocalization.format("预计剩余 %@", difference)
         let fill = fraction
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -911,7 +911,7 @@ private struct LedgerBudgetRow: View {
                 .foregroundColor(isOver ? LedgerPalette.warning : LedgerPalette.muted)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(currencyCode)，本月预计扣费 \(estimated)，预算 \(budget)，\(balanceLabel)"))
+        .accessibilityLabel(Text(LedgerLocalization.format("%@，本月预计扣费 %@，预算 %@，%@", currencyCode, estimated, budget, balanceLabel)))
     }
 }
 
@@ -949,7 +949,7 @@ struct LedgerFilterMenu<Value: Hashable>: View {
             Button {
                 selected = nil
             } label: {
-                option("全部", isSelected: selected == nil)
+                option(LedgerLocalization.text("全部"), isSelected: selected == nil)
             }
 
             ForEach(values, id: \.self) { value in
@@ -974,7 +974,7 @@ struct LedgerFilterMenu<Value: Hashable>: View {
             .overlay(Capsule().strokeBorder(LedgerPalette.divider, lineWidth: 1))
         }
         .accessibilityLabel(Text(title))
-        .accessibilityValue(Text(selected.map(titleForValue) ?? "全部"))
+        .accessibilityValue(Text(selected.map(titleForValue) ?? LedgerLocalization.text("全部")))
     }
 
     @ViewBuilder private func option(_ name: String, isSelected: Bool) -> some View {
@@ -1049,7 +1049,7 @@ private struct LedgerSubscriptionRow: View {
 
     private var classification: String {
         let details = "\(subscription.category.title) · \(subscription.cycle.title) · \(subscription.currencyCode)"
-        return subscription.isArchived ? details + " · 已归档" : details
+        return subscription.isArchived ? LedgerLocalization.format("%@ · 已归档", details) : details
     }
 
     private func cost(_ amount: String, trailing: Bool) -> some View {
@@ -1071,11 +1071,11 @@ private struct LedgerSubscriptionRow: View {
         let calendar = LedgerCalendar.current
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: renewal.date)).day ?? 0
 
-        if renewal.isOverdue { return "逾期 \(max(1, -days)) 天" }
-        if days == 0 { return "今天扣费" }
-        if days == 1 { return "明天扣费" }
-        if (2...6).contains(days) { return "\(days) 天后扣费" }
-        return DateFormatter.localizedString(from: renewal.date, dateStyle: .medium, timeStyle: .none)
+        if renewal.isOverdue { return LedgerLocalization.format("逾期 %lld 天", max(1, -days)) }
+        if days == 0 { return LedgerLocalization.text("今天扣费") }
+        if days == 1 { return LedgerLocalization.text("明天扣费") }
+        if (2...6).contains(days) { return LedgerLocalization.format("%lld 天后扣费", days) }
+        return LedgerLocalization.date(renewal.date)
     }
 }
 

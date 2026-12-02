@@ -77,8 +77,8 @@ struct SubscriptionEditorView: View {
     private var subscriptionID: Subscription.ID? { isCopying ? nil : original?.id }
 
     private var editorTitle: String {
-        if isCopying { return "新增订阅副本" }
-        return subscriptionID == nil ? "新增订阅" : "编辑订阅"
+        if isCopying { return LedgerLocalization.text("新增订阅副本") }
+        return subscriptionID == nil ? LedgerLocalization.text("新增订阅") : LedgerLocalization.text("编辑订阅")
     }
 
     private var savedLifecycle: SubscriptionLifecycle? {
@@ -132,7 +132,7 @@ struct SubscriptionEditorView: View {
                 .ledgerInlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(isCopying ? "取消" : "关闭", action: requestDismiss)
+                        Button(isCopying ? LedgerLocalization.text("取消") : LedgerLocalization.text("关闭"), action: requestDismiss)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") { save(scrollProxy: proxy) }
@@ -159,7 +159,7 @@ struct SubscriptionEditorView: View {
 
     private var appearancePreview: Subscription {
         var card = schedulePreview(amount: LedgerValidation.parseAmount(amountText) ?? 0)
-        card.name = trimmedName.isEmpty ? "订阅预览" : trimmedName
+        card.name = trimmedName.isEmpty ? LedgerLocalization.text("订阅预览") : trimmedName
         card.category = category
         card.planName = optionalText(planName)
         card.cardTheme = original?.cardTheme
@@ -262,7 +262,7 @@ struct SubscriptionEditorView: View {
             }
             let now = Date()
             if let plannedCharge = schedulePreview().nextRenewal(on: now) {
-                let dateLabel = LedgerCalendar.current.startOfDay(for: now) > plannedCharge ? "已逾期扣费" : "下次计划扣费"
+                let dateLabel = LedgerCalendar.current.startOfDay(for: now) > plannedCharge ? LedgerLocalization.text("已逾期扣费") : LedgerLocalization.text("下次计划扣费")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(dateLabel)
                         .font(.subheadline)
@@ -275,7 +275,7 @@ struct SubscriptionEditorView: View {
             Picker("到期提醒", selection: $reminderDays) {
                 Text("关闭").tag(nil as Int?)
                 ForEach(0...30, id: \.self) { day in
-                    Text(day == 0 ? "扣费当天" : "提前 \(day) 天").tag(Optional(day))
+                    Text(day == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天", day)).tag(Optional(day))
                 }
             }
         }
@@ -293,9 +293,9 @@ struct SubscriptionEditorView: View {
     private var estimateSection: some View {
         if status == .active, cycle != .once, let amount = LedgerValidation.parseAmount(amountText),
            let estimate = LedgerAnalytics.totals(LedgerSnapshot(subscriptions: [schedulePreview(amount: amount)])).first {
-            Section(header: Text("费用估算 · \(currencyCode)"), footer: Text("按所选扣费周期估算。")) {
-                estimateRow("月均费用", amount: estimate.monthly)
-                estimateRow("年均费用", amount: estimate.yearly)
+            Section(header: Text(LedgerLocalization.format("费用估算 · %@", currencyCode)), footer: Text("按所选扣费周期估算。")) {
+                estimateRow(LedgerLocalization.text("月均费用"), amount: estimate.monthly)
+                estimateRow(LedgerLocalization.text("年均费用"), amount: estimate.yearly)
             }
         }
     }
@@ -314,8 +314,8 @@ struct SubscriptionEditorView: View {
     private var scheduleFooter: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(cycle == .once
-                ? "一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。"
-                : "提醒时间为当地时间上午 9:00。")
+                ? LedgerLocalization.text("一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。")
+                : LedgerLocalization.text("提醒时间为当地时间上午 9:00。"))
             if let notice = reminderTimingNotice {
                 Text(notice)
             }
@@ -340,9 +340,9 @@ struct SubscriptionEditorView: View {
 
         if let sameDay = RenewalNotifications.preferredReminderDate(for: nextEvent, lead: 0, calendar: calendar),
            sameDay > now {
-            return "最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。"
+            return LedgerLocalization.text("最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。")
         }
-        return "最近一次扣费或试用的提醒时间已过。"
+        return LedgerLocalization.text("最近一次扣费或试用的提醒时间已过。")
     }
 
     private var metadataSection: some View {
@@ -426,12 +426,12 @@ struct SubscriptionEditorView: View {
     private func fieldIssue(_ field: EditorField) -> String? {
         switch field {
         case .name:
-            return trimmedName.isEmpty || trimmedName.count > 100 ? "请填写订阅名称，最多 100 个字符。" : nil
+            return trimmedName.isEmpty || trimmedName.count > 100 ? LedgerLocalization.text("请填写订阅名称，最多 100 个字符。") : nil
         case .amount:
             return LedgerValidation.parseAmount(amountText) == nil
-                ? "按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。" : nil
+                ? LedgerLocalization.text("按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。") : nil
         case .plan:
-            return (optionalText(planName)?.count ?? 0) > 100 ? "将套餐名称缩短至 100 个字符以内。" : nil
+            return (optionalText(planName)?.count ?? 0) > 100 ? LedgerLocalization.text("将套餐名称缩短至 100 个字符以内。") : nil
         case .paymentMethod:
             do {
                 try LedgerValidation.validatePaymentMethod(optionalText(paymentMethod))
@@ -441,9 +441,9 @@ struct SubscriptionEditorView: View {
             }
         case .link:
             return !trimmedLink.isEmpty && LedgerValidation.parseManagementURL(trimmedLink) == nil
-                ? "请输入以 https:// 或 http:// 开头的有效管理网址。" : nil
+                ? LedgerLocalization.text("请输入以 https:// 或 http:// 开头的有效管理网址。") : nil
         case .notes:
-            return notes.count > 2_000 ? "将备注缩短至 2,000 个字符以内。" : nil
+            return notes.count > 2_000 ? LedgerLocalization.text("将备注缩短至 2,000 个字符以内。") : nil
         }
     }
 
@@ -549,7 +549,7 @@ struct SubscriptionEditorView: View {
         case .confirmDuplicate:
             return Alert(
                 title: Text("发现同名订阅"),
-                message: Text("账本中已有同名的 \(currencyCode) 订阅。继续保存会保留这两条记录。"),
+                message: Text(LedgerLocalization.format("账本中已有同名的 %@ 订阅。继续保存会保留这两条记录。", currencyCode)),
                 primaryButton: .default(Text("仍然保存")) {
                     DispatchQueue.main.async { save(allowingDuplicate: true) }
                 },
@@ -690,7 +690,9 @@ private struct SubscriptionPresetPicker: View {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return SubscriptionPreset.allCases.filter { preset in
             words.allSatisfy { word in
-                preset.rawValue.localizedStandardContains(word) || preset.category.title.localizedStandardContains(word)
+                preset.rawValue.localizedStandardContains(word) ||
+                    LedgerLocalization.text(preset.rawValue).localizedStandardContains(word) ||
+                    preset.category.title.localizedStandardContains(word)
             }
         }
     }
@@ -717,7 +719,7 @@ private struct SubscriptionPresetPicker: View {
                         presentationMode.wrappedValue.dismiss()
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(preset.rawValue)
+                            Text(LedgerLocalization.text(preset.rawValue))
                                 .foregroundColor(.primary)
                             Text(preset.category.title)
                                 .font(.caption)
@@ -734,7 +736,7 @@ private struct SubscriptionPresetPicker: View {
 }
 
 enum LedgerAmountInput {
-    static func format(_ amount: Decimal, locale: Locale = .current) -> String {
+    static func format(_ amount: Decimal, locale: Locale = LedgerLocalization.locale) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .decimal
@@ -750,7 +752,6 @@ struct SubscriptionCurrencyPicker: View {
     @Binding var selection: String
     @State private var query = ""
 
-    private static let chineseLocale = Locale(identifier: "zh_CN")
     private static let commonCodes = ["CNY", "HKD", "TWD", "USD", "JPY", "EUR", "GBP", "SGD", "AUD", "CAD"]
 
     init(selection: Binding<String>) {
@@ -795,7 +796,7 @@ struct SubscriptionCurrencyPicker: View {
     }
 
     private func name(for code: String) -> String {
-        Self.chineseLocale.localizedString(forCurrencyCode: code) ?? code
+        LedgerLocalization.locale.localizedString(forCurrencyCode: code) ?? code
     }
 
     private func row(for code: String) -> some View {

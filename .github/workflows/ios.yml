@@ -36,11 +36,11 @@ jobs:
 
       - name: Test subscription logic
         run: |
-          swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
             -o "$RUNNER_TEMP/subledger-core-tests"
           "$RUNNER_TEMP/subledger-core-tests"
 
-          swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift \
+          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift \
             SubLedger/LedgerBackupEncryption.swift tests/BackupEncryptionTests.swift -o "$RUNNER_TEMP/subledger-encryption-tests"
           "$RUNNER_TEMP/subledger-encryption-tests"
 
@@ -75,6 +75,9 @@ jobs:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert sorted(info['UIDeviceFamily']) == [1, 2], info['UIDeviceFamily']
+          required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
+          localized_languages = {resource.parent.stem for resource in info_path.parent.glob('*.lproj/Localizable.strings')}
+          assert required_languages == localized_languages, (required_languages, localized_languages)
           project = pathlib.Path('SubLedger.xcodeproj/project.pbxproj').read_text()
           for key, setting in [('CFBundleShortVersionString', 'MARKETING_VERSION'),
                                ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')]:

@@ -66,9 +66,9 @@ import UniformTypeIdentifiers
             isPresented: $showExporter,
             document: exportDocument,
             contentType: exportDocument?.type ?? .json,
-            defaultFilename: exportDocument?.filename ?? "订阅账本"
+            defaultFilename: exportDocument?.filename ?? LedgerLocalization.text("订阅账本")
         ) { result in
-            if case let .failure(error) = result { alert = .error("导出失败", error.localizedDescription) }
+            if case let .failure(error) = result { alert = .error(LedgerLocalization.text("导出失败"), error.localizedDescription) }
         }
         .onChange(of: showExporter) { isPresented in
             if !isPresented { exportDocument = nil }
@@ -127,24 +127,24 @@ import UniformTypeIdentifiers
 
     private var integritySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            settingsHeading("数据完整性")
+            settingsHeading(LedgerLocalization.text("数据完整性"))
             settingsCard {
                 if let issue = store.loadError {
-                    SettingsRow(title: "账本无法读取", detail: issue, symbol: "exclamationmark.circle")
+                    SettingsRow(title: LedgerLocalization.text("账本无法读取"), detail: issue, symbol: "exclamationmark.circle")
                 } else if let snapshot = store.readableSnapshot {
-                    SettingsRow(title: "本机账本可读取", detail: counts(snapshot), symbol: "checkmark.circle")
+                    SettingsRow(title: LedgerLocalization.text("本机账本可读取"), detail: counts(snapshot), symbol: "checkmark.circle")
                 }
                 if let integrity = integrity {
                     Divider().padding(.leading, 48)
-                    SettingsRow(title: "已完成完整性检查", detail: dateAndTime(integrity.checkedAt), symbol: "checkmark.shield")
+                    SettingsRow(title: LedgerLocalization.text("已完成完整性检查"), detail: dateAndTime(integrity.checkedAt), symbol: "checkmark.shield")
                     integrityDetails(integrity)
                 } else if lastIntegrityCheck > 0 {
                     Divider().padding(.leading, 48)
-                    SettingsRow(title: "上次完整性检查", detail: dateAndTime(Date(timeIntervalSince1970: lastIntegrityCheck)), symbol: "checkmark.shield")
+                    SettingsRow(title: LedgerLocalization.text("上次完整性检查"), detail: dateAndTime(Date(timeIntervalSince1970: lastIntegrityCheck)), symbol: "checkmark.shield")
                 }
                 Divider().padding(.leading, 48)
                 Button(action: checkIntegrity) {
-                    SettingsRow(title: checkpointWork == .checkIntegrity ? "正在检查…" : "检查账本与备份", symbol: "checkmark.shield")
+                    SettingsRow(title: checkpointWork == .checkIntegrity ? LedgerLocalization.text("正在检查…") : LedgerLocalization.text("检查账本与备份"), symbol: "checkmark.shield")
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(isWorking || loadingCheckpoints)
@@ -156,15 +156,15 @@ import UniformTypeIdentifiers
         let issues = report.invalidPaymentLinkCount + report.invalidEventLinkCount + report.unreadableCheckpointCount
         let detached = report.detachedPaymentCount + report.detachedReviewCount + report.detachedEventCount
         return VStack(alignment: .leading, spacing: 4) {
-            Text(issues == 0 ? "关联记录和历史备份检查通过。" : "发现 \(issues) 项需要核查。")
+            Text(issues == 0 ? LedgerLocalization.text("关联记录和历史备份检查通过。") : LedgerLocalization.format("发现 %lld 项需要核查。", issues))
                 .foregroundColor(issues == 0 ? LedgerPalette.muted : LedgerPalette.warning)
             if let byteCount = report.ledgerByteCount {
-                Text("账本文件 \(ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .file))")
+                Text(LedgerLocalization.format("账本文件 %@", ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .file)))
             }
-            if report.invalidPaymentLinkCount > 0 { Text("无效支付关联 \(report.invalidPaymentLinkCount) 项") }
-            if report.invalidEventLinkCount > 0 { Text("无效事件关联 \(report.invalidEventLinkCount) 项") }
-            if report.unreadableCheckpointCount > 0 { Text("无法读取的备份 \(report.unreadableCheckpointCount) 个") }
-            if detached > 0 { Text("保留了 \(detached) 条独立历史记录，原订阅已移除。") }
+            if report.invalidPaymentLinkCount > 0 { Text(LedgerLocalization.format("无效支付关联 %lld 项", report.invalidPaymentLinkCount)) }
+            if report.invalidEventLinkCount > 0 { Text(LedgerLocalization.format("无效事件关联 %lld 项", report.invalidEventLinkCount)) }
+            if report.unreadableCheckpointCount > 0 { Text(LedgerLocalization.format("无法读取的备份 %lld 个", report.unreadableCheckpointCount)) }
+            if detached > 0 { Text(LedgerLocalization.format("保留了 %lld 条独立历史记录，原订阅已移除。", detached)) }
         }
         .font(.footnote)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,7 +175,7 @@ import UniformTypeIdentifiers
 
     private var automaticSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            settingsHeading("本机备份")
+            settingsHeading(LedgerLocalization.text("本机备份"))
             settingsCard {
                 Toggle("每日自动备份", isOn: $automaticBackups)
                     .padding(.horizontal, 14)
@@ -189,7 +189,7 @@ import UniformTypeIdentifiers
                     Spacer()
                     Picker("保留版本数", selection: retentionSelection) {
                         ForEach(LedgerCheckpointRetention.allCases, id: \.rawValue) { retention in
-                            Text("\(retention.rawValue) 个").tag(retention.rawValue)
+                            Text(LedgerLocalization.format("%lld 个", retention.rawValue)).tag(retention.rawValue)
                         }
                     }
                     .labelsHidden()
@@ -201,26 +201,26 @@ import UniformTypeIdentifiers
                 Divider().padding(.leading, 48)
                 Button(action: createCheckpoint) {
                     SettingsRow(
-                        title: checkpointWork == .create ? "正在生成备份…" : "立即备份",
-                        detail: checkpoints.first.map { "最近备份 \(dateAndTime($0.createdAt))" }, symbol: "square.and.arrow.down"
+                        title: checkpointWork == .create ? LedgerLocalization.text("正在生成备份…") : LedgerLocalization.text("立即备份"),
+                        detail: checkpoints.first.map { LedgerLocalization.format("最近备份 %@", dateAndTime($0.createdAt)) }, symbol: "square.and.arrow.down"
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(store.loadError != nil || isWorking || loadingCheckpoints)
             }
-            settingsFootnote("每日首次打开时备份。本机保留最近的版本。")
+            settingsFootnote(LedgerLocalization.text("每日首次打开时备份。本机保留最近的版本。"))
             if let issue = store.backupIssue { settingsFootnote(issue).foregroundColor(LedgerPalette.warning) }
         }
     }
 
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            settingsHeading("历史版本")
+            settingsHeading(LedgerLocalization.text("历史版本"))
             settingsCard {
                 if loadingCheckpoints {
-                    SettingsRow(title: "正在读取版本…", symbol: "clock.arrow.circlepath")
+                    SettingsRow(title: LedgerLocalization.text("正在读取版本…"), symbol: "clock.arrow.circlepath")
                 } else if checkpoints.isEmpty && checkpointListIssue == nil {
-                    SettingsRow(title: "暂无本机备份版本", symbol: "tray")
+                    SettingsRow(title: LedgerLocalization.text("暂无本机备份版本"), symbol: "tray")
                 }
                 ForEach(checkpoints) { entry in
                     Button { openCheckpoint(entry) } label: {
@@ -235,7 +235,7 @@ import UniformTypeIdentifiers
                     Divider().padding(.leading, 48)
                 }
                 Button(action: refreshCheckpoints) {
-                    SettingsRow(title: "刷新历史版本", symbol: "arrow.clockwise")
+                    SettingsRow(title: LedgerLocalization.text("刷新历史版本"), symbol: "arrow.clockwise")
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(isWorking || loadingCheckpoints)
@@ -248,30 +248,30 @@ import UniformTypeIdentifiers
         if store.readableSnapshot != nil {
             let recoverable = store.snapshot.recentlyDeleted.filter(isRecentDeletion).sorted { $0.deletedOn > $1.deletedOn }
             VStack(alignment: .leading, spacing: 10) {
-                settingsHeading("最近删除")
+                settingsHeading(LedgerLocalization.text("最近删除"))
                 settingsCard {
                     if recoverable.isEmpty {
-                        SettingsRow(title: "暂无可恢复的订阅", symbol: "trash")
+                        SettingsRow(title: LedgerLocalization.text("暂无可恢复的订阅"), symbol: "trash")
                     } else {
                         ForEach(recoverable) { item in
                             Menu {
                                 Button("恢复订阅") { alert = .restoreDeleted(item.id, item.subscription.name) }
                                 Button("永久清除") { alert = .purgeDeleted(item.id, item.subscription.name) }
                             } label: {
-                                SettingsRow(title: item.subscription.name, detail: "删除于 \(item.deletedOn)", symbol: "trash", accessory: "ellipsis")
+                                SettingsRow(title: item.subscription.name, detail: LedgerLocalization.format("删除于 %@", item.date().map { LedgerLocalization.date($0) } ?? item.deletedOn), symbol: "trash", accessory: "ellipsis")
                             }
                             .disabled(isWorking)
                         }
                     }
                 }
-                settingsFootnote("删除的订阅可在 30 天内恢复。支付历史单独保存。")
+                settingsFootnote(LedgerLocalization.text("删除的订阅可在 30 天内恢复。支付历史单独保存。"))
             }
         }
     }
 
     private var filesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            settingsHeading("备份与导出")
+            settingsHeading(LedgerLocalization.text("备份与导出"))
             settingsCard {
                 if let error = store.loadError {
                     VStack(alignment: .leading, spacing: 8) {
@@ -288,8 +288,8 @@ import UniformTypeIdentifiers
                 if store.damagedOriginal != nil {
                     Button { export(.damagedOriginal) } label: {
                         SettingsRow(
-                            title: preparingExport == .damagedOriginal ? "正在读取原始文件…" : "保存损坏的原始账本",
-                            detail: "将原始文件保存到指定位置",
+                            title: preparingExport == .damagedOriginal ? LedgerLocalization.text("正在读取原始文件…") : LedgerLocalization.text("保存损坏的原始账本"),
+                            detail: LedgerLocalization.text("将原始文件保存到指定位置"),
                             symbol: "square.and.arrow.up"
                         )
                     }
@@ -298,37 +298,37 @@ import UniformTypeIdentifiers
                     Divider().padding(.leading, 48)
                 }
                 Group {
-                    exportRow(.backup, title: "导出 JSON 备份", symbol: "square.and.arrow.up")
+                    exportRow(.backup, title: LedgerLocalization.text("导出 JSON 备份"), symbol: "square.and.arrow.up")
                     Divider().padding(.leading, 48)
                     Button {
                         passwordError = nil
                         passwordIntent = .encrypt
                     } label: {
-                        SettingsRow(title: "导出加密备份", symbol: "lock.shield")
+                        SettingsRow(title: LedgerLocalization.text("导出加密备份"), symbol: "lock.shield")
                     }
                     .buttonStyle(PlainButtonStyle())
                     .disabled(store.loadError != nil || isWorking)
                     Divider().padding(.leading, 48)
-                    exportRow(.subscriptions, title: "导出订阅列表（CSV）", symbol: "tablecells")
+                    exportRow(.subscriptions, title: LedgerLocalization.text("导出订阅列表（CSV）"), symbol: "tablecells")
                     Divider().padding(.leading, 48)
-                    exportRow(.payments, title: "导出支付记录（CSV）", symbol: "list.bullet.rectangle")
+                    exportRow(.payments, title: LedgerLocalization.text("导出支付记录（CSV）"), symbol: "list.bullet.rectangle")
                 }
                 Divider().padding(.leading, 48)
                 Group {
-                    exportRow(.calendar, title: "导出未来 90 天日历（ICS）", symbol: "calendar")
+                    exportRow(.calendar, title: LedgerLocalization.text("导出未来 90 天日历（ICS）"), symbol: "calendar")
                     Divider().padding(.leading, 48)
-                    exportRow(.forecast, title: "导出未来 90 天预测（CSV）", symbol: "tablecells")
+                    exportRow(.forecast, title: LedgerLocalization.text("导出未来 90 天预测（CSV）"), symbol: "tablecells")
                 }
                 Divider().padding(.leading, 48)
                 Button { showImporter = true } label: {
-                    SettingsRow(title: readingBackup ? "正在读取备份…" : "从文件导入备份", symbol: "square.and.arrow.down")
+                    SettingsRow(title: readingBackup ? LedgerLocalization.text("正在读取备份…") : LedgerLocalization.text("从文件导入备份"), symbol: "square.and.arrow.down")
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(isWorking)
                 if let recovery = store.importRecovery, let current = store.readableSnapshot {
                     Divider().padding(.leading, 48)
                     Button { alert = .undoImport(recovery, current: current) } label: {
-                        SettingsRow(title: "撤销最近一次恢复", symbol: "arrow.uturn.backward")
+                        SettingsRow(title: LedgerLocalization.text("撤销最近一次恢复"), symbol: "arrow.uturn.backward")
                     }
                     .buttonStyle(PlainButtonStyle())
                     .disabled(isWorking)
@@ -336,23 +336,23 @@ import UniformTypeIdentifiers
                 Divider().padding(.leading, 48)
                 Button { export(.diagnostics) } label: {
                     SettingsRow(
-                        title: preparingExport == .diagnostics ? "正在准备诊断摘要…" : "导出诊断摘要",
-                        detail: "包含应用版本、账本数量与读取状态", symbol: "doc.text"
+                        title: preparingExport == .diagnostics ? LedgerLocalization.text("正在准备诊断摘要…") : LedgerLocalization.text("导出诊断摘要"),
+                        detail: LedgerLocalization.text("包含应用版本、账本数量与读取状态"), symbol: "doc.text"
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
                 .disabled(isWorking)
             }
-            settingsFootnote("可将完整备份保存到其他位置。加密备份恢复时需输入导出时设置的密码。")
+            settingsFootnote(LedgerLocalization.text("可将完整备份保存到其他位置。加密备份恢复时需输入导出时设置的密码。"))
             if store.importRecovery != nil {
-                settingsFootnote("可以恢复替换前的账本。保存后续修改后，撤销选项将失效。")
+                settingsFootnote(LedgerLocalization.text("可以恢复替换前的账本。保存后续修改后，撤销选项将失效。"))
             }
         }
     }
 
     private func exportRow(_ kind: LedgerExport, title: String, symbol: String) -> some View {
         Button { export(kind) } label: {
-            SettingsRow(title: preparingExport == kind ? "正在准备文件…" : title, symbol: symbol)
+            SettingsRow(title: preparingExport == kind ? LedgerLocalization.text("正在准备文件…") : title, symbol: symbol)
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(store.loadError != nil || isWorking)
@@ -379,7 +379,7 @@ import UniformTypeIdentifiers
 
     private func checkIntegrity() {
         integrity = nil
-        runBackupWork(.checkIntegrity, title: "无法检查账本") { storage in
+        runBackupWork(.checkIntegrity, title: LedgerLocalization.text("无法检查账本")) { storage in
             try storage.integrityReport(at: Date())
         } success: { report in
             integrity = report
@@ -389,7 +389,7 @@ import UniformTypeIdentifiers
 
     private func createCheckpoint() {
         let keeping = retention
-        runBackupWork(.create, title: "无法生成备份") { storage in
+        runBackupWork(.create, title: LedgerLocalization.text("无法生成备份")) { storage in
             _ = try storage.createCheckpoint(retaining: keeping, at: Date())
             return try storage.checkpoints()
         } success: { entries in
@@ -399,7 +399,7 @@ import UniformTypeIdentifiers
     }
 
     private func openCheckpoint(_ entry: LedgerCheckpoint) {
-        runBackupWork(.open, title: "无法读取历史版本") { storage in
+        runBackupWork(.open, title: LedgerLocalization.text("无法读取历史版本")) { storage in
             try storage.checkpointSnapshot(entry)
         } success: { snapshot in
             backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot, source: dateAndTime(entry.createdAt))
@@ -407,7 +407,7 @@ import UniformTypeIdentifiers
     }
 
     private func applyRetention(_ next: LedgerCheckpointRetention) {
-        runBackupWork(.retention, title: "无法更新保留设置") { storage in
+        runBackupWork(.retention, title: LedgerLocalization.text("无法更新保留设置")) { storage in
             try storage.pruneCheckpoints(retaining: next)
             return try storage.checkpoints()
         } success: { entries in
@@ -438,14 +438,14 @@ import UniformTypeIdentifiers
 
     private func checkpointLabel(_ kind: LedgerCheckpointKind) -> String {
         switch kind {
-        case .daily: return "自动备份"
-        case .manual: return "手动备份"
-        case .update: return "更新前备份"
+        case .daily: return LedgerLocalization.text("自动备份")
+        case .manual: return LedgerLocalization.text("手动备份")
+        case .update: return LedgerLocalization.text("更新前备份")
         }
     }
 
     private func dateAndTime(_ date: Date) -> String {
-        DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+        LedgerLocalization.date(date, dateStyle: .medium, timeStyle: .short)
     }
 
     private func isRecentDeletion(_ item: LedgerDeletedSubscription) -> Bool {
@@ -491,7 +491,7 @@ import UniformTypeIdentifiers
                     showExporter = true
                 case .failure(let error):
                     if kind == .encryptedBackup { passwordError = error.localizedDescription }
-                    else { alert = .error("导出失败", error.localizedDescription) }
+                    else { alert = .error(LedgerLocalization.text("导出失败"), error.localizedDescription) }
                 }
             }
         }
@@ -501,7 +501,7 @@ import UniformTypeIdentifiers
         guard !isWorking else { return }
         switch selection {
         case .failure(let error):
-            alert = .error("无法选择备份", error.localizedDescription)
+            alert = .error(LedgerLocalization.text("无法选择备份"), error.localizedDescription)
         case .success(let url):
             readingBackup = true
             DispatchQueue.global(qos: .userInitiated).async {
@@ -514,7 +514,7 @@ import UniformTypeIdentifiers
                     case .success(.encrypted(let backup)):
                         passwordError = nil
                         passwordIntent = .decrypt(backup)
-                    case .failure(let error): alert = .error("无法导入备份", error.localizedDescription)
+                    case .failure(let error): alert = .error(LedgerLocalization.text("无法导入备份"), error.localizedDescription)
                     }
                 }
             }
@@ -536,7 +536,7 @@ import UniformTypeIdentifiers
                     switch result {
                     case .success(let snapshot):
                         passwordIntent = nil
-                        backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot, source: "已解密的文件")
+                        backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot, source: LedgerLocalization.text("已解密的文件"))
                     case .failure(let error): passwordError = error.localizedDescription
                     }
                 }
@@ -564,33 +564,33 @@ import UniformTypeIdentifiers
         case .undoImport(let recovery, let current):
             return Alert(
                 title: Text("撤销最近一次恢复？"),
-                message: Text("当前账本有 \(counts(current))。\n将恢复替换前的 \(counts(recovery.snapshot))。"),
+                message: Text(LedgerLocalization.format("当前账本有 %@。\n将恢复替换前的 %@。", counts(current), counts(recovery.snapshot))),
                 primaryButton: .destructive(Text("恢复替换前的账本")) {
                     do { try store.undoImport(recovery.id, replacing: current) }
                     catch {
                         let message = error.localizedDescription
-                        DispatchQueue.main.async { alert = .error("无法撤销恢复", message) }
+                        DispatchQueue.main.async { alert = .error(LedgerLocalization.text("无法撤销恢复"), message) }
                     }
                 },
                 secondaryButton: .cancel(Text("取消"))
             )
         case .restoreDeleted(let id, let name):
             return Alert(
-                title: Text("恢复「\(name)」？"),
+                title: Text(LedgerLocalization.format("恢复「%@」？", name)),
                 message: Text("订阅将回到账本，并按自己的设置参与扣费预测和提醒。"),
                 primaryButton: .default(Text("恢复订阅")) { manageDeletion(id, purge: false) },
                 secondaryButton: .cancel(Text("取消"))
             )
         case .purgeDeleted(let id, let name):
             return Alert(
-                title: Text("永久清除「\(name)」？"),
+                title: Text(LedgerLocalization.format("永久清除「%@」？", name)),
                 message: Text("这将从最近删除中移除此订阅。支付历史单独保存。"),
                 primaryButton: .destructive(Text("永久清除")) { manageDeletion(id, purge: true) },
                 secondaryButton: .cancel(Text("取消"))
             )
         case .changeRetention(let count):
             return Alert(
-                title: Text("仅保留最近 \(count.rawValue) 份备份？"),
+                title: Text(LedgerLocalization.format("仅保留最近 %lld 份备份？", count.rawValue)),
                 message: Text("更早的本机备份将被清除。"),
                 primaryButton: .destructive(Text("更改并清理")) { applyRetention(count) },
                 secondaryButton: .cancel(Text("取消"))
@@ -604,12 +604,12 @@ import UniformTypeIdentifiers
             else { try store.restoreDeletedSubscription(id) }
         } catch {
             let message = error.localizedDescription
-            DispatchQueue.main.async { alert = .error("无法更新最近删除", message) }
+            DispatchQueue.main.async { alert = .error(LedgerLocalization.text("无法更新最近删除"), message) }
         }
     }
 
     private func counts(_ snapshot: LedgerSnapshot) -> String {
-        "\(snapshot.subscriptions.count) 项订阅、\(snapshot.payments.count) 笔支付、\(snapshot.billingReviews.count) 条账单状态、\(snapshot.lifecycleEvents.count) 条生命周期记录和 \(snapshot.budgets.count) 项预算"
+        LedgerLocalization.format("%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算", snapshot.subscriptions.count, snapshot.payments.count, snapshot.billingReviews.count, snapshot.lifecycleEvents.count, snapshot.budgets.count)
     }
 
 }
@@ -617,7 +617,7 @@ import UniformTypeIdentifiers
 private struct BackupPreview {
     let incoming: LedgerSnapshot
     let current: LedgerSnapshot?
-    var source: String = "导入的文件"
+    var source: String = LedgerLocalization.text("导入的文件")
 }
 
 private struct BackupPreviewView: View {
@@ -645,8 +645,8 @@ private struct BackupPreviewView: View {
                     Section(header: Text("恢复变更")) {
                         ForEach(BackupDelta.comparing(current: current, incoming: preview.incoming)) { delta in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(delta.label).font(.body.weight(.medium))
-                                Text("新增 \(delta.added) · 覆盖 \(delta.updated) · 删除 \(delta.removed)")
+                                Text(LedgerLocalization.text(delta.label)).font(.body.weight(.medium))
+                                Text(LedgerLocalization.format("新增 %lld · 覆盖 %lld · 删除 %lld", delta.added, delta.updated, delta.removed))
                                     .font(.subheadline)
                                     .foregroundColor(delta.removed == 0 ? LedgerPalette.muted : LedgerPalette.warning)
                             }
@@ -679,10 +679,10 @@ private struct BackupPreviewView: View {
         let byStatus = Dictionary(grouping: snapshot.subscriptions, by: \.status).mapValues(\.count)
         let statuses = SubscriptionStatus.allCases.map { "\($0.title) \(byStatus[$0] ?? 0)" }
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(snapshot.subscriptions.count) 项订阅 · \(snapshot.budgets.count) 项预算")
-            Text("\(snapshot.payments.count) 笔支付记录")
-            Text("\(snapshot.billingReviews.count) 条账单状态 · \(snapshot.lifecycleEvents.count) 条生命周期记录")
-            Text(currencies.isEmpty ? "暂无币种" : "币种 \(currencies.joined(separator: "、"))")
+            Text(LedgerLocalization.format("%lld 项订阅 · %lld 项预算", snapshot.subscriptions.count, snapshot.budgets.count))
+            Text(LedgerLocalization.format("%lld 笔支付记录", snapshot.payments.count))
+            Text(LedgerLocalization.format("%lld 条账单状态 · %lld 条生命周期记录", snapshot.billingReviews.count, snapshot.lifecycleEvents.count))
+            Text(currencies.isEmpty ? LedgerLocalization.text("暂无币种") : LedgerLocalization.format("币种 %@", currencies.joined(separator: "、")))
             Text(statuses.joined(separator: " · "))
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -761,9 +761,9 @@ private struct BackupPasswordView: View {
         LedgerSheetNavigation {
             Form {
                 Section(footer: Text(intent.isExport
-                    ? "请妥善保管这个独立密码。恢复此文件时需要用到它。"
-                    : "输入导出此文件时设置的密码。")) {
-                    SecureField(intent.isExport ? "设置备份密码" : "备份密码", text: $password)
+                    ? LedgerLocalization.text("请妥善保管这个独立密码。恢复此文件时需要用到它。")
+                    : LedgerLocalization.text("输入导出此文件时设置的密码。"))) {
+                    SecureField(intent.isExport ? LedgerLocalization.text("设置备份密码") : LedgerLocalization.text("备份密码"), text: $password)
                     if intent.isExport {
                         SecureField("再次输入密码", text: $confirmation)
                         if !confirmation.isEmpty && !matches {
@@ -778,17 +778,17 @@ private struct BackupPasswordView: View {
                     Section { Text(issue).foregroundColor(LedgerPalette.warning) }
                 }
                 if waiting {
-                    Section { ProgressView(intent.isExport ? "正在加密…" : "正在解密…") }
+                    Section { ProgressView(intent.isExport ? LedgerLocalization.text("正在加密…") : LedgerLocalization.text("正在解密…")) }
                 }
             }
-            .navigationTitle(intent.isExport ? "加密备份" : "解密备份")
+            .navigationTitle(intent.isExport ? LedgerLocalization.text("加密备份") : LedgerLocalization.text("解密备份"))
             .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消", action: cancel).disabled(waiting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(intent.isExport ? "导出" : "解密") {
+                    Button(intent.isExport ? LedgerLocalization.text("导出") : LedgerLocalization.text("解密")) {
                         submit(password)
                         password = ""
                         confirmation = ""

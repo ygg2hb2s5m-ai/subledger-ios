@@ -40,7 +40,7 @@ struct PaymentHistoryView: View {
     var body: some View {
         LedgerSheetNavigation {
             List {
-                Section(header: Text(selected?.name ?? "全部订阅"), footer: Text("实际支出来自你确认的支付和退款记录。")) {
+                Section(header: Text(selected?.name ?? LedgerLocalization.text("全部订阅")), footer: Text("实际支出来自你确认的支付和退款记录。")) {
                     if selected != nil || !snapshot.subscriptions.isEmpty {
                         NavigationLink(destination: editor()) {
                             Label("记录支付或退款", systemImage: "plus.circle")
@@ -217,7 +217,7 @@ private struct PaymentEntryView: View {
                 }
             }
         }
-        .navigationTitle(payment == nil ? "新增支付记录" : "编辑支付记录")
+        .navigationTitle(payment == nil ? LedgerLocalization.text("新增支付记录") : LedgerLocalization.text("编辑支付记录"))
         .ledgerInlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -289,15 +289,15 @@ private struct PaymentEntryView: View {
         let associated = selected ?? subscriptions.first { $0.id == subscriptionID }
         guard let id = payment?.subscriptionID ?? associated?.id,
               let name = payment?.subscriptionName ?? associated?.name else {
-            alert = .error("请选择这笔支付或退款关联的订阅。")
+            alert = .error(LedgerLocalization.text("请选择这笔支付或退款关联的订阅。"))
             return
         }
         guard let amount = LedgerValidation.parseAmount(amount) else {
-            alert = .error("按系统数字格式输入实际金额，最多四位小数。")
+            alert = .error(LedgerLocalization.text("按系统数字格式输入实际金额，最多四位小数。"))
             return
         }
         guard !hasFutureDate else {
-            alert = .error("请选择今天或更早的实际发生日期。")
+            alert = .error(LedgerLocalization.text("请选择今天或更早的实际发生日期。"))
             return
         }
 

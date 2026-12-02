@@ -102,7 +102,7 @@ struct ExpectedBillsView: View {
 
     private var windowPicker: some View {
         Picker("日期范围", selection: $window) {
-            ForEach([30, 90, 180], id: \.self) { days in Text("\(days) 天").tag(days) }
+            ForEach([30, 90, 180], id: \.self) { days in Text(LedgerLocalization.format("%lld 天", days)).tag(days) }
         }
         .pickerStyle(MenuPickerStyle())
         .frame(minHeight: 44)
@@ -110,7 +110,7 @@ struct ExpectedBillsView: View {
 
     @ViewBuilder private func dateRangeLabel(_ range: ClosedRange<Date>?, calendar: Calendar) -> some View {
         if let range = range {
-            Text("\(dateLabel(range.lowerBound, calendar: calendar))至\(dateLabel(range.upperBound, calendar: calendar))")
+            Text(LedgerLocalization.format("%@至%@", dateLabel(range.lowerBound, calendar: calendar), dateLabel(range.upperBound, calendar: calendar)))
                 .font(.footnote)
                 .foregroundColor(LedgerPalette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -203,10 +203,10 @@ struct ExpectedBillsView: View {
     private func recordedAmounts(_ bill: LedgerExpectedBill) -> [String] {
         var amounts: [String] = []
         if bill.summary.paid > 0 {
-            amounts.append("已记付款 \(LedgerFormatting.amount(bill.summary.paid, currencyCode: bill.currencyCode))")
+            amounts.append(LedgerLocalization.format("已记付款 %@", LedgerFormatting.amount(bill.summary.paid, currencyCode: bill.currencyCode)))
         }
         if bill.summary.refunded > 0 {
-            amounts.append("退款 \(LedgerFormatting.amount(bill.summary.refunded, currencyCode: bill.currencyCode))")
+            amounts.append(LedgerLocalization.format("退款 %@", LedgerFormatting.amount(bill.summary.refunded, currencyCode: bill.currencyCode)))
         }
         return amounts
     }
@@ -241,13 +241,12 @@ struct ExpectedBillsView: View {
     }
 
     private func dateLabel(_ date: Date, calendar: Calendar) -> String {
-        let fields = calendar.dateComponents([.year, .month, .day], from: date)
-        return "\(fields.year ?? 0) 年 \(fields.month ?? 0) 月 \(fields.day ?? 0) 日"
+        LedgerLocalization.date(date)
     }
 
     private enum Period: String, CaseIterable {
         case upcoming, history
 
-        var title: String { self == .upcoming ? "近期计划" : "历史账单" }
+        var title: String { self == .upcoming ? LedgerLocalization.text("近期计划") : LedgerLocalization.text("历史账单") }
     }
 }

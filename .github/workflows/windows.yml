@@ -227,7 +227,7 @@ jobs:
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.9.1+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.10.0+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]
@@ -240,7 +240,9 @@ jobs:
               '订阅账本 Windows 便携版',
               '解压整个 ZIP 后，双击 SubLedger.exe。应用会在默认浏览器中打开。',
               '订阅账本资料保存在这台电脑上，可在应用中导出 JSON 备份。',
+              '在设置中选择界面语言，或跟随系统语言。',
               '使用应用设置中的“退出程序”关闭本机服务。',
+              'Extract the ZIP and run SubLedger.exe. Choose your app language in Settings.',
               "源代码版本 $env:GITHUB_SHA"
             ) | Set-Content -Path (Join-Path $package '使用说明.txt') -Encoding utf8
             Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:RUNNER_TEMP "$name.zip")

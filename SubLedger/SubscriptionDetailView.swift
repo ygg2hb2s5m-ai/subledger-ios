@@ -23,7 +23,7 @@ struct SubscriptionDetailView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             actions
-            panel("订阅信息") {
+            panel(LedgerLocalization.text("订阅信息")) {
                 ForEach(information) { fact in
                     DetailFactRow(title: fact.title, value: fact.value)
                 }
@@ -88,12 +88,12 @@ struct SubscriptionDetailView: View {
                 Button {
                     onTracking(!presentation.state.trackingPaused)
                 } label: {
-                    Label(presentation.state.trackingPaused ? "恢复追踪提醒" : "暂停追踪提醒",
+                    Label(presentation.state.trackingPaused ? LedgerLocalization.text("恢复追踪提醒") : LedgerLocalization.text("暂停追踪提醒"),
                           systemImage: presentation.state.trackingPaused ? "bell" : "bell.slash")
                 }
             }
             Button(action: onArchive) {
-                Label(subscription.isArchived ? "恢复卡片" : "归档卡片", systemImage: "archivebox")
+                Label(subscription.isArchived ? LedgerLocalization.text("恢复卡片") : LedgerLocalization.text("归档卡片"), systemImage: "archivebox")
             }
             if #available(iOS 15, macOS 12, *) {
                 Button(role: .destructive, action: onDelete) { Label("删除订阅", systemImage: "trash") }
@@ -128,7 +128,7 @@ struct SubscriptionDetailView: View {
         if let expiry = subscription.lifecycle?.endsOn {
             facts.append(.init("权益结束", entitlementEnd(expiry)))
         } else if state.renewalMode == .disabled {
-            facts.append(.init("权益结束", "尚未记录"))
+            facts.append(.init("权益结束", LedgerLocalization.text("尚未记录")))
         }
         if let trialEnd = subscription.trialEndDate, state.phase == .trial {
             facts.append(.init("试用截止", detailDate(trialEnd)))
@@ -150,17 +150,17 @@ struct SubscriptionDetailView: View {
     }
 
     private var reminderDescription: String {
-        if presentation.state.trackingPaused { return "已暂停提醒" }
-        guard let lead = subscription.reminderDays else { return "未开启" }
-        return lead == 0 ? "到期当天 · 当地时间 09:00" : "提前 \(lead) 天 · 当地时间 09:00"
+        if presentation.state.trackingPaused { return LedgerLocalization.text("已暂停提醒") }
+        guard let lead = subscription.reminderDays else { return LedgerLocalization.text("未开启") }
+        return lead == 0 ? LedgerLocalization.text("到期当天 · 当地时间 09:00") : LedgerLocalization.format("提前 %lld 天 · 当地时间 09:00", lead)
     }
 
     private var trackingDescription: String {
         let archived = subscription.isArchived
         let paused = presentation.state.trackingPaused
-        if archived && paused { return "已归档 · 暂停提醒" }
-        if archived { return "已归档" }
-        return paused ? "暂停提醒" : "正常"
+        if archived && paused { return LedgerLocalization.text("已归档 · 暂停提醒") }
+        if archived { return LedgerLocalization.text("已归档") }
+        return paused ? LedgerLocalization.text("暂停提醒") : LedgerLocalization.text("正常")
     }
 
     private func entitlementEnd(_ date: Date) -> String {
@@ -168,26 +168,30 @@ struct SubscriptionDetailView: View {
         let calendar = presentation.calendar
         let from = calendar.startOfDay(for: presentation.today)
         guard let days = calendar.dateComponents([.day], from: from, to: date).day, days >= 0 else { return value }
-        let prefix = presentation.state.verification == .userConfirmed ? "" : "预计"
-        return days == 0 ? "\(value) · \(prefix)今天结束" : "\(value) · \(prefix)剩余 \(days) 天"
+        if presentation.state.verification == .userConfirmed {
+            return days == 0 ? LedgerLocalization.format("%@ · 今天结束", value)
+                : LedgerLocalization.format("%@ · 剩余 %lld 天", value, days)
+        }
+        return days == 0 ? LedgerLocalization.format("%@ · 预计今天结束", value)
+            : LedgerLocalization.format("%@ · 预计剩余 %lld 天", value, days)
     }
 
     private func financePanel(_ report: SubscriptionDetailReport) -> some View {
         let currency = subscription.currencyCode
-        return panel("费用分析") {
+        return panel(LedgerLocalization.text("费用分析")) {
             if presentation.state.phase == .trial {
                 trialCosts(report)
                 Divider().accessibilityHidden(true)
             }
-            DetailFactRow(title: "月均订阅成本", value: subscription.cycle == .once ? "不适用" : detailMoney(report.normalizedMonthly, currency: currency))
-            DetailFactRow(title: "未来 12 个月预计扣费", value: detailMoney(report.forecastYear, currency: currency))
+            DetailFactRow(title: LedgerLocalization.text("月均订阅成本"), value: subscription.cycle == .once ? LedgerLocalization.text("不适用") : detailMoney(report.normalizedMonthly, currency: currency))
+            DetailFactRow(title: LedgerLocalization.text("未来 12 个月预计扣费"), value: detailMoney(report.forecastYear, currency: currency))
 
             if report.actual.isEmpty {
-                DetailFactRow(title: "历史已确认净支出", value: "暂无记录")
+                DetailFactRow(title: LedgerLocalization.text("历史已确认净支出"), value: LedgerLocalization.text("暂无记录"))
             } else {
                 ForEach(report.actual.keys.sorted(), id: \.self) { code in
                     if let amounts = report.actual[code] {
-                        DetailFactRow(title: "历史已确认净支出 · \(code)", value: detailMoney(amounts.net, currency: code))
+                        DetailFactRow(title: LedgerLocalization.format("历史已确认净支出 · %@", code), value: detailMoney(amounts.net, currency: code))
                     }
                 }
             }
@@ -197,29 +201,29 @@ struct SubscriptionDetailView: View {
     @ViewBuilder private func trialCosts(_ report: SubscriptionDetailReport) -> some View {
         if let actual = report.trialActual {
             if actual.isEmpty {
-                DetailFactRow(title: "试用期间已记录净额", value: "暂无付款或退款记录")
+                DetailFactRow(title: LedgerLocalization.text("试用期间已记录净额"), value: LedgerLocalization.text("暂无付款或退款记录"))
             } else {
                 ForEach(actual.keys.sorted(), id: \.self) { code in
                     if let amounts = actual[code] {
-                        DetailFactRow(title: "试用期间已记录净额 · \(code)", value: detailMoney(amounts.net, currency: code))
+                        DetailFactRow(title: LedgerLocalization.format("试用期间已记录净额 · %@", code), value: detailMoney(amounts.net, currency: code))
                     }
                 }
             }
         } else {
-            DetailFactRow(title: "试用期间已记录净额", value: "未登记试用开始日期")
+            DetailFactRow(title: LedgerLocalization.text("试用期间已记录净额"), value: LedgerLocalization.text("未登记试用开始日期"))
         }
         if let charge = report.afterTrial {
-            DetailFactRow(title: "试用后预计首笔扣费", value: detailMoney(charge.subscription.amount, currency: charge.subscription.currencyCode))
-            DetailFactRow(title: "预计扣费日", value: detailDate(charge.date))
+            DetailFactRow(title: LedgerLocalization.text("试用后预计首笔扣费"), value: detailMoney(charge.subscription.amount, currency: charge.subscription.currencyCode))
+            DetailFactRow(title: LedgerLocalization.text("预计扣费日"), value: detailDate(charge.date))
         } else {
-            DetailFactRow(title: "试用后预计首笔扣费", value: "暂无计划")
+            DetailFactRow(title: LedgerLocalization.text("试用后预计首笔扣费"), value: LedgerLocalization.text("暂无计划"))
         }
     }
 
     private func paymentPanel(_ payments: [LedgerPayment]) -> some View {
-        panel("支付历史", actionTitle: "查看全部", action: onPayments) {
+        panel(LedgerLocalization.text("支付历史"), actionTitle: LedgerLocalization.text("查看全部"), action: onPayments) {
             if payments.isEmpty {
-                emptyMessage("暂无支付或退款记录")
+                emptyMessage(LedgerLocalization.text("暂无支付或退款记录"))
             } else {
                 ForEach(payments.prefix(3)) { payment in
                     let title = "\(payment.kind.title) · \(detailDate(payment.date))"
@@ -231,9 +235,9 @@ struct SubscriptionDetailView: View {
     }
 
     private func timelinePanel(_ activities: [SubscriptionDetailActivity]) -> some View {
-        panel("生命周期记录", actionTitle: "查看与管理", action: onLifecycle) {
+        panel(LedgerLocalization.text("生命周期记录"), actionTitle: LedgerLocalization.text("查看与管理"), action: onLifecycle) {
             if activities.isEmpty {
-                emptyMessage("暂无生命周期记录")
+                emptyMessage(LedgerLocalization.text("暂无生命周期记录"))
             } else {
                 ForEach(activities.prefix(4)) { activity in
                     VStack(alignment: .leading, spacing: 4) {
@@ -245,7 +249,7 @@ struct SubscriptionDetailView: View {
                                 .foregroundColor(LedgerPalette.muted)
                         }
                         if let effective = activity.event.effectiveOn {
-                            Text("生效日 · \(detailDate(effective))")
+                            Text(LedgerLocalization.format("生效日 · %@", detailDate(effective)))
                                 .font(.caption)
                                 .foregroundColor(LedgerPalette.muted)
                         }
@@ -316,7 +320,8 @@ struct SubscriptionDetailCompactHeader: View {
             .foregroundColor(LedgerPalette.ink)
             .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
         let currency = subscription.currencyCode
-        let amount = Text("\(isTrialing ? "试用后 · " : "")\(detailMoney(subscription.amount, currency: currency))")
+        let quoted = detailMoney(subscription.amount, currency: currency)
+        let amount = Text(isTrialing ? LedgerLocalization.format("试用后 · %@", quoted) : quoted)
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundColor(LedgerPalette.muted)
 
@@ -342,12 +347,13 @@ struct SubscriptionDetailCompactHeader: View {
 }
 
 private struct SubscriptionDetailFact: Identifiable {
-    let title: String
+    private let titleKey: String
     let value: String
-    var id: String { title }
+    var id: String { titleKey }
+    var title: String { LedgerLocalization.text(titleKey) }
 
-    init(_ title: String, _ value: String) {
-        self.title = title
+    init(_ titleKey: String, _ value: String) {
+        self.titleKey = titleKey
         self.value = value
     }
 }
@@ -450,7 +456,7 @@ private struct SubscriptionDetailReport {
 }
 
 private func detailDate(_ date: Date) -> String {
-    DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)
+    LedgerLocalization.date(date)
 }
 
 private func detailMoney(_ amount: Decimal, currency: String) -> String {

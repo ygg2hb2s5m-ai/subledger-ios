@@ -85,7 +85,7 @@ struct FinanceOverviewView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("待办中心").font(.headline)
-                    Text(overview.visibleCount == 0 ? "暂无未处理事项" : "待处理 \(overview.pendingCount) 项 · 即将发生 \(overview.upcoming.count) 项")
+                    Text(overview.visibleCount == 0 ? LedgerLocalization.text("暂无未处理事项") : LedgerLocalization.format("待处理 %lld 项 · 即将发生 %lld 项", overview.pendingCount, overview.upcoming.count))
                         .font(.subheadline)
                         .foregroundColor(LedgerPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -202,7 +202,7 @@ struct FinanceOverviewView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("本月预计支出 · \(currency)")
+                Text(LedgerLocalization.format("本月预计支出 · %@", currency))
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Text(money(forecast, currency: currency))
@@ -221,11 +221,11 @@ struct FinanceOverviewView: View {
             Divider().accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 12) {
-                FinanceMetric(label: "本月已确认净支付", value: actual.map { money($0.net, currency: currency) } ?? "暂无记录")
-                FinanceMetric(label: "本月从今天起预计扣费", value: money(remaining, currency: currency))
-                FinanceMetric(label: "月均订阅成本", value: money(normalized, currency: currency))
-                FinanceMetric(label: "未来 12 个月预计扣费", value: money(report.nextTwelveMonths[currency, default: 0], currency: currency))
-                FinanceMetric(label: "活跃订阅 · 全部币种", value: "\(report.activeCount) 项")
+                FinanceMetric(label: LedgerLocalization.text("本月已确认净支付"), value: actual.map { money($0.net, currency: currency) } ?? LedgerLocalization.text("暂无记录"))
+                FinanceMetric(label: LedgerLocalization.text("本月从今天起预计扣费"), value: money(remaining, currency: currency))
+                FinanceMetric(label: LedgerLocalization.text("月均订阅成本"), value: money(normalized, currency: currency))
+                FinanceMetric(label: LedgerLocalization.text("未来 12 个月预计扣费"), value: money(report.nextTwelveMonths[currency, default: 0], currency: currency))
+                FinanceMetric(label: LedgerLocalization.text("活跃订阅 · 全部币种"), value: LedgerLocalization.format("%lld 项", report.activeCount))
             }
             if let onPayments = onPayments {
                 linkButton("支付记录", symbol: "list.bullet.rectangle", action: onPayments)
@@ -236,12 +236,13 @@ struct FinanceOverviewView: View {
 
     private func comparison(_ amount: Decimal, previous: Decimal, currency: String) -> String {
         let difference = amount - previous
-        guard difference != 0 else { return "与上月计划持平" }
+        guard difference != 0 else { return LedgerLocalization.text("与上月计划持平") }
         let magnitude = difference < 0 ? -difference : difference
-        let direction = difference > 0 ? "较上月计划增加" : "较上月计划减少"
+        let direction = difference > 0 ? LedgerLocalization.text("较上月计划增加") : LedgerLocalization.text("较上月计划减少")
         let differenceText = "\(direction) \(money(magnitude, currency: currency))"
         guard previous > 0 else { return differenceText }
         let formatter = NumberFormatter()
+        formatter.locale = LedgerLocalization.locale
         formatter.numberStyle = .percent
         formatter.maximumFractionDigits = 1
         guard let percent = formatter.string(from: NSDecimalNumber(decimal: magnitude / previous)) else { return differenceText }
@@ -255,7 +256,7 @@ struct FinanceOverviewView: View {
             Text("未来 7 天")
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("\(charges) 笔预计扣费 · \(trials) 项试用结束")
+            Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", charges, trials))
                 .font(.subheadline)
                 .foregroundColor(LedgerPalette.muted)
             if events.count > 6 {
@@ -295,10 +296,10 @@ struct FinanceOverviewView: View {
                 label: event.subscription.name,
                 value: event.kind == .charge
                     ? money(event.subscription.amount, currency: event.subscription.currencyCode)
-                    : "试用结束"
+                    : LedgerLocalization.text("试用结束")
             )
             if presentation.needsAttention {
-                Label("当前 · \(presentation.status)", systemImage: presentation.symbol)
+                Label(LedgerLocalization.format("当前 · %@", presentation.status), systemImage: presentation.symbol)
                     .font(.caption)
                     .foregroundColor(presentation.attentionColor)
             }
@@ -307,10 +308,10 @@ struct FinanceOverviewView: View {
     }
 
     private func dayTitle(_ date: Date, calendar: Calendar) -> String {
-        if calendar.isDate(date, inSameDayAs: today) { return "今天" }
+        if calendar.isDate(date, inSameDayAs: today) { return LedgerLocalization.text("今天") }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: today),
-           calendar.isDate(date, inSameDayAs: tomorrow) { return "明天" }
-        return "\(calendar.component(.month, from: date)) 月 \(calendar.component(.day, from: date)) 日"
+           calendar.isDate(date, inSameDayAs: tomorrow) { return LedgerLocalization.text("明天") }
+        return LedgerLocalization.date(date, template: "MMMd")
     }
 
     private func trendSection(_ months: [LedgerMonthlyActual], currency: String, calendar: Calendar) -> some View {
@@ -409,7 +410,7 @@ private struct FinanceTrend: View {
             ForEach(points) { point in
                 VStack(spacing: 6) {
                     column(point, maxMagnitude: maxMagnitude, hasNegative: hasNegative)
-                    Text("\(calendar.component(.month, from: point.date)) 月")
+                    Text(LedgerLocalization.date(point.date, template: "MMM"))
                         .font(.caption)
                         .foregroundColor(LedgerPalette.muted)
                     Text(point.net.map { money($0, currency: currency) } ?? "—")
@@ -465,11 +466,11 @@ private func money(_ amount: Decimal, currency: String) -> String {
 }
 
 private func trendTitle(_ date: Date, calendar: Calendar) -> String {
-    "\(calendar.component(.year, from: date)) 年 \(calendar.component(.month, from: date)) 月"
+    LedgerLocalization.date(date, template: "yMMMM")
 }
 
 private func trendValue(_ point: FinanceTrendPoint, currency: String) -> String {
-    point.net.map { money($0, currency: currency) } ?? "暂无记录"
+    point.net.map { money($0, currency: currency) } ?? LedgerLocalization.text("暂无记录")
 }
 
 private extension View {

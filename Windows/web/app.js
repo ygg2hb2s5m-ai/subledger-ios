@@ -1,32 +1,53 @@
 "use strict";
 
-const categories = {
+const ui = typeof window !== "undefined" ? window.LedgerI18n : null;
+const t = (key, values) => ui ? ui.t(key, values) : key;
+const uiNumber = (value, options) => ui ? ui.number(value, options) : String(value);
+const editableAmount = value => uiNumber(value, { useGrouping: false, maximumFractionDigits: 4 });
+const uiDate = (value, options) => ui ? ui.date(value, options) : new Intl.DateTimeFormat("zh-Hans", { calendar: "gregory", ...options }).format(value);
+const uiCompare = (first, second) => ui ? ui.compare(first, second) : first.localeCompare(second, "zh-Hans", { numeric: true, sensitivity: "base" });
+
+function localizedLabels(source) {
+  const labels = {};
+  for (const [key, phrase] of Object.entries(source)) {
+    Object.defineProperty(labels, key, { enumerable: true, get: () => t(phrase) });
+  }
+  return labels;
+}
+
+function localizeServiceMessage(message) {
+  const recovered = /^账本已恢复。原文件已另存为 (.+)。$/u.exec(message || "");
+  return recovered ? t("账本已恢复。原文件已另存为 {file}。", { file: recovered[1] }) : t(message);
+}
+
+const categories = localizedLabels({
   entertainment: "影音娱乐", productivity: "效率办公", storage: "云存储", education: "学习教育",
   health: "健康运动", utilities: "生活服务", other: "其他",
-};
-const cycles = { weekly: "每周", biweekly: "每两周", monthly: "每月", quarterly: "每季度", semiannual: "每半年", yearly: "每年", once: "仅一次" };
-const statuses = { active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" };
-const renewalModes = { unknown: "未确认", enabled: "开启", disabled: "关闭", manual: "手动续费", pendingCancellation: "待关闭", notApplicable: "不适用" };
-const entitlements = { unknown: "未知", valid: "有效", grace: "宽限期有效", limited: "部分受限", suspended: "暂停使用", expired: "已失效" };
-const verifications = { unknown: "未确认", userConfirmed: "用户确认", dateEstimate: "日期推算" };
-const billingStates = {
+});
+const cycles = localizedLabels({ weekly: "每周", biweekly: "每两周", monthly: "每月", quarterly: "每季度", semiannual: "每半年", yearly: "每年", once: "仅一次" });
+const statuses = localizedLabels({ active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" });
+const renewalModes = localizedLabels({ unknown: "未确认", enabled: "开启", disabled: "已关闭", manual: "手动续费", pendingCancellation: "待关闭", notApplicable: "不适用" });
+const entitlements = localizedLabels({ unknown: "未知", valid: "有效", grace: "宽限期有效", limited: "部分受限", suspended: "暂停使用", expired: "已失效" });
+const verifications = localizedLabels({ unknown: "未确认", userConfirmed: "用户确认", dateEstimate: "日期推算" });
+const billingStateNames = {
   pending: "待确认", failed: "扣款失败", retrying: "重新扣款中", skipped: "已跳过", voided: "已作废",
   refundPending: "退款处理中", disputed: "存在争议",
 };
-const apparentBills = {
-  ...billingStates, notDue: "尚未到期", unconfirmed: "待确认", paid: "已支付",
+const billingStates = localizedLabels(billingStateNames);
+const apparentBills = localizedLabels({
+  ...billingStateNames, notDue: "尚未到期", unconfirmed: "待确认", paid: "已支付",
   partiallyPaid: "部分支付", partiallyRefunded: "部分退款", refunded: "已退款", refundRecorded: "已记录退款",
-};
+});
 const exceptionBills = new Set(["failed", "retrying", "refundPending", "disputed"]);
-const actionKinds = {
+const actionKinds = localizedLabels({
   trialEnding: "试用即将结束", billUnconfirmed: "账单待确认", paymentIssue: "扣款异常",
   budgetExceeded: "本月预算超出", missingDetails: "订阅资料待补充", backupIssue: "备份需要检查",
-};
-const backupKinds = { daily: "每日自动备份", manual: "手动备份", upgrade: "升级前备份" };
-const eventKinds = { created: "建立订阅", edited: "更新订阅", reviewed: "更新账单跟进", paid: "记录付款", refund: "记录退款",
+});
+const backupKinds = localizedLabels({ daily: "每日自动备份", manual: "手动备份", upgrade: "升级前备份" });
+const eventKinds = localizedLabels({ created: "建立订阅", edited: "更新订阅", reviewed: "更新账单跟进", paid: "记录付款", refund: "记录退款",
   tracking: "调整追踪", archived: "调整归档", removed: "移除记录", restored: "恢复订阅", priceChanged: "调整价格",
-  planChanged: "变更套餐", paymentMethodChanged: "变更支付方式", renewalChanged: "调整续费", lifecycleChanged: "更新生命周期" };
-const lifeDates = { endsOn: "权益结束", trialStartsOn: "试用开始", pausedOn: "服务暂停", resumesOn: "服务恢复", terminatedOn: "确认终止", graceEndsOn: "宽限期结束" };
+  planChanged: "变更套餐", paymentMethodChanged: "变更支付方式", renewalChanged: "调整续费", lifecycleChanged: "更新生命周期" });
+const lifeDates = localizedLabels({ endsOn: "权益结束", trialStartsOn: "试用开始", pausedOn: "服务暂停", resumesOn: "服务恢复", terminatedOn: "确认终止", graceEndsOn: "宽限期结束" });
 const servicePresets = {
   "腾讯视频": "entertainment",
   "哔哩哔哩大会员": "entertainment",
@@ -71,10 +92,10 @@ function dateString(day) {
 
 function parseDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) throw new Error("请输入有效的日期。");
+  if (!match) throw new Error(t("请输入有效的日期。"));
   const [, year, month, day] = match.map(Number);
   const result = { year, month, day };
-  if (year < 1 || dateString(serialDay(result)) !== value) throw new Error("请输入有效的日期。");
+  if (year < 1 || dateString(serialDay(result)) !== value) throw new Error(t("请输入有效的日期。"));
   return result;
 }
 
@@ -269,22 +290,34 @@ function units(amount) { return BigInt(Math.round(amount * Number(scale))); }
 function increment(totals, currency, amount) { totals.set(currency, (totals.get(currency) || 0n) + amount); }
 
 const amountFormatters = new Map();
+
 function money(amount, currency) {
-  if (amount < 0n) return `−${money(-amount, currency)}`;
-  if (!amountFormatters.has(currency)) {
-    amountFormatters.set(currency, new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: 4 }));
+  const language = ui?.locale || "zh-Hans";
+  const key = `${language}:${currency}`;
+  if (!amountFormatters.has(key)) {
+    const native = new Intl.NumberFormat(language, { style: "currency", currency });
+    const numbers = new Intl.NumberFormat(language, { useGrouping: false });
+    amountFormatters.set(key, {
+      minimum: native.resolvedOptions().minimumFractionDigits,
+      digits: Array.from({ length: 10 }, (_, value) => numbers.format(value)),
+      byFraction: new Map(),
+    });
   }
-  const formatter = amountFormatters.get(currency);
-  const fraction = String(amount % scale).padStart(4, "0").replace(/0+$/, "");
-  const digits = Math.max(formatter.resolvedOptions().minimumFractionDigits, fraction.length);
-  if (!digits) return formatter.format(amount / scale);
-  const parts = formatter.formatToParts(amount / scale);
-  const decimal = parts.find(part => part.type === "fraction");
-  if (decimal) {
-    decimal.value = fraction.padEnd(digits, "0");
-    return parts.map(part => part.value).join("");
+  const cache = amountFormatters.get(key);
+  const absolute = amount < 0n ? -amount : amount;
+  const fraction = (absolute % scale).toString().padStart(4, "0").replace(/0+$/, "");
+  const precision = Math.max(cache.minimum, fraction.length);
+  if (!cache.byFraction.has(precision)) {
+    cache.byFraction.set(precision, new Intl.NumberFormat(language, {
+      style: "currency", currency, minimumFractionDigits: precision, maximumFractionDigits: precision,
+    }));
   }
-  return `${formatter.format(amount / scale)}.${fraction}`;
+  const whole = absolute / scale;
+  const integer = amount < 0n ? (whole === 0n ? -0 : -whole) : whole;
+  return cache.byFraction.get(precision).formatToParts(integer).map(part => {
+    if (part.type !== "fraction") return part.value;
+    return fraction.padEnd(precision, "0").replace(/[0-9]/g, digit => cache.digits[digit]);
+  }).join("");
 }
 
 function usableURL(value, secureOnly = false) {
@@ -299,16 +332,23 @@ function usableURL(value, secureOnly = false) {
   }
 }
 
+const amountSeparators = new Map();
+
 function readAmount(value) {
-  const normalized = value.trim().replace("．", ".");
+  const locale = ui?.locale || "zh-Hans";
+  if (!amountSeparators.has(locale)) {
+    amountSeparators.set(locale, new Intl.NumberFormat(locale).formatToParts(1.1).find(part => part.type === "decimal")?.value || ".");
+  }
+  const normalized = value.trim().normalize("NFKC").replace(/[٠-٩۰-۹]/gu, digit => String(digit.charCodeAt(0) & 15))
+    .replaceAll("٫", ".").replaceAll(amountSeparators.get(locale), ".");
   if (!/^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/.test(normalized) || Number(normalized) > 999999999) {
-    throw new Error("金额须介于 0 和 999,999,999 之间，最多 4 位小数。");
+    throw new Error(t("金额须介于 0 和 999,999,999 之间，最多 4 位小数。"));
   }
   return Number(normalized);
 }
 
 function foldedSearch(text) {
-  return text.normalize("NFKD").replace(/\p{Mark}/gu, "").toLocaleLowerCase("zh-CN");
+  return text.normalize("NFKD").replace(/\p{Mark}/gu, "").toLowerCase();
 }
 
 function searchTerms(query) {
@@ -482,8 +522,7 @@ function startApp() {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const wideDeck = window.matchMedia("(min-width: 68rem)");
   const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
-  const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
-  const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
+  const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
   const views = ["dashboard", "actions", "deck", "subscriptions", "calendar", "bills", "payments", "settings", "data-manager"];
   const primaryView = { actions: "dashboard", subscriptions: "deck", bills: "calendar", "data-manager": "settings" };
   const empty = { subscriptions: [], budgets: {}, payments: [], billingReviews: [], lifecycleEvents: [], recentlyDeleted: [] };
@@ -514,6 +553,8 @@ function startApp() {
   let reviewsBySubscription = new Map();
   let paymentsBySubscription = new Map();
   let homeView = "dashboard";
+  let appLanguage = "system";
+  let languageReady = false;
   let cardDensity = "standard";
   const cardPreferenceDefaults = {
     cardDefaultPreset: "", cardDynamicBackgrounds: true, cardGloss: true, cardTilt: true, cardParallax: true,
@@ -560,16 +601,19 @@ function startApp() {
   }
 
   function optionList(select, entries, blank) {
-    if (blank) select.append(new Option(blank, ""));
-    for (const [value, label] of Object.entries(entries)) select.append(new Option(label, value));
+    const current = select.value;
+    const options = Object.entries(entries).map(([value, label]) => new Option(label, value));
+    if (blank) options.unshift(new Option(blank, ""));
+    select.replaceChildren(...options);
+    if (options.some(option => option.value === current)) select.value = current;
   }
 
   function updateCurrencyOptions(select) {
     const codes = [...new Set(snapshot.subscriptions.map(record => record.currencyCode))].sort();
     const options = [...select.options].slice(1).map(option => option.value);
-    if (codes.length === options.length && codes.every((code, index) => code === options[index])) return;
+    if (select.options[0]?.text === t("全部币种") && codes.length === options.length && codes.every((code, index) => code === options[index])) return;
     const selected = select.value;
-    select.replaceChildren(new Option("全部币种", ""), ...codes.map(code => new Option(code, code)));
+    select.replaceChildren(new Option(t("全部币种"), ""), ...codes.map(code => new Option(code, code)));
     select.value = codes.includes(selected) ? selected : "";
   }
 
@@ -648,7 +692,7 @@ function startApp() {
     find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
     find("home-preference").disabled = busy || storage === "loading" || storage === "disconnected" || storage === "closed";
     find("deck-density").disabled = find("card-density-preference").disabled = find("home-preference").disabled;
-    for (const control of all("[data-appearance-pref], #default-card-appearance")) control.disabled = find("home-preference").disabled;
+    for (const control of all("[data-appearance-pref], #default-card-appearance, #app-language")) control.disabled = find("home-preference").disabled;
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
     for (const undo of all("[data-undo-backup]")) {
@@ -659,7 +703,7 @@ function startApp() {
     updateOperationControls();
     find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
     const local = find("device-status");
-    local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
+    local.textContent = { loading: t("正在连接账本"), ready: t("账本保存在本机"), unreadable: t("账本需要恢复"), disconnected: t("本机服务连接中断"), closed: t("应用已退出") }[storage];
     local.parentElement.classList.toggle("warn", storage !== "ready" && storage !== "loading");
   }
 
@@ -667,7 +711,7 @@ function startApp() {
     const response = await fetch(`./api/${path}`, { cache: "no-store", ...options });
     if (response.ok) return response;
     const body = await response.json().catch(() => ({}));
-    const error = new Error(typeof body.message === "string" ? body.message : "本机服务无法完成操作。");
+    const error = new Error(typeof body.message === "string" ? localizeServiceMessage(body.message) : t("本机服务无法完成操作。"));
     error.status = response.status;
     throw error;
   }
@@ -690,7 +734,7 @@ function startApp() {
     const revision = response.headers.get("ETag");
     const collections = [data.payments, data.billingReviews, data.lifecycleEvents, data.recentlyDeleted];
     if (!Array.isArray(data.subscriptions) || !data.budgets || collections.some(value => value != null && !Array.isArray(value)) || !revision) {
-      throw new Error("本机服务返回了无效的账本数据。");
+      throw new Error(t("本机服务返回了无效的账本数据。"));
     }
     snapshot = { ...empty, ...data, payments: data.payments ?? [], billingReviews: data.billingReviews ?? [],
       lifecycleEvents: data.lifecycleEvents ?? [], recentlyDeleted: data.recentlyDeleted ?? [] };
@@ -718,7 +762,7 @@ function startApp() {
       billLedger = null;
       billLedgerIndex.clear();
       if (storage === "unreadable") snapshot = empty;
-      const message = storage === "unreadable" ? `${error.message} 可在设置中恢复备份。` : "无法连接本机账本。请确认应用仍在运行，然后重新读取。";
+      const message = storage === "unreadable" ? t("{message} 可在设置中恢复备份。", { message: error.message }) : t("无法连接本机账本。请确认应用仍在运行，然后重新读取。");
       find("storage-message").textContent = message;
       find("storage-message").hidden = false;
       notify(message, true);
@@ -738,8 +782,8 @@ function startApp() {
     } catch (error) {
       if (error.status === 412 || error.status === 409) await refresh();
       const message = error.status === 412
-        ? "账本在另一个窗口发生了变化。已重新读取，请核对后再提交。"
-        : error instanceof TypeError ? "本机服务连接中断，请重新读取账本。" : error.message;
+        ? t("账本在另一个窗口发生了变化。已重新读取，请核对后再提交。")
+        : error instanceof TypeError ? t("本机服务连接中断，请重新读取账本。") : error.message;
       onError(message, error);
     } finally {
       busy = false;
@@ -748,7 +792,7 @@ function startApp() {
   }
 
   async function saveLedger(next, beforeRender) {
-    if (storage !== "ready" || !etag) throw new Error("请先重新读取账本。");
+    if (storage !== "ready" || !etag) throw new Error(t("请先重新读取账本。"));
     await acceptLedger(await api("ledger", {
       method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": etag },
@@ -778,8 +822,26 @@ function startApp() {
     }
   }
 
-  function acceptDisplayPreferences(preferences) {
-    if (preferences.homeView !== "dashboard" && preferences.homeView !== "deck") throw new Error("无法读取启动页面设置。");
+  async function chooseLanguage(preference, force = false) {
+    if (!ui) return;
+    if (!force && languageReady && preference === appLanguage) return;
+    appLanguage = preference;
+    await ui.use(preference);
+    languageReady = true;
+    find("app-language").value = preference;
+    ui.apply();
+    populateLocalizedOptions();
+    initialiseAppearanceFields();
+    displayCardPreferences();
+    finishDeckEffect();
+    if (undoDeletedCard) find("deck-undo-message").textContent = t("{name} 已移入最近删除。", { name: undoDeletedCard.name });
+    notify("");
+    render();
+    updateControls();
+  }
+
+  async function acceptDisplayPreferences(preferences) {
+    if (preferences.homeView !== "dashboard" && preferences.homeView !== "deck") throw new Error(t("无法读取启动页面设置。"));
     homeView = preferences.homeView;
     find("home-preference").value = homeView;
     if (["compact", "standard", "spacious"].includes(preferences.cardDensity)) cardDensity = preferences.cardDensity;
@@ -789,23 +851,26 @@ function startApp() {
     for (const [key, fallback] of Object.entries(cardPreferenceDefaults)) {
       if (typeof preferences[key] === typeof fallback) cardPreferences[key] = preferences[key];
     }
+    const preference = Object.hasOwn(ui?.languages || {}, preferences.appLanguage) ? preferences.appLanguage : "system";
+    await chooseLanguage(preference);
     displayCardPreferences();
     refreshArtwork();
   }
 
   async function loadDisplayPreferences() {
     try {
-      acceptDisplayPreferences(await (await api("preferences")).json());
+      await acceptDisplayPreferences(await (await api("preferences")).json());
       if (!userNavigated) navigate(homeView, { focus: false });
     } catch {
       find("home-preference").value = homeView;
+      await chooseLanguage("system");
       displayCardPreferences();
     }
   }
 
   function displayCardPreferences() {
     const preset = window.CardAppearance?.presets.find(item => item.id === cardPreferences.cardDefaultPreset);
-    find("card-default-current").textContent = preset ? `默认主题 ${preset.name}` : "默认随订阅分类配色";
+    find("card-default-current").textContent = preset ? t("默认主题 {name}", { name: t(preset.name) }) : t("默认随订阅分类配色");
     for (const control of all("[data-appearance-pref]")) {
       const value = cardPreferences[control.dataset.appearancePref];
       if (control.type === "checkbox") control.checked = value;
@@ -818,7 +883,7 @@ function startApp() {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }),
     });
     const before = deckPositions();
-    acceptDisplayPreferences(await response.json());
+    await acceptDisplayPreferences(await response.json());
     animateDeck(before, null, null, 180);
   }
 
@@ -828,6 +893,7 @@ function startApp() {
       if (message) notify(message);
     }, error => {
       find("home-preference").value = homeView;
+      find("app-language").value = appLanguage;
       find("deck-density").value = find("card-density-preference").value = cardDensity;
       displayCardPreferences();
       notify(error, true);
@@ -908,7 +974,7 @@ function startApp() {
       const response = await api("action-center");
       const data = await response.json();
       if (request !== actionLoadID || etag !== startingRevision) return;
-      if (!data.settings || (data.items != null && !Array.isArray(data.items))) throw new Error("无法读取本机待办。");
+      if (!data.settings || (data.items != null && !Array.isArray(data.items))) throw new Error(t("无法读取本机待办。"));
       actionCenter = { ...data, items: data.items || [] };
       actionCenterRevision = response.headers.get("ETag") || startingRevision;
       actionLoadError = "";
@@ -934,7 +1000,27 @@ function startApp() {
   }
 
   function actionTitleForRule(kind) {
-    return actionKinds[kind] || "订阅待办";
+    return actionKinds[kind] || t("订阅待办");
+  }
+
+  function amountFromService(value, currency) {
+    const [whole, fraction = ""] = value.split(".");
+    return money(BigInt(whole) * scale + BigInt(fraction.padEnd(4, "0")), currency);
+  }
+
+  function actionDisplay(task) {
+    const title = task.title || actionTitleForRule(task.kind);
+    const detail = task.detail || "";
+    if (task.kind === "billUnconfirmed" || task.kind === "paymentIssue") {
+      const quoted = /^(.*?) · 账单金额 ([A-Z]{3}) (\d+(?:\.\d{1,4})?)$/u.exec(detail);
+      return [title, quoted ? t("{state} · 账单金额 {amount}", { state: t(quoted[1]), amount: amountFromService(quoted[3], quoted[2]) }) : detail];
+    }
+    if (task.kind === "budgetExceeded" && task.currencyCode) {
+      const quoted = /^当月计划扣费预计超出 ([A-Z]{3}) (\d+(?:\.\d{1,4})?)。$/u.exec(detail);
+      return [t("{currency} 预算预计超支", { currency: task.currencyCode }),
+        quoted ? t("当月计划扣费预计超出 {amount}。", { amount: amountFromService(quoted[2], quoted[1]) }) : detail];
+    }
+    return [task.kind === "backupIssue" ? t(title) : title, task.kind === "backupIssue" ? localizeServiceMessage(detail) : t(detail)];
   }
 
   function rememberedAction(id, disposition) {
@@ -963,8 +1049,8 @@ function startApp() {
     const dispositions = { ...settings.dispositions };
     if (status) dispositions[task.id] = { status, date: dateString(today), ...(days ? { until: dateString(Math.min(lastSupportedDay, today + days)) } : {}) };
     else delete dispositions[task.id];
-    const messages = { handled: "已标为处理完成。", ignored: "已忽略本次待办。", snoozed: "待办将在所选日期重新显示。" };
-    submitActionSettings({ ...settings, dispositions }, messages[status] || "已恢复待办。");
+    const messages = { handled: t("已标为处理完成。"), ignored: t("已忽略本次待办。"), snoozed: t("待办将在所选日期重新显示。") };
+    submitActionSettings({ ...settings, dispositions }, messages[status] || t("已恢复待办。"));
   }
 
   function toggleActionKind(kind, enabled) {
@@ -972,7 +1058,7 @@ function startApp() {
     const disabledKinds = new Set(settings.disabledKinds || []);
     if (enabled) disabledKinds.delete(kind);
     else disabledKinds.add(kind);
-    submitActionSettings({ ...settings, disabledKinds: [...disabledKinds] }, enabled ? "已启用此类待办。" : "已关闭同类待办。可在本地规则中重新启用。");
+    submitActionSettings({ ...settings, disabledKinds: [...disabledKinds] }, enabled ? t("已启用此类待办。") : t("已关闭同类待办。可在本地规则中重新启用。"));
   }
 
   function actionTaskRow(task, disposition = null) {
@@ -982,34 +1068,35 @@ function startApp() {
     const copy = node("div", "operation-copy");
     const heading = node("div", "operation-meta");
     heading.append(node("span", task.priority === "high" ? "operation-pill priority" : "operation-pill",
-      task.priority === "high" ? "优先" : actionTitleForRule(task.kind)));
+      task.priority === "high" ? t("优先") : actionTitleForRule(task.kind)));
     const date = formatOperationDate(task.date);
     if (date) heading.append(node("span", "", date));
-    copy.append(heading, node("h3", "", task.title || actionTitleForRule(task.kind)));
-    if (task.detail) copy.append(node("p", "muted", task.detail));
+    const [title, detail] = disposition ? [task.title, task.detail] : actionDisplay(task);
+    copy.append(heading, node("h3", "", title));
+    if (detail) copy.append(node("p", "muted", detail));
     if (disposition) {
       const until = formatOperationDate(disposition.until);
       const completed = formatOperationDate(disposition.date);
-      copy.append(node("p", "muted", disposition.status === "snoozed" && until ? `稍后处理至 ${until}` : completed));
+      copy.append(node("p", "muted", disposition.status === "snoozed" && until ? t("稍后处理至 {until}", { until: until }) : completed));
     }
     const controls = node("div", "operation-actions");
     const source = subscriptionByID(task.subscriptionID) || ["budgetExceeded", "backupIssue"].includes(task.kind);
     if (source) {
-      const sourceLabel = ["billUnconfirmed", "paymentIssue"].includes(task.kind) ? "跟进账单"
-        : task.kind === "backupIssue" ? "检查备份" : task.kind === "budgetExceeded" ? "查看预算" : "查看订阅";
+      const sourceLabel = ["billUnconfirmed", "paymentIssue"].includes(task.kind) ? t("跟进账单")
+        : task.kind === "backupIssue" ? t("检查备份") : task.kind === "budgetExceeded" ? t("查看预算") : t("查看订阅");
       controls.append(operationButton(sourceLabel, () => openActionSource(task)));
     }
-    if (disposition) controls.append(operationButton("恢复为待办", () => changeDisposition(task, null), "text-button"));
+    if (disposition) controls.append(operationButton(t("恢复为待办"), () => changeDisposition(task, null), "text-button"));
     else {
       const menu = node("details", "operation-menu");
       const options = node("div", "operation-menu-items");
-      menu.append(node("summary", "secondary", "处理方式"), options);
-      options.append(operationButton("标为已处理", () => changeDisposition(task, "handled"), "text-button"),
-        operationButton("稍后 1 天", () => changeDisposition(task, "snoozed", 1), "text-button"),
-        operationButton("稍后 3 天", () => changeDisposition(task, "snoozed", 3), "text-button"),
-        operationButton("稍后 7 天", () => changeDisposition(task, "snoozed", 7), "text-button"),
-        operationButton("忽略本次", () => changeDisposition(task, "ignored"), "text-button"),
-        operationButton("关闭同类提醒", () => toggleActionKind(task.kind, false), "text-button"));
+      menu.append(node("summary", "secondary", t("处理方式")), options);
+      options.append(operationButton(t("标为已处理"), () => changeDisposition(task, "handled"), "text-button"),
+        operationButton(t("稍后 1 天"), () => changeDisposition(task, "snoozed", 1), "text-button"),
+        operationButton(t("稍后 3 天"), () => changeDisposition(task, "snoozed", 3), "text-button"),
+        operationButton(t("稍后 7 天"), () => changeDisposition(task, "snoozed", 7), "text-button"),
+        operationButton(t("忽略本次"), () => changeDisposition(task, "ignored"), "text-button"),
+        operationButton(t("关闭同类提醒"), () => toggleActionKind(task.kind, false), "text-button"));
       controls.append(menu);
     }
     row.append(copy, controls);
@@ -1035,8 +1122,8 @@ function startApp() {
     }
     const days = node("div", "operation-rules-days");
     for (const [key, label, minimum, maximum, defaultValue] of [
-      ["trialLeadDays", "试用提前提醒天数", 0, 30, 7],
-      ["billLookbackDays", "账单回查天数", 1, 365, 30],
+      ["trialLeadDays", t("试用提前提醒天数"), 0, 30, 7],
+      ["billLookbackDays", t("账单回查天数"), 1, 365, 30],
     ]) {
       const field = node("label", "", label);
       const input = node("input");
@@ -1057,7 +1144,7 @@ function startApp() {
     const metrics = find("action-metrics");
     const list = find("action-list");
     if (!actionCenter) {
-      const message = actionLoadError || (storage === "ready" || storage === "loading" ? "正在检查本机待办…" : "打开账本后可查看待办。");
+      const message = actionLoadError || (storage === "ready" || storage === "loading" ? t("正在检查本机待办…") : t("打开账本后可查看待办。"));
       overview.replaceChildren(node("span", "muted", message));
       if (find("actions").hidden) return;
       metrics.replaceChildren();
@@ -1065,9 +1152,9 @@ function startApp() {
       renderActionRules(null);
       return;
     }
-    const counts = [["待处理", actionCenter.pending], ["即将发生", actionCenter.upcoming], ["本月已处理", actionCenter.handledThisMonth]];
-    const headline = node("strong", "", `${actionCenter.pending ?? 0} 项待处理`);
-    overview.replaceChildren(headline, node("span", "muted", `${actionCenter.upcoming ?? 0} 项即将发生`));
+    const counts = [[t("待处理"), actionCenter.pending], [t("即将发生"), actionCenter.upcoming], [t("本月已处理"), actionCenter.handledThisMonth]];
+    const headline = node("strong", "", t("{value1} 项待处理", { value1: actionCenter.pending ?? 0 }));
+    overview.replaceChildren(headline, node("span", "muted", t("{value1} 项即将发生", { value1: actionCenter.upcoming ?? 0 })));
     find("billing-attention-section").hidden = true;
     if (find("actions").hidden) return;
     metrics.replaceChildren(...counts.map(([label, count]) => operationMetric(label, String(count ?? 0))));
@@ -1076,7 +1163,7 @@ function startApp() {
     if (filter === "open") {
       const urgent = actionCenter.items.filter(task => task.priority === "high");
       const other = actionCenter.items.filter(task => task.priority !== "high");
-      for (const [label, tasks] of [["需要优先处理", urgent], ["其他待办", other]]) {
+      for (const [label, tasks] of [[t("需要优先处理"), urgent], [t("其他待办"), other]]) {
         if (tasks.length) result.push(node("p", "operation-group-title", label), ...tasks.map(task => actionTaskRow(task)));
       }
     } else {
@@ -1088,7 +1175,7 @@ function startApp() {
         result.push(actionTaskRow(rememberedAction(id), disposition));
       }
     }
-    list.replaceChildren(...(result.length ? result : [node("p", "operation-empty", filter === "open" ? "没有需要处理的事项。" : "没有符合条件的事项。")]));
+    list.replaceChildren(...(result.length ? result : [node("p", "operation-empty", filter === "open" ? t("没有需要处理的事项。") : t("没有符合条件的事项。"))]));
     renderActionRules(actionCenter.settings);
   }
 
@@ -1100,7 +1187,7 @@ function startApp() {
       const query = billRange ? `?${new URLSearchParams(billRange)}` : "";
       const data = await (await api(`bills${query}`)).json();
       if (request !== billLoadID || etag !== startingRevision || storage !== "ready") return;
-      if (data.bills != null && !Array.isArray(data.bills)) throw new Error("无法读取本机账单台账。");
+      if (data.bills != null && !Array.isArray(data.bills)) throw new Error(t("无法读取本机账单台账。"));
       billLedger = { ...data, bills: data.bills || [] };
       billLedgerIndex = new Map(billLedger.bills.filter(item => operationDate(item.date) !== null)
         .map(item => [billKey(item.subscriptionID, operationDate(item.date)), item]));
@@ -1119,14 +1206,14 @@ function startApp() {
     const state = item.state || "unconfirmed";
     const copy = node("div", "operation-copy");
     const heading = node("div", "operation-meta");
-    const status = apparentBills[state] || "待确认";
+    const status = apparentBills[state] || t("待确认");
     heading.append(node("span", exceptionBills.has(state) ? "operation-pill priority" : "operation-pill", status),
       node("span", "", formatOperationDate(item.date)));
-    copy.append(heading, node("h3", "", item.subscriptionName || "历史订阅"));
+    copy.append(heading, node("h3", "", item.subscriptionName || t("历史订阅")));
     const controls = node("div", "operation-actions");
     controls.append(node("strong", "metric-amount", money(units(item.amount), item.currencyCode)));
     const record = subscriptionByID(item.subscriptionID);
-    if (record) controls.append(operationButton("跟进账单", () => openBilling(record, operationDate(item.date)), "text-button"));
+    if (record) controls.append(operationButton(t("跟进账单"), () => openBilling(record, operationDate(item.date)), "text-button"));
     row.append(copy, controls);
     return row;
   }
@@ -1135,7 +1222,7 @@ function startApp() {
     const list = find("bill-ledger-list");
     if (!billLedger || billLoadError) {
       find("bill-ledger-window").textContent = "";
-      const message = billLoadError || (storage === "ready" || storage === "loading" ? "正在生成本机账单…" : "打开账本后可查看台账。");
+      const message = billLoadError || (storage === "ready" || storage === "loading" ? t("正在生成本机账单…") : t("打开账本后可查看台账。"));
       list.replaceChildren(node("p", "operation-empty", message));
       return;
     }
@@ -1148,26 +1235,27 @@ function startApp() {
     if (filter === "upcoming") bills = bills.filter(item => item.scheduled && !item.excluded && operationDate(item.date) > today && !settled.has(item.state));
     if (filter === "settled") bills = bills.filter(item => settled.has(item.state) || item.excluded);
     const period = billRange ? [formatOperationDate(billRange.from), formatOperationDate(billRange.through)].filter(Boolean).join(" – ")
-      : "近 30 天与未来 30 天，含历史跟进";
-    find("bill-ledger-window").textContent = [period, `${bills.length} 笔账单`].filter(Boolean).join(" · ");
-    list.replaceChildren(...(bills.length ? bills.map(billLedgerRow) : [node("p", "operation-empty", "没有符合条件的账单。")]));
+      : t("近 30 天与未来 30 天，含历史跟进");
+    find("bill-ledger-window").textContent = [period, t("{length} 笔账单", { length: bills.length })].filter(Boolean).join(" · ");
+    list.replaceChildren(...(bills.length ? bills.map(billLedgerRow) : [node("p", "operation-empty", t("没有符合条件的账单。"))]));
   }
 
   function formatBackupTime(value) {
     if (typeof value !== "string") return "";
     const time = new Date(value);
-    return Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(time) : "";
+    return Number.isFinite(time.getTime()) ? uiDate(time, { dateStyle: "medium", timeStyle: "short" }) : "";
   }
 
   function formatFileSize(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return "—";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024) return `${uiNumber(bytes)} B`;
+    const precision = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+    if (bytes < 1024 * 1024) return `${uiNumber(bytes / 1024, precision)} KB`;
+    return `${uiNumber(bytes / (1024 * 1024), precision)} MB`;
   }
 
   function acceptBackupCenter(data) {
-    if (!data.settings || (data.entries != null && !Array.isArray(data.entries))) throw new Error("无法读取本机备份版本。");
+    if (!data.settings || (data.entries != null && !Array.isArray(data.entries))) throw new Error(t("无法读取本机备份版本。"));
     backupCenter = { ...data, entries: data.entries || [] };
     backupLoadError = "";
     dataIntegrity = data.integrity || null;
@@ -1204,16 +1292,16 @@ function startApp() {
   function backupHistoryRow(entry) {
     const row = node("article", "operation-row");
     row.dataset.backupId = entry.id;
-    const label = backupKinds[entry.kind] || "本机备份";
+    const label = backupKinds[entry.kind] || t("本机备份");
     const time = formatBackupTime(entry.createdAt);
     const copy = node("div", "operation-copy");
     copy.append(node("h3", "", label), node("p", "muted", [time, formatFileSize(entry.bytes)].filter(Boolean).join(" · ")));
     const endpoint = `backup-center/entries/${encodeURIComponent(entry.id)}`;
     const controls = node("div", "operation-actions");
-    const exportButton = operationButton("下载", () => operation(
+    const exportButton = operationButton(t("下载"), () => operation(
       () => download(endpoint, `SubLedger-${entry.id}.json`), error => notify(error, true),
     ));
-    controls.append(exportButton, operationButton("预览并恢复", () => operation(async () => {
+    controls.append(exportButton, operationButton(t("预览并恢复"), () => operation(async () => {
       const revision = storage === "unreadable" ? "*" : etag;
       const raw = await (await api(endpoint)).arrayBuffer();
       await previewRestore(raw, `${label} · ${time}`, revision);
@@ -1227,7 +1315,7 @@ function startApp() {
     const items = snapshot.recentlyDeleted.filter(item => item?.subscription?.id && operationDate(item.deletedOn) !== null
       && operationDate(item.deletedOn) > today - 30);
     if (!items.length) {
-      list.replaceChildren(node("p", "operation-empty", "没有最近删除的订阅。"));
+      list.replaceChildren(node("p", "operation-empty", t("没有最近删除的订阅。")));
       return;
     }
     const rows = [...items].sort((a, b) => String(b.deletedOn).localeCompare(String(a.deletedOn))).map(item => {
@@ -1235,10 +1323,10 @@ function startApp() {
       const row = node("article", "operation-row");
       row.dataset.deletedId = record.id;
       const copy = node("div", "operation-copy");
-      copy.append(node("h3", "", record.name), node("p", "muted", `删除于 ${formatOperationDate(item.deletedOn)}`));
+      copy.append(node("h3", "", record.name), node("p", "muted", t("删除于 {date}", { date: formatOperationDate(item.deletedOn) })));
       const controls = node("div", "operation-actions");
-      controls.append(operationButton("恢复订阅", () => changeDeletedRecord(record, false)),
-        operationButton("永久清除", () => changeDeletedRecord(record, true), "danger"));
+      controls.append(operationButton(t("恢复订阅"), () => changeDeletedRecord(record, false)),
+        operationButton(t("永久清除"), () => changeDeletedRecord(record, true), "danger"));
       row.append(copy, controls);
       return row;
     });
@@ -1247,12 +1335,12 @@ function startApp() {
 
   function changeDeletedRecord(record, purge) {
     if (!etag || storage !== "ready") return;
-    if (purge && !window.confirm(`永久清除「${record.name}」？已记录的付款和退款仍会保留。`)) return;
+    if (purge && !window.confirm(t("永久清除「{name}」？已记录的付款和退款仍会保留。", { name: record.name }))) return;
     operation(async () => {
       await acceptLedger(await api(purge ? "deleted/purge" : "deleted/restore", {
         method: "POST", headers: { "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ id: record.id }),
       }));
-      notify(purge ? "已永久清除订阅。" : "订阅已恢复。");
+      notify(purge ? t("已永久清除订阅。") : t("订阅已恢复。"));
     }, error => notify(error, true));
   }
 
@@ -1262,13 +1350,13 @@ function startApp() {
     const integrity = find("integrity-result");
     if (!backupCenter || backupLoadError) {
       const message = backupLoadError || (storage === "loading" || storage === "ready" || storage === "unreadable"
-        ? "正在读取本机备份…" : "连接本机服务后可查看备份。");
+        ? t("正在读取本机备份…") : t("连接本机服务后可查看备份。"));
       status.textContent = message;
       list.replaceChildren(node("p", "operation-empty", message));
     } else {
       const settings = backupCenter.settings;
       const last = formatBackupTime(backupCenter.lastAutomaticAt);
-      status.textContent = [settings.enabled ? "已启用每日检查" : "自动备份已关闭", last ? `最近自动备份 ${last}` : "还没有自动备份", backupCenter.message]
+      status.textContent = [settings.enabled ? t("已启用每日检查") : t("自动备份已关闭"), last ? t("最近自动备份 {last}", { last: last }) : t("还没有自动备份"), localizeServiceMessage(backupCenter.message)]
         .filter(Boolean).join(" · ");
       status.classList.toggle("warning-text", Boolean(backupCenter.message));
       if (!backupSettingsDirty) {
@@ -1276,27 +1364,27 @@ function startApp() {
         find("backup-retention").value = String(settings.retention);
       }
       list.replaceChildren(...(backupCenter.entries.length ? backupCenter.entries.map(backupHistoryRow) :
-        [node("p", "operation-empty", "还没有本机备份版本。")]));
+        [node("p", "operation-empty", t("还没有本机备份版本。"))]));
     }
 
     const checked = formatBackupTime(dataIntegrity?.checkedAt);
     const ready = storage === "ready" && dataIntegrity?.state !== "unreadable";
     const size = dataIntegrity?.bytes ?? backupCenter?.ledgerBytes;
     const metrics = [
-      ["订阅记录", ready ? String(dataIntegrity?.subscriptions ?? snapshot.subscriptions.length) : "—"],
-      ["付款和退款", ready ? String(dataIntegrity?.payments ?? snapshot.payments.length) : "—"],
-      ["数据占用", formatFileSize(size)],
+      [t("订阅记录"), ready ? String(dataIntegrity?.subscriptions ?? snapshot.subscriptions.length) : "—"],
+      [t("付款和退款"), ready ? String(dataIntegrity?.payments ?? snapshot.payments.length) : "—"],
+      [t("数据占用"), formatFileSize(size)],
     ];
     find("data-metrics").replaceChildren(...metrics.map(([title, amount]) => operationMetric(title, amount)));
     if (dataIntegrity?.state === "ready") {
-      const details = ["账本可读取", checked && `检查于 ${checked}`];
-      if (dataIntegrity.detachedPayments) details.push(`${dataIntegrity.detachedPayments} 笔付款属于已移除的订阅，历史仍保留`);
-      if (dataIntegrity.missingReviewSubscriptions) details.push(`${dataIntegrity.missingReviewSubscriptions} 笔账单跟进对应历史订阅`);
-      if (dataIntegrity.missingLinkedPayments) details.push(`${dataIntegrity.missingLinkedPayments} 条时间轴引用已不在当前付款列表中`);
+      const details = [t("账本可读取"), checked && t("检查于 {checked}", { checked: checked })];
+      if (dataIntegrity.detachedPayments) details.push(t("{detachedPayments} 笔付款属于已移除的订阅，历史仍保留", { detachedPayments: dataIntegrity.detachedPayments }));
+      if (dataIntegrity.missingReviewSubscriptions) details.push(t("{missingReviewSubscriptions} 笔账单跟进对应历史订阅", { missingReviewSubscriptions: dataIntegrity.missingReviewSubscriptions }));
+      if (dataIntegrity.missingLinkedPayments) details.push(t("{missingLinkedPayments} 条时间轴引用已不在当前付款列表中", { missingLinkedPayments: dataIntegrity.missingLinkedPayments }));
       integrity.textContent = details.filter(Boolean).join(" · ");
     } else if (dataIntegrity?.state === "unreadable" || storage === "unreadable") {
-      integrity.textContent = ["账本无法读取", checked && `检查于 ${checked}`, "可从备份恢复"].filter(Boolean).join(" · ");
-    } else integrity.textContent = "检查本机账本及历史记录的关联。";
+      integrity.textContent = [t("账本无法读取"), checked && t("检查于 {checked}", { checked: checked }), t("可从备份恢复")].filter(Boolean).join(" · ");
+    } else integrity.textContent = t("检查本机账本及历史记录的关联。");
     integrity.classList.toggle("warning-text", dataIntegrity?.state === "unreadable" || storage === "unreadable");
     renderRecentDeletes();
   }
@@ -1308,10 +1396,10 @@ function startApp() {
   function visibleDeckRecords() {
     const terms = searchTerms(deckSearch.value);
     const records = deckGroup().filter(record => matchesSearch(record, terms));
-    if (deckSort.value === "name") return records.sort((a, b) => nameCollator.compare(a.name, b.name));
+    if (deckSort.value === "name") return records.sort((a, b) => uiCompare(a.name, b.name));
     if (deckSort.value === "renewal") {
       const dates = new Map(records.map(record => [record.id, nextCharge(record, today, reviewIndex) ?? Infinity]));
-      return records.sort((a, b) => dates.get(a.id) - dates.get(b.id) || nameCollator.compare(a.name, b.name));
+      return records.sort((a, b) => dates.get(a.id) - dates.get(b.id) || uiCompare(a.name, b.name));
     }
     return records;
   }
@@ -1468,12 +1556,13 @@ function startApp() {
     const { card, face, handle, logo, name, context, price, cycle, caption, date, badge } = entry;
     card.classList.toggle("is-selected", selected);
     face.setAttribute("aria-expanded", String(selected));
-    if (entry.record === record && entry.day === today && entry.reviews === reviewIndex) return;
+    if (entry.record === record && entry.day === today && entry.reviews === reviewIndex && entry.locale === ui?.locale) return;
+    entry.locale = ui?.locale;
     entry.record = record;
     entry.day = today;
     entry.reviews = reviewIndex;
     card.dataset.tone = deckTones[record.cardTheme || record.category] || "graphite";
-    handle.setAttribute("aria-label", `调整 ${record.name} 的卡片顺序`);
+    handle.setAttribute("aria-label", t("调整 {name} 的卡片顺序", { name: record.name }));
     const next = nextCharge(record, today, reviewIndex);
     const lifecycle = resolveLifecycle(record, today, relevantBill(record), next);
     const trial = lifecycle.phase === "免费试用";
@@ -1481,19 +1570,20 @@ function startApp() {
     const amount = money(actual ?? units(record.amount), record.currencyCode);
     card.dataset.lifecycleTone = lifecycle.tone;
     const focus = lifecycle.focus;
-    const datePart = focus === null ? null : dateParts(focus);
-    const when = datePart ? (focus === today ? "今天" : `${datePart.month}月${datePart.day}日`) : "";
-    const shortDate = when && lifecycle.focusLabel ? `${lifecycle.focusLabel} ${when}` : "";
-    const shortStatus = [lifecycle.primary, shortDate].filter((part, index) => part && (index === 0 || part !== lifecycle.primary)).join(" · ");
+    const when = focus === null ? "" : focus === today ? t("今天") : calendarDateLabel(focus, { month: "short", day: "numeric" });
+    const focusLabel = t(lifecycle.focusLabel);
+    const primary = t(lifecycle.primary);
+    const shortDate = when && focusLabel ? `${focusLabel} ${when}` : "";
+    const shortStatus = [primary, shortDate].filter((part, index) => part && (index === 0 || part !== primary)).join(" · ");
     logo.textContent = deckInitials(record.name);
     name.textContent = record.name;
     context.textContent = shortStatus || categories[record.category];
     price.textContent = amount;
-    cycle.textContent = trial ? `${actual === null ? "试用后" : "试用实付"} · ${cycles[record.cycle]}` : cycles[record.cycle];
-    caption.textContent = focus === null ? (record.planName || categories[record.category]) : lifecycle.focusLabel;
-    date.textContent = focus === null ? lifecycle.phase : calendarDateLabel(focus);
-    badge.textContent = lifecycle.primary;
-    face.setAttribute("aria-label", `${record.name}，${amount}，${cycle.textContent}，${shortStatus}`);
+    cycle.textContent = trial ? `${actual === null ? t("试用后") : t("试用实付")} · ${cycles[record.cycle]}` : cycles[record.cycle];
+    caption.textContent = focus === null ? (record.planName || categories[record.category]) : focusLabel;
+    date.textContent = focus === null ? t(lifecycle.phase) : calendarDateLabel(focus);
+    badge.textContent = primary;
+    face.setAttribute("aria-label", [record.name, amount, cycle.textContent, shortStatus].filter(Boolean).join(" · "));
   }
 
   function deckField(label, value) {
@@ -1553,12 +1643,12 @@ function startApp() {
     const bill = billAt(record, date);
     const wrapper = node("div", "billing-row");
     wrapper.append(recordRow(record, `${calendarDateLabel(date)} · ${bill.label}`, { showAmount: false }));
-    const button = node("button", "text-button billing-review-button", "跟进");
+    const button = node("button", "text-button billing-review-button", t("跟进"));
     button.type = "button";
     button.disabled = busy || storage !== "ready";
     button.dataset.billingDate = dateString(date);
     button.dataset.subscriptionId = record.id;
-    button.setAttribute("aria-label", `跟进 ${record.name} ${calendarDateLabel(date)}账单`);
+    button.setAttribute("aria-label", t("跟进 {name} {date}账单", { name: record.name, date: calendarDateLabel(date) }));
     button.addEventListener("click", () => openBilling(record, date));
     const actions = node("div", "billing-row-actions");
     actions.append(node("span", "metric-amount", money(units(bill.amount), bill.currency)), button);
@@ -1569,7 +1659,7 @@ function startApp() {
   function showTimeline(record) {
     const details = node("details", "deck-timeline");
     details.id = "deck-lifecycle-timeline";
-    details.append(node("summary", "", "生命周期记录"));
+    details.append(node("summary", "", t("生命周期记录")));
     const subscriptionID = record.id.toLowerCase();
     const payments = paymentsBySubscription.get(subscriptionID) || [];
     const totals = new Map();
@@ -1578,25 +1668,25 @@ function startApp() {
     }
     if (totals.size) {
       const values = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, amount]) => `${code} ${money(amount, code)}`);
-      details.append(node("p", "muted", `累计确认付款 ${values.join(" · ")}`));
+      details.append(node("p", "muted", t("累计确认付款 {value1}", { value1: values.join(" · ") })));
     }
     const events = snapshot.lifecycleEvents.filter(event => event.subscriptionID.toLowerCase() === subscriptionID)
       .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
-    if (!events.length) details.append(node("p", "muted", "暂无已记录的变化。"));
+    if (!events.length) details.append(node("p", "muted", t("暂无已记录的变化。")));
     else {
       const list = node("ol", "lifecycle-events");
       for (const event of events) {
         const entry = node("li");
         const recorded = new Date(event.recordedAt);
-        const lines = [recorded.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" }), event.source === "imported" ? "导入" : "用户记录"];
-        if (event.effectiveOn) lines.push(`生效日 ${dateString(dayOf(event.effectiveOn))}`);
-        entry.append(node("strong", "", eventKinds[event.kind] || "记录变更"), node("span", "muted", lines.join(" · ")));
-        if (event.before) entry.append(node("p", "muted", `原记录 ${event.before}`));
-        if (event.after) entry.append(node("p", "muted", `变更后 ${event.after}`));
+        const lines = [uiDate(recorded, { dateStyle: "medium", timeStyle: "short" }), event.source === "imported" ? t("导入") : t("用户记录")];
+        if (event.effectiveOn) lines.push(t("生效日 {date}", { date: calendarDateLabel(dayOf(event.effectiveOn)) }));
+        entry.append(node("strong", "", eventKinds[event.kind] || t("记录变更")), node("span", "muted", lines.join(" · ")));
+        if (event.before) entry.append(node("p", "muted", t("原记录 {before}", { before: event.before })));
+        if (event.after) entry.append(node("p", "muted", t("变更后 {after}", { after: event.after })));
         if (event.note) entry.append(node("p", "", event.note));
         if (event.linkedPaymentID) {
           const linked = payments.find(payment => payment.id.toLowerCase() === event.linkedPaymentID.toLowerCase());
-          if (linked) entry.append(operationButton("查看相关付款", () => openPayment(linked), "text-button"));
+          if (linked) entry.append(operationButton(t("查看相关付款"), () => openPayment(linked), "text-button"));
         }
         list.append(entry);
       }
@@ -1630,12 +1720,12 @@ function startApp() {
   function manageDeckSubscription(record) {
     const url = usableURL(record.managementURL.trim());
     if (!url) {
-      return deckAction("deck-management", "设置管理网址", () => {
+      return deckAction("deck-management", t("设置管理网址"), () => {
         openRecord(record);
         recordInput("managementURL").focus();
       });
     }
-    const link = node("a", "secondary", "管理订阅 ↗");
+    const link = node("a", "secondary", t("管理订阅 ↗"));
     link.id = "deck-management";
     link.href = url.href;
     link.target = "_blank";
@@ -1644,19 +1734,21 @@ function startApp() {
   }
 
   const imageAdjustments = [
-    ["zoom", "缩放", 1, 3, .01, 1],
-    ["panX", "横向位置", -1, 1, .01, 0],
-    ["panY", "纵向位置", -1, 1, .01, 0],
-    ["rotation", "旋转", -180, 180, 1, 0, "°"],
-    ["brightness", "亮度", -.35, .35, .01, 0],
-    ["contrast", "对比度", .7, 1.4, .01, 1],
-    ["saturation", "饱和度", 0, 1.6, .01, 1],
-    ["blur", "模糊", 0, 12, .1, 0, " px"],
-    ["overlayOpacity", "遮罩强度", 0, .8, .01, .24],
+    ["zoom", t("缩放"), 1, 3, .01, 1],
+    ["panX", t("横向位置"), -1, 1, .01, 0],
+    ["panY", t("纵向位置"), -1, 1, .01, 0],
+    ["rotation", t("旋转"), -180, 180, 1, 0, "°"],
+    ["brightness", t("亮度"), -.35, .35, .01, 0],
+    ["contrast", t("对比度"), .7, 1.4, .01, 1],
+    ["saturation", t("饱和度"), 0, 1.6, .01, 1],
+    ["blur", t("模糊"), 0, 12, .1, 0, " px"],
+    ["overlayOpacity", t("遮罩强度"), 0, .8, .01, .24],
   ];
   const appearanceRanges = new Map();
 
   function initialiseAppearanceFields() {
+    appearanceRanges.clear();
+    find("appearance-sliders").replaceChildren();
     for (const [key, title, min, max, step, fallback, unit = ""] of imageAdjustments) {
       const field = node("label");
       const input = node("input");
@@ -1666,7 +1758,7 @@ function startApp() {
       input.type = "range";
       Object.assign(input, { min, max, step, value: fallback });
       value.htmlFor = input.id;
-      heading.append(node("span", "", title), value);
+      heading.append(node("span", "", t(title)), value);
       field.append(heading, input);
       find("appearance-sliders").append(field);
       appearanceRanges.set(key, { input, value, fallback, unit });
@@ -1680,15 +1772,14 @@ function startApp() {
     const library = window.CardAppearance;
     if (!library) return;
     const groups = find("appearance-group");
-    groups.append(new Option("推荐", "recommended"), new Option("全部主题", "all"));
-    for (const group of library.groups) groups.append(new Option(group.name, group.id));
+    optionList(groups, { recommended: t("推荐"), all: t("全部主题"), ...Object.fromEntries(library.groups.map(group => [group.id, t(group.name)])) });
   }
 
   function appearanceTitle(appearance, legacyTheme) {
     const preset = window.CardAppearance?.presets.find(item => item.id === appearance?.preset);
-    if (appearance?.imageData) return "本地封面";
-    if (preset) return preset.name;
-    return legacyTheme ? categories[legacyTheme] : "随默认主题";
+    if (appearance?.imageData) return t("本地封面");
+    if (preset) return t(preset.name);
+    return legacyTheme ? categories[legacyTheme] : t("随默认主题");
   }
 
   function updateEditorArtworkLabel() {
@@ -1703,7 +1794,7 @@ function startApp() {
     let amount = editingRecord?.amount || 0;
     try { amount = readAmount(value("amount")); } catch { /* keep the last usable quote in the preview */ }
     return {
-      ...editingRecord, id: editingRecord?.id || "preview-new", name: value("name").trim() || "新订阅", amount,
+      ...editingRecord, id: editingRecord?.id || "preview-new", name: value("name").trim() || t("新订阅"), amount,
       currencyCode: /^[A-Za-z]{3}$/.test(value("currencyCode")) ? value("currencyCode").toUpperCase() : "CNY",
       category: value("category") || "other", cycle: value("cycle") || "monthly", status: value("status") || "active",
       renewalDate: date("renewalDate") || dateParts(today), trialEndDate: date("trialEndDate"), startsOn: date("startsOn"),
@@ -1717,7 +1808,7 @@ function startApp() {
     const group = find("appearance-group");
     group.value = "recommended";
     find("appearance-custom").hidden = scope === "default";
-    find("appearance-title").textContent = scope === "default" ? "默认卡片主题" : "卡片外观";
+    find("appearance-title").textContent = scope === "default" ? t("默认卡片主题") : t("卡片外观");
     find("appearance-photo").value = "";
     formError("appearance-error", "");
     appearancePreviewEntry = buildDeckCard(record, scope);
@@ -1736,7 +1827,7 @@ function startApp() {
     const entries = group === "all" ? library.presets
       : group === "recommended" ? featured.map(id => library.presets.find(item => item.id === id)).filter(Boolean)
         : library.presets.filter(item => item.group === group);
-    const choices = [{ id: "", name: appearanceSession.scope === "default" ? "随分类配色" : "随默认主题" }, ...entries];
+    const choices = [{ id: "", name: appearanceSession.scope === "default" ? t("随分类配色") : t("随默认主题") }, ...entries];
     const grid = find("appearance-grid");
     grid.replaceChildren(...choices.map(preset => {
       const tile = node("button", "appearance-choice");
@@ -1750,7 +1841,7 @@ function startApp() {
         display.alt = "";
         display.loading = "lazy";
       }
-      tile.append(display, node("span", "appearance-choice-title", preset.name));
+      tile.append(display, node("span", "appearance-choice-title", t(preset.name)));
       tile.addEventListener("click", () => {
         const textTone = appearanceSession.draft.textTone;
         appearanceSession.draft = { ...(preset.id ? { preset: preset.id } : {}), ...(textTone ? { textTone } : {}) };
@@ -1811,7 +1902,7 @@ function startApp() {
     event.target.value = "";
     if (!file || !session) return;
     if (file.size > 24 * 1024 * 1024) {
-      formError("appearance-error", "请选择 24 MB 以内的图片。");
+      formError("appearance-error", t("请选择 24 MB 以内的图片。"));
       return;
     }
     (async () => {
@@ -1823,7 +1914,7 @@ function startApp() {
         const jpeg = head[0] === 255 && head[1] === 216 && head[2] === 255;
         const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => head[index] === byte);
         const heic = String.fromCharCode(...head.slice(4, 8)) === "ftyp" && /^(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)$/.test(String.fromCharCode(...head.slice(8, 12)));
-        if (!jpeg && !png && !heic) throw new Error("请选择 JPEG、PNG 或受支持的 HEIC 图片。");
+        if (!jpeg && !png && !heic) throw new Error(t("请选择 JPEG、PNG 或受支持的 HEIC 图片。"));
         const imageData = await window.CardAppearance.importImage(file);
         if (appearanceSession !== session) return;
         revertCustomImage();
@@ -1832,7 +1923,7 @@ function startApp() {
       } catch (error) {
         if (appearanceSession === session) {
           const heic = /\.(heic|heif)$/i.test(file.name);
-          formError("appearance-error", heic ? "当前浏览器无法打开此 HEIC 图片。可在照片应用中另存为 JPEG 或 PNG。" : error.message || "无法读取此 JPEG 或 PNG 图片。");
+          formError("appearance-error", heic ? t("当前浏览器无法打开此 HEIC 图片。可在照片应用中另存为 JPEG 或 PNG。") : error.message || t("无法读取此 JPEG 或 PNG 图片。"));
         }
       } finally {
         if (appearanceSession === session) {
@@ -1859,7 +1950,7 @@ function startApp() {
       if (session.scope === "default") await writeDisplayPreference("cardDefaultPreset", appearance?.preset || "");
       else {
         const record = subscriptionByID(session.record.id);
-        if (!record) throw new Error("找不到此订阅，请重新打开卡片。");
+        if (!record) throw new Error(t("找不到此订阅，请重新打开卡片。"));
         const updated = { ...record };
         if (appearance) updated.appearance = appearance;
         else delete updated.appearance;
@@ -1868,7 +1959,7 @@ function startApp() {
         await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.map(item => item.id === updated.id ? updated : item) });
       }
       appearanceDialog.close();
-      notify(session.scope === "default" ? "默认卡片主题已保存。" : "卡片外观已保存。");
+      notify(session.scope === "default" ? t("默认卡片主题已保存。") : t("卡片外观已保存。"));
     }, error => formError("appearance-error", error));
   }
 
@@ -1896,51 +1987,51 @@ function startApp() {
     const menu = node("details", "deck-action-menu");
     menu.id = "deck-action-menu";
     const menuItems = node("div", "deck-menu-items");
-    actions.append(deckAction("deck-edit", "编辑订阅", () => openRecord(record), "primary"), manageDeckSubscription(record), menu);
-    menu.append(node("summary", "secondary", "更多"), menuItems);
+    actions.append(deckAction("deck-edit", t("编辑订阅"), () => openRecord(record), "primary"), manageDeckSubscription(record), menu);
+    menu.append(node("summary", "secondary", t("更多")), menuItems);
     menuItems.append(
-      deckAction("deck-copy", "复制订阅", () => {
+      deckAction("deck-copy", t("复制订阅"), () => {
         openRecord(record);
         find("copy-subscription").click();
       }),
-      deckAction("deck-tracking", life.trackingPaused ? "恢复追踪" : "暂停追踪", () => {
+      deckAction("deck-tracking", life.trackingPaused ? t("恢复追踪") : t("暂停追踪"), () => {
         const replacement = { ...record, lifecycle: { ...life, trackingPaused: !life.trackingPaused } };
-        replaceDeckRecord(record, replacement, "追踪设置已保存。");
+        replaceDeckRecord(record, replacement, t("追踪设置已保存。"));
       }),
-      deckAction("deck-archive", record.archived ? "恢复卡片" : "归档卡片", () => archiveDeckCard(record)),
-      deckAction("deck-delete", "删除订阅", () => deleteDeckCard(record), "danger"),
-      deckAction("deck-appearance", "编辑外观", () => { menu.open = false; openAppearance(record); }),
+      deckAction("deck-archive", record.archived ? t("恢复卡片") : t("归档卡片"), () => archiveDeckCard(record)),
+      deckAction("deck-delete", t("删除订阅"), () => deleteDeckCard(record), "danger"),
+      deckAction("deck-appearance", t("编辑外观"), () => { menu.open = false; openAppearance(record); }),
     );
 
     const fields = node("dl", "deck-detail-layout");
     fields.append(
-      deckField("当前阶段", lifecycle.phase),
-      deckField("下次预计扣费", date === null ? "无安排" : calendarDateLabel(date)),
-      deckField("自动续费", renewalModes[renewalMode(record)]),
-      deckField("权益记录", `${entitlements[lifecycle.entitlement]} · ${verifications[lifecycle.verification]}`),
-      deckField("提醒", life.trackingPaused ? "暂停追踪" : record.reminderDays == null ? "关闭" : record.reminderDays === 0 ? "扣费当天" : `提前 ${record.reminderDays} 天`),
-      deckField("套餐", record.planName || cycles[record.cycle]),
+      deckField(t("当前阶段"), t(lifecycle.phase)),
+      deckField(t("下次预计扣费"), date === null ? t("无安排") : calendarDateLabel(date)),
+      deckField(t("自动续费"), renewalModes[renewalMode(record)]),
+      deckField(t("权益记录"), `${entitlements[lifecycle.entitlement]} · ${verifications[lifecycle.verification]}`),
+      deckField(t("提醒"), life.trackingPaused ? t("暂停追踪") : record.reminderDays == null ? t("关闭") : record.reminderDays === 0 ? t("扣费当天") : t("提前 {reminderDays} 天", { reminderDays: record.reminderDays })),
+      deckField(t("套餐"), record.planName || cycles[record.cycle]),
     );
     if (lifecycle.phase === "免费试用") {
       const actual = recordedTrialCost(record);
-      fields.append(deckField("试用期间已记实付", actual === null ? "未记录试用起始日" : money(actual, record.currencyCode)),
-        deckField("试用后预计费用", `${money(units(record.amount), record.currencyCode)} · ${cycles[record.cycle]}`));
+      fields.append(deckField(t("试用期间已记实付"), actual === null ? t("未记录试用起始日") : money(actual, record.currencyCode)),
+        deckField(t("试用后预计费用"), `${money(units(record.amount), record.currencyCode)} · ${cycles[record.cycle]}`));
     }
-    if (record.trialEndDate) fields.append(deckField("试用到期", calendarDateLabel(serialDay(record.trialEndDate))));
-    if (record.paymentMethod) fields.append(deckField("支付方式", record.paymentMethod));
-    if (record.startsOn) fields.append(deckField("订阅开始日", calendarDateLabel(serialDay(record.startsOn))));
+    if (record.trialEndDate) fields.append(deckField(t("试用到期"), calendarDateLabel(serialDay(record.trialEndDate))));
+    if (record.paymentMethod) fields.append(deckField(t("支付方式"), record.paymentMethod));
+    if (record.startsOn) fields.append(deckField(t("订阅开始日"), calendarDateLabel(serialDay(record.startsOn))));
     for (const [key, label] of Object.entries(lifeDates)) {
       if (life[key]) fields.append(deckField(label, calendarDateLabel(dayOf(life[key]))));
     }
     const rightsEnd = dayOf(life.endsOn);
     if (rightsEnd !== null && rightsEnd >= today && !repeats(record) && record.cycle !== "once") {
-      fields.append(deckField("剩余有效期", rightsEnd === today ? "今天结束" : `${rightsEnd - today} 天`));
+      fields.append(deckField(t("剩余有效期"), rightsEnd === today ? t("今天结束") : t("{value1} 天", { value1: rightsEnd - today })));
     }
-    if (life.pausedOn) fields.append(deckField("服务暂停期间", life.pauseBilling === false ? "仍安排扣费" : "暂不安排扣费"));
-    const information = deckSection("订阅信息", fields);
+    if (life.pausedOn) fields.append(deckField(t("服务暂停期间"), life.pauseBilling === false ? t("仍安排扣费") : t("暂不安排扣费")));
+    const information = deckSection(t("订阅信息"), fields);
     if (record.notes) {
       const notes = node("div", "deck-detail-notes");
-      notes.append(node("h4", "", "备注"), node("p", "", record.notes));
+      notes.append(node("h4", "", t("备注")), node("p", "", record.notes));
       information.append(notes);
     }
 
@@ -1948,36 +2039,36 @@ function startApp() {
     const month = monthForecast([record], today, reviewIndex).totals.get(record.currencyCode) || 0n;
     const annual = forecast([record], today, today + 364, reviewIndex).totals.get(record.currencyCode) || 0n;
     const actuals = monthActuals(payments, today);
-    expenses.append(deckField("本月预计扣费", money(month, record.currencyCode)),
-      deckField("未来 365 天预计扣费", money(annual, record.currencyCode)));
+    expenses.append(deckField(t("本月预计扣费"), money(month, record.currencyCode)),
+      deckField(t("未来 365 天预计扣费"), money(annual, record.currencyCode)));
     for (const [currency, amount] of actuals) {
-      expenses.append(deckField(`本月净支出 · ${currency}`, money(amount.paid - amount.refunded, currency)));
+      expenses.append(deckField(t("本月净支出 · {currency}", { currency: currency }), money(amount.paid - amount.refunded, currency)));
     }
-    if (actuals.size === 0) expenses.append(deckField("本月支付记录", "尚未记录"));
-    const analysis = deckSection("费用分析", expenses);
+    if (actuals.size === 0) expenses.append(deckField(t("本月支付记录"), t("尚未记录")));
+    const analysis = deckSection(t("费用分析"), expenses);
 
     if (bill) {
       const line = `${calendarDateLabel(bill.date)} · ${bill.label} · ${money(units(bill.amount), bill.currency)}`;
-      analysis.append(node("p", "muted", line), deckAction("deck-billing-review", "查看及跟进账单", () => openBilling(record, bill.date)));
+      analysis.append(node("p", "muted", line), deckAction("deck-billing-review", t("查看及跟进账单"), () => openBilling(record, bill.date)));
     }
 
     const recent = node("ul", "deck-recent-payments");
     for (const payment of [...payments].sort((a, b) => serialDay(b.date) - serialDay(a.date)).slice(0, 3)) {
       const row = node("li");
-      row.append(node("span", "muted", `${calendarDateLabel(serialDay(payment.date))} · ${payment.kind === "refund" ? "退款" : "付款"}`),
+      row.append(node("span", "muted", `${calendarDateLabel(serialDay(payment.date))} · ${payment.kind === "refund" ? t("退款") : t("付款")}`),
         node("strong", "", money(units(payment.amount), payment.currencyCode)));
       recent.append(row);
     }
     const paymentActions = node("div", "actions");
     paymentActions.append(
-      deckAction("deck-payments", "查看付款记录", () => navigate("payments", { subscription: record.id })),
-      deckAction("deck-record-payment", "记录付款或退款", () => openPayment(null, record.id)),
+      deckAction("deck-payments", t("查看付款记录"), () => navigate("payments", { subscription: record.id })),
+      deckAction("deck-record-payment", t("记录付款或退款"), () => openPayment(null, record.id)),
     );
-    const history = deckSection("支付历史", recent.children.length ? recent : node("p", "muted", "尚未记录付款或退款。"), paymentActions);
+    const history = deckSection(t("支付历史"), recent.children.length ? recent : node("p", "muted", t("尚未记录付款或退款。")), paymentActions);
     deckDetail.replaceChildren(actions, information, analysis, history, showTimeline(record));
   }
 
-  const deckPlaceholder = node("div", "deck-card-placeholder", "正在查看");
+  const deckPlaceholder = node("div", "deck-card-placeholder", t("正在查看"));
   deckPlaceholder.setAttribute("aria-hidden", "true");
 
   function paintDeckOrder(records, selected = null) {
@@ -2009,6 +2100,7 @@ function startApp() {
 
   function renderDeck() {
     if (deckRemoval) return;
+    deckPlaceholder.textContent = t("正在查看");
     const records = visibleDeckRecords();
     const selected = records.find(record => record.id === selectedDeckCard);
     if (!selected && selectedDeckCard) {
@@ -2024,17 +2116,17 @@ function startApp() {
       deckEntries.delete(id);
     }
     if (!records.length) {
-      const empty = storage === "loading" ? emptyPanel("正在读取卡片", "") : searchTerms(deckSearch.value).length
-        ? emptyPanel("没有匹配的卡片", "试试其他关键词。")
-        : showArchived ? emptyPanel("还没有归档卡片", "可以从卡片详情归档订阅。")
-          : emptyPanel("还没有订阅卡片", "添加订阅后即可查看扣费和试用安排。");
+      const empty = storage === "loading" ? emptyPanel(t("正在读取卡片"), "") : searchTerms(deckSearch.value).length
+        ? emptyPanel(t("没有匹配的卡片"), t("试试其他关键词。"))
+        : showArchived ? emptyPanel(t("还没有归档卡片"), t("可以从卡片详情归档订阅。"))
+          : emptyPanel(t("还没有订阅卡片"), t("添加订阅后即可查看扣费和试用安排。"));
       empty.classList.add("deck-empty");
       deckCards.append(empty);
     }
-    find("deck-title").textContent = showArchived ? "归档卡片" : "订阅卡片";
-    deckCards.setAttribute("aria-label", showArchived ? "归档卡片列表" : "订阅卡片列表");
-    const restriction = searchTerms(deckSearch.value).length ? " · 搜索结果仅供查看" : deckSort.value !== "custom" ? " · 自定义排序后可拖动" : "";
-    const status = `${records.length} 张${showArchived ? "归档" : ""}卡片${restriction}`;
+    find("deck-title").textContent = showArchived ? t("归档卡片") : t("订阅卡片");
+    deckCards.setAttribute("aria-label", showArchived ? t("归档卡片列表") : t("订阅卡片列表"));
+    const restriction = searchTerms(deckSearch.value).length ? t(" · 搜索结果仅供查看") : deckSort.value !== "custom" ? t(" · 自定义排序后可拖动") : "";
+    const status = t("{length} 张{value2}卡片{restriction}", { length: records.length, value2: showArchived ? t("归档") : "", restriction: restriction });
     if (find("deck-status").textContent !== status) find("deck-status").textContent = status;
     renderDeckDetail(selected);
     if (selected) {
@@ -2179,7 +2271,7 @@ function startApp() {
         if (gesture) inFlight = deckPositions();
       });
       animateDeck(inFlight, deckEntries.get(source)?.card, null, 200);
-      find("deck-status").textContent += " · 顺序已保存";
+      find("deck-status").textContent += t(" · 顺序已保存");
     }, message => {
       const current = deckPositions();
       renderDeck();
@@ -2508,7 +2600,7 @@ function startApp() {
   function showDeleteUndo(record) {
     hideDeleteUndo();
     undoDeletedCard = record;
-    find("deck-undo-message").textContent = `${record.name} 已移入最近删除。`;
+    find("deck-undo-message").textContent = t("{name} 已移入最近删除。", { name: record.name });
     find("deck-undo-toast").hidden = false;
     undoDeleteTimer = window.setTimeout(hideDeleteUndo, 9500);
   }
@@ -2526,7 +2618,7 @@ function startApp() {
       animateDeck(first, null, null, 230);
       const card = deckEntries.get(record.id)?.card;
       if (card?.isConnected && !subduedCardMotion()) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-      notify("订阅已恢复。");
+      notify(t("订阅已恢复。"));
     }, error => notify(error, true));
   }
 
@@ -2542,13 +2634,13 @@ function startApp() {
       });
       playCardEffect(effect, "archive");
       animateDeck(first, null, null, 230);
-      find("deck-status").textContent += record.archived ? " · 已恢复" : " · 已归档";
+      find("deck-status").textContent += record.archived ? t(" · 已恢复") : t(" · 已归档");
     }, message => notify(message, true));
     find("deck-archive-toggle").focus({ preventScroll: true });
   }
 
   async function deleteDeckCard(record, fromEditor = false) {
-    if (busy || !window.confirm(`删除订阅「${record.name}」？实际订阅请通过服务商管理。此卡片可在数据与备份中恢复，付款和退款会保留。`)) return;
+    if (busy || !window.confirm(t("删除订阅「{name}」？实际订阅请通过服务商管理。此卡片可在数据与备份中恢复，付款和退款会保留。", { name: record.name }))) return;
     const effect = cardPreferences.cardDeleteEffect === "none" ? null : captureCardEffect(record);
     const sound = effect && cardPreferences.cardSounds && !subduedCardMotion() ? window.CardShred?.prepareSound() : null;
     await operation(async () => {
@@ -2573,7 +2665,7 @@ function startApp() {
       const entries = Object.entries(counts);
       if (entries.some(([key, count]) => !labelFor(key) || !validCount(count))
         || entries.reduce((sum, [, count]) => sum + count, 0) !== preview.subscriptions) return null;
-      return entries.filter(([, count]) => count > 0).map(([key, count]) => `${labelFor(key)} ${count} 项`).join(" · ");
+      return entries.filter(([, count]) => count > 0).map(([key, count]) => t("{labelFor} {count} 项", { labelFor: labelFor(key), count: count })).join(" · ");
     };
     const status = group(preview.statusCounts, key => Object.hasOwn(statuses, key) ? statuses[key] : null);
     const currencies = group(preview.currencyCounts, key => /^[A-Z]{3}$/.test(key) ? key : null);
@@ -2581,32 +2673,32 @@ function startApp() {
     const reviews = preview.billingReviews ?? 0;
     const events = preview.lifecycleEvents ?? 0;
     if (![preview.subscriptions, preview.budgets, payments, reviews, events].every(validCount) || status === null || currencies === null) {
-      throw new Error("本机服务返回了无效的备份预览。");
+      throw new Error(t("本机服务返回了无效的备份预览。"));
     }
     const before = storage === "ready"
-      ? `${snapshot.subscriptions.length} 项订阅 · ${Object.keys(snapshot.budgets).length} 个预算 · ${snapshot.payments.length} 笔付款记录`
-      : "无法读取";
-    const rows = [metric("备份文件", filename), metric("当前账本", before),
-      metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`), metric("备份付款记录", `${payments} 笔`)];
-    if (reviews) rows.push(metric("账单跟进", `${reviews} 笔`));
-    if (events) rows.push(metric("生命周期记录", `${events} 项`));
-    if (Array.isArray(backup.recentlyDeleted) && backup.recentlyDeleted.length) rows.push(metric("最近删除", `${backup.recentlyDeleted.length} 项`));
+      ? t("{length} 项订阅 · {lengthValue} 个预算 · {lengthValueValue} 笔付款记录", { length: snapshot.subscriptions.length, lengthValue: Object.keys(snapshot.budgets).length, lengthValueValue: snapshot.payments.length })
+      : t("无法读取");
+    const rows = [metric(t("备份文件"), filename), metric(t("当前账本"), before),
+      metric(t("备份订阅"), t("{subscriptions} 项", { subscriptions: preview.subscriptions })), metric(t("备份预算"), t("{budgets} 个", { budgets: preview.budgets })), metric(t("备份付款记录"), t("{payments} 笔", { payments: payments }))];
+    if (reviews) rows.push(metric(t("账单跟进"), t("{reviews} 笔", { reviews: reviews })));
+    if (events) rows.push(metric(t("生命周期记录"), t("{events} 项", { events: events })));
+    if (Array.isArray(backup.recentlyDeleted) && backup.recentlyDeleted.length) rows.push(metric(t("最近删除"), t("{length} 项", { length: backup.recentlyDeleted.length })));
     const changes = preview.changes;
     if (storage === "ready" && changes) {
-      for (const [key, label] of [["subscriptions", "订阅变化"], ["payments", "付款和退款变化"], ["budgets", "预算变化"]]) {
+      for (const [key, label] of [["subscriptions", t("订阅变化")], ["payments", t("付款和退款变化")], ["budgets", t("预算变化")]]) {
         const delta = changes[key];
         if (delta && [delta.added, delta.updated, delta.removed].every(validCount)) {
-          rows.push(metric(label, `新增 ${delta.added} · 更新 ${delta.updated} · 移除 ${delta.removed}`));
+          rows.push(metric(label, t("新增 {added} · 更新 {updated} · 移除 {removed}", { added: delta.added, updated: delta.updated, removed: delta.removed })));
         }
       }
     }
-    if (status) rows.push(metric("订阅状态", status));
-    if (currencies) rows.push(metric("订阅币种", currencies));
+    if (status) rows.push(metric(t("订阅状态"), status));
+    if (currencies) rows.push(metric(t("订阅币种"), currencies));
     return rows;
   }
 
   async function previewRestore(body, filename, revision, afterPreview) {
-    if (!revision) throw new Error("请先重新读取账本。");
+    if (!revision) throw new Error(t("请先重新读取账本。"));
     const preview = await (await api("backup/preview", {
       method: "POST", headers: { "Content-Type": "application/json" }, body,
     })).json();
@@ -2621,10 +2713,10 @@ function startApp() {
 
   function openBackupPassword(importing) {
     backupPasswordForm.reset();
-    find("backup-password-title").textContent = importing ? "解锁加密备份" : "导出加密备份";
-    find("backup-password-hint").textContent = importing ? "输入此备份的密码，解锁后先核对内容。" : "请妥善保管独立的备份密码，恢复时需要输入。";
+    find("backup-password-title").textContent = importing ? t("解锁加密备份") : t("导出加密备份");
+    find("backup-password-hint").textContent = importing ? t("输入此备份的密码，解锁后先核对内容。") : t("请妥善保管独立的备份密码，恢复时需要输入。");
     find("backup-password-confirmation").hidden = importing;
-    find("backup-password-submit").textContent = importing ? "解锁并核对" : "导出加密备份";
+    find("backup-password-submit").textContent = importing ? t("解锁并核对") : t("导出加密备份");
     formError("backup-password-error", "");
     backupPasswordDialog.showModal();
     backupPasswordForm.elements.namedItem("password").focus();
@@ -2643,22 +2735,22 @@ function startApp() {
 
   function dueText(day, label) {
     const difference = day - today;
-    if (difference < 0) return `${label}逾期 ${-difference} 天`;
-    if (difference === 0) return `今天${label}`;
-    if (difference === 1) return `明天${label}`;
-    if (difference <= 6) return `${difference} 天后${label}`;
-    return `${dateString(day)} ${label}`;
+    if (difference < 0) return t("{label}逾期 {value2} 天", { label: label, value2: -difference });
+    if (difference === 0) return t("今天{label}", { label: label });
+    if (difference === 1) return t("明天{label}", { label: label });
+    if (difference <= 6) return t("{difference} 天后{label}", { difference: difference, label: label });
+    return `${calendarDateLabel(day)} · ${label}`;
   }
 
   function compareRecords(first, second) {
-    return nameCollator.compare(first.name, second.name) || first.id.localeCompare(second.id);
+    return uiCompare(first.name, second.name) || first.id.localeCompare(second.id);
   }
 
   function compareDates(first, second) {
     return first.date - second.date || compareRecords(first.record, second.record);
   }
 
-  function row(record, date, kind = "续费") {
+  function row(record, date, kind = t("续费")) {
     const detail = date === null ? statuses[record.status] : dueText(date, kind);
     return recordRow(record, detail, { overdue: date !== null && date < today });
   }
@@ -2668,7 +2760,7 @@ function startApp() {
     button.type = "button";
     button.disabled = storage !== "ready";
     const identity = node("span", "row-identity");
-    identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}${record.archived ? " · 已归档" : ""}`));
+    identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}${record.archived ? t(" · 已归档") : ""}`));
     const price = node("span", "row-cost");
     if (showAmount) price.append(node("span", "metric-amount", money(units(record.amount), record.currencyCode)));
     price.append(node("span", overdue ? "warning-text" : "row-meta", detail));
@@ -2680,9 +2772,9 @@ function startApp() {
   function renderForecast() {
     const days = Number(forecastHorizon.value);
     const upcomingForecast = forecast(snapshot.subscriptions, today, today + days - 1, reviewIndex);
-    find("forecast-title").textContent = `未来 ${days} 天`;
+    find("forecast-title").textContent = t("未来 {days} 天", { days: days });
     find("forecast").replaceChildren(
-      node("p", "muted", upcomingForecast.count ? `预计扣费 ${upcomingForecast.count} 笔` : "没有计划扣费"),
+      node("p", "muted", upcomingForecast.count ? t("预计扣费 {count} 笔", { count: upcomingForecast.count }) : t("没有计划扣费")),
       ...[...upcomingForecast.totals].sort(([a], [b]) => a.localeCompare(b)).map(([code, total]) => metric(code, money(total, code))),
     );
   }
@@ -2699,15 +2791,15 @@ function startApp() {
     if (currency) categoryCurrency.value = currency;
     const report = find("category-spending");
     if (!currency) {
-      report.replaceChildren(node("p", "muted", "本月没有预计扣费。"));
+      report.replaceChildren(node("p", "muted", t("本月没有预计扣费。")));
       return;
     }
     const amounts = [...totals.get(currency)];
     const total = amounts.reduce((sum, [, amount]) => sum + amount, 0n);
     amounts.sort(([leftCategory, left], [rightCategory, right]) => left === right
-      ? nameCollator.compare(categories[leftCategory], categories[rightCategory]) : left > right ? -1 : 1);
+      ? uiCompare(categories[leftCategory], categories[rightCategory]) : left > right ? -1 : 1);
     report.replaceChildren(
-      metric(`预计扣费合计（${currency}）`, money(total, currency)),
+      metric(t("预计扣费合计（{currency}）", { currency: currency }), money(total, currency)),
       ...amounts.map(([category, amount]) => metric(categories[category], money(amount, currency))),
     );
   }
@@ -2717,18 +2809,18 @@ function startApp() {
     const monthlyTotals = [...monthly.totals].sort(([left], [right]) => left.localeCompare(right));
     find("monthly-forecast").replaceChildren(...(monthlyTotals.length
       ? monthlyTotals.map(([code, amount]) => metric(code, money(amount, code)))
-      : [node("p", "muted", "本月没有预计扣费。")]));
+      : [node("p", "muted", t("本月没有预计扣费。"))]));
     const monthlyCount = find("monthly-forecast-count");
     monthlyCount.hidden = !monthly.count;
-    monthlyCount.textContent = `本月计划 ${monthly.count} 笔扣费，各币种分别统计。`;
+    monthlyCount.textContent = t("本月计划 {count} 笔扣费，各币种分别统计。", { count: monthly.count });
     const actual = [...monthActuals(snapshot.payments, today)].sort(([left], [right]) => left.localeCompare(right));
     const actualPanel = find("actual-spending");
     actualPanel.replaceChildren(...(actual.length ? actual.map(([code, totals]) => {
       const group = node("div", "actual-currency");
       group.append(metric(code, money(totals.paid - totals.refunded, code)),
-        node("span", "muted actual-breakdown", `付款 ${money(totals.paid, code)} · 退款 ${money(totals.refunded, code)}`));
+        node("span", "muted actual-breakdown", t("付款 {amount} · 退款 {amountValue}", { amount: money(totals.paid, code), amountValue: money(totals.refunded, code) })));
       return group;
-    }) : [node("p", "muted", "本月还没有已记录的付款或退款。") ]));
+    }) : [node("p", "muted", t("本月还没有已记录的付款或退款。")) ]));
     const annual = annualized(snapshot.subscriptions, today);
     const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
     const spending = find("spending");
@@ -2738,12 +2830,12 @@ function startApp() {
         const average = (yearly + 6n) / 12n;
         const group = node("div", "hero-group");
         group.append(node("span", "currency-caption", code));
-        group.append(metric("月均成本", money(average, code)));
-        group.append(metric("年均成本", money(yearly, code)));
+        group.append(metric(t("月均成本"), money(average, code)));
+        group.append(metric(t("年均成本"), money(yearly, code)));
         return group;
-      }), node("p", "muted", "按有效的定期订阅估算"));
+      }), node("p", "muted", t("按有效的定期订阅估算")));
     } else {
-      spending.replaceChildren(node("strong", "", "暂无定期支出"), node("p", "muted", "添加定期订阅后，即可查看月均和年均支出。"));
+      spending.replaceChildren(node("strong", "", t("暂无定期支出")), node("p", "muted", t("添加定期订阅后，即可查看月均和年均支出。")));
     }
 
     renderForecast();
@@ -2753,32 +2845,32 @@ function startApp() {
     const budgetPanel = find("budget-progress");
     if (budgets.length) {
       const month = monthly.totals;
-      budgetPanel.replaceChildren(node("p", "muted", "本月预计扣费 / 预算"), ...budgets.map(code => {
+      budgetPanel.replaceChildren(node("p", "muted", t("本月预计扣费 / 预算")), ...budgets.map(code => {
         const amount = month.get(code) || 0n;
         const limit = units(snapshot.budgets[code]);
         const group = node("div", "budget-row");
         const chart = node("progress", amount > limit ? "over" : "");
         chart.max = 1;
         chart.value = amount >= limit ? Number(amount > 0n || limit > 0n) : Number(amount) / Number(limit);
-        chart.setAttribute("aria-label", `${code} 本月预计扣费占预算比例`);
+        chart.setAttribute("aria-label", t("{code} 本月预计扣费占预算比例", { code: code }));
         group.append(metric(code, `${money(amount, code)} / ${money(limit, code)}`), chart);
-        if (amount > limit) group.append(node("span", "warning-text", `预计超预算 ${money(amount - limit, code)}`));
-        else group.append(node("span", "muted", `预计剩余 ${money(limit - amount, code)}`));
+        if (amount > limit) group.append(node("span", "warning-text", t("预计超预算 {amount}", { amount: money(amount - limit, code) })));
+        else group.append(node("span", "muted", t("预计剩余 {amount}", { amount: money(limit - amount, code) })));
         return group;
       }));
     } else {
-      budgetPanel.replaceChildren(node("p", "muted", "可在设置中按币种添加预算。"));
+      budgetPanel.replaceChildren(node("p", "muted", t("可在设置中按币种添加预算。")));
     }
 
     const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextCharge(record, today, reviewIndex) }))
       .filter(item => item.date !== null).sort(compareDates);
     find("upcoming").replaceChildren(...(upcoming.length ? upcoming.slice(0, 6).map(item => row(item.record, item.date))
-      : [emptyPanel("没有待续费的订阅", "有效订阅的下次扣费会显示在这里。")]));
+      : [emptyPanel(t("没有待续费的订阅"), t("有效订阅的下次扣费会显示在这里。"))]));
 
     const trials = trialsBetween(snapshot.subscriptions, today, today + 29).sort(compareDates);
     find("trial-agenda").replaceChildren(...(trials.length
-      ? trials.map(({ record, date }) => recordRow(record, dueText(date, "试用到期"), { showAmount: false }))
-      : [emptyPanel("未来 30 天没有试用到期", "为订阅填写试用结束日期后即可查看。")]));
+      ? trials.map(({ record, date }) => recordRow(record, dueText(date, t("试用到期")), { showAmount: false }))
+      : [emptyPanel(t("未来 30 天没有试用到期"), t("为订阅填写试用结束日期后即可查看。"))]));
 
     const reminders = [];
     for (const record of snapshot.subscriptions) {
@@ -2794,17 +2886,17 @@ function startApp() {
         const bill = billAt(record, next);
         const settled = ["paid", "refunded", "partiallyRefunded"].includes(bill.state)
           || (bill.paid > 0n && bill.paid >= units(bill.amount));
-        if (!settled) add(next, "续费");
+        if (!settled) add(next, t("续费"));
       }
-      add(dayOf(record.lifecycle?.endsOn), "权益到期");
+      add(dayOf(record.lifecycle?.endsOn), t("权益到期"));
       const trial = dayOf(record.trialEndDate);
-      if (trial !== null && !billingIsPaused(record, trial)) add(trial, "试用到期");
+      if (trial !== null && !billingIsPaused(record, trial)) add(trial, t("试用到期"));
       const focusBill = relevantBill(record);
       if (focusBill && ["failed", "retrying"].includes(focusBill.state)) {
-        add(dayOf(focusBill.review?.retryOn), "预计重试");
-        add(dayOf(focusBill.review?.graceEndsOn), "宽限期结束");
+        add(dayOf(focusBill.review?.retryOn), t("预计重试"));
+        add(dayOf(focusBill.review?.graceEndsOn), t("宽限期结束"));
       }
-      add(dayOf(record.lifecycle?.graceEndsOn), "宽限期结束");
+      add(dayOf(record.lifecycle?.graceEndsOn), t("宽限期结束"));
       reminders.push(...byDay.values());
     }
     find("reminders-section").hidden = !reminders.length;
@@ -2844,7 +2936,7 @@ function startApp() {
       }
       return (a.date ?? Infinity) - (b.date ?? Infinity) || compareRecords(a.record, b.record);
     });
-    find("list-count").textContent = filtered ? `显示 ${sorted.length} / ${snapshot.subscriptions.length} 项` : `共 ${sorted.length} 项`;
+    find("list-count").textContent = filtered ? t("显示 {length} / {lengthValue} 项", { length: sorted.length, lengthValue: snapshot.subscriptions.length }) : t("共 {length} 项", { length: sorted.length });
     const rows = document.createDocumentFragment();
     let groupCurrency;
     for (const { record, date } of sorted) {
@@ -2854,14 +2946,13 @@ function startApp() {
       }
       rows.append(row(record, date));
     }
-    if (!sorted.length) rows.append(snapshot.subscriptions.length ? emptyPanel("没有匹配的订阅", "试试其他关键词或清除筛选条件。")
-      : emptyPanel("还没有订阅", "添加第一个订阅，记录价格和下次扣费日期。"));
+    if (!sorted.length) rows.append(snapshot.subscriptions.length ? emptyPanel(t("没有匹配的订阅"), t("试试其他关键词或清除筛选条件。"))
+      : emptyPanel(t("还没有订阅"), t("添加第一个订阅，记录价格和下次扣费日期。")));
     find("subscription-list").replaceChildren(rows);
   }
 
-  function calendarDateLabel(day) {
-    const { year, month, day: number } = dateParts(day);
-    return `${year} 年 ${month} 月 ${number} 日`;
+  function calendarDateLabel(day, options = { year: "numeric", month: "long", day: "numeric" }) {
+    return uiDate(new Date(day * dayMilliseconds), { timeZone: "UTC", ...options });
   }
 
   function calendarCell(day, events, inMonth) {
@@ -2881,15 +2972,15 @@ function startApp() {
     const marks = node("span", "calendar-day-marks");
     marks.setAttribute("aria-hidden", "true");
     if (chargeCount) {
-      description.push(`预计扣费 ${chargeCount} 笔`);
+      description.push(t("预计扣费 {chargeCount} 笔", { chargeCount: chargeCount }));
       marks.append(node("span", "calendar-mark charge"));
     }
     if (trialCount) {
-      description.push(`试用到期 ${trialCount} 项`);
+      description.push(t("试用到期 {trialCount} 项", { trialCount: trialCount }));
       marks.append(node("span", "calendar-mark trial"));
     }
     if (reviewCount) {
-      description.push(`跟进记录 ${reviewCount} 笔`);
+      description.push(t("跟进记录 {reviewCount} 笔", { reviewCount: reviewCount }));
       marks.append(node("span", "calendar-mark review"));
     }
 
@@ -2897,9 +2988,9 @@ function startApp() {
     button.type = "button";
     button.dataset.day = String(day);
     button.tabIndex = selected ? 0 : -1;
-    button.setAttribute("aria-label", description.join("，"));
+    button.setAttribute("aria-label", description.join(" · "));
     if (day === today) button.setAttribute("aria-current", "date");
-    button.append(node("span", "calendar-number", dateParts(day).day), marks);
+    button.append(node("span", "calendar-number", uiNumber(dateParts(day).day)), marks);
     cell.append(button);
     return cell;
   }
@@ -2907,7 +2998,7 @@ function startApp() {
   function calendarEventRows(events, date) {
     return [
       ...events.charges.sort(compareRecords).map(record => billingRow(record, date)),
-      ...events.trials.sort(compareRecords).map(record => recordRow(record, "试用到期", { showAmount: false })),
+      ...events.trials.sort(compareRecords).map(record => recordRow(record, t("试用到期"), { showAmount: false })),
       ...events.reviews.sort(compareRecords).map(record => billingRow(record, date)),
     ];
   }
@@ -2925,7 +3016,7 @@ function startApp() {
       heading.append(jump);
       agenda.append(heading, ...calendarEventRows(events, date));
     }
-    if (!days.size) agenda.append(emptyPanel("本月没有符合条件的日程", "选择其他月份或调整筛选条件。"));
+    if (!days.size) agenda.append(emptyPanel(t("本月没有符合条件的日程"), t("选择其他月份或调整筛选条件。")));
     find("calendar-agenda").replaceChildren(agenda);
   }
 
@@ -2934,8 +3025,7 @@ function startApp() {
     const currency = calendarCurrency.value;
     const kind = calendarKind.value;
     const visibleRecords = currency ? snapshot.subscriptions.filter(record => record.currencyCode === currency) : snapshot.subscriptions;
-    const { year, month } = dateParts(calendarDay);
-    const title = `${year} 年 ${month} 月`;
+    const title = calendarDateLabel(calendarDay, { year: "numeric", month: "long" });
     const monthTitle = find("calendar-month");
     if (monthTitle.textContent !== title) monthTitle.textContent = title;
     find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
@@ -2950,10 +3040,12 @@ function startApp() {
     const focus = moveFocus || calendarGrid.contains(document.activeElement);
     const headings = node("div", "calendar-week");
     headings.setAttribute("role", "row");
-    for (const day of ["一", "二", "三", "四", "五", "六", "日"]) {
-      const heading = node("span", "calendar-weekday", day);
+    const monday = serialDay({ year: 2024, month: 1, day: 1 });
+    for (let i = 0; i < 7; i++) {
+      const day = monday + i;
+      const heading = node("span", "calendar-weekday", calendarDateLabel(day, { weekday: "short" }));
       heading.setAttribute("role", "columnheader");
-      heading.setAttribute("aria-label", `星期${day}`);
+      heading.setAttribute("aria-label", calendarDateLabel(day, { weekday: "long" }));
       headings.append(heading);
     }
     const grid = document.createDocumentFragment();
@@ -2971,10 +3063,10 @@ function startApp() {
 
     const totals = [...schedule.totals].sort(([a], [b]) => a.localeCompare(b));
     find("calendar-totals").replaceChildren(...(totals.length ? totals.map(([code, amount]) => metric(code, money(amount, code)))
-      : [node("p", "muted", "当月没有预计扣费。") ]));
+      : [node("p", "muted", t("当月没有预计扣费。")) ]));
 
     const events = schedule.days.get(calendarDay);
-    const details = events ? calendarEventRows(events, calendarDay) : [emptyPanel("当日没有计划事项", "选择其他日期或调整筛选条件。")];
+    const details = events ? calendarEventRows(events, calendarDay) : [emptyPanel(t("当日没有计划事项"), t("选择其他日期或调整筛选条件。"))];
     find("calendar-events").replaceChildren(...details);
     renderCalendarAgenda(schedule.days);
   }
@@ -2989,8 +3081,8 @@ function startApp() {
     const day = Number(event.target.dataset.day);
     let target;
     switch (event.key) {
-      case "ArrowLeft": target = day - 1; break;
-      case "ArrowRight": target = day + 1; break;
+      case "ArrowLeft": target = day + (document.documentElement.dir === "rtl" ? 1 : -1); break;
+      case "ArrowRight": target = day + (document.documentElement.dir === "rtl" ? -1 : 1); break;
       case "ArrowUp": target = day - 7; break;
       case "ArrowDown": target = day + 7; break;
       case "Home": target = day - weekday(day); break;
@@ -3007,10 +3099,10 @@ function startApp() {
     const entries = Object.entries(snapshot.budgets).sort(([a], [b]) => a.localeCompare(b));
     find("budget-list").replaceChildren(...entries.map(([currency, amount]) => {
       const line = node("div", "budget-setting");
-      const edit = node("button", "text-button", "编辑");
+      const edit = node("button", "text-button", t("编辑"));
       edit.type = "button";
       edit.disabled = storage !== "ready";
-      edit.setAttribute("aria-label", `编辑 ${currency} 预算`);
+      edit.setAttribute("aria-label", t("编辑 {currency} 预算", { currency: currency }));
       edit.addEventListener("click", () => openBudget(currency));
       line.append(node("span", "metric-amount", `${currency} ${money(units(amount), currency)}`), edit);
       return line;
@@ -3037,10 +3129,10 @@ function startApp() {
     button.dataset.paymentId = payment.id;
     const identity = node("span", "row-identity");
     const date = serialDay(payment.date);
-    const labels = [calendarDateLabel(date), refund ? "退款" : "付款"];
-    if (payment.billingDate) labels.push(`账单日 ${dateString(dayOf(payment.billingDate))}`);
+    const labels = [calendarDateLabel(date), refund ? t("退款") : t("付款")];
+    if (payment.billingDate) labels.push(t("账单日 {date}", { date: calendarDateLabel(dayOf(payment.billingDate)) }));
     if (payment.paymentMethod) labels.push(payment.paymentMethod);
-    if (date > today) labels.push("未来日期");
+    if (date > today) labels.push(t("未来日期"));
     identity.append(node("span", "row-title", payment.subscriptionName), node("span", "row-meta", labels.join(" · ")));
     const amount = units(payment.amount);
     button.append(identity, node("span", `metric-amount${refund ? " refund" : ""}`, money(refund ? -amount : amount, payment.currencyCode)));
@@ -3055,11 +3147,11 @@ function startApp() {
     find("payment-scope-name").textContent = scope ? scope.name : "";
     const payments = snapshot.payments.filter(payment => !paymentScope || payment.subscriptionID.toLowerCase() === paymentScope.toLowerCase())
       .sort((left, right) => serialDay(right.date) - serialDay(left.date) || left.id.localeCompare(right.id));
-    find("payment-list-status").textContent = payments.length ? `${payments.length} 笔付款与退款` : "";
+    find("payment-list-status").textContent = payments.length ? t("{length} 笔付款与退款", { length: payments.length }) : "";
     const rows = document.createDocumentFragment();
     for (const payment of payments) rows.append(paymentRow(payment));
-    if (!payments.length) rows.append(emptyPanel("还没有付款记录", snapshot.subscriptions.length
-      ? "记录已经发生的付款或退款，即可查看实际支出。" : "添加订阅后即可记录付款或退款。"));
+    if (!payments.length) rows.append(emptyPanel(t("还没有付款记录"), snapshot.subscriptions.length
+      ? t("记录已经发生的付款或退款，即可查看实际支出。") : t("添加订阅后即可记录付款或退款。")));
     find("payment-list").replaceChildren(rows);
   }
 
@@ -3098,11 +3190,11 @@ function startApp() {
     if (lifecycle.pausedOn || !pauseBilling || editingRecord?.lifecycle?.pauseBilling != null) lifecycle.pauseBilling = pauseBilling;
     const trialEnd = values.get("trialEndDate");
     const startsOn = values.get("startsOn");
-    if (trialEnd && lifecycle.trialStartsOn && dayOf(parseDate(trialEnd)) < dayOf(lifecycle.trialStartsOn)) throw new Error("试用结束日不能早于试用开始日。");
-    if (startsOn && lifecycle.endsOn && dayOf(lifecycle.endsOn) < dayOf(parseDate(startsOn))) throw new Error("权益结束日不能早于订阅开始日。");
+    if (trialEnd && lifecycle.trialStartsOn && dayOf(parseDate(trialEnd)) < dayOf(lifecycle.trialStartsOn)) throw new Error(t("试用结束日不能早于试用开始日。"));
+    if (startsOn && lifecycle.endsOn && dayOf(lifecycle.endsOn) < dayOf(parseDate(startsOn))) throw new Error(t("权益结束日不能早于订阅开始日。"));
     if (lifecycle.resumesOn && (!lifecycle.pausedOn && values.get("status") !== "paused"
       || lifecycle.pausedOn && dayOf(lifecycle.resumesOn) <= dayOf(lifecycle.pausedOn))) {
-      throw new Error("服务恢复日须晚于暂停日。");
+      throw new Error(t("服务恢复日须晚于暂停日。"));
     }
     return lifecycle;
   }
@@ -3116,16 +3208,16 @@ function startApp() {
     find("align-trial-charge").hidden = !trial.value || !trial.validity.valid || trial.value === renewal.value;
     find("complete-one-time").hidden = cycle !== "once" || status !== "active";
 
-    let message = "填写首个扣费日后查看预计扣费。";
-    if (status === "cancelled" || status === "completed") message = "当前状态不安排扣费。";
+    let message = t("填写首个扣费日后查看预计扣费。");
+    if (status === "cancelled" || status === "completed") message = t("当前状态不安排扣费。");
     else if (renewal.value && renewal.validity.valid) {
       try {
         const lifecycle = lifecycleFrom(new FormData(subscriptionForm));
         const record = { id: editingRecord?.id, renewalDate: parseDate(renewal.value), cycle, status, lifecycle,
           startsOn: start.value ? parseDate(start.value) : null, trialEndDate: trial.value ? parseDate(trial.value) : null };
         const date = nextCharge(record, today, reviewIndex);
-        if (date === null) message = "日期范围内没有下次预计扣费。";
-        else message = `${date < today ? "计划扣费已逾期" : "下次预计扣费"} · ${calendarDateLabel(date)}`;
+        if (date === null) message = t("日期范围内没有下次预计扣费。");
+        else message = `${date < today ? t("计划扣费已逾期") : t("下次预计扣费")} · ${calendarDateLabel(date)}`;
       } catch (error) {
         message = error.message;
       }
@@ -3147,12 +3239,12 @@ function startApp() {
 
   function canCloseDialog(dialog) {
     if (busy) return false;
-    if (dialog === paymentDialog) return !paymentHasChanges() || window.confirm("放弃尚未保存的付款记录更改？");
+    if (dialog === paymentDialog) return !paymentHasChanges() || window.confirm(t("放弃尚未保存的付款记录更改？"));
     if (dialog === billingDialog) {
-      return JSON.stringify([...new FormData(billingForm)]) === billingBaseline || window.confirm("放弃尚未保存的账单跟进？");
+      return JSON.stringify([...new FormData(billingForm)]) === billingBaseline || window.confirm(t("放弃尚未保存的账单跟进？"));
     }
     if (dialog !== subscriptionDialog || !editorHasChanges()) return true;
-    return window.confirm("放弃尚未保存的订阅更改？");
+    return window.confirm(t("放弃尚未保存的订阅更改？"));
   }
 
   function openRecord(record = null, renewalDay = today) {
@@ -3166,6 +3258,7 @@ function startApp() {
     const life = record?.lifecycle || {};
     const values = record ? {
       ...record,
+      amount: editableAmount(record.amount),
       reminderDays: record.reminderDays ?? "",
       renewalDate: dateString(serialDay(record.renewalDate)),
       trialEndDate: record.trialEndDate ? dateString(serialDay(record.trialEndDate)) : "",
@@ -3187,7 +3280,7 @@ function startApp() {
     find("subscription-lifecycle").open = Object.keys(life).some(key => key !== "renewalMode");
     preset.value = "";
     find("preset-choice").hidden = Boolean(record);
-    find("editor-title").textContent = record ? "编辑订阅" : "添加订阅";
+    find("editor-title").textContent = record ? t("编辑订阅") : t("添加订阅");
     find("delete-subscription").hidden = !record;
     find("copy-subscription").hidden = !record;
     formError("subscription-error", "");
@@ -3203,8 +3296,8 @@ function startApp() {
     editingBudget = currency ? { currency, amount: snapshot.budgets[currency] } : null;
     budgetInput("currencyCode").value = currency || "CNY";
     budgetInput("currencyCode").readOnly = Boolean(currency);
-    budgetInput("amount").value = currency ? snapshot.budgets[currency] : "";
-    find("budget-editor-title").textContent = currency ? "编辑预算" : "添加预算";
+    budgetInput("amount").value = currency ? editableAmount(snapshot.budgets[currency]) : "";
+    find("budget-editor-title").textContent = currency ? t("编辑预算") : t("添加预算");
     find("delete-budget").hidden = !currency;
     formError("budget-error", "");
     budgetDialog.showModal();
@@ -3217,9 +3310,9 @@ function startApp() {
     if (!choices.size) return;
     editingPayment = payment;
     const select = paymentInput("subscriptionID");
-    const options = [...choices].sort(([, left], [, right]) => nameCollator.compare(left.name, right.name));
-    select.replaceChildren(new Option("请选择订阅", ""), ...options.map(([key, record]) => new Option(
-      `${record.name}${record.removed ? "（历史订阅）" : record.archived ? "（已归档）" : ""}`, key,
+    const options = [...choices].sort(([, left], [, right]) => uiCompare(left.name, right.name));
+    select.replaceChildren(new Option(t("请选择订阅"), ""), ...options.map(([key, record]) => new Option(
+      `${record.name}${record.removed ? t("（历史订阅）") : record.archived ? t("（已归档）") : ""}`, key,
     )));
     const requested = payment?.subscriptionID || subscription || "";
     const key = requested.toLowerCase();
@@ -3228,12 +3321,12 @@ function startApp() {
     paymentInput("kind").value = payment?.kind || "paid";
     paymentInput("date").max = dateString(today);
     paymentInput("date").value = payment ? dateString(serialDay(payment.date)) : dateString(today);
-    paymentInput("amount").value = payment?.amount ?? "";
+    paymentInput("amount").value = payment ? editableAmount(payment.amount) : "";
     paymentInput("currencyCode").value = payment?.currencyCode || bill?.currency || record?.currencyCode || "";
     paymentInput("billingDate").value = payment?.billingDate ? dateString(dayOf(payment.billingDate)) : bill ? dateString(bill.date) : "";
     paymentInput("paymentMethod").value = payment ? payment.paymentMethod || "" : record?.paymentMethod || "";
     paymentBaseline = JSON.stringify([...new FormData(paymentForm)]);
-    find("payment-editor-title").textContent = payment ? "编辑付款记录" : "记录付款或退款";
+    find("payment-editor-title").textContent = payment ? t("编辑付款记录") : t("记录付款或退款");
     find("delete-payment").hidden = !payment;
     formError("payment-error", "");
     paymentDialog.showModal();
@@ -3246,10 +3339,10 @@ function startApp() {
     const review = bill.review;
     editingBill = { record, date, bill, review };
     const title = find("billing-editor-title");
-    title.textContent = `${record.name} · 账单跟进`;
+    title.textContent = t("{name} · 账单跟进", { name: record.name });
     const summary = find("billing-summary");
-    summary.replaceChildren(metric("账单日", calendarDateLabel(date)), metric("计划金额", money(units(bill.amount), bill.currency)),
-      metric("账单状态", bill.label), metric("已记录付款", money(bill.paid, bill.currency)), metric("已记录退款", money(bill.refunded, bill.currency)));
+    summary.replaceChildren(metric(t("账单日"), calendarDateLabel(date)), metric(t("计划金额"), money(units(bill.amount), bill.currency)),
+      metric(t("账单状态"), bill.label), metric(t("已记录付款"), money(bill.paid, bill.currency)), metric(t("已记录退款"), money(bill.refunded, bill.currency)));
     billingInput("state").value = review?.state || "";
     for (const key of ["retryOn", "graceEndsOn"]) {
       billingInput(key).min = dateString(date);
@@ -3274,19 +3367,19 @@ function startApp() {
 
   function ensureRecordUnchanged() {
     if (editingRecord && JSON.stringify(snapshot.subscriptions.find(record => record.id === editingRecord.id)) !== JSON.stringify(editingRecord)) {
-      throw new Error("此订阅已在其他窗口修改或删除。请关闭编辑框后重新打开记录。");
+      throw new Error(t("此订阅已在其他窗口修改或删除。请关闭编辑框后重新打开记录。"));
     }
   }
 
   function ensureBudgetUnchanged() {
     if (editingBudget && snapshot.budgets[editingBudget.currency] !== editingBudget.amount) {
-      throw new Error("此预算已在其他窗口修改或删除。请关闭编辑框后重新打开预算。");
+      throw new Error(t("此预算已在其他窗口修改或删除。请关闭编辑框后重新打开预算。"));
     }
   }
 
   function ensurePaymentUnchanged() {
     if (editingPayment && JSON.stringify(snapshot.payments.find(payment => payment.id === editingPayment.id)) !== JSON.stringify(editingPayment)) {
-      throw new Error("此付款记录已在其他窗口修改或删除。请关闭编辑框后重新打开记录。");
+      throw new Error(t("此付款记录已在其他窗口修改或删除。请关闭编辑框后重新打开记录。"));
     }
   }
 
@@ -3301,9 +3394,9 @@ function startApp() {
 
   function optionalLabel(text, label, isPaymentMethod = false) {
     const value = text.trim();
-    if (exceedsTextLimit(value, 100)) throw new Error(`${label}最多 100 个字符。`);
+    if (exceedsTextLimit(value, 100)) throw new Error(t("{label}最多 100 个字符。", { label: label }));
     if (isPaymentMethod && /\p{Decimal_Number}{12}/u.test(value.replace(/[\p{White_Space}\p{Dash_Punctuation}]/gu, ""))) {
-      throw new Error("支付方式请填写别名，例如“工资卡”。");
+      throw new Error(t("支付方式请填写别名，例如“工资卡”。"));
     }
     return value;
   }
@@ -3319,10 +3412,10 @@ function startApp() {
       const trial = values.get("trialEndDate");
       const reminder = values.get("reminderDays");
       const notes = values.get("notes");
-      if (!name) throw new Error("请输入订阅名称。");
-      if (exceedsTextLimit(name, 100)) throw new Error("订阅名称最多 100 个字符。");
-      if (exceedsTextLimit(notes, 2000)) throw new Error("备注最多 2,000 个字符。");
-      if (managementAddress && !managementURL) throw new Error("请输入有效的 HTTP 或 HTTPS 管理网址。");
+      if (!name) throw new Error(t("请输入订阅名称。"));
+      if (exceedsTextLimit(name, 100)) throw new Error(t("订阅名称最多 100 个字符。"));
+      if (exceedsTextLimit(notes, 2000)) throw new Error(t("备注最多 2,000 个字符。"));
+      if (managementAddress && !managementURL) throw new Error(t("请输入有效的 HTTP 或 HTTPS 管理网址。"));
       const record = {
         id: editingRecord?.id || uniqueID(), name, amount: readAmount(values.get("amount")),
         currencyCode: values.get("currencyCode").trim().toUpperCase(), category: values.get("category"),
@@ -3335,19 +3428,19 @@ function startApp() {
       if (editingRecord?.archived) record.archived = true;
       if (originalCardTheme) record.cardTheme = originalCardTheme;
       if (recordAppearance) record.appearance = recordAppearance;
-      const plan = optionalLabel(values.get("planName"), "方案名称");
-      const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
+      const plan = optionalLabel(values.get("planName"), t("方案名称"));
+      const method = optionalLabel(values.get("paymentMethod"), t("支付方式别名"), true);
       if (plan) record.planName = plan;
       if (method) record.paymentMethod = method;
       if (values.get("startsOn")) record.startsOn = parseDate(values.get("startsOn"));
       record.lifecycle = lifecycleFrom(values);
       if (editingRecord?.autoRenew != null) record.autoRenew = editingRecord.autoRenew;
       const duplicate = findDuplicate(record, snapshot.subscriptions);
-      if (duplicate && !window.confirm(`已有同名、同币种订阅「${duplicate.name}」（${duplicate.currencyCode}）。仍要保存？`)) return;
+      if (duplicate && !window.confirm(t("已有同名、同币种订阅「{name}」（{currencyCode}）。仍要保存？", { name: duplicate.name, currencyCode: duplicate.currencyCode }))) return;
       const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
         : [...snapshot.subscriptions, record];
       const changeReason = values.get("changeReason").trim();
-      if (exceedsTextLimit(changeReason, 500)) throw new Error("变更原因最多 500 个字符。");
+      if (exceedsTextLimit(changeReason, 500)) throw new Error(t("变更原因最多 500 个字符。"));
       const showNewCard = !editingRecord && !find("deck").hidden;
       const next = { ...snapshot, subscriptions };
       if (changeReason) next.changeReason = changeReason;
@@ -3362,7 +3455,7 @@ function startApp() {
       });
       subscriptionDialog.close();
       if (showNewCard) revealInsertedCard(record.id);
-      notify("订阅已保存。");
+      notify(t("订阅已保存。"));
     }, message => formError("subscription-error", message));
   });
 
@@ -3374,7 +3467,7 @@ function startApp() {
     if (!editingRecord || busy) return;
     editingRecord = null;
     copyDraft = true;
-    find("editor-title").textContent = "复制订阅";
+    find("editor-title").textContent = t("复制订阅");
     find("delete-subscription").hidden = true;
     find("copy-subscription").hidden = true;
     formError("subscription-error", "");
@@ -3403,22 +3496,22 @@ function startApp() {
     const amount = budgetInput("amount").value;
     operation(async () => {
       ensureBudgetUnchanged();
-      if (!editingBudget && Object.hasOwn(snapshot.budgets, currency)) throw new Error("该币种已有预算，请编辑现有预算。");
+      if (!editingBudget && Object.hasOwn(snapshot.budgets, currency)) throw new Error(t("该币种已有预算，请编辑现有预算。"));
       await saveLedger({ ...snapshot, budgets: { ...snapshot.budgets, [currency]: readAmount(amount) } });
       budgetDialog.close();
-      notify("预算已保存。");
+      notify(t("预算已保存。"));
     }, message => formError("budget-error", message));
   });
 
   find("delete-budget").addEventListener("click", () => {
-    if (!editingBudget || !window.confirm(`删除 ${editingBudget.currency} 预算？`)) return;
+    if (!editingBudget || !window.confirm(t("删除 {currency} 预算？", { currency: editingBudget.currency }))) return;
     operation(async () => {
       ensureBudgetUnchanged();
       const budgets = { ...snapshot.budgets };
       delete budgets[editingBudget.currency];
       await saveLedger({ ...snapshot, budgets });
       budgetDialog.close();
-      notify("预算已删除。");
+      notify(t("预算已删除。"));
     }, message => formError("budget-error", message));
   });
 
@@ -3435,9 +3528,9 @@ function startApp() {
     operation(async () => {
       ensurePaymentUnchanged();
       const record = paymentSubscriptions().get(values.get("subscriptionID"));
-      if (!record) throw new Error("请选择关联订阅。");
+      if (!record) throw new Error(t("请选择关联订阅。"));
       const date = parseDate(values.get("date"));
-      if (serialDay(date) > today) throw new Error("付款日期不能晚于今天。");
+      if (serialDay(date) > today) throw new Error(t("付款日期不能晚于今天。"));
       const sameSubscription = editingPayment?.subscriptionID.toLowerCase() === record.id.toLowerCase();
       const payment = {
         id: editingPayment?.id || uniqueID(), subscriptionID: sameSubscription ? editingPayment.subscriptionID : record.id,
@@ -3445,27 +3538,27 @@ function startApp() {
         kind: values.get("kind"), date, amount: readAmount(values.get("amount")),
         currencyCode: values.get("currencyCode").trim().toUpperCase(),
       };
-      const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
+      const method = optionalLabel(values.get("paymentMethod"), t("支付方式别名"), true);
       if (method) payment.paymentMethod = method;
       if (values.get("billingDate")) payment.billingDate = parseDate(values.get("billingDate"));
       if (!editingPayment && snapshot.payments.some(existing => existing.subscriptionID.toLowerCase() === payment.subscriptionID.toLowerCase()
         && dayOf(existing.date) === dayOf(payment.date) && dayOf(existing.billingDate) === dayOf(payment.billingDate)
         && existing.kind === payment.kind && existing.currencyCode === payment.currencyCode && existing.amount === payment.amount)
-        && !window.confirm("已有相同日期和金额的付款记录。仍要保存这笔交易？")) return;
+        && !window.confirm(t("已有相同日期和金额的付款记录。仍要保存这笔交易？"))) return;
       const payments = editingPayment ? snapshot.payments.map(entry => entry.id === payment.id ? payment : entry) : [...snapshot.payments, payment];
       await saveLedger({ ...snapshot, payments });
       paymentDialog.close();
-      notify("付款记录已保存。");
+      notify(t("付款记录已保存。"));
     }, message => formError("payment-error", message));
   });
 
   find("delete-payment").addEventListener("click", () => {
-    if (!editingPayment || !window.confirm("删除这笔付款或退款记录？")) return;
+    if (!editingPayment || !window.confirm(t("删除这笔付款或退款记录？"))) return;
     operation(async () => {
       ensurePaymentUnchanged();
       await saveLedger({ ...snapshot, payments: snapshot.payments.filter(payment => payment.id !== editingPayment.id) });
       paymentDialog.close();
-      notify("付款记录已删除。");
+      notify(t("付款记录已删除。"));
     }, message => formError("payment-error", message));
   });
 
@@ -3474,7 +3567,7 @@ function startApp() {
     const current = reviewIndex.get(billKey(record.id, date));
     const owner = snapshot.subscriptions.find(entry => entry.id === record.id);
     if (JSON.stringify(current) !== JSON.stringify(review) || !owner || (!review && JSON.stringify(owner) !== JSON.stringify(record))) {
-      throw new Error("订阅或账单跟进已更新。请关闭后重新打开账单。");
+      throw new Error(t("订阅或账单跟进已更新。请关闭后重新打开账单。"));
     }
   }
 
@@ -3486,33 +3579,33 @@ function startApp() {
       ensureBillUnchanged();
       const { record, date, bill } = editingBill;
       const state = values.get("state");
-      if (!Object.hasOwn(billingStates, state)) throw new Error("请选择账单跟进状态。");
+      if (!Object.hasOwn(billingStates, state)) throw new Error(t("请选择账单跟进状态。"));
       const entry = { subscriptionID: record.id, date: dateParts(date), amount: bill.amount, currencyCode: bill.currency, state };
       for (const field of ["retryOn", "graceEndsOn"]) {
         if (!values.get(field)) continue;
         entry[field] = parseDate(values.get(field));
-        if (dayOf(entry[field]) < date) throw new Error("重试和宽限日期不能早于账单日。");
+        if (dayOf(entry[field]) < date) throw new Error(t("重试和宽限日期不能早于账单日。"));
       }
       const note = values.get("note").trim();
-      if (exceedsTextLimit(note, 2000)) throw new Error("跟进备注最多 2,000 个字符。");
+      if (exceedsTextLimit(note, 2000)) throw new Error(t("跟进备注最多 2,000 个字符。"));
       if (note) entry.note = note;
       const key = billKey(record.id, date);
       const billingReviews = snapshot.billingReviews.filter(item => billKey(item.subscriptionID, dayOf(item.date)) !== key);
       await saveLedger({ ...snapshot, billingReviews: [...billingReviews, entry] });
       billingDialog.close();
-      notify("账单跟进已保存。");
+      notify(t("账单跟进已保存。"));
     }, message => formError("billing-error", message));
   });
 
   find("delete-billing-review").addEventListener("click", () => {
-    if (!editingBill?.review || !window.confirm("清除这笔账单的手动跟进状态？")) return;
+    if (!editingBill?.review || !window.confirm(t("清除这笔账单的手动跟进状态？"))) return;
     operation(async () => {
       ensureBillUnchanged();
       const key = billKey(editingBill.record.id, editingBill.date);
       const billingReviews = snapshot.billingReviews.filter(item => billKey(item.subscriptionID, dayOf(item.date)) !== key);
       await saveLedger({ ...snapshot, billingReviews });
       billingDialog.close();
-      notify("已清除账单跟进。");
+      notify(t("已清除账单跟进。"));
     }, message => formError("billing-error", message));
   });
 
@@ -3530,10 +3623,10 @@ function startApp() {
     if (!file) return;
     operation(async () => {
       const revision = storage === "unreadable" ? "*" : etag;
-      if (!revision) throw new Error("请先重新读取账本。");
+      if (!revision) throw new Error(t("请先重新读取账本。"));
       const encrypted = file.name.toLowerCase().endsWith(".subledger");
       const limit = encrypted ? 46 : 32;
-      if (file.size > limit * 1024 * 1024) throw new Error(`备份不能超过 ${limit} MB。`);
+      if (file.size > limit * 1024 * 1024) throw new Error(t("备份不能超过 {limit} MB。", { limit: limit }));
       const body = await file.arrayBuffer();
       if (!encrypted) await previewRestore(body, file.name, revision);
       else {
@@ -3541,9 +3634,9 @@ function startApp() {
         try {
           envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
         } catch {
-          throw new Error("无法读取这个加密备份。");
+          throw new Error(t("无法读取这个加密备份。"));
         }
-        if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) throw new Error("无法读取这个加密备份。");
+        if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) throw new Error(t("无法读取这个加密备份。"));
         lockedBackup = { envelope, revision, name: file.name };
         openBackupPassword(true);
       }
@@ -3560,7 +3653,7 @@ function startApp() {
     const password = values.get("password");
     const importing = lockedBackup;
     if (!importing && password !== values.get("confirmation")) {
-      formError("backup-password-error", "两次输入的密码不一致。");
+      formError("backup-password-error", t("两次输入的密码不一致。"));
       return;
     }
     operation(async () => {
@@ -3573,7 +3666,7 @@ function startApp() {
       else {
         saveBlob(await response.blob(), "SubLedger-encrypted-backup.subledger");
         backupPasswordDialog.close();
-        notify("加密备份已导出。");
+        notify(t("加密备份已导出。"));
       }
     }, message => formError("backup-password-error", message));
   });
@@ -3592,11 +3685,11 @@ function startApp() {
       }));
       restoreDialog.close();
       find("storage-message").hidden = true;
-      notify("备份已恢复。");
+      notify(t("备份已恢复。"));
     }, (message, error) => {
       if (error.status === 409 || error.status === 412) {
         pendingBackup = null;
-        formError("restore-error", "账本状态已更新。请关闭预览并重新选择备份。");
+        formError("restore-error", t("账本状态已更新。请关闭预览并重新选择备份。"));
       } else {
         formError("restore-error", message);
       }
@@ -3606,32 +3699,37 @@ function startApp() {
 
   for (const undo of all("[data-undo-backup]")) undo.addEventListener("click", () => {
     if (busy || storage !== "ready" || !undoAvailable || !etag) return;
-    if (!window.confirm("撤销最近一次备份恢复，并恢复导入前的本机账本？")) return;
+    if (!window.confirm(t("撤销最近一次备份恢复，并恢复导入前的本机账本？"))) return;
     operation(async () => {
       await acceptLedger(await api("backup/rollback", {
         method: "POST", headers: { "If-Match": etag },
       }));
-      notify("已恢复导入前的账本。");
+      notify(t("已恢复导入前的账本。"));
     }, message => notify(message, true));
   });
 
-  forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(`${days} 天`, String(days))));
-  forecastHorizon.value = "30";
+  function populateLocalizedOptions() {
+    const horizon = forecastHorizon.value || "30";
+    forecastHorizon.replaceChildren(...forecastHorizons.map(days => new Option(t("{days} 天", { days }), String(days))));
+    forecastHorizon.value = horizon;
+    optionList(find("status-filter"), statuses, t("全部状态"));
+    optionList(find("category-filter"), categories, t("全部分类"));
+    optionList(find("cycle-filter"), cycles, t("全部周期"));
+    updateCurrencyOptions(currencyFilter);
+    updateCurrencyOptions(calendarCurrency);
+    optionList(recordInput("status"), statuses);
+    optionList(recordInput("category"), categories);
+    optionList(recordInput("cycle"), cycles);
+    optionList(recordInput("renewalMode"), renewalModes);
+    optionList(recordInput("entitlement"), entitlements, t("未填写"));
+    optionList(recordInput("verification"), verifications, t("未填写"));
+    optionList(billingInput("state"), billingStates, t("请选择状态"));
+    optionList(preset, Object.fromEntries(Object.keys(servicePresets).map(name => [name, name])), t("自行填写"));
+  }
+
+  populateLocalizedOptions();
   forecastHorizon.addEventListener("change", renderForecast);
   categoryCurrency.addEventListener("change", renderCategorySpending);
-  optionList(find("status-filter"), statuses, "全部状态");
-  optionList(find("category-filter"), categories, "全部分类");
-  optionList(find("cycle-filter"), cycles, "全部周期");
-  optionList(currencyFilter, {}, "全部币种");
-  optionList(calendarCurrency, {}, "全部币种");
-  optionList(recordInput("status"), statuses);
-  optionList(recordInput("category"), categories);
-  optionList(recordInput("cycle"), cycles);
-  optionList(recordInput("renewalMode"), renewalModes);
-  optionList(recordInput("entitlement"), entitlements, "未填写");
-  optionList(recordInput("verification"), verifications, "未填写");
-  optionList(billingInput("state"), billingStates, "请选择状态");
-  preset.append(new Option("自行填写", ""), ...Object.keys(servicePresets).map(name => new Option(name, name)));
   preset.addEventListener("change", () => {
     if (!preset.value || editingRecord) return;
     recordInput("name").value = preset.value;
@@ -3670,7 +3768,7 @@ function startApp() {
     const enabled = new Set(values.getAll("enabledKinds"));
     const settings = { ...actionCenter.settings, disabledKinds: Object.keys(actionKinds).filter(kind => !enabled.has(kind)),
       trialLeadDays: Number(values.get("trialLeadDays")), billLookbackDays: Number(values.get("billLookbackDays")) };
-    submitActionSettings(settings, "本地规则已保存。");
+    submitActionSettings(settings, t("本地规则已保存。"));
   });
   find("bill-ledger-filter").addEventListener("change", () => {
     renderBillLedger();
@@ -3686,9 +3784,9 @@ function startApp() {
   find("backup-settings-form").addEventListener("input", () => { backupSettingsDirty = true; });
   find("backup-settings-form").addEventListener("submit", event => {
     event.preventDefault();
-    writeBackupCenter("settings", { enabled: find("backup-auto-enabled").checked, retention: Number(find("backup-retention").value) }, "备份设置已保存。");
+    writeBackupCenter("settings", { enabled: find("backup-auto-enabled").checked, retention: Number(find("backup-retention").value) }, t("备份设置已保存。"));
   });
-  find("create-local-backup").addEventListener("click", () => writeBackupCenter("checkpoint", null, "本机备份已创建。"));
+  find("create-local-backup").addEventListener("click", () => writeBackupCenter("checkpoint", null, t("本机备份已创建。")));
   find("check-integrity").addEventListener("click", () => operation(async () => {
     await loadBackupCenter();
     find("integrity-result").focus({ preventScroll: true });
@@ -3741,8 +3839,18 @@ function startApp() {
   }
   find("payment-add").addEventListener("click", () => openPayment());
   find("payment-show-all").addEventListener("click", () => navigate("payments"));
+  const languageSelector = find("app-language");
+  for (const [code, name] of Object.entries(ui?.languages || {})) {
+    const option = new Option(name, code);
+    option.lang = code;
+    languageSelector.append(option);
+  }
+  languageSelector.addEventListener("change", () => updateDisplayPreference("appLanguage", languageSelector.value));
+  window.addEventListener("languagechange", () => {
+    if (appLanguage === "system") void chooseLanguage("system", true);
+  });
   find("home-preference").addEventListener("change", event => {
-    updateDisplayPreference("homeView", event.target.value, "启动页面已更新。");
+    updateDisplayPreference("homeView", event.target.value, t("启动页面已更新。"));
   });
   for (const id of ["deck-density", "card-density-preference"]) find(id).addEventListener("change", event => {
     updateDisplayPreference("cardDensity", event.target.value);
@@ -3752,7 +3860,7 @@ function startApp() {
   });
   find("edit-card-appearance").addEventListener("click", () => openAppearance(editorArtworkRecord(), "editor"));
   find("default-card-appearance").addEventListener("click", () => openAppearance({
-    id: "preview-default", name: "订阅预览", amount: 20, currencyCode: "CNY", cycle: "monthly", category: "productivity", status: "active",
+    id: "preview-default", name: t("订阅预览"), amount: 20, currencyCode: "CNY", cycle: "monthly", category: "productivity", status: "active",
     renewalDate: dateParts(Math.min(lastSupportedDay, today + 7)), appearance: { ...(cardPreferences.cardDefaultPreset ? { preset: cardPreferences.cardDefaultPreset } : {}) },
   }, "default"));
   find("appearance-group").addEventListener("change", () => { if (appearanceSession) renderAppearanceChoices(); });
@@ -3811,17 +3919,17 @@ function startApp() {
   ));
   find("refresh-ledger").addEventListener("click", () => operation(async () => {
     await Promise.all([refresh(true), loadStatus()]);
-    if (storage === "ready") notify("已重新读取账本。");
+    if (storage === "ready") notify(t("已重新读取账本。"));
   }, message => notify(message, true)));
   find("quit").addEventListener("click", () => {
-    if (!window.confirm("退出本机订阅账本？")) return;
+    if (!window.confirm(t("退出本机订阅账本？"))) return;
     operation(async () => {
       await api("quit", { method: "POST" });
       storage = "closed";
       snapshot = empty;
       etag = null;
       render();
-      notify("订阅账本已退出，可以关闭此窗口。");
+      notify(t("订阅账本已退出，可以关闭此窗口。"));
     }, message => notify(message, true));
   });
 

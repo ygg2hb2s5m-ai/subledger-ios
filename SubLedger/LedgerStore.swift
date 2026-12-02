@@ -307,11 +307,11 @@ final class LedgerStore: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .unreadable: return "账本无法读取。请在设置中重试，或导入备份恢复账本。"
-            case .changedSincePreview: return "确认前账本已发生变化，请重新查看当前账本。"
-            case .recordMissing: return "找不到该订阅，请返回卡片后重试。"
-            case .paymentMissing: return "找不到这笔支付记录。"
-            case .invalidActionSettings: return "请检查待办规则和日期。"
+            case .unreadable: return LedgerLocalization.text("账本无法读取。请在设置中重试，或导入备份恢复账本。")
+            case .changedSincePreview: return LedgerLocalization.text("确认前账本已发生变化，请重新查看当前账本。")
+            case .recordMissing: return LedgerLocalization.text("找不到该订阅，请返回卡片后重试。")
+            case .paymentMissing: return LedgerLocalization.text("找不到这笔支付记录。")
+            case .invalidActionSettings: return LedgerLocalization.text("请检查待办规则和日期。")
             }
         }
     }

@@ -17,7 +17,6 @@ struct BillingCalendarView: View {
     @State private var jumpDate = Date()
     @State private var isChoosingDate = false
 
-    private static let weekdays = ["日", "一", "二", "三", "四", "五", "六"]
     private static let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
 
     var body: some View {
@@ -96,8 +95,8 @@ struct BillingCalendarView: View {
     }
 
     @ViewBuilder private var filterMenus: some View {
-        LedgerFilterMenu(title: "币种", values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
-        LedgerFilterMenu(title: "事项", values: [.charge, .trialEnd], selected: $selectedKind, titleForValue: eventTitle)
+        LedgerFilterMenu(title: LedgerLocalization.text("币种"), values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
+        LedgerFilterMenu(title: LedgerLocalization.text("事项"), values: [.charge, .trialEnd], selected: $selectedKind, titleForValue: eventTitle)
         if let onBills = onBills {
             Button(action: onBills) {
                 Label("预计账单", systemImage: "doc.plaintext")
@@ -217,7 +216,7 @@ struct BillingCalendarView: View {
             }
         }
         .environment(\.calendar, calendar)
-        .environment(\.locale, Locale(identifier: "zh_Hans"))
+        .environment(\.locale, LedgerLocalization.locale)
     }
 
     private func eventDateMenu(_ eventsByDay: [Date: [LedgerCalendarEvent]], calendar: Calendar) -> some View {
@@ -237,7 +236,7 @@ struct BillingCalendarView: View {
     }
 
     private func monthNavigation(calendar: Calendar) -> some View {
-        let title = "\(calendar.component(.year, from: selectedDate))年\(calendar.component(.month, from: selectedDate))月"
+        let title = LedgerLocalization.date(selectedDate, template: "yMMMM")
         let previous = nextMonth(-1, calendar: calendar)
         let next = nextMonth(1, calendar: calendar)
 
@@ -300,7 +299,7 @@ struct BillingCalendarView: View {
 
         return LazyVGrid(columns: Self.grid, spacing: 3) {
             ForEach(0..<7) { index in
-                Text(Self.weekdays[(calendar.firstWeekday - 1 + index) % 7])
+                Text(calendar.veryShortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + index) % 7])
                     .font(.caption.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .frame(maxWidth: .infinity, minHeight: 22)
@@ -360,7 +359,7 @@ struct BillingCalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text(dayTitle(date, calendar: calendar) + (isToday ? "，今天" : "")))
+        .accessibilityLabel(Text(dayTitle(date, calendar: calendar) + (isToday ? LedgerLocalization.text("，今天") : "")))
         .accessibilityValue(Text(daySummary(charges: counts.charges, trials: counts.trials)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -376,16 +375,13 @@ struct BillingCalendarView: View {
 
     private func daySummary(charges: Int, trials: Int) -> String {
         var descriptions: [String] = []
-        if charges > 0 { descriptions.append("\(charges) 笔计划扣费") }
-        if trials > 0 { descriptions.append("\(trials) 项试用结束") }
-        return descriptions.isEmpty ? "没有安排" : descriptions.joined(separator: "，")
+        if charges > 0 { descriptions.append(LedgerLocalization.format("%lld 笔计划扣费", charges)) }
+        if trials > 0 { descriptions.append(LedgerLocalization.format("%lld 项试用结束", trials)) }
+        return descriptions.isEmpty ? LedgerLocalization.text("没有安排") : descriptions.joined(separator: "，")
     }
 
     private func dayTitle(_ date: Date, calendar: Calendar) -> String {
-        let month = calendar.component(.month, from: date)
-        let day = calendar.component(.day, from: date)
-        let weekday = Self.weekdays[calendar.component(.weekday, from: date) - 1]
-        return "\(month)月\(day)日，周\(weekday)"
+        LedgerLocalization.date(date, template: "MMMEd")
     }
 
     private func legend(_ kind: LedgerCalendarEvent.Kind) -> some View {
@@ -435,9 +431,9 @@ struct BillingCalendarView: View {
     }
 
     private var emptyDayMessage: String {
-        if snapshot.subscriptions.isEmpty { return "添加订阅后，日历会显示扣费和试用结束日期。" }
-        if selectedCurrency != nil || selectedKind != nil { return "当天没有符合筛选条件的安排。" }
-        return "当天没有计划扣费或试用结束。"
+        if snapshot.subscriptions.isEmpty { return LedgerLocalization.text("添加订阅后，日历会显示扣费和试用结束日期。") }
+        if selectedCurrency != nil || selectedKind != nil { return LedgerLocalization.text("当天没有符合筛选条件的安排。") }
+        return LedgerLocalization.text("当天没有计划扣费或试用结束。")
     }
 
     private func agendaPanel(_ eventsByDay: [Date: [LedgerCalendarEvent]], calendar: Calendar) -> some View {
@@ -449,8 +445,8 @@ struct BillingCalendarView: View {
 
             if eventsByDay.isEmpty {
                 Text(selectedCurrency != nil || selectedKind != nil
-                    ? "当月没有符合筛选条件的安排。"
-                    : "当月没有计划扣费或试用结束。")
+                    ? LedgerLocalization.text("当月没有符合筛选条件的安排。")
+                    : LedgerLocalization.text("当月没有计划扣费或试用结束。"))
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -516,7 +512,7 @@ struct BillingCalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text("核对\(event.subscription.name)账单，\(dayTitle(event.date, calendar: LedgerCalendar.current))"))
+        .accessibilityLabel(Text(LedgerLocalization.format("核对%@账单，%@", event.subscription.name, dayTitle(event.date, calendar: LedgerCalendar.current))))
         .accessibilityHint(Text("查看并记录这笔账单的支付结果"))
     }
 
@@ -548,20 +544,20 @@ struct BillingCalendarView: View {
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundColor(LedgerPalette.accent)
 
-                        Text("这笔账单 · \(billing.state.title)")
+                        Text(LedgerLocalization.format("这笔账单 · %@", billing.state.title))
                             .font(.caption)
                             .foregroundColor(LedgerPalette.muted)
 
                         if billing.currencyCode != event.subscription.currencyCode || billing.quotedAmount != event.subscription.amount {
                             let recorded = LedgerFormatting.amount(billing.quotedAmount, currencyCode: billing.currencyCode)
-                            Text("已记录金额 · \(billing.currencyCode) \(recorded)")
+                            Text(LedgerLocalization.format("已记录金额 · %@ %@", billing.currencyCode, recorded))
                                 .font(.caption)
                                 .foregroundColor(LedgerPalette.muted)
                         }
                     }
 
                     if presentation.needsAttention {
-                        Label("当前 · \(presentation.status)", systemImage: presentation.symbol)
+                        Label(LedgerLocalization.format("当前 · %@", presentation.status), systemImage: presentation.symbol)
                             .font(.caption)
                             .foregroundColor(presentation.attentionColor)
                     }
@@ -584,8 +580,8 @@ struct BillingCalendarView: View {
 
     private func eventTitle(_ kind: LedgerCalendarEvent.Kind) -> String {
         switch kind {
-        case .charge: return "计划扣费"
-        case .trialEnd: return "试用结束"
+        case .charge: return LedgerLocalization.text("计划扣费")
+        case .trialEnd: return LedgerLocalization.text("试用结束")
         }
     }
 

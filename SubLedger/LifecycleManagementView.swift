@@ -99,7 +99,7 @@ struct LifecycleManagementView: View {
             infoField("续费方式") { Text(SubscriptionLifecycle.RenewalMode.notApplicable.title) }
         } else {
             Picker("续费方式", selection: $lifecycle.renewalMode) {
-                Text("沿用原设置 · \(legacyRenewalLabel)").tag(nil as SubscriptionLifecycle.RenewalMode?)
+                Text(LedgerLocalization.format("沿用原设置 · %@", legacyRenewalLabel)).tag(nil as SubscriptionLifecycle.RenewalMode?)
                 ForEach(SubscriptionLifecycle.RenewalMode.allCases) { mode in
                     Text(mode.title).tag(Optional(mode))
                 }
@@ -186,7 +186,7 @@ struct LifecycleManagementView: View {
             NavigationLink(destination: reviewEditor(review, requestedDate: billDate)) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(billDate, style: .date).font(.body.weight(.medium))
-                    Text(review?.state.title ?? "登记账单核对")
+                    Text(review?.state.title ?? LedgerLocalization.text("登记账单核对"))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
@@ -236,7 +236,7 @@ struct LifecycleManagementView: View {
 
     private func infoField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundColor(.secondary)
+            Text(LedgerLocalization.text(title)).font(.caption).foregroundColor(.secondary)
             content().font(.subheadline)
         }
         .accessibilityElement(children: .combine)
@@ -256,7 +256,7 @@ struct LifecycleManagementView: View {
     private func reviewEditor(_ existing: LedgerBillingReview? = nil, requestedDate: Date? = nil) -> some View {
         LifecycleReviewEditor(subscription: subscription, review: existing, requestedDate: requestedDate, onSave: { review in
             if let index = reviews.firstIndex(where: { $0.id == review.id }) {
-                guard existing != nil else { throw ManagementIssue("该账单日期已有核对记录，请返回后编辑原记录。") }
+                guard existing != nil else { throw ManagementIssue(LedgerLocalization.text("该账单日期已有核对记录，请返回后编辑原记录。")) }
                 try onSaveReview(review)
                 reviews[index] = review
             } else {
@@ -401,7 +401,7 @@ private struct LifecycleReviewEditor: View {
                 }
             }
         }
-        .navigationTitle(review == nil ? "新增账单核对" : "编辑账单核对")
+        .navigationTitle(review == nil ? LedgerLocalization.text("新增账单核对") : LedgerLocalization.text("编辑账单核对"))
         .ledgerInlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("保存", action: save) }
@@ -411,7 +411,7 @@ private struct LifecycleReviewEditor: View {
 
     private func save() {
         guard let amount = LedgerValidation.parseAmount(amount) else {
-            alert = .error("按系统数字格式填写账单报价，最多四位小数。")
+            alert = .error(LedgerLocalization.text("按系统数字格式填写账单报价，最多四位小数。"))
             return
         }
         let record = LedgerBillingReview(
@@ -467,14 +467,14 @@ struct LifecycleDateField: View {
     @Binding var date: Date?
 
     init(_ title: String, date: Binding<Date?>, defaultDate: Date) {
-        self.title = title
+        self.title = LedgerLocalization.text(title)
         self.defaultDate = defaultDate
         _date = date
     }
 
     var body: some View {
         Group {
-            Toggle("记录\(title)", isOn: Binding(
+            Toggle(LedgerLocalization.format("记录%@", title), isOn: Binding(
                 get: { date != nil },
                 set: { date = $0 ? date ?? defaultDate : nil }
             ))

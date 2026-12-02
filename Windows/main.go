@@ -30,7 +30,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.9.1"
+var appVersion = "1.10.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -1122,6 +1122,7 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request, filename string
 }
 
 type appPreferences struct {
+	AppLanguage            string `json:"appLanguage"`
 	HomeView               string `json:"homeView"`
 	CardDensity            string `json:"cardDensity"`
 	CardDefaultPreset      string `json:"cardDefaultPreset"`
@@ -1139,6 +1140,7 @@ type appPreferences struct {
 const maxPreferencesBytes = 1024
 
 type preferenceUpdate struct {
+	AppLanguage            *string `json:"appLanguage"`
 	HomeView               *string `json:"homeView"`
 	CardDensity            *string `json:"cardDensity"`
 	CardDefaultPreset      *string `json:"cardDefaultPreset"`
@@ -1162,6 +1164,9 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 	if len(data) > maxPreferencesBytes || json.Unmarshal(data, &update) != nil || update == (preferenceUpdate{}) {
 		return preferenceUpdate{}, errors.New("请选择有效的启动或卡片显示设置。")
 	}
+	if !optionalOption(update.AppLanguage, "system", "zh-Hans", "zh-Hant", "en", "es", "fr", "de", "pt-BR", "ja", "ko", "ar", "hi", "id", "ru") {
+		return preferenceUpdate{}, errors.New("请选择有效的应用语言。")
+	}
 	if !optionalOption(update.HomeView, "dashboard", "deck") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
 		return preferenceUpdate{}, errors.New("请选择有效的启动页面和卡片密度。")
 	}
@@ -1174,6 +1179,9 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 }
 
 func (update preferenceUpdate) apply(preferences appPreferences) appPreferences {
+	if update.AppLanguage != nil {
+		preferences.AppLanguage = *update.AppLanguage
+	}
 	if update.HomeView != nil {
 		preferences.HomeView = *update.HomeView
 	}
@@ -1215,7 +1223,7 @@ func (update preferenceUpdate) apply(preferences appPreferences) appPreferences 
 
 func readPreferences(path string) appPreferences {
 	preferences := appPreferences{
-		HomeView: "dashboard", CardDensity: "standard",
+		AppLanguage: "system", HomeView: "dashboard", CardDensity: "standard",
 		CardDynamicBackgrounds: true, CardGloss: true, CardTilt: true, CardParallax: true,
 		CardHaptics: true, CardReduceOnLowPower: true, CardDeleteEffect: "shred", CardAnimationSpeed: "standard",
 	}

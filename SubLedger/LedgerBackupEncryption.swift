@@ -137,10 +137,10 @@ private enum LedgerEncryptionIssue: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .malformed: return "无法读取加密备份，文件格式或版本无效。"
-        case .invalidPassword: return "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。"
-        case .encryptionFailed: return "无法创建加密备份。"
-        case .authenticationFailed: return "密码不正确或备份已损坏。"
+        case .malformed: return LedgerLocalization.text("无法读取加密备份，文件格式或版本无效。")
+        case .invalidPassword: return LedgerLocalization.text("请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。")
+        case .encryptionFailed: return LedgerLocalization.text("无法创建加密备份。")
+        case .authenticationFailed: return LedgerLocalization.text("密码不正确或备份已损坏。")
         }
     }
 }

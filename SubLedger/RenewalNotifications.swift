@@ -142,7 +142,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             add(.graceEnd, for: subscription, on: review.graceEndsOn)
         }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh-Hans")
+        formatter.locale = LedgerLocalization.locale
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .medium
@@ -152,10 +152,10 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }.prefix(60).map { scheduled in
             let content = UNMutableNotificationContent()
             if privateReminders {
-                content.title = "订阅提醒"
-                content.body = "打开订阅账本查看提醒详情。"
+                content.title = LedgerLocalization.text("订阅提醒")
+                content.body = LedgerLocalization.text("打开订阅账本查看提醒详情。")
             } else {
-                content.title = "\(scheduled.kind.title)提醒"
+                content.title = LedgerLocalization.format("%@提醒", scheduled.kind.title)
                 content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.eventDate)) \(scheduled.kind.title)"
             }
             content.sound = .default
@@ -182,11 +182,11 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
         var title: String {
             switch self {
-            case .charge: return "预计扣费"
-            case .entitlementEnd: return "本期权益结束"
-            case .trial: return "试用结束"
-            case .retry: return "预计重新扣款"
-            case .graceEnd: return "宽限期结束"
+            case .charge: return LedgerLocalization.text("预计扣费")
+            case .entitlementEnd: return LedgerLocalization.text("本期权益结束")
+            case .trial: return LedgerLocalization.text("试用结束")
+            case .retry: return LedgerLocalization.text("预计重新扣款")
+            case .graceEnd: return LedgerLocalization.text("宽限期结束")
             }
         }
     }

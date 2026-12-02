@@ -7,7 +7,7 @@ private struct LedgerIssue: LocalizedError {
         self.message = message
     }
 
-    var errorDescription: String? { message }
+    var errorDescription: String? { LedgerLocalization.text(message) }
 }
 
 enum LedgerValidation {
@@ -95,7 +95,14 @@ enum LedgerValidation {
         try validateAmount(amount, currencyCode: currencyCode)
     }
 
-    static func parseAmount(_ text: String, locale: Locale = .current) -> Decimal? {
+    static func parseAmount(_ text: String) -> Decimal? {
+        let locale = LedgerLocalization.locale
+        if let amount = parseAmount(text, locale: locale) { return amount }
+        let device = Locale.current
+        return device.identifier == locale.identifier ? nil : parseAmount(text, locale: device)
+    }
+
+    static func parseAmount(_ text: String, locale: Locale) -> Decimal? {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let formatter = NumberFormatter()
         formatter.locale = locale
@@ -656,7 +663,7 @@ struct LedgerStorage {
         let header = ["名称", "金额", "币种", "分类", "周期", "首次扣费日", "状态", "提前提醒天数", "试用结束日期", "管理网址", "备注"]
         let records = snapshot.subscriptions.map { record in
             [record.name, NSDecimalNumber(decimal: record.amount).stringValue, record.currencyCode,
-             record.category.title, record.cycle.title, record.renewalDateText, record.status.title,
+             record.category.titleKey, record.cycle.titleKey, record.renewalDateText, record.status.titleKey,
              record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
         }
         return encodeCSV(header: header, records: records)
@@ -665,7 +672,7 @@ struct LedgerStorage {
     static func exportPaymentCSV(_ snapshot: LedgerSnapshot) -> Data {
         let header = ["日期", "类型", "订阅名称", "币种", "金额", "支付方式"]
         let records = snapshot.payments.map { payment in
-            [payment.dateText, payment.kind.title, payment.subscriptionName, payment.currencyCode,
+            [payment.dateText, payment.kind.titleKey, payment.subscriptionName, payment.currencyCode,
              NSDecimalNumber(decimal: payment.amount).stringValue, payment.paymentMethod ?? ""]
         }
         return encodeCSV(header: header, records: records)
