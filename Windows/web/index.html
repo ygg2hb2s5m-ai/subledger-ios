@@ -209,11 +209,18 @@
         <label>分类<select name="category"></select></label>
         <label>周期<select name="cycle"></select></label>
         <label>状态<select name="status"></select></label>
-        <label>续费日期<input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label>首个扣费日<input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
         <label>试用到期<input name="trialEndDate" type="date" min="0001-01-01" max="9999-12-31"></label>
         <label>提前提醒（天）<input name="reminderDays" type="number" min="0" max="30" step="1" placeholder="留空关闭"></label>
         <label class="full">服务商管理网址<input name="managementURL" type="url" maxlength="2048" placeholder="https://"></label>
         <label class="full">备注<textarea name="notes" rows="2"></textarea></label>
+      </div>
+      <div class="editor-plan">
+        <p id="editor-plan-text" class="muted" aria-live="polite"></p>
+        <div class="actions">
+          <button id="align-trial-charge" class="secondary" type="button" hidden>试用到期日设为首个扣费日</button>
+          <button id="complete-one-time" class="secondary" type="button" hidden>将一次性扣费标记为完成</button>
+        </div>
       </div>
       <p id="subscription-error" role="alert" class="form-error" hidden></p>
       <footer class="dialog-actions">

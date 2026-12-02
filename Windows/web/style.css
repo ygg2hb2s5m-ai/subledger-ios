@@ -155,6 +155,8 @@ dialog::backdrop { background: #10262088; }
 .dialog-content { padding: clamp(.9rem, 2.7vw, 1.4rem); display: grid; gap: .85rem; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem .85rem; }
 .form-grid .full { grid-column: 1 / -1; }
+.editor-plan { display: grid; gap: .55rem; padding: .72rem .8rem; border-radius: .68rem; background: var(--canvas); }
+.editor-plan .actions:has(> [hidden]:first-child + [hidden]:last-child) { display: none; }
 .dialog-actions { justify-content: flex-end; }
 
 @media (max-width: 66rem) {

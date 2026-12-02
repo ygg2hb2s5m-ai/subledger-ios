@@ -274,6 +274,8 @@ function startApp() {
   let calendarDay = today;
   let editingRecord = null;
   let originalManagementURL = null;
+  let editorBaseline = "";
+  let copyDraft = false;
   let editingBudget = null;
   let pendingBackup = null;
   let undoAvailable = false;
@@ -849,10 +851,47 @@ function startApp() {
     setLink("editor-link", recordInput("managementURL").value.trim());
   }
 
+  function updateSubscriptionPlan() {
+    const renewal = recordInput("renewalDate");
+    const trial = recordInput("trialEndDate");
+    const cycle = recordInput("cycle").value;
+    const status = recordInput("status").value;
+    find("align-trial-charge").hidden = !trial.value || !trial.validity.valid || trial.value === renewal.value;
+    find("complete-one-time").hidden = cycle !== "once" || status !== "active";
+
+    let message = "填写首个扣费日后查看预计扣费。";
+    if (status !== "active") message = "当前状态不安排扣费。";
+    else if (renewal.value && renewal.validity.valid) {
+      try {
+        const date = nextCharge({ renewalDate: parseDate(renewal.value), cycle, status }, today);
+        if (date === null) message = "日期范围内没有下次预计扣费。";
+        else message = `${date < today ? "计划扣费已逾期" : "下次预计扣费"} · ${calendarDateLabel(date)}`;
+      } catch {
+        message = "请填写有效的首个扣费日。";
+      }
+    }
+    find("editor-plan-text").textContent = message;
+  }
+
+  function editorValues() {
+    return JSON.stringify([...new FormData(subscriptionForm)]);
+  }
+
+  function editorHasChanges() {
+    return copyDraft || editorValues() !== editorBaseline;
+  }
+
+  function canCloseDialog(dialog) {
+    if (busy) return false;
+    if (dialog !== subscriptionDialog || !editorHasChanges()) return true;
+    return window.confirm("放弃尚未保存的订阅更改？");
+  }
+
   function openRecord(record = null, renewalDay = today) {
     if (storage !== "ready" || busy) return;
     editingRecord = record;
     originalManagementURL = record?.managementURL ?? null;
+    copyDraft = false;
     const values = record ? {
       ...record,
       reminderDays: record.reminderDays ?? "",
@@ -868,6 +907,8 @@ function startApp() {
     find("copy-subscription").hidden = !record;
     formError("subscription-error", "");
     updateManagementLink();
+    updateSubscriptionPlan();
+    editorBaseline = editorValues();
     subscriptionDialog.showModal();
   }
 
@@ -961,11 +1002,28 @@ function startApp() {
   find("copy-subscription").addEventListener("click", () => {
     if (!editingRecord || busy) return;
     editingRecord = null;
+    copyDraft = true;
     find("editor-title").textContent = "复制订阅";
     find("delete-subscription").hidden = true;
     find("copy-subscription").hidden = true;
     formError("subscription-error", "");
     recordInput("name").focus();
+  });
+
+  find("align-trial-charge").addEventListener("click", () => {
+    const button = find("align-trial-charge");
+    if (busy || button.hidden) return;
+    recordInput("renewalDate").value = recordInput("trialEndDate").value;
+    recordInput("renewalDate").focus();
+    updateSubscriptionPlan();
+  });
+
+  find("complete-one-time").addEventListener("click", () => {
+    const button = find("complete-one-time");
+    if (busy || button.hidden) return;
+    recordInput("status").value = "completed";
+    recordInput("status").focus();
+    updateSubscriptionPlan();
   });
 
   budgetForm.addEventListener("submit", event => {
@@ -1064,6 +1122,7 @@ function startApp() {
     recordInput("name").value = preset.value;
     recordInput("category").value = servicePresets[preset.value];
     recordInput("cycle").value = "monthly";
+    updateSubscriptionPlan();
   });
   for (const button of all("[data-view]")) button.addEventListener("click", () => navigate(button.dataset.view));
   for (const button of all("[data-add]")) button.addEventListener("click", () => openRecord(null, button.dataset.add === "calendar" ? calendarDay : today));
@@ -1087,8 +1146,18 @@ function startApp() {
     const button = event.target.closest(".calendar-day");
     if (button) selectCalendarDay(Number(button.dataset.day), true);
   });
-  for (const button of all("[data-close]")) button.addEventListener("click", () => find(button.dataset.close).close());
-  for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+  for (const button of all("[data-close]")) button.addEventListener("click", () => {
+    const dialog = find(button.dataset.close);
+    if (canCloseDialog(dialog)) dialog.close();
+  });
+  for (const dialog of [subscriptionDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
+    if (!canCloseDialog(dialog)) event.preventDefault();
+  });
+  window.addEventListener("beforeunload", event => {
+    if (!subscriptionDialog.open || (!busy && !editorHasChanges())) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
   for (const id of ["search", "list-sort", ...listFilters]) find(id).addEventListener("input", renderSubscriptions);
   find("reset-filters").addEventListener("click", () => {
     find("search").value = "";
@@ -1098,6 +1167,7 @@ function startApp() {
     find("search").focus();
   });
   recordInput("managementURL").addEventListener("input", updateManagementLink);
+  for (const field of ["renewalDate", "trialEndDate", "cycle", "status"]) recordInput(field).addEventListener("input", updateSubscriptionPlan);
   find("add-budget").addEventListener("click", () => openBudget());
   find("notice-close").addEventListener("click", () => notify(""));
   find("import-backup").addEventListener("click", () => find("backup-file").click());
@@ -1128,6 +1198,7 @@ function startApp() {
     if (today === fresh) return;
     today = fresh;
     render();
+    if (subscriptionDialog.open) updateSubscriptionPlan();
   }
 
   window.setInterval(refreshDate, 30000);
