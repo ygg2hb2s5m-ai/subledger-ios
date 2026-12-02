@@ -18,6 +18,7 @@ struct CoreTests {
         try crossPlatformForecastFixture()
         try inputValidation()
         try storageAndExport()
+        try archiveAndDeckOrder()
         try importRecoveryLifecycle()
         print("Core tests passed")
     }
@@ -287,6 +288,50 @@ struct CoreTests {
         }
         try expect(fingerprint(ics) == 0xe84ba3aa367bfe06, "The shared 90-day iCalendar fixture matches Windows bytes")
         try expect(fingerprint(csv) == 0x0f44b89d117f0e33, "The shared 90-day CSV fixture matches Windows bytes")
+    }
+
+    private static func archiveAndDeckOrder() throws {
+        let utc = calendar("UTC")
+        let date = day(2024, 6, 1, in: utc)
+        let records = (0..<6).map { index in
+            Subscription(name: "Card \(index)", amount: 5, cycle: .monthly, renewalDate: date,
+                         status: index == 3 ? .paused : .active, trialEndDate: date, calendar: utc)
+        }
+        let ids = records.map(\.id)
+        let original = LedgerSnapshot(subscriptions: records)
+        let oldBackup = try LedgerStorage.encodeBackup(original)
+        let oldRecords = try LedgerStorage.decodeBackup(oldBackup).subscriptions
+        try expect(!String(decoding: oldBackup, as: UTF8.self).contains("\"archived\"") &&
+                   oldRecords.allSatisfy { $0.archived == nil && !$0.isArchived }, "Old backups default to an unarchived deck")
+
+        var snapshot = original
+        for index in [1, 3, 5] { snapshot.subscriptions[index].isArchived = true }
+        snapshot.moveCard(ids[0], to: ids[4])
+        try expect(snapshot.subscriptions.map(\.id) == [ids[2], ids[1], ids[4], ids[3], ids[0], ids[5]],
+                   "Moving a card down uses its target's position and preserves archived slots")
+        snapshot.moveCard(ids[5], to: ids[1])
+        let order = [ids[2], ids[5], ids[4], ids[1], ids[0], ids[3]]
+        snapshot.moveCard(ids[0], to: ids[5])
+        snapshot.moveCard(ids[3], to: ids[3])
+        snapshot.moveCard(UUID(), to: ids[1])
+        try expect(snapshot.subscriptions.map(\.id) == order, "Archived moves and invalid moves preserve unrelated slots")
+
+        let beforeEvents = LedgerAnalytics.scheduledEvents(original, from: date, through: date, calendar: utc)
+        let afterEvents = LedgerAnalytics.scheduledEvents(snapshot, from: date, through: date, calendar: utc)
+        try expect(afterEvents.map(\.id) == beforeEvents.map(\.id) && afterEvents.count == 10 &&
+                   LedgerAnalytics.totals(snapshot).map(\.yearly) == LedgerAnalytics.totals(original).map(\.yearly),
+                   "Archiving leaves charges, trials and statistics governed by billing status")
+        try expect(snapshot.subscriptions.first(where: { $0.id == ids[1] })?.reminderDays == 3,
+                   "Archiving preserves reminder settings")
+
+        let currentBackup = try LedgerStorage.encodeBackup(snapshot)
+        let decoded = try LedgerStorage.decodeBackup(currentBackup)
+        try expect(decoded == snapshot && decoded.subscriptions.filter(\.isArchived).map(\.id) == [ids[5], ids[1], ids[3]],
+                   "Backup round trip preserves archive flags and deck order")
+        for index in snapshot.subscriptions.indices { snapshot.subscriptions[index].isArchived = false }
+        let restored = try LedgerStorage.encodeBackup(snapshot)
+        try expect(!String(decoding: restored, as: UTF8.self).contains("\"archived\"") && snapshot.subscriptions.map(\.id) == order,
+                   "Restoring cards omits archive flags and preserves persisted order")
     }
 
     private static func inputValidation() throws {

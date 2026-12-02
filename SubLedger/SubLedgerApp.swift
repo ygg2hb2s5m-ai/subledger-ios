@@ -22,24 +22,24 @@ struct SubLedgerApp: App {
 }
 
 private enum LedgerTab: String, CaseIterable, Identifiable {
-    case overview, calendar, subscriptions, settings
+    case subscriptions, calendar, overview, settings
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .overview: return "总览"
+        case .overview: return "支出"
         case .calendar: return "日历"
-        case .subscriptions: return "订阅"
+        case .subscriptions: return "卡片"
         case .settings: return "设置"
         }
     }
 
     var symbol: String {
         switch self {
-        case .overview: return "square.grid.2x2"
+        case .overview: return "chart.bar"
         case .calendar: return "calendar"
-        case .subscriptions: return "list.bullet"
+        case .subscriptions: return "rectangle.stack"
         case .settings: return "gearshape"
         }
     }
@@ -47,9 +47,11 @@ private enum LedgerTab: String, CaseIterable, Identifiable {
 
 private struct LedgerRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var store: LedgerStore
-    @State private var selectedTab: LedgerTab = .overview
+    @State private var selectedTab: LedgerTab = .subscriptions
     @State private var sheet: LedgerSheet?
+    @State private var showingFilters = false
 
     private var showsSidebar: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
@@ -150,6 +152,7 @@ private struct LedgerRootView: View {
         switch tab {
         case .overview:
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit) {
+                showingFilters = false
                 selectedTab = .subscriptions
             }
         case .calendar:
@@ -157,7 +160,33 @@ private struct LedgerRootView: View {
                 add(renewingOn: date)
             }
         case .subscriptions:
-            SubscriptionListView(snapshot: store.snapshot, onAdd: add, onEdit: edit)
+            if showingFilters {
+                VStack(alignment: .leading, spacing: 0) {
+                    Button {
+                        showFilters(false)
+                    } label: {
+                        Label("返回卡片", systemImage: "chevron.left")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 20)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .foregroundColor(LedgerPalette.accent)
+                    SubscriptionListView(snapshot: store.snapshot, onAdd: add, onEdit: edit)
+                }
+                .transition(.opacity)
+            } else {
+                SubscriptionDeckView(
+                    snapshot: store.snapshot,
+                    onAdd: add,
+                    onEdit: edit,
+                    onMove: store.moveCard,
+                    onArchive: store.setArchived,
+                    onDelete: store.delete,
+                    onFilters: { showFilters(true) }
+                )
+                .transition(.opacity)
+            }
         case .settings:
             SettingsView(store: store, onEditBudget: { sheet = .budget($0) })
         }
@@ -174,6 +203,12 @@ private struct LedgerRootView: View {
 
     private func edit(_ subscription: Subscription) {
         sheet = .subscription(subscription, renewalDate: nil)
+    }
+
+    private func showFilters(_ visible: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            showingFilters = visible
+        }
     }
 }
 

@@ -14,9 +14,9 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-icon" aria-hidden="true"><span></span></span><span>订阅账本</span></div>
       <nav aria-label="主要导航">
-        <button class="nav-item" type="button" data-view="dashboard" aria-current="page">总览</button>
-        <button class="nav-item" type="button" data-view="subscriptions">订阅</button>
+        <button class="nav-item" type="button" data-view="deck" aria-current="page">卡片</button>
         <button class="nav-item" type="button" data-view="calendar">日历</button>
+        <button class="nav-item" type="button" data-view="dashboard">支出</button>
         <button class="nav-item" type="button" data-view="settings">设置</button>
       </nav>
       <div class="device-status"><span class="status-dot" aria-hidden="true"></span><span id="device-status">正在连接账本</span></div>
@@ -26,7 +26,29 @@
       <div id="notice" class="notice" role="status" hidden>
         <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示">关闭</button>
       </div>
-      <section id="dashboard" aria-labelledby="dashboard-title">
+      <section id="deck" class="deck-view" aria-labelledby="deck-title">
+        <header class="page-header deck-header">
+          <h1 id="deck-title" tabindex="-1">订阅卡片</h1>
+          <div class="deck-actions">
+            <button id="deck-search-toggle" class="secondary" type="button" aria-controls="deck-search-row" aria-expanded="false">搜索</button>
+            <button id="deck-archive-toggle" class="secondary" type="button" aria-pressed="false">归档</button>
+            <button class="text-button" type="button" data-view="subscriptions">筛选列表</button>
+            <button id="deck-add" class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+          </div>
+        </header>
+        <div id="deck-search-row" class="deck-search-row" hidden>
+          <label for="deck-search-field" class="visually-hidden">搜索订阅卡片</label>
+          <input id="deck-search-field" type="search" autocomplete="off" placeholder="搜索名称、备注、分类等">
+        </div>
+        <p id="deck-status" class="muted" aria-live="polite"></p>
+        <p id="deck-keyboard" class="visually-hidden">卡片可按上下方向键调整顺序。长按卡片的拖动按钮可以拖动排序。</p>
+        <div class="deck-stage">
+          <div id="deck-cards" class="deck-cards" role="group" aria-label="订阅卡片列表" aria-describedby="deck-keyboard"></div>
+          <section id="deck-detail" class="deck-detail" aria-label="选中的订阅"></section>
+        </div>
+      </section>
+
+      <section id="dashboard" aria-labelledby="dashboard-title" hidden>
         <header class="page-header">
           <h1 id="dashboard-title" tabindex="-1">订阅总览</h1>
           <button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
@@ -72,7 +94,7 @@
       <section id="subscriptions" aria-labelledby="subscriptions-title" hidden>
         <header class="page-header">
           <h1 id="subscriptions-title" tabindex="-1">全部订阅</h1>
-          <button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button>
+          <div class="actions"><button type="button" class="secondary" data-view="deck">返回卡片</button><button class="primary" type="button" data-add data-needs-ledger>＋ 添加订阅</button></div>
         </header>
         <div class="search-panel stack">
           <label class="visually-hidden" for="search">搜索订阅</label>

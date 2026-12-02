@@ -3,13 +3,13 @@ import SwiftUI
 import UIKit
 
 enum LedgerPalette {
-    static let canvas = adaptive(0xF6F4EE, 0x101816)
-    static let panel = adaptive(0xFFFFFB, 0x182320)
-    static let ink = adaptive(0x172B27, 0xE9F2EC)
-    static let muted = adaptive(0x50665D, 0xA6B9AE)
-    static let accent = adaptive(0x21624F, 0x98DCBA)
-    static let divider = adaptive(0xE2E8DF, 0x30413A)
-    static let accentFill = adaptive(0xE5F0E8, 0x254038)
+    static let canvas = adaptive(0xF7F6F3, 0x141716)
+    static let panel = adaptive(0xFFFEFC, 0x202422)
+    static let ink = adaptive(0x202623, 0xEFF0EB)
+    static let muted = adaptive(0x57625B, 0xADB8AF)
+    static let accent = adaptive(0x285F4F, 0xA4D7BF)
+    static let divider = adaptive(0xE5E7E0, 0x343C37)
+    static let accentFill = adaptive(0xE7EDE7, 0x2B3C33)
     static let warning = adaptive(0x9A3B23, 0xFFB49E)
     static let heroBackground = adaptive(0x163E34, 0x214B3E)
     static let heroForeground = Color(UIColor(rgb: 0xF2FBF3))
@@ -998,7 +998,7 @@ private struct LedgerSubscriptionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text("\(subscription.name)，\(subscription.category.title)，\(subscription.cycle.title)，\(subscription.currencyCode) \(amount)，\(dateLabel)"))
+        .accessibilityLabel(Text("\(subscription.name)，\(classification)，\(amount)，\(dateLabel)"))
     }
 
     private var identity: some View {
@@ -1015,11 +1015,16 @@ private struct LedgerSubscriptionRow: View {
                     .font(.body.weight(.semibold))
                     .foregroundColor(LedgerPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("\(subscription.category.title) · \(subscription.cycle.title) · \(subscription.currencyCode)")
+                Text(classification)
                     .font(.caption)
                     .foregroundColor(LedgerPalette.muted)
             }
         }
+    }
+
+    private var classification: String {
+        let details = "\(subscription.category.title) · \(subscription.cycle.title) · \(subscription.currencyCode)"
+        return subscription.isArchived ? details + " · 已归档" : details
     }
 
     private func cost(_ amount: String, trailing: Bool) -> some View {

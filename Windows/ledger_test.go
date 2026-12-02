@@ -91,6 +91,44 @@ func TestIOSBackupRoundTrip(t *testing.T) {
 	}
 }
 
+func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(iOSBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ledger.Subscriptions[0].Archived || ledger.Subscriptions[1].Archived {
+		t.Fatal("old backups should default to unarchived")
+	}
+	day := BillingDay{2024, 2, 29}
+	beforeForecast, err := EncodeForecastICalendar(ledger, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := ledger.Subscriptions[0], ledger.Subscriptions[1]
+	first.Archived = true
+	ledger.Subscriptions = []Subscription{second, first}
+	backup, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roundTrip, err := DecodeBackup(bytes.NewReader(backup))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(roundTrip, ledger) || bytes.Count(backup, []byte(`"archived": true`)) != 1 {
+		t.Fatalf("expected archive flag and deck order to persist:\n%s", backup)
+	}
+	afterForecast, err := EncodeForecastICalendar(roundTrip, day)
+	if err != nil || !bytes.Equal(afterForecast, beforeForecast) {
+		t.Fatalf("archive state must not alter forecast or billing status: %v", err)
+	}
+	roundTrip.Subscriptions[1].Archived = false
+	restored, err := EncodeBackup(roundTrip)
+	if err != nil || bytes.Contains(restored, []byte(`"archived"`)) {
+		t.Fatalf("restored cards should omit archive metadata: %v\n%s", err, restored)
+	}
+}
+
 func TestRejectInvalidCrossPlatformBackup(t *testing.T) {
 	tests := map[string][2]string{
 		"version":          {`"version" : 1`, `"version" : 2`},

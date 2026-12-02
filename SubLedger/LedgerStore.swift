@@ -47,7 +47,9 @@ final class LedgerStore: ObservableObject {
         let previous = snapshot.subscriptions.first { $0.id == subscription.id }
         var updated = snapshot
         if let index = updated.subscriptions.firstIndex(where: { $0.id == subscription.id }) {
-            updated.subscriptions[index] = subscription
+            var edited = subscription
+            edited.archived = updated.subscriptions[index].archived
+            updated.subscriptions[index] = edited
         } else {
             updated.subscriptions.append(subscription)
         }
@@ -60,8 +62,27 @@ final class LedgerStore: ObservableObject {
 
     func delete(_ id: UUID) throws {
         var updated = snapshot
-        updated.subscriptions.removeAll { $0.id == id }
+        guard let index = updated.subscriptions.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        updated.subscriptions.remove(at: index)
         try apply(updated)
+    }
+
+    func moveCard(_ id: UUID, to target: UUID) throws {
+        var updated = snapshot
+        updated.moveCard(id, to: target)
+        if updated != snapshot { try apply(updated, updateReminders: false) }
+    }
+
+    func setArchived(_ id: UUID, _ archived: Bool) throws {
+        var updated = snapshot
+        guard let index = updated.subscriptions.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.recordMissing
+        }
+        guard updated.subscriptions[index].isArchived != archived else { return }
+        updated.subscriptions[index].isArchived = archived
+        try apply(updated, updateReminders: false)
     }
 
     func setBudget(_ amount: Decimal?, currencyCode: String) throws {
@@ -116,22 +137,24 @@ final class LedgerStore: ObservableObject {
         }
     }
 
-    private func apply(_ updated: LedgerSnapshot) throws {
+    private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true) throws {
         guard loadError == nil else { throw StoreError.unreadable }
         try storage.save(updated, discardingRecovery: importRecovery?.id)
         snapshot = updated
         importRecovery = nil
-        refreshNotifications()
+        if updateReminders { refreshNotifications() }
     }
 
     private enum StoreError: LocalizedError {
         case unreadable
         case changedSincePreview
+        case recordMissing
 
         var errorDescription: String? {
             switch self {
             case .unreadable: return "账本无法读取。请在设置中重试，或导入备份恢复账本。"
             case .changedSincePreview: return "确认前账本已发生变化，请重新查看当前账本。"
+            case .recordMissing: return "找不到该订阅，请返回卡片后重试。"
             }
         }
     }

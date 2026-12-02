@@ -29,7 +29,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.3.0"
+var appVersion = "1.4.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"

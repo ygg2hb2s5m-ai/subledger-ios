@@ -144,6 +144,7 @@ type Subscription struct {
 	TrialEndDate  *BillingDay `json:"trialEndDate,omitempty"`
 	ManagementURL string      `json:"managementURL"`
 	Notes         string      `json:"notes"`
+	Archived      bool        `json:"archived,omitempty"`
 }
 
 func (record *Subscription) UnmarshalJSON(data []byte) error {

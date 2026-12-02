@@ -135,6 +135,7 @@ jobs:
           mkdir -p "$screenshots"
 
           python3 -u - "$app" "$bundle_id" "$DEVICE_FAMILY" "$screenshots" <<'PYTHON'
+          import datetime
           import json
           import pathlib
           import re
@@ -200,6 +201,39 @@ jobs:
 
           print('Installing SubLedger')
           retry(('install', device, app), budget=420, attempt_timeout=180)
+          print('Preparing the sample subscription cards')
+          container = pathlib.Path(retry(('get_app_container', device, bundle_id, 'data'),
+                                         budget=90, attempt_timeout=45).strip())
+          if not container.is_absolute() or not container.is_dir():
+              raise SystemExit('Simulator did not return an app data container')
+          ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
+          ledger.parent.mkdir(parents=True, exist_ok=True)
+          today = datetime.date.today()
+          examples = [
+              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', 4, False),
+              ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, False),
+              ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, False),
+              ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, False),
+              ('远岸手账', 9, 'CNY', 'other', 'monthly', 9, True),
+          ]
+          subscriptions = []
+          for index, (name, amount, currency, category, cycle, days, archived) in enumerate(examples, 1):
+              renewal = today + datetime.timedelta(days=days)
+              record = {
+                  'id': f'00000000-0000-4000-8000-{index:012d}',
+                  'name': name, 'amount': amount, 'currencyCode': currency,
+                  'category': category, 'cycle': cycle, 'status': 'active',
+                  'renewalDate': {'year': renewal.year, 'month': renewal.month, 'day': renewal.day},
+                  'managementURL': '', 'notes': '',
+              }
+              if archived:
+                  record['archived'] = True
+              subscriptions.append(record)
+          # Each hosted runner installs into a fresh container. Never overwrite a ledger.
+          with ledger.open('x', encoding='utf-8') as fixture:
+              json.dump({'version': 1, 'subscriptions': subscriptions, 'budgets': {'CNY': 180, 'USD': 25}},
+                        fixture, ensure_ascii=False)
+
           print('Launching SubLedger')
           launch = retry(('launch', '--terminate-running-process', device, bundle_id),
                          budget=300, attempt_timeout=120).strip()

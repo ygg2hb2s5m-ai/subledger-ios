@@ -235,9 +235,26 @@ function findDuplicate(record, subscriptions) {
     && normalize(candidate.name) === name);
 }
 
+function moveDeckCard(subscriptions, sourceID, targetID) {
+  if (sourceID === targetID) return subscriptions;
+  const source = subscriptions.find(record => record.id === sourceID);
+  const target = subscriptions.find(record => record.id === targetID);
+  if (!source || !target || Boolean(source.archived) !== Boolean(target.archived)) return subscriptions;
+  const slots = subscriptions.filter(record => Boolean(record.archived) === Boolean(source.archived));
+  const targetIndex = slots.indexOf(target);
+  slots.splice(slots.indexOf(source), 1);
+  slots.splice(targetIndex, 0, source);
+  let index = 0;
+  return subscriptions.map(record => Boolean(record.archived) === Boolean(source.archived) ? slots[index++] : record);
+}
+
+function acceptsTuck(distance, velocity) {
+  return distance >= 96 || (distance >= 34 && velocity >= .52);
+}
+
 if (typeof module !== "undefined") {
   module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, categorySpending, calendarMonth,
-    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate };
+    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate, moveDeckCard, acceptsTuck };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -261,10 +278,16 @@ function startApp() {
   const forecastHorizon = find("forecast-horizon");
   const categoryCurrency = find("category-currency");
   const currencyFilter = find("currency-filter");
+  const deckCards = find("deck-cards");
+  const deckDetail = find("deck-detail");
+  const deckSearch = find("deck-search-field");
+  const deckEntries = new Map();
+  const deckAnimations = new Map();
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
-  const views = ["dashboard", "subscriptions", "calendar", "settings"];
+  const views = ["deck", "dashboard", "subscriptions", "calendar", "settings"];
   const empty = { subscriptions: [], budgets: {} };
   let snapshot = empty;
   let etag = null;
@@ -279,6 +302,10 @@ function startApp() {
   let editingBudget = null;
   let pendingBackup = null;
   let undoAvailable = false;
+  let selectedDeckCard = null;
+  let showArchived = false;
+  let deckGesture = null;
+  let suppressDeckClick = false;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -302,12 +329,14 @@ function startApp() {
   }
 
   function navigate(view) {
+    if (deckGesture) releaseDeckGesture(deckGesture, true);
     for (const name of views) find(name).hidden = name !== view;
     for (const item of all(".nav-item")) {
-      if (item.dataset.view === view) item.setAttribute("aria-current", "page");
+      if (item.dataset.view === (view === "subscriptions" ? "deck" : view)) item.setAttribute("aria-current", "page");
       else item.removeAttribute("aria-current");
     }
     if (view === "calendar") renderCalendar();
+    if (view === "deck") renderDeck();
     find(`${view}-title`).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -348,6 +377,7 @@ function startApp() {
     restoreConfirm.disabled = busy || !pendingBackup;
     undoBackup.hidden = storage !== "ready" || !undoAvailable;
     undoBackup.disabled = busy;
+    updateDeckControls();
     find("main").setAttribute("aria-busy", String(storage === "loading" || busy));
     const local = find("device-status");
     local.textContent = { loading: "正在连接账本", ready: "账本保存在本机", unreadable: "账本需要恢复", disconnected: "本机服务连接中断", closed: "应用已退出" }[storage];
@@ -382,7 +412,7 @@ function startApp() {
     if (!stream) window.setTimeout(() => URL.revokeObjectURL(address), 1000);
   }
 
-  async function acceptLedger(response) {
+  async function acceptLedger(response, beforeRender) {
     const data = await response.json();
     const revision = response.headers.get("ETag");
     if (!Array.isArray(data.subscriptions) || !data.budgets || !revision) {
@@ -392,6 +422,7 @@ function startApp() {
     etag = revision;
     undoAvailable = response.headers.get("X-Backup-Undo-Available") === "true";
     storage = "ready";
+    beforeRender?.();
     render();
   }
 
@@ -432,13 +463,13 @@ function startApp() {
     }
   }
 
-  async function saveLedger(next) {
+  async function saveLedger(next, beforeRender) {
     if (storage !== "ready" || !etag) throw new Error("请先重新读取账本。");
     await acceptLedger(await api("ledger", {
       method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": etag },
       body: JSON.stringify(next),
-    }));
+    }), beforeRender);
   }
 
   function setLink(id, address, secureOnly = false) {
@@ -482,6 +513,444 @@ function startApp() {
     const row = node("div", "metric-row");
     row.append(node("span", "muted", label), node("span", "metric-amount", value));
     return row;
+  }
+
+  function deckGroup() {
+    return snapshot.subscriptions.filter(record => Boolean(record.archived) === showArchived);
+  }
+
+  function visibleDeckRecords() {
+    const terms = searchTerms(deckSearch.value);
+    return deckGroup().filter(record => matchesSearch(record, terms));
+  }
+
+  function changeArchiveMode(archived) {
+    showArchived = archived;
+    selectedDeckCard = null;
+    find("deck-archive-toggle").setAttribute("aria-pressed", String(showArchived));
+    renderDeck();
+  }
+
+  function toggleDeckSearch(open) {
+    find("deck-search-row").hidden = !open;
+    find("deck-search-toggle").setAttribute("aria-expanded", String(open));
+    if (open) deckSearch.focus();
+    else {
+      deckSearch.value = "";
+      renderDeck();
+      find("deck-search-toggle").focus();
+    }
+  }
+
+  function canReorderDeck() {
+    return storage === "ready" && !busy && !searchTerms(deckSearch.value).length;
+  }
+
+  function updateDeckControls() {
+    const unavailable = busy || storage !== "ready";
+    const canMove = canReorderDeck() && deckCards.querySelectorAll("[data-card-id]").length > 1;
+    for (const button of deckDetail.querySelectorAll("button")) {
+      button.disabled = unavailable || button.dataset.orderBlocked === "true";
+    }
+    for (const { card, face, handle } of deckEntries.values()) {
+      if (card.parentElement !== deckCards) continue;
+      face.disabled = unavailable;
+      handle.disabled = !canMove;
+    }
+  }
+
+  function deckInitials(name) {
+    const text = name.trim();
+    const parts = text.split(/\s+/u);
+    if (parts.length > 1 && /^[A-Za-z]/.test(parts[0])) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    const symbols = characters ? Array.from(characters.segment(text), part => part.segment) : Array.from(text);
+    return symbols.slice(0, 2).join("").toUpperCase();
+  }
+
+  function buildDeckCard(record) {
+    const card = node("div", "deck-card");
+    card.dataset.cardId = record.id;
+    const face = node("button", "deck-card-face");
+    face.type = "button";
+    face.setAttribute("aria-controls", "deck-detail");
+    face.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
+    const handle = node("button", "deck-drag-handle", "⠿");
+    handle.type = "button";
+    handle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
+    card.append(face, handle);
+    const entry = { card, face, handle };
+    deckEntries.set(record.id, entry);
+    return entry;
+  }
+
+  function populateDeckCard(entry, record, isFront, selected) {
+    const { card, face, handle } = entry;
+    const tones = { entertainment: "copper", productivity: "teal", storage: "graphite", education: "indigo", health: "teal", utilities: "teal" };
+    card.dataset.tone = tones[record.category] || "graphite";
+    card.classList.toggle("is-front", isFront);
+    card.classList.toggle("is-selected", selected);
+    face.setAttribute("aria-expanded", String(selected));
+    handle.setAttribute("aria-label", `调整 ${record.name} 的卡片顺序`);
+    const logo = node("span", "deck-card-logo", deckInitials(record.name));
+    logo.setAttribute("aria-hidden", "true");
+    const identity = node("span", "deck-card-identity");
+    identity.append(node("span", "deck-card-name", record.name),
+      node("span", "deck-card-meta", `${cycles[record.cycle]} · ${statuses[record.status]}`));
+    const billing = node("span", "deck-card-billing");
+    const date = nextCharge(record, today);
+    const timing = date === null ? statuses[record.status] : dueText(date, record.cycle === "once" ? "扣费" : "续费");
+    billing.append(node("span", "deck-card-price", money(units(record.amount), record.currencyCode)),
+      node("span", "deck-card-date", timing));
+    face.replaceChildren(logo, identity, billing);
+  }
+
+  function deckField(label, value) {
+    const field = node("div", "deck-detail-field");
+    field.append(node("dt", "muted", label), node("dd", "", value));
+    return field;
+  }
+
+  function deckAction(id, label, action, style = "secondary", orderBlocked = false) {
+    const button = node("button", style, label);
+    button.type = "button";
+    button.id = id;
+    button.dataset.orderBlocked = String(orderBlocked);
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function renderDeckDetail(record, index, records) {
+    if (!record) {
+      deckDetail.hidden = true;
+      deckDetail.replaceChildren();
+      deckCards.parentElement.append(deckDetail);
+      return;
+    }
+    deckDetail.hidden = false;
+    const fields = node("dl", "deck-detail-layout");
+    const date = nextCharge(record, today);
+    const month = monthForecast([record], today).totals.get(record.currencyCode) || 0n;
+    fields.append(deckField("扣费金额", `${money(units(record.amount), record.currencyCode)} · ${cycles[record.cycle]}`),
+      deckField("状态", statuses[record.status]), deckField("本月预计扣费", money(month, record.currencyCode)),
+      deckField("下次预计扣费", date === null ? "无安排" : `${calendarDateLabel(date)}${date < today ? " · 已逾期" : ""}`),
+      deckField("提醒", record.reminderDays == null ? "关闭" : record.reminderDays === 0 ? "扣费当天" : `提前 ${record.reminderDays} 天`));
+    if (record.trialEndDate) fields.append(deckField("试用到期", calendarDateLabel(serialDay(record.trialEndDate))));
+    const actions = node("div", "deck-detail-actions");
+    const orderBlocked = Boolean(searchTerms(deckSearch.value).length);
+    actions.append(deckAction("deck-edit", "编辑订阅", () => openRecord(record), "primary"),
+      deckAction("deck-order-up", "上移卡片", () => shiftDeckCard(record.id, -1), "secondary", orderBlocked || index === 0),
+      deckAction("deck-order-down", "下移卡片", () => shiftDeckCard(record.id, 1), "secondary", orderBlocked || index === records.length - 1),
+      deckAction("deck-archive", record.archived ? "恢复卡片" : "归档卡片", () => archiveDeckCard(record)),
+      deckAction("deck-delete", "删除订阅", () => deleteDeckCard(record), "danger"));
+    const notes = node("div", "deck-detail-notes");
+    if (record.notes) {
+      notes.append(node("h3", "", "备注"), node("p", "", record.notes));
+    }
+    const url = usableURL(record.managementURL.trim());
+    if (url) {
+      const link = node("a", "secondary", "打开服务商管理页面");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      actions.append(link);
+    }
+    const heading = node("div", "section-header compact");
+    heading.append(node("h2", "", record.name), deckAction("deck-close", "返回卡片", () => selectDeckCard(null, { focus: true }), "text-button"));
+    deckDetail.replaceChildren(heading, fields, ...(record.notes ? [notes] : []), actions);
+    deckEntries.get(record.id).card.after(deckDetail);
+  }
+
+  function renderDeck() {
+    const records = visibleDeckRecords();
+    const selectedIndex = records.findIndex(record => record.id === selectedDeckCard);
+    const selected = records[selectedIndex];
+    const visibleOrder = selected ? records.filter(record => record !== selected).concat(selected) : records;
+    const ids = new Set(records.map(record => record.id));
+    for (const card of [...deckCards.children]) if (!ids.has(card.dataset.cardId)) card.remove();
+    const present = new Set(snapshot.subscriptions.map(record => record.id));
+    for (const id of deckEntries.keys()) if (!present.has(id)) deckEntries.delete(id);
+    let position = deckCards.firstElementChild;
+    for (const [index, record] of visibleOrder.entries()) {
+      const entry = deckEntries.get(record.id) || buildDeckCard(record);
+      populateDeckCard(entry, record, index === visibleOrder.length - 1, record === selected);
+      if (entry.card !== position) deckCards.insertBefore(entry.card, position);
+      position = entry.card.nextElementSibling;
+    }
+    if (!records.length) {
+      const empty = storage === "loading" ? emptyPanel("正在读取卡片", "") : searchTerms(deckSearch.value).length
+        ? emptyPanel("没有匹配的卡片", "试试其他关键词。")
+        : showArchived ? emptyPanel("还没有归档卡片", "可以从卡片详情归档订阅。")
+          : emptyPanel("还没有订阅卡片", "添加订阅后即可查看扣费和试用安排。");
+      empty.classList.add("deck-empty");
+      deckCards.append(empty);
+    }
+    find("deck-title").textContent = showArchived ? "归档卡片" : "订阅卡片";
+    deckCards.setAttribute("aria-label", showArchived ? "归档卡片列表" : "订阅卡片列表");
+    const status = `${records.length} 张${showArchived ? "归档" : ""}卡片${searchTerms(deckSearch.value).length ? " · 清除搜索后可排序" : ""}`;
+    if (find("deck-status").textContent !== status) find("deck-status").textContent = status;
+    renderDeckDetail(selected, selectedIndex, records);
+    updateDeckControls();
+  }
+
+  function deckPositions() {
+    const bounds = new Map();
+    for (const card of deckCards.querySelectorAll("[data-card-id]")) bounds.set(card, card.getBoundingClientRect());
+    return bounds;
+  }
+
+  // FLIP uses the same keyed card elements for the first and last positions.
+  function animateDeck(firstPositions) {
+    for (const [card, first] of firstPositions) {
+      if (card.parentElement !== deckCards) continue;
+      deckAnimations.get(card)?.cancel();
+      deckAnimations.delete(card);
+      if (reduceMotion.matches || typeof card.animate !== "function") continue;
+      const last = card.getBoundingClientRect();
+      const x = first.left - last.left;
+      const y = first.top - last.top;
+      if (Math.hypot(x, y) < 1) continue;
+      const animation = card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], {
+        duration: 285, easing: "cubic-bezier(.2,.8,.25,1)",
+      });
+      deckAnimations.set(card, animation);
+      animation.addEventListener("finish", () => {
+        if (deckAnimations.get(card) === animation) deckAnimations.delete(card);
+      });
+    }
+  }
+
+  function selectDeckCard(id, { gesture, focus = false } = {}) {
+    const previous = selectedDeckCard;
+    const firstPositions = deckPositions();
+    if (gesture) clearDeckTranslation(gesture);
+    selectedDeckCard = id;
+    renderDeck();
+    animateDeck(firstPositions);
+    const entry = deckEntries.get(id || previous);
+    if (focus) entry?.face.focus({ preventScroll: true });
+    if (id && entry) {
+      const reveal = () => {
+        if (selectedDeckCard === id && !find("deck").hidden) entry.card.scrollIntoView({ block: "nearest" });
+      };
+      const animation = deckAnimations.get(entry.card);
+      if (animation) animation.addEventListener("finish", reveal, { once: true });
+      else reveal();
+    }
+  }
+
+  async function persistDeckMove(source, target, { gesture, focus = false } = {}) {
+    const records = moveDeckCard(snapshot.subscriptions, source, target);
+    if (!canReorderDeck() || records === snapshot.subscriptions) {
+      if (gesture) clearDeckTranslation(gesture, true);
+      return;
+    }
+    const firstPositions = deckPositions();
+    await operation(async () => {
+      await saveLedger({ ...snapshot, subscriptions: records }, () => {
+        if (gesture) clearDeckTranslation(gesture);
+      });
+      animateDeck(firstPositions);
+      notify("卡片顺序已保存。");
+    }, message => {
+      if (gesture) clearDeckTranslation(gesture, true);
+      notify(message, true);
+    });
+    if (focus && !find("deck").hidden) deckEntries.get(source)?.face.focus({ preventScroll: true });
+  }
+
+  function shiftDeckCard(source, offset) {
+    const records = visibleDeckRecords();
+    const index = records.findIndex(record => record.id === source);
+    if (index >= 0 && records[index + offset]) persistDeckMove(source, records[index + offset].id, { focus: true });
+  }
+
+  function clearDeckTranslation(gesture, animateReturn = false) {
+    const positions = animateReturn ? deckPositions() : null;
+    gesture.card.style.removeProperty("transform");
+    gesture.card.classList.remove("is-dragging");
+    gesture.target?.classList.remove("is-drop-target");
+    if (positions) animateDeck(positions);
+  }
+
+  function releaseDeckGesture(gesture, cancel) {
+    clearTimeout(gesture.hold);
+    window.cancelAnimationFrame(gesture.frame);
+    deckGesture = null;
+    if (deckCards.hasPointerCapture(gesture.pointer)) deckCards.releasePointerCapture(gesture.pointer);
+    if (gesture.mode !== "pending") suppressDeckClick = true;
+    if (cancel) clearDeckTranslation(gesture, true);
+  }
+
+  function moveDeckGesture(gesture) {
+    const distance = gesture.y - gesture.startY;
+    if (gesture.mode === "tuck") {
+      const down = Math.max(0, distance);
+      gesture.card.style.transform = `translateY(${down}px) rotate(${Math.min(down / 130, 2)}deg)`;
+      return;
+    }
+    const scrollChange = window.scrollY - gesture.startScroll;
+    const translation = distance + scrollChange + gesture.orderOffset;
+    gesture.card.style.transform = `translateY(${translation}px)`;
+    const position = gesture.startTop + translation;
+    let nearest;
+    let gap = Infinity;
+    for (const [card, top] of gesture.slots) {
+      const separation = Math.abs(position - top);
+      if (separation < gap) {
+        nearest = card;
+        gap = separation;
+      }
+    }
+    if (nearest !== gesture.target) {
+      gesture.target?.classList.remove("is-drop-target");
+      gesture.target = nearest;
+      if (nearest !== gesture.card) nearest?.classList.add("is-drop-target");
+    }
+  }
+
+  function scrollDeckGesture(gesture) {
+    if (deckGesture !== gesture || gesture.mode !== "sort") return;
+    const edge = 64;
+    const depth = gesture.y < edge ? gesture.y - edge : Math.max(0, gesture.y - (window.innerHeight - edge));
+    if (depth) {
+      const delta = Math.sign(depth) * Math.min(18, Math.max(2, Math.abs(depth) / 4));
+      window.scrollBy(0, delta);
+      moveDeckGesture(gesture);
+    }
+    gesture.frame = window.requestAnimationFrame(() => scrollDeckGesture(gesture));
+  }
+
+  function beginDeckGesture(gesture, mode) {
+    if (deckGesture !== gesture || (mode === "sort" && !canReorderDeck())) return;
+    clearTimeout(gesture.hold);
+    gesture.mode = mode;
+    for (const animation of deckAnimations.values()) animation.cancel();
+    deckAnimations.clear();
+    gesture.startScroll = window.scrollY;
+    const oldTop = gesture.card.getBoundingClientRect().top + gesture.startScroll;
+    if (mode === "sort" && selectedDeckCard) {
+      selectedDeckCard = null;
+      renderDeck();
+    }
+    gesture.slots = [...deckPositions()].map(([card, rect]) => [card, rect.top + gesture.startScroll]);
+    gesture.startTop = gesture.slots.find(([card]) => card === gesture.card)?.[1] ?? 0;
+    gesture.orderOffset = oldTop - gesture.startTop;
+    gesture.card.classList.add("is-dragging");
+    try { deckCards.setPointerCapture(gesture.pointer); } catch { /* Window events cover an uncaptured pointer. */ }
+    if (mode === "sort") scrollDeckGesture(gesture);
+    moveDeckGesture(gesture);
+  }
+
+  deckCards.addEventListener("pointerdown", event => {
+    suppressDeckClick = false;
+    const card = event.target.closest("[data-card-id]");
+    const handle = event.target.closest(".deck-drag-handle");
+    if (!event.isPrimary || event.button !== 0 || !card || deckGesture || busy || storage !== "ready") return;
+    const expanded = card.classList.contains("is-selected");
+    const sortable = !expanded && canReorderDeck() && visibleDeckRecords().length > 1;
+    if ((!expanded && !sortable) || (event.pointerType !== "mouse" && !handle && !expanded)) return;
+    const gesture = {
+      card, pointer: event.pointerId, startX: event.clientX, startY: event.clientY,
+      y: event.clientY, sampleTime: performance.now(), velocity: 0, mode: "pending",
+    };
+    deckGesture = gesture;
+    if (sortable) gesture.hold = window.setTimeout(() => beginDeckGesture(gesture, "sort"), 390);
+  });
+
+  window.addEventListener("pointermove", event => {
+    const gesture = deckGesture;
+    if (!gesture || gesture.pointer !== event.pointerId) return;
+    const time = performance.now();
+    const velocity = (event.clientY - gesture.y) / Math.max(1, time - gesture.sampleTime);
+    // Coalesce samples to avoid a nearly simultaneous pixel of motion dominating the release velocity.
+    gesture.velocity = .45 * gesture.velocity + .55 * velocity;
+    gesture.sampleTime = time;
+    gesture.y = event.clientY;
+    if (gesture.mode === "pending") {
+      const y = event.clientY - gesture.startY;
+      const x = event.clientX - gesture.startX;
+      if (Math.hypot(x, y) < 12) return;
+      const expanded = gesture.card.classList.contains("is-selected");
+      if (expanded && y > Math.abs(x) * 1.25) beginDeckGesture(gesture, "tuck");
+      else {
+        gesture.mode = "moved";
+        releaseDeckGesture(gesture, true);
+        return;
+      }
+    }
+    event.preventDefault();
+    moveDeckGesture(gesture);
+  });
+
+  window.addEventListener("pointerup", event => {
+    const gesture = deckGesture;
+    if (!gesture || gesture.pointer !== event.pointerId) return;
+    releaseDeckGesture(gesture, false);
+    if (gesture.mode === "pending") return;
+    const distance = event.clientY - gesture.startY;
+    const velocity = performance.now() - gesture.sampleTime > 110 ? 0 : gesture.velocity;
+    if (gesture.mode === "tuck" && acceptsTuck(distance, velocity)) {
+      selectDeckCard(null, { gesture, focus: true });
+      return;
+    }
+    if (gesture.mode === "sort" && gesture.target) persistDeckMove(gesture.card.dataset.cardId, gesture.target.dataset.cardId, { gesture });
+    else clearDeckTranslation(gesture, true);
+  });
+
+  function cancelDeckPointer(event) {
+    if (deckGesture?.pointer === event.pointerId) releaseDeckGesture(deckGesture, true);
+  }
+
+  window.addEventListener("pointercancel", cancelDeckPointer);
+  deckCards.addEventListener("lostpointercapture", event => {
+    if (event.target === deckCards) cancelDeckPointer(event);
+  });
+
+  deckCards.addEventListener("click", event => {
+    if (suppressDeckClick && event.detail !== 0) {
+      suppressDeckClick = false;
+      return;
+    }
+    const card = event.target.closest("[data-card-id]");
+    if (!card || storage !== "ready" || busy) return;
+    selectDeckCard(selectedDeckCard === card.dataset.cardId ? null : card.dataset.cardId, { focus: true });
+  });
+
+  find("deck").addEventListener("keydown", event => {
+    if (event.key === "Escape" && selectedDeckCard && !busy && !event.defaultPrevented) {
+      event.preventDefault();
+      selectDeckCard(null, { focus: true });
+    }
+  });
+
+  deckCards.addEventListener("keydown", event => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    const card = event.target.closest("[data-card-id]");
+    if (!card || !canReorderDeck()) return;
+    event.preventDefault();
+    shiftDeckCard(card.dataset.cardId, event.key === "ArrowUp" ? -1 : 1);
+  });
+
+  async function archiveDeckCard(record) {
+    await operation(async () => {
+      const replacement = { ...record };
+      if (record.archived) delete replacement.archived;
+      else replacement.archived = true;
+      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.map(item => item.id === record.id ? replacement : item) });
+      selectedDeckCard = null;
+      notify(record.archived ? "已恢复到卡片。" : "卡片已归档。");
+    }, message => notify(message, true));
+    find("deck-archive-toggle").focus({ preventScroll: true });
+  }
+
+  async function deleteDeckCard(record) {
+    if (!window.confirm(`删除订阅「${record.name}」？`)) return;
+    await operation(async () => {
+      await saveLedger({ ...snapshot, subscriptions: snapshot.subscriptions.filter(item => item.id !== record.id) });
+      selectedDeckCard = null;
+      notify("订阅已删除。");
+    }, message => notify(message, true));
+    find("deck-add").focus({ preventScroll: true });
   }
 
   function restorePreviewRows(preview, filename) {
@@ -535,7 +1004,7 @@ function startApp() {
     button.type = "button";
     button.disabled = storage !== "ready";
     const identity = node("span", "row-identity");
-    identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}`));
+    identity.append(node("span", "row-title", record.name), node("span", "row-meta", `${categories[record.category]} · ${cycles[record.cycle]} · ${record.currencyCode}${record.archived ? " · 已归档" : ""}`));
     const price = node("span", "row-cost");
     if (showAmount) price.append(node("span", "metric-amount", money(units(record.amount), record.currencyCode)));
     price.append(node("span", overdue ? "warning-text" : "row-meta", detail));
@@ -838,6 +1307,7 @@ function startApp() {
   }
 
   function render() {
+    if (!find("deck").hidden) renderDeck();
     renderDashboard();
     renderSubscriptions();
     renderSettings();
@@ -979,11 +1449,20 @@ function startApp() {
       };
       if (trial) record.trialEndDate = parseDate(trial);
       if (reminder !== "") record.reminderDays = Number(reminder);
+      if (editingRecord?.archived) record.archived = true;
       const duplicate = findDuplicate(record, snapshot.subscriptions);
       if (duplicate && !window.confirm(`已有同名、同币种订阅「${duplicate.name}」（${duplicate.currencyCode}）。仍要保存？`)) return;
       const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
         : [...snapshot.subscriptions, record];
-      await saveLedger({ ...snapshot, subscriptions });
+      const showNewCard = !editingRecord && !find("deck").hidden;
+      await saveLedger({ ...snapshot, subscriptions }, () => {
+        if (showNewCard) {
+          showArchived = false;
+          selectedDeckCard = record.id;
+          find("deck-archive-toggle").setAttribute("aria-pressed", "false");
+          deckSearch.value = "";
+        }
+      });
       subscriptionDialog.close();
       notify("订阅已保存。");
     }, message => formError("subscription-error", message));
@@ -1126,6 +1605,15 @@ function startApp() {
   });
   for (const button of all("[data-view]")) button.addEventListener("click", () => navigate(button.dataset.view));
   for (const button of all("[data-add]")) button.addEventListener("click", () => openRecord(null, button.dataset.add === "calendar" ? calendarDay : today));
+  find("deck-archive-toggle").addEventListener("click", () => changeArchiveMode(!showArchived));
+  find("deck-search-toggle").addEventListener("click", () => toggleDeckSearch(find("deck-search-row").hidden));
+  deckSearch.addEventListener("input", renderDeck);
+  deckSearch.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      toggleDeckSearch(false);
+    }
+  });
   find("calendar-previous").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), -1)));
   find("calendar-next").addEventListener("click", () => selectCalendarDay(anchoredDay(dateParts(calendarDay), 1)));
   find("calendar-today").addEventListener("click", () => selectCalendarDay(today));
@@ -1204,5 +1692,6 @@ function startApp() {
   window.setInterval(refreshDate, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDate(); });
   updateControls();
+  renderDeck();
   Promise.all([refresh(), loadStatus(), loadCurrencies()]);
 }

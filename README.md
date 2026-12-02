@@ -1,7 +1,9 @@
 # 订阅账本 · SubLedger
 
-在 iPhone、iPad 和 Windows 上集中记录 App Store、网站与其他渠道的订阅。查看下一次续费、试用到期和持续支出，提前决定要保留哪些服务。
+订阅账本 1.4.0 在 iPhone、iPad 和 Windows 上用卡片集中管理 App Store、网站与其他渠道的订阅。打开应用即可查看卡片、续费日期和订阅状态。
 
+- 在「订阅卡片」添加和搜索订阅。点开卡片查看详情、编辑记录或前往服务商页面。
+- 拖动卡片调整顺序，也可用「上移」和「下移」。选「归档卡片」可将卡片移至「归档」，之后可恢复到卡片视图。归档后的订阅仍按自身状态参与预算、日历和提醒。
 - 从常用服务模板开始，或直接录入名称、价格、货币、扣费周期、试用日期、备注和管理链接。支持每两周和每半年扣费，支持复制已有记录，同名同币种的订阅会在保存前提示。
 - 在续费日历跳到指定月份，或查看整月日程。按币种、预计扣费或试用到期筛选，点选事件打开对应订阅。
 - 在总览查看月均与年均支出、未来 7／14／30／90 天的预计扣费、本月分类支出、预算剩余，以及未来 30 天结束的试用。不同货币分别统计。
@@ -22,7 +24,7 @@
 
 账本保存在 `%LOCALAPPDATA%\SubLedger\ledger.json`。在应用内导出 JSON 备份，可手动迁移至另一台 Windows 电脑、iPhone 或 iPad。
 
-包含「每两周」或「每半年」周期的备份，请用 1.2.0 或更新版本打开。
+JSON 备份会保留订阅卡片的顺序和归档标记。早期版本读取时会忽略归档标记，从早期版本重新导出的备份会省略该标记。包含「每两周」或「每半年」周期的备份，请用 1.2.0 或更新版本打开。
 
 Windows 版可以在项目的 `Windows/` 目录用 Go 构建。`go test ./...` 运行测试，`go build -trimpath -o SubLedger.exe .` 生成程序。
 
@@ -41,6 +43,6 @@ swiftc -swift-version 5 SubLedger/Models.swift SubLedger/LedgerData.swift tests/
 /tmp/subledger-core-tests
 ```
 
-GitHub Actions 运行核心逻辑测试，构建通用模拟器应用和未签名的归档，并检查归档的最低系统版本和设备类型。工作流还在 iPhone 和 iPad 模拟器启动应用并截取屏幕。带签名的 TestFlight 和 App Store 构建通过 App Store Connect 管理。
+GitHub Actions 运行核心逻辑测试，构建通用模拟器应用和未签名的归档，并检查归档的最低系统版本和设备类型。工作流在 iPhone 和 iPad 模拟器用样例订阅启动应用并截取卡片首屏。带签名的 TestFlight 和 App Store 构建通过 App Store Connect 管理。
 
 [隐私政策](Docs/privacy.html) · [使用帮助](Docs/support.html)

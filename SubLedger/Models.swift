@@ -138,9 +138,15 @@ struct Subscription: Codable, Equatable, Identifiable {
     var reminderDays: Int?
     var managementURL: String
     var notes: String
+    var archived: Bool?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
+
+    var isArchived: Bool {
+        get { archived == true }
+        set { archived = newValue ? true : nil }
+    }
 
     var renewalDate: Date {
         get { renewal.date(in: LedgerCalendar.current) ?? .distantPast }
@@ -167,7 +173,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var trialEndDateText: String? { trialEnd?.isoString }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes
+        case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
     }
@@ -176,7 +182,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         id: UUID = UUID(), name: String, amount: Decimal, currencyCode: String = "CNY",
         category: SubscriptionCategory = .other, cycle: BillingCycle = .monthly,
         renewalDate: Date = Date(), status: SubscriptionStatus = .active, reminderDays: Int? = 3,
-        trialEndDate: Date? = nil, managementURL: String = "", notes: String = "",
+        trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -189,6 +195,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.reminderDays = reminderDays
         self.managementURL = managementURL
         self.notes = notes
+        self.archived = archived == true ? true : nil
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
     }
@@ -262,6 +269,22 @@ struct LedgerSnapshot: Codable, Equatable {
         version = 1
         self.subscriptions = subscriptions
         self.budgets = budgets
+    }
+
+    mutating func moveCard(_ id: UUID, to target: UUID) {
+        guard id != target,
+              let sourceIndex = subscriptions.firstIndex(where: { $0.id == id }),
+              let targetIndex = subscriptions.firstIndex(where: { $0.id == target }) else { return }
+        let moved = subscriptions[sourceIndex]
+        guard subscriptions[targetIndex].isArchived == moved.isArchived else { return }
+
+        let range = min(sourceIndex, targetIndex)...max(sourceIndex, targetIndex)
+        var positions = range.filter { subscriptions[$0].isArchived == moved.isArchived }
+        if sourceIndex > targetIndex { positions.reverse() }
+        for (position, next) in zip(positions, positions.dropFirst()) {
+            subscriptions[position] = subscriptions[next]
+        }
+        subscriptions[targetIndex] = moved
     }
 }
 
