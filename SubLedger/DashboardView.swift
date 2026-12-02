@@ -419,6 +419,7 @@ struct SubscriptionListView: View {
     @State private var status: SubscriptionStatus?
     @State private var category: SubscriptionCategory?
     @State private var cycle: BillingCycle?
+    @State private var currency: String?
     @State private var today = Date()
 
     var body: some View {
@@ -518,17 +519,23 @@ struct SubscriptionListView: View {
         LedgerFilterMenu(title: "状态", values: SubscriptionStatus.allCases, selected: $status, titleForValue: { $0.title })
         LedgerFilterMenu(title: "分类", values: SubscriptionCategory.allCases, selected: $category, titleForValue: { $0.title })
         LedgerFilterMenu(title: "周期", values: BillingCycle.allCases, selected: $cycle, titleForValue: { $0.title })
+        LedgerFilterMenu(title: "币种", values: currencies, selected: $currency, titleForValue: { $0 })
 
-        if status != nil || category != nil || cycle != nil {
+        if status != nil || category != nil || cycle != nil || currency != nil {
             Button("清除筛选") {
                 status = nil
                 category = nil
                 cycle = nil
+                currency = nil
             }
             .font(.subheadline.weight(.semibold))
             .foregroundColor(LedgerPalette.accent)
             .frame(minHeight: 44)
         }
+    }
+
+    private var currencies: [String] {
+        Set(snapshot.subscriptions.map(\.currencyCode)).sorted()
     }
 
     private func matchingSubscriptions(renewals: [UUID: UpcomingRenewal]) -> [Subscription] {
@@ -538,6 +545,7 @@ struct SubscriptionListView: View {
             (status == nil || subscription.status == status)
                 && (category == nil || subscription.category == category)
                 && (cycle == nil || subscription.cycle == cycle)
+                && (currency == nil || subscription.currencyCode == currency)
                 && matchesSearch(subscription, tokens: tokens)
         }
         .sorted { first, second in
@@ -786,7 +794,7 @@ private struct LedgerEmptyState: View {
     }
 }
 
-private struct LedgerFilterMenu<Value: Identifiable & Equatable>: View {
+struct LedgerFilterMenu<Value: Hashable>: View {
     let title: String
     let values: [Value]
     @Binding var selected: Value?
@@ -800,7 +808,7 @@ private struct LedgerFilterMenu<Value: Identifiable & Equatable>: View {
                 option("全部", isSelected: selected == nil)
             }
 
-            ForEach(values) { value in
+            ForEach(values, id: \.self) { value in
                 Button {
                     selected = value
                 } label: {
