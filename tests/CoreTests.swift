@@ -20,6 +20,8 @@ struct CoreTests {
         try storageAndExport()
         try archiveAndDeckOrder()
         try paymentsAndFinanceOverview()
+        try lifecycleProjections()
+        try occurrenceReviewsAndTimeline()
         try importRecoveryLifecycle()
         print("Core tests passed")
     }
@@ -364,11 +366,11 @@ struct CoreTests {
 
         let backup = try LedgerStorage.encodeBackup(snapshot)
         let restored = try LedgerStorage.decodeBackup(backup)
-        try expect(restored == snapshot && restored.version == 2 && restored.subscriptions.map(\.id) == [monthly.id, yearly.id, once.id],
-                   "Version two round-trips metadata, transactions, detached references and deck order")
+        try expect(restored == snapshot && restored.version == 3 && restored.subscriptions.map(\.id) == [monthly.id, yearly.id, once.id],
+                   "Version three round-trips metadata, transactions, detached references and deck order")
         let old = Data(#"{"version":1,"subscriptions":[],"budgets":{}}"#.utf8)
         let migrated = try LedgerStorage.decodeBackup(old)
-        try expect(migrated == LedgerSnapshot() && migrated.version == 2 && migrated.payments.isEmpty,
+        try expect(migrated == LedgerSnapshot() && migrated.version == 3 && migrated.payments.isEmpty,
                    "Legacy backups normalize to the current format without inferred payments")
         let minimal = String(decoding: try LedgerStorage.encodeBackup(migrated), as: UTF8.self)
         try expect(!minimal.contains("\"payments\""), "An empty payment list remains optional in portable data")
@@ -416,6 +418,116 @@ struct CoreTests {
         try rejects { _ = try LedgerStorage.decodeBackup(Data(invalidDate.utf8)) }
     }
 
+    private static func lifecycleProjections() throws {
+        let utc = calendar("UTC")
+        let jan3 = day(2025, 1, 3, in: utc)
+        let jan10 = day(2025, 1, 10, in: utc)
+        let jan17 = day(2025, 1, 17, in: utc)
+        let jan24 = day(2025, 1, 24, in: utc)
+        var record = Subscription(name: "每周服务", amount: 10, cycle: .weekly, renewalDate: jan3,
+                                  trialEndDate: jan10, lifecycle: SubscriptionLifecycle(renewalMode: .pendingCancellation,
+                                                                                     endsOn: jan10, calendar: utc), calendar: utc)
+        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan10, jan17, jan24],
+                   "A pending cancellation is not known to stop billing after the current rights period")
+        record.lifecycle?.renewalMode = .disabled
+        let disabled = LedgerSnapshot(subscriptions: [record])
+        let events = LedgerAnalytics.scheduledEvents(disabled, from: jan3, through: jan24, calendar: utc)
+        try expect(events.map(\.kind) == [.charge, .trialEnd] && events.map(\.date) == [jan3, jan10],
+                   "Disabling repeats preserves an earlier anchor and trial reminder on a known rights end")
+        let expired = record.lifecycleState(on: jan10, calendar: utc)
+        try expect(expired.primary == .expired && expired.primaryTitle == "预计已到期" && expired.verification == .dateEstimate,
+                   "Passing a rights estimate cannot silently confirm provider termination")
+
+        record.lifecycle = SubscriptionLifecycle(renewalMode: .enabled, pausedOn: jan10, resumesOn: jan24,
+                                                 trackingPaused: true, pauseBilling: true, calendar: utc)
+        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan24],
+                   "A service pause with blocked billing filters [pause, resume) while preserving the calendar anchor")
+        let paused = record.lifecycleState(on: jan10, calendar: utc)
+        try expect(paused.phase == .paused && !paused.isActive && paused.trackingPaused && paused.nextChargeDate == jan24,
+                   "Phase, tracking preference and resumption forecast remain independent")
+        record.lifecycle?.pauseBilling = false
+        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan10, jan17, jan24],
+                   "An explicit still-billed pause does not alter expected charges")
+        record.lifecycle = SubscriptionLifecycle(renewalMode: .enabled, terminatedOn: jan17, calendar: utc)
+        try expect(record.renewalDates(from: jan3, through: jan24, calendar: utc) == [jan3, jan10] &&
+                   record.lifecycleState(on: jan17, calendar: utc).primary == .terminated,
+                   "Termination stops charges on and beyond the recorded terminal day")
+        record.lifecycle = SubscriptionLifecycle(renewalMode: .enabled, terminatedOn: jan10, calendar: utc)
+        let terminalTrial = LedgerAnalytics.scheduledEvents(LedgerSnapshot(subscriptions: [record]), from: jan3, through: jan24, calendar: utc)
+        try expect(terminalTrial.map(\.date) == [jan3] && terminalTrial.first?.kind == .charge,
+                   "An explicit termination supersedes a trial on the terminal day")
+        record.status = .paused
+        record.lifecycle = SubscriptionLifecycle(resumesOn: jan10, calendar: utc)
+        try LedgerValidation.validate(record)
+        try expect(record.renewalDates(from: jan3, through: jan17, calendar: utc) == [jan10, jan17],
+                   "Legacy paused entries can schedule resumption without inventing a pause start")
+        record.lifecycle = SubscriptionLifecycle(pausedOn: jan10, resumesOn: jan10, calendar: utc)
+        try rejects { try LedgerValidation.validate(record) }
+
+        let old = Data(#"{"version":2,"subscriptions":[],"budgets":{}}"#.utf8)
+        let restored = try LedgerStorage.decodeBackup(old)
+        try expect(restored.version == 3 && restored.billingReviews.isEmpty && restored.lifecycleEvents.isEmpty,
+                   "V2 inputs normalize to v3 without inventing reviews or events")
+    }
+
+    private static func occurrenceReviewsAndTimeline() throws {
+        let utc = calendar("UTC")
+        let due = day(2025, 2, 7, in: utc)
+        let retry = day(2025, 2, 8, in: utc)
+        let next = day(2025, 2, 14, in: utc)
+        let record = Subscription(name: "周订阅", amount: 20, currencyCode: "USD", cycle: .weekly, renewalDate: due, calendar: utc)
+        let review = LedgerBillingReview(subscriptionID: record.id, date: due, amount: 20, currencyCode: "USD", state: .failed,
+                                        retryOn: retry, note: "测试失败原因", calendar: utc)
+        let partial = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: retry, amount: 10,
+                                    currencyCode: "USD", billingDate: due, calendar: utc)
+        let refund = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: retry, amount: 10,
+                                   currencyCode: "USD", kind: .refund, billingDate: due, calendar: utc)
+        let unlinked = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: due, amount: 20,
+                                     currencyCode: "USD", calendar: utc)
+        let foreign = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: due, amount: 20,
+                                    currencyCode: "CNY", billingDate: due, calendar: utc)
+        var snapshot = LedgerSnapshot(subscriptions: [record], payments: [partial, unlinked, foreign], billingReviews: [review])
+        func summary(on day: Date) -> LedgerBillingSummary {
+            LedgerAnalytics.billingSummary(for: record, dueOn: due, in: snapshot, on: day, calendar: utc)
+        }
+        try expect(summary(on: due).state == .failed && summary(on: due).paid == 0, "Only matching dated, same-currency linked actuals settle an occurrence")
+        let issue = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: due, calendar: utc)
+        try expect(issue.primary == .paymentIssue && issue.focusKind == .retry && issue.focusDate == retry && issue.entitlement == .unknown,
+                   "A confirmed billing issue takes focus without assuming service rights")
+        try expect(summary(on: retry).state == .partiallyPaid, "A linked confirmed partial payment supersedes a stale failed review")
+        snapshot.payments.append(refund)
+        try expect(summary(on: retry).state == .refunded && summary(on: retry).refunded == 10,
+                   "Full refund compares to actual paid, not the larger quoted amount")
+        snapshot.payments.removeAll { $0.id == partial.id }
+        try expect(summary(on: retry).state == .refundRecorded && summary(on: retry).paid == 0,
+                   "A refund with no linked confirmed payment cannot assert a full refund")
+        snapshot.billingReviews[0].state = .skipped
+        try expect(LedgerAnalytics.upcoming(snapshot, on: due, calendar: utc).first?.date == next &&
+                   LedgerAnalytics.renewals(snapshot, from: due, through: next, calendar: utc).map(\.date) == [next] &&
+                   LedgerAnalytics.isOccurrenceSettled(snapshot, subscription: record, date: due, asOf: due, calendar: utc),
+                   "A skipped exact occurrence leaves future charges intact and is settled for reminders")
+
+        snapshot.appendLifecycleEvents(from: LedgerSnapshot(), on: due, reason: "原始记录")
+        let before = snapshot
+        snapshot.subscriptions[0].isArchived = true
+        snapshot.subscriptions[0].lifecycle = SubscriptionLifecycle(trackingPaused: true)
+        snapshot.appendLifecycleEvents(from: before, on: retry)
+        try expect(snapshot.lifecycleEvents.dropFirst(before.lifecycleEvents.count).map(\.kind) == [.archived, .tracking],
+                   "Presentation and tracking changes each append their own event")
+        let beforeRemoval = snapshot
+        snapshot.subscriptions.removeAll()
+        snapshot.appendLifecycleEvents(from: beforeRemoval, on: next)
+        let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(snapshot))
+        try expect(restored == snapshot && restored.lifecycleEvents.last?.kind == .removed &&
+                   restored.lifecycleEvents.contains { $0.linkedPaymentID == refund.id && $0.kind == .refund } &&
+                   restored.payments.count == 3 && restored.billingReviews.count == 1,
+                   "V3 preserves audit, exact billing linkage and detached payment/review history after deleting the subscription")
+        try rejects { _ = try LedgerStorage.encodeBackup(LedgerSnapshot(billingReviews: [review, review])) }
+        var invalidReview = review
+        invalidReview.retryOn = day(2025, 2, 6, in: utc)
+        try rejects { try LedgerValidation.validate(invalidReview) }
+    }
+
     private static func inputValidation() throws {
         let us = Locale(identifier: "en_US")
         let de = Locale(identifier: "de_DE")
@@ -456,7 +568,7 @@ struct CoreTests {
         guard var object = try JSONSerialization.jsonObject(with: backup) as? [String: Any] else {
             throw Failure(message: "Backup did not encode a JSON object")
         }
-        object["version"] = 3
+        object["version"] = 4
         let newVersion = try JSONSerialization.data(withJSONObject: object)
         try rejects { _ = try LedgerStorage.decodeBackup(newVersion) }
 
@@ -505,7 +617,7 @@ struct CoreTests {
         let storage = LedgerStorage(fileURL: file)
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(#"{"version":1,"subscriptions":[],"budgets":{"CNY":90}}"#.utf8).write(to: file, options: .atomic)
-        try expect(try storage.load() == original, "A legacy local ledger opens with a canonical version-two snapshot")
+        try expect(try storage.load() == original, "A legacy local ledger opens with a canonical current-format snapshot")
 
         guard let first = try storage.restoreBackup(imported, replacing: original) else {
             throw Failure(message: "Import did not capture the previous valid ledger")

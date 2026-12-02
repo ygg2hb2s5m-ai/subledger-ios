@@ -93,29 +93,56 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private func requests(for snapshot: LedgerSnapshot, privateReminders: Bool) -> [UNNotificationRequest] {
         let calendar = LedgerCalendar.current
         let now = Date()
+        let today = calendar.startOfDay(for: now)
         let horizon = calendar.date(byAdding: .month, value: 24, to: now) ?? now
-        var schedules: [Schedule] = []
-        for subscription in snapshot.subscriptions where subscription.status == .active {
-            guard let lead = subscription.reminderDays else { continue }
-            let dates = subscription.renewalDates(from: now, through: horizon, calendar: calendar)
-            let trial = subscription.trialEndDate
-            for date in dates {
-                let isTrial = trial.map { calendar.isDate($0, inSameDayAs: date) } ?? false
-                if let schedule = schedule(for: subscription, chargeDate: date, lead: lead, trial: isTrial, now: now, calendar: calendar) {
-                    schedules.append(schedule)
-                }
+        var schedules: [String: Schedule] = [:]
+        let subscriptions = Dictionary(uniqueKeysWithValues: snapshot.subscriptions.map { ($0.id, $0) })
+        let linkedSubscriptions = Set(snapshot.payments.lazy.filter { $0.billingDate != nil }.map(\.subscriptionID))
+
+        func settled(_ subscription: Subscription, on date: Date) -> Bool {
+            linkedSubscriptions.contains(subscription.id)
+                && LedgerAnalytics.isOccurrenceSettled(snapshot, subscription: subscription, date: date, asOf: now, calendar: calendar)
+        }
+
+        func add(_ kind: EventKind, for subscription: Subscription, on date: Date?) {
+            guard !subscription.isTrackingPaused, let date = date, date >= today, date <= horizon,
+                  let lead = subscription.reminderDays,
+                  let next = schedule(for: subscription, eventDate: date, lead: lead, kind: kind, now: now, calendar: calendar)
+            else { return }
+            if let terminated = subscription.lifecycle?.terminatedOn, date >= terminated { return }
+            if kind != .charge && kind != .trial {
+                guard subscription.status != .completed, subscription.status != .cancelled else { return }
+                if subscription.lifecycle?.entitlement == .expired,
+                   (subscription.lifecycle?.endsOn ?? .distantPast) <= today { return }
             }
-            if let trial = trial, trial <= horizon, !dates.contains(where: { calendar.isDate($0, inSameDayAs: trial) }),
-               let schedule = schedule(for: subscription, chargeDate: trial, lead: lead, trial: true, now: now, calendar: calendar) {
-                schedules.append(schedule)
+            if let existing = schedules[next.id], existing.kind.rawValue >= kind.rawValue { return }
+            schedules[next.id] = next
+        }
+
+        for event in LedgerAnalytics.scheduledEvents(snapshot, from: today, through: horizon, calendar: calendar) {
+            if event.kind == .trialEnd {
+                add(.trial, for: event.subscription, on: event.date)
+            } else if !settled(event.subscription, on: event.date) {
+                add(.charge, for: event.subscription, on: event.date)
             }
+        }
+        for subscription in snapshot.subscriptions where subscription.status != .cancelled {
+            add(.entitlementEnd, for: subscription, on: subscription.lifecycle?.endsOn)
+            add(.graceEnd, for: subscription, on: subscription.lifecycle?.graceEndsOn)
+        }
+        for review in snapshot.billingReviews where review.state == .failed || review.state == .retrying {
+            guard let subscription = subscriptions[review.subscriptionID],
+                  !settled(subscription, on: review.date)
+            else { continue }
+            add(.retry, for: subscription, on: review.retryOn)
+            add(.graceEnd, for: subscription, on: review.graceEndsOn)
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh-Hans")
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .medium
-        return schedules.sorted {
+        return schedules.values.sorted {
             if $0.reminderDate == $1.reminderDate { return $0.id < $1.id }
             return $0.reminderDate < $1.reminderDate
         }.prefix(60).map { scheduled in
@@ -124,9 +151,8 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                 content.title = "订阅提醒"
                 content.body = "打开订阅账本查看提醒详情。"
             } else {
-                content.title = scheduled.isTrial ? "试用结束提醒" : "订阅续费提醒"
-                let event = scheduled.isTrial ? "试用结束" : "预计扣费"
-                content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.chargeDate))\(event)"
+                content.title = "\(scheduled.kind.title)提醒"
+                content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.eventDate)) \(scheduled.kind.title)"
             }
             content.sound = .default
             var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: scheduled.reminderDate)
@@ -137,21 +163,35 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func schedule(
-        for subscription: Subscription, chargeDate: Date, lead: Int, trial: Bool, now: Date, calendar: Calendar
+        for subscription: Subscription, eventDate: Date, lead: Int, kind: EventKind, now: Date, calendar: Calendar
     ) -> Schedule? {
-        guard let reminderDate = Self.preferredReminderDate(for: chargeDate, lead: lead, calendar: calendar),
+        guard let reminderDate = Self.preferredReminderDate(for: eventDate, lead: lead, calendar: calendar),
               reminderDate > now else { return nil }
         let timestamp = Int(reminderDate.timeIntervalSince1970)
-        let eventDay = Int(calendar.startOfDay(for: chargeDate).timeIntervalSince1970)
+        let eventDay = Int(calendar.startOfDay(for: eventDate).timeIntervalSince1970)
         let id = "\(prefix)\(subscription.id.uuidString).\(eventDay).\(timestamp)"
-        return Schedule(id: id, name: subscription.name, chargeDate: chargeDate, reminderDate: reminderDate, isTrial: trial)
+        return Schedule(id: id, name: subscription.name, eventDate: eventDate, reminderDate: reminderDate, kind: kind)
+    }
+
+    private enum EventKind: Int {
+        case charge, entitlementEnd, trial, retry, graceEnd
+
+        var title: String {
+            switch self {
+            case .charge: return "预计扣费"
+            case .entitlementEnd: return "本期权益结束"
+            case .trial: return "试用结束"
+            case .retry: return "预计重新扣款"
+            case .graceEnd: return "宽限期结束"
+            }
+        }
     }
 
     private struct Schedule {
         let id: String
         let name: String
-        let chargeDate: Date
+        let eventDate: Date
         let reminderDate: Date
-        let isTrial: Bool
+        let kind: EventKind
     }
 }

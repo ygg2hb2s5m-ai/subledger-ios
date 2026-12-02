@@ -108,7 +108,7 @@ struct SettingsView: View {
                     .frame(minHeight: 48)
                     .onChange(of: privateReminders) { _ in store.refreshNotifications() }
             }
-            footnote("每项订阅可设置提醒天数，系统会在当地时间 09:00 发送。打开应用时会更新接下来的提醒。")
+            footnote("提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。")
         }
     }
 
@@ -212,7 +212,7 @@ struct SettingsView: View {
                     .disabled(readingBackup || preparingExport != nil)
                 }
             }
-            footnote("JSON 备份包含订阅、支付记录和预算。CSV 可在电子表格中打开。")
+            footnote("JSON 备份包含订阅、支付、账单状态、生命周期记录和预算。新版备份可在 1.6 或更新版本恢复。")
             if store.importRecovery != nil {
                 footnote("可以恢复导入前的账本。保存后续修改后，撤销选项将失效。")
             }
@@ -369,7 +369,7 @@ struct SettingsView: View {
     }
 
     private func counts(_ snapshot: LedgerSnapshot) -> String {
-        "\(snapshot.subscriptions.count) 项订阅、\(snapshot.budgets.count) 项预算和 \(snapshot.payments.count) 笔支付记录"
+        "\(snapshot.subscriptions.count) 项订阅、\(snapshot.payments.count) 笔支付、\(snapshot.billingReviews.count) 条账单状态、\(snapshot.lifecycleEvents.count) 条生命周期记录和 \(snapshot.budgets.count) 项预算"
     }
 
     private func sectionHeading(_ title: String) -> some View {
@@ -447,6 +447,7 @@ private struct BackupPreviewView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(snapshot.subscriptions.count) 项订阅 · \(snapshot.budgets.count) 项预算")
             Text("\(snapshot.payments.count) 笔支付记录")
+            Text("\(snapshot.billingReviews.count) 条账单状态 · \(snapshot.lifecycleEvents.count) 条生命周期记录")
             Text(currencies.isEmpty ? "暂无币种" : "币种 \(currencies.joined(separator: "、"))")
             Text(statuses.joined(separator: " · "))
         }

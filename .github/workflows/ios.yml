@@ -211,11 +211,11 @@ jobs:
           today = datetime.date.today()
           month_start = today.replace(day=1)
           examples = [
-              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', 4, '个人版', False),
+              ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', None, '个人版', False),
               ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, '200 GB', False),
               ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, '季度课程', False),
               ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, '专业版', False),
-              ('远岸手账', 9, 'CNY', 'other', 'monthly', 0, '标准版', True),
+              ('远岸手账', 9, 'CNY', 'other', 'monthly', None, '标准版', True),
           ]
 
           def civil_day(day):
@@ -227,7 +227,7 @@ jobs:
                   'id': f'00000000-0000-4000-8000-{index:012d}',
                   'name': name, 'amount': amount, 'currencyCode': currency,
                   'category': category, 'cycle': cycle, 'status': 'active',
-                  'renewalDate': civil_day(month_start if archived else today + datetime.timedelta(days=days)),
+                  'renewalDate': civil_day(month_start if days is None else today + datetime.timedelta(days=days)),
                   'startsOn': civil_day(today - datetime.timedelta(days=180)),
                   'planName': plan, 'paymentMethod': '示例支付方式', 'autoRenew': True,
                   'managementURL': '', 'notes': '',
@@ -235,6 +235,23 @@ jobs:
               if archived:
                   record['archived'] = True
               subscriptions.append(record)
+
+          subscriptions[0]['lifecycle'] = {
+              'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
+          }
+          subscriptions[1]['lifecycle'] = {'trackingPaused': True}
+          reviewed = subscriptions[0]
+          reviewed_day = reviewed['renewalDate']
+          billing_reviews = [{
+              'subscriptionID': reviewed['id'], 'date': reviewed_day,
+              'amount': reviewed['amount'], 'currencyCode': reviewed['currencyCode'], 'state': 'refundPending',
+          }]
+          lifecycle_events = [{
+              'id': '00000000-0000-4000-8000-000000000201',
+              'subscriptionID': reviewed['id'], 'subscriptionName': reviewed['name'],
+              'kind': 'reviewed', 'recordedAt': f'{today}T00:00:00Z',
+              'effectiveOn': reviewed_day, 'after': 'refundPending', 'source': 'user',
+          }]
 
           last_month = month_start - datetime.timedelta(days=1)
           two_months_ago = last_month.replace(day=1) - datetime.timedelta(days=1)
@@ -249,9 +266,11 @@ jobs:
                   'date': civil_day(date), 'amount': amount, 'currencyCode': subscription['currencyCode'],
                   'kind': kind, 'paymentMethod': subscription['paymentMethod'],
               })
+          payments[0]['billingDate'] = reviewed_day
           # Each hosted runner installs into a fresh container. Never overwrite a ledger.
           with ledger.open('x', encoding='utf-8') as fixture:
-              json.dump({'version': 2, 'subscriptions': subscriptions, 'payments': payments,
+              json.dump({'version': 3, 'subscriptions': subscriptions, 'payments': payments,
+                         'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
                          'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
 
           def capture(filename, *launch_arguments, launch_budget):
@@ -277,6 +296,7 @@ jobs:
 
           capture(f'{family}.png', launch_budget=300)
           capture(f'{family}-cards.png', '--cards-smoke', launch_budget=120)
+          capture(f'{family}-lifecycle.png', '--lifecycle-smoke', launch_budget=120)
           PYTHON
 
       - name: Upload simulator screenshots

@@ -6,8 +6,10 @@ struct BillingCalendarView: View {
     let snapshot: LedgerSnapshot
     let onEdit: (Subscription) -> Void
     let onAdd: (Date) -> Void
+    var onReview: ((Subscription, Date) -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedDate = Date()
     @State private var today = Date()
     @State private var selectedCurrency: String?
@@ -26,6 +28,9 @@ struct BillingCalendarView: View {
         .onAppear { today = Date() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { today = Date() }
         }
         .sheet(isPresented: $isChoosingDate) {
             dateJumpSheet(calendar: LedgerCalendar.current)
@@ -467,8 +472,53 @@ struct BillingCalendarView: View {
         }
     }
 
-    private func eventButton(_ event: LedgerCalendarEvent) -> some View {
+    @ViewBuilder private func eventButton(_ event: LedgerCalendarEvent) -> some View {
+        if event.kind == .charge, let onReview = onReview {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 0) {
+                    editEventButton(event)
+                    reviewButton(event, action: onReview)
+                }
+            } else {
+                HStack(spacing: 4) {
+                    editEventButton(event)
+                    reviewButton(event, action: onReview)
+                }
+            }
+        } else {
+            editEventButton(event)
+        }
+    }
+
+    private func reviewButton(_ event: LedgerCalendarEvent, action: @escaping (Subscription, Date) -> Void) -> some View {
         Button {
+            action(event.subscription, event.date)
+        } label: {
+            Group {
+                if sizeCategory.isAccessibilityCategory {
+                    Label("核对账单", systemImage: "doc.text")
+                } else {
+                    Text("核对")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.accent)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(Text("核对\(event.subscription.name)账单，\(dayTitle(event.date, calendar: LedgerCalendar.current))"))
+        .accessibilityHint(Text("查看并记录这笔账单的支付结果"))
+    }
+
+    private func editEventButton(_ event: LedgerCalendarEvent) -> some View {
+        let status = LedgerAnalytics.lifecycleState(for: event.subscription, in: snapshot, on: today)
+        let presentation = SubscriptionPresentation(state: status, today: today)
+        let billing = event.kind == .charge
+            ? LedgerAnalytics.billingSummary(for: event.subscription, dueOn: event.date, in: snapshot, on: today)
+            : nil
+
+        return Button {
             onEdit(event.subscription)
         } label: {
             HStack(alignment: .center, spacing: 12) {
@@ -484,10 +534,27 @@ struct BillingCalendarView: View {
                             .foregroundColor(LedgerPalette.muted)
                     }
 
-                    if event.kind == .charge {
+                    if let billing = billing {
                         Text(LedgerFormatting.amount(event.subscription.amount, currencyCode: event.subscription.currencyCode))
                             .font(.subheadline.weight(.semibold).monospacedDigit())
                             .foregroundColor(LedgerPalette.accent)
+
+                        Text("这笔账单 · \(billing.state.title)")
+                            .font(.caption)
+                            .foregroundColor(LedgerPalette.muted)
+
+                        if billing.currencyCode != event.subscription.currencyCode || billing.quotedAmount != event.subscription.amount {
+                            let recorded = LedgerFormatting.amount(billing.quotedAmount, currencyCode: billing.currencyCode)
+                            Text("已记录金额 · \(billing.currencyCode) \(recorded)")
+                                .font(.caption)
+                                .foregroundColor(LedgerPalette.muted)
+                        }
+                    }
+
+                    if presentation.needsAttention {
+                        Label("当前 · \(presentation.status)", systemImage: presentation.symbol)
+                            .font(.caption)
+                            .foregroundColor(presentation.attentionColor)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)

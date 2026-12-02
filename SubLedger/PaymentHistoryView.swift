@@ -118,6 +118,14 @@ private struct PaymentHistoryRow: View {
             Text(payment.date, style: .date)
                 .font(.subheadline)
                 .foregroundColor(.secondary)
+            if let billingDate = payment.billingDate {
+                HStack(spacing: 5) {
+                    Text("关联账单")
+                    Text(billingDate, style: .date)
+                }
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            }
             if let method = payment.paymentMethod {
                 Text(method)
                     .font(.subheadline)
@@ -142,6 +150,7 @@ private struct PaymentEntryView: View {
     @State private var suggestedSubscriptionID: UUID?
     @State private var kind: LedgerPayment.Kind
     @State private var date: Date
+    @State private var billingDate: Date?
     @State private var amount: String
     @State private var currencyCode: String
     @State private var method: String
@@ -165,6 +174,7 @@ private struct PaymentEntryView: View {
         _suggestedSubscriptionID = State(initialValue: selected?.id)
         _kind = State(initialValue: payment?.kind ?? .paid)
         _date = State(initialValue: payment?.date ?? Date())
+        _billingDate = State(initialValue: payment?.billingDate)
         _amount = State(initialValue: payment.map { LedgerAmountInput.format($0.amount) } ?? "")
         _currencyCode = State(initialValue: payment?.currencyCode ?? selected?.currencyCode ?? defaultCurrency)
         _method = State(initialValue: payment == nil ? selected?.paymentMethod ?? "" : payment?.paymentMethod ?? "")
@@ -195,6 +205,10 @@ private struct PaymentEntryView: View {
             Section(header: Text("支付方式"), footer: Text("例如 Apple 账户或工作用卡。")) {
                 TextField("支付方式简称（选填）", text: $method)
                     .accessibilityLabel(Text("支付方式简称"))
+            }
+
+            Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
+                LifecycleDateField("计划扣费日期", date: $billingDate, defaultDate: date)
             }
 
             if payment != nil {
@@ -292,7 +306,7 @@ private struct PaymentEntryView: View {
         let entry = LedgerPayment(
             id: payment?.id ?? UUID(), subscriptionID: id, subscriptionName: name,
             date: date, amount: amount, currencyCode: currencyCode, kind: kind,
-            paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod
+            paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod, billingDate: billingDate
         )
 
         do {

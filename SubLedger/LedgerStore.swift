@@ -44,6 +44,10 @@ final class LedgerStore: ObservableObject {
     }
 
     func save(_ subscription: Subscription) throws {
+        try saveLifecycle(subscription, nil)
+    }
+
+    func saveLifecycle(_ subscription: Subscription, _ reason: String?) throws {
         let previous = snapshot.subscriptions.first { $0.id == subscription.id }
         var updated = snapshot
         if let index = updated.subscriptions.firstIndex(where: { $0.id == subscription.id }) {
@@ -53,9 +57,9 @@ final class LedgerStore: ObservableObject {
         } else {
             updated.subscriptions.append(subscription)
         }
-        try apply(updated)
-        if subscription.status == .active, subscription.reminderDays != nil,
-           previous?.status != .active || previous?.reminderDays != subscription.reminderDays {
+        if updated != snapshot { try apply(updated, reason: reason) }
+        if subscription.status != .cancelled, subscription.reminderDays != nil, !subscription.isTrackingPaused,
+           previous?.reminderDays != subscription.reminderDays || previous?.isTrackingPaused == true {
             requestNotificationAccess()
         }
     }
@@ -92,7 +96,25 @@ final class LedgerStore: ObservableObject {
         } else {
             updated.payments.append(payment)
         }
-        if updated != snapshot { try apply(updated, updateReminders: false) }
+        if updated != snapshot { try apply(updated) }
+    }
+
+    func saveBillingReview(_ review: LedgerBillingReview) throws {
+        var updated = snapshot
+        if let index = updated.billingReviews.firstIndex(where: {
+            $0.subscriptionID == review.subscriptionID && $0.date == review.date
+        }) {
+            updated.billingReviews[index] = review
+        } else {
+            updated.billingReviews.append(review)
+        }
+        if updated != snapshot { try apply(updated) }
+    }
+
+    func deleteBillingReview(_ review: LedgerBillingReview) throws {
+        var updated = snapshot
+        updated.billingReviews.removeAll { $0.subscriptionID == review.subscriptionID && $0.date == review.date }
+        if updated != snapshot { try apply(updated) }
     }
 
     func deletePayment(_ id: UUID) throws {
@@ -101,7 +123,7 @@ final class LedgerStore: ObservableObject {
             throw StoreError.paymentMissing
         }
         updated.payments.remove(at: index)
-        try apply(updated, updateReminders: false)
+        try apply(updated)
     }
 
     func setBudget(_ amount: Decimal?, currencyCode: String) throws {
@@ -159,10 +181,12 @@ final class LedgerStore: ObservableObject {
         }
     }
 
-    private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true) throws {
+    private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true, reason: String? = nil) throws {
         guard loadError == nil else { throw StoreError.unreadable }
-        try storage.save(updated, discardingRecovery: importRecovery?.id)
-        snapshot = updated
+        var committed = updated
+        committed.appendLifecycleEvents(from: snapshot, reason: reason)
+        try storage.save(committed, discardingRecovery: importRecovery?.id)
+        snapshot = committed
         importRecovery = nil
         if updateReminders { refreshNotifications() }
     }

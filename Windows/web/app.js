@@ -6,6 +6,20 @@ const categories = {
 };
 const cycles = { weekly: "每周", biweekly: "每两周", monthly: "每月", quarterly: "每季度", semiannual: "每半年", yearly: "每年", once: "仅一次" };
 const statuses = { active: "订阅中", paused: "已暂停", cancelled: "已取消", completed: "已完成" };
+const renewalModes = { unknown: "未确认", enabled: "开启", disabled: "关闭", manual: "手动续费", pendingCancellation: "待关闭", notApplicable: "不适用" };
+const entitlements = { unknown: "未知", valid: "有效", grace: "宽限期有效", limited: "部分受限", suspended: "暂停使用", expired: "已失效" };
+const verifications = { unknown: "未确认", userConfirmed: "用户确认", dateEstimate: "日期推算" };
+const billingStates = {
+  pending: "待确认", failed: "扣款失败", retrying: "重新扣款中", skipped: "已跳过", voided: "已作废",
+  refundPending: "退款处理中", disputed: "存在争议",
+};
+const apparentBills = {
+  ...billingStates, notDue: "尚未到期", unconfirmed: "待确认", paid: "已支付",
+  partiallyPaid: "部分支付", partiallyRefunded: "部分退款", refunded: "已退款", refundRecorded: "已记录退款",
+};
+const exceptionBills = new Set(["failed", "retrying", "refundPending", "disputed"]);
+const eventKinds = { created: "建立订阅", edited: "更新订阅", reviewed: "更新账单跟进", paid: "记录付款", refund: "记录退款", tracking: "调整追踪", archived: "调整归档", removed: "移除记录" };
+const lifeDates = { endsOn: "权益结束", trialStartsOn: "试用开始", pausedOn: "服务暂停", resumesOn: "服务恢复", terminatedOn: "确认终止", graceEndsOn: "宽限期结束" };
 const servicePresets = {
   "腾讯视频": "entertainment",
   "哔哩哔哩大会员": "entertainment",
@@ -63,11 +77,43 @@ function anchoredDay(anchor, offset) {
   return serialDay({ ...target, day: Math.min(anchor.day, end.day) });
 }
 
-function nextCharge(record, from) {
-  if (record.status !== "active") return null;
+function dayOf(date) { return date ? serialDay(date) : null; }
+function billKey(id, date) { return `${(id || "").toLowerCase()}:${date}`; }
+
+function renewalMode(record) {
+  if (record.cycle === "once") return "notApplicable";
+  return record.lifecycle?.renewalMode || (record.autoRenew == null ? "unknown" : record.autoRenew ? "enabled" : "disabled");
+}
+
+function repeats(record) {
+  return !["disabled", "manual", "notApplicable"].includes(renewalMode(record));
+}
+
+function billingCutoff(record) {
+  const life = record.lifecycle || {};
+  const terminated = dayOf(life.terminatedOn) ?? Infinity;
+  const ending = dayOf(life.endsOn);
+  if (life.entitlement === "expired" && ending === null) return firstSupportedDay;
+  if (ending === null || (repeats(record) && life.entitlement !== "expired")) return terminated;
+  return Math.min(terminated, ending);
+}
+
+function billingIsPaused(record, date) {
+  const life = record.lifecycle || {};
+  const start = dayOf(life.pausedOn) ?? (record.status === "paused" ? -Infinity : null);
+  const end = dayOf(life.resumesOn);
+  return start !== null && start <= date && (end === null || date < end);
+}
+
+function canSchedule(record, date) {
+  return (record.status === "active" || (record.status === "paused" && (record.lifecycle?.pausedOn || record.lifecycle?.resumesOn || record.lifecycle?.pauseBilling === false)))
+    && date < billingCutoff(record);
+}
+
+function baseCharge(record, from) {
   const anchor = serialDay(record.renewalDate);
   if (record.cycle === "once" || from <= anchor) return anchor;
-  if (record.autoRenew === false) return null;
+  if (!repeats(record)) return null;
   const dayInterval = intervalDays[record.cycle];
   if (dayInterval) {
     const date = anchor + Math.ceil((from - anchor) / dayInterval) * dayInterval;
@@ -82,21 +128,39 @@ function nextCharge(record, from) {
   return result <= lastSupportedDay ? result : null;
 }
 
-function* scheduledCharges(subscriptions, from, through) {
+function nextCharge(record, from, reviews) {
+  if (!canSchedule(record, from)) return null;
+  let date = baseCharge(record, from);
+  while (date !== null && canSchedule(record, date)) {
+    if (record.lifecycle?.pauseBilling !== false && billingIsPaused(record, date)) {
+      const resumes = dayOf(record.lifecycle.resumesOn);
+      if (resumes === null || !repeats(record)) return null;
+      date = baseCharge(record, resumes);
+      continue;
+    }
+    const review = reviews?.get(billKey(record.id, date));
+    if (review?.state !== "skipped" && review?.state !== "voided") return date;
+    if (!repeats(record)) return null;
+    date = baseCharge(record, date + 1);
+  }
+  return null;
+}
+
+function* scheduledCharges(subscriptions, from, through, reviews) {
   for (const record of subscriptions) {
-    let date = nextCharge(record, from);
+    let date = nextCharge(record, from, reviews);
     if (date === null || date < from) continue;
     while (date !== null && date <= through) {
       yield { record, date };
-      date = record.cycle === "once" ? null : nextCharge(record, date + 1);
+      date = record.cycle === "once" ? null : nextCharge(record, date + 1, reviews);
     }
   }
 }
 
-function forecast(subscriptions, from, through) {
+function forecast(subscriptions, from, through, reviews) {
   const totals = new Map();
   let count = 0;
-  for (const { record } of scheduledCharges(subscriptions, from, through)) {
+  for (const { record } of scheduledCharges(subscriptions, from, through, reviews)) {
     increment(totals, record.currencyCode, units(record.amount));
     count++;
   }
@@ -110,9 +174,9 @@ function monthBounds(date) {
   return { first, last };
 }
 
-function monthForecast(subscriptions, today) {
+function monthForecast(subscriptions, today, reviews) {
   const { first, last } = monthBounds(today);
-  return forecast(subscriptions, first, last);
+  return forecast(subscriptions, first, last, reviews);
 }
 
 function monthActuals(payments, date) {
@@ -128,10 +192,10 @@ function monthActuals(payments, date) {
   return totals;
 }
 
-function categorySpending(subscriptions, today) {
+function categorySpending(subscriptions, today, reviews) {
   const { first, last } = monthBounds(today);
   const totals = new Map();
-  for (const { record } of scheduledCharges(subscriptions, first, last)) {
+  for (const { record } of scheduledCharges(subscriptions, first, last, reviews)) {
     if (!totals.has(record.currencyCode)) totals.set(record.currencyCode, new Map());
     const amounts = totals.get(record.currencyCode);
     amounts.set(record.category, (amounts.get(record.category) || 0n) + units(record.amount));
@@ -139,20 +203,27 @@ function categorySpending(subscriptions, today) {
   return totals;
 }
 
-function calendarMonth(subscriptions, selectedDay, kind = "") {
+function calendarMonth(subscriptions, selectedDay, kind = "", reviews) {
   const { first, last } = monthBounds(selectedDay);
   const days = new Map();
   const totals = new Map();
 
   function add(date, kind, record) {
-    if (!days.has(date)) days.set(date, { charges: [], trials: [] });
+    if (!days.has(date)) days.set(date, { charges: [], trials: [], reviews: [] });
     days.get(date)[kind].push(record);
   }
 
   if (kind !== "trials") {
-    for (const { record, date } of scheduledCharges(subscriptions, first, last)) {
+    for (const { record, date } of scheduledCharges(subscriptions, first, last, reviews)) {
       add(date, "charges", record);
       increment(totals, record.currencyCode, units(record.amount));
+    }
+    const requested = new Map(subscriptions.map(record => [record.id.toLowerCase(), record]));
+    for (const review of reviews?.values() || []) {
+      const record = requested.get(review.subscriptionID.toLowerCase());
+      const date = dayOf(review.date);
+      if (!record || date < first || date > last || days.get(date)?.charges.includes(record)) continue;
+      add(date, "reviews", record);
     }
   }
   if (kind !== "charges") {
@@ -164,9 +235,9 @@ function calendarMonth(subscriptions, selectedDay, kind = "") {
 function trialsBetween(subscriptions, from, through) {
   const trials = [];
   for (const record of subscriptions) {
-    if (record.status !== "active" || !record.trialEndDate) continue;
+    if (!record.trialEndDate) continue;
     const date = serialDay(record.trialEndDate);
-    if (date >= from && date <= through) trials.push({ record, date });
+    if (canSchedule(record, date) && !billingIsPaused(record, date) && date >= from && date <= through) trials.push({ record, date });
   }
   return trials;
 }
@@ -175,10 +246,10 @@ function weekday(date) {
   return (new Date(date * dayMilliseconds).getUTCDay() + 6) % 7;
 }
 
-function annualized(subscriptions) {
+function annualized(subscriptions, now = todaySerial()) {
   const totals = new Map();
   for (const record of subscriptions) {
-    if (record.status === "active" && record.cycle !== "once" && record.autoRenew !== false) {
+    if (repeats(record) && canSchedule(record, now) && !(record.lifecycle?.pauseBilling !== false && billingIsPaused(record, now))) {
       increment(totals, record.currencyCode, units(record.amount) * chargesPerYear[record.cycle]);
     }
   }
@@ -269,16 +340,96 @@ function acceptsTuck(distance, velocity) {
 }
 
 function subscriptionPhase(record, today) {
-  if (record.status !== "active") return statuses[record.status];
-  if (record.startsOn && serialDay(record.startsOn) > today) return "待生效";
-  if (record.trialEndDate && serialDay(record.trialEndDate) >= today) return "免费试用";
-  if (record.autoRenew === false && record.cycle !== "once") return "已关闭自动续费";
-  return statuses[record.status];
+  const life = record.lifecycle || {};
+  const start = dayOf(record.startsOn);
+  const trialStart = dayOf(life.trialStartsOn) ?? start;
+  const trialEnd = dayOf(record.trialEndDate);
+  const trial = trialEnd !== null && today <= trialEnd && (trialStart === null || today >= trialStart);
+  if (life.terminatedOn && dayOf(life.terminatedOn) <= today) return "已终止";
+  if (record.status === "cancelled") return "已取消";
+  if (record.status === "completed") return "已完成";
+  if (start !== null && start > today && !trial) return "待生效";
+  if (life.entitlement === "expired" || (life.endsOn && today >= dayOf(life.endsOn) && !repeats(record))) return "已到期";
+  if (billingIsPaused(record, today)) return "已暂停";
+  return trial ? "免费试用" : "订阅中";
+}
+
+function billingSnapshot(record, date, today, review, payments = []) {
+  const currency = review?.currencyCode || record.currencyCode;
+  const amount = review?.amount ?? record.amount;
+  let paid = 0n;
+  let refunded = 0n;
+  let received = false;
+  for (const payment of payments) {
+    if (payment.currencyCode !== currency || dayOf(payment.date) > today) continue;
+    if (payment.kind === "refund") refunded += units(payment.amount);
+    else {
+      received = true;
+      paid += units(payment.amount);
+    }
+  }
+  let state = review?.state;
+  if (!["skipped", "voided", "refundPending", "disputed"].includes(state)) {
+    if (refunded > 0n && paid > 0n) state = refunded >= paid ? "refunded" : "partiallyRefunded";
+    else if (refunded > 0n) state = "refundRecorded";
+    else if (received && paid > 0n && paid < units(amount)) state = "partiallyPaid";
+    else if (received && paid >= units(amount)) state = "paid";
+    else if (!["failed", "retrying"].includes(state)) state = date > today ? "notDue" : "unconfirmed";
+  }
+  return { date, review, currency, amount, state, paid, refunded, label: apparentBills[state] };
+}
+
+function resolveLifecycle(record, today, bill, next) {
+  const phase = subscriptionPhase(record, today);
+  const life = record.lifecycle || {};
+  const mode = renewalMode(record);
+  const end = dayOf(life.endsOn);
+  const terminated = dayOf(life.terminatedOn);
+  const grace = dayOf(bill?.review?.graceEndsOn || life.graceEndsOn);
+  const trial = dayOf(record.trialEndDate);
+  let entitlement = life.entitlement || "unknown";
+  let verification = life.verification || "unknown";
+  if (entitlement === "grace" && grace !== null && grace < today) {
+    entitlement = "unknown";
+    verification = "unknown";
+  } else if (entitlement === "unknown" && (phase === "免费试用" || (phase === "订阅中" && end !== null && end > today))) {
+    entitlement = "valid";
+    verification = "dateEstimate";
+  }
+  if (phase === "已到期" && entitlement !== "expired") {
+    entitlement = "expired";
+    verification = "dateEstimate";
+  } else if (end !== null && end <= today && entitlement === "valid" && phase === "订阅中") {
+    entitlement = "unknown";
+    verification = "unknown";
+  }
+  const window = record.reminderDays ?? 3;
+  const near = date => date !== null && date >= today && date - today <= window;
+  const result = (primary, focus, focusLabel, tone = "normal") => ({ phase, primary, focus, focusLabel, tone, entitlement, verification, mode });
+  if (phase === "已终止") return result(phase, terminated, "终止日期", "past");
+  if (phase === "已取消" || phase === "已完成") return result(phase, phase === "已取消" ? end : null, "权益结束", "past");
+  if (phase === "已到期") return result(verification === "userConfirmed" ? phase : "预计已到期", end, "权益结束", "past");
+  if (phase === "待生效") return result(phase, dayOf(record.startsOn), "预计生效");
+  if (exceptionBills.has(bill?.state)) {
+    const retry = dayOf(bill.review?.retryOn);
+    return result(bill.label, retry ?? bill.date, retry === null ? "账单日" : "预计重试", "attention");
+  }
+  if (entitlement === "grace" && near(grace)) return result("宽限期即将结束", grace, "宽限期结束", "notice");
+  if (phase === "免费试用" && near(trial)) return result("试用即将结束", trial, "试用至", "notice");
+  if (bill?.state === "unconfirmed" && (bill.date < today || bill.review)) return result(record.cycle === "once" ? "扣费待确认" : "续费待确认", bill.date, "账单日", "notice");
+  if (next === today) return result(record.cycle === "once" ? "今日扣费" : "今日续费", next, "预计扣费", "notice");
+  if (near(terminated ?? end)) return result("权益即将到期", terminated ?? end, terminated === null ? "权益结束" : "终止日期", "notice");
+  if (near(next)) return result(record.cycle === "once" ? "即将扣费" : "即将续费", next, "预计扣费", "notice");
+  if (phase === "已暂停") return result(phase, dayOf(life.resumesOn), "预计恢复", "past");
+  if (phase === "免费试用") return result(phase, trial, "试用至");
+  if (!repeats(record) && record.cycle !== "once") return result(mode === "disabled" ? "已关闭自动续费" : renewalModes[mode], end, "权益结束");
+  return result(phase, next ?? end, next === null ? "权益结束" : "预计扣费");
 }
 
 if (typeof module !== "undefined") {
   module.exports = { serialDay, dateParts, dateString, parseDate, nextCharge, forecast, monthForecast, monthActuals, categorySpending, calendarMonth,
-    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate, moveDeckCard, acceptsTuck, subscriptionPhase };
+    trialsBetween, annualized, units, money, usableURL, readAmount, searchTerms, matchesSearch, findDuplicate, moveDeckCard, acceptsTuck,
+    subscriptionPhase, billingSnapshot, resolveLifecycle, billKey, renewalMode };
 }
 
 if (typeof document !== "undefined") startApp();
@@ -290,6 +441,8 @@ function startApp() {
   const subscriptionDialog = find("subscription-dialog");
   const paymentForm = find("payment-form");
   const paymentDialog = find("payment-dialog");
+  const billingForm = find("billing-form");
+  const billingDialog = find("billing-dialog");
   const preset = find("subscription-preset");
   const budgetForm = find("budget-form");
   const budgetDialog = find("budget-dialog");
@@ -314,7 +467,7 @@ function startApp() {
   const nameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" }) : null;
   const views = ["dashboard", "deck", "subscriptions", "calendar", "payments", "settings"];
-  const empty = { subscriptions: [], budgets: {}, payments: [] };
+  const empty = { subscriptions: [], budgets: {}, payments: [], billingReviews: [], lifecycleEvents: [] };
   let snapshot = empty;
   let etag = null;
   let storage = "loading";
@@ -329,6 +482,11 @@ function startApp() {
   let editingPayment = null;
   let paymentBaseline = "";
   let paymentScope = null;
+  let editingBill = null;
+  let billingBaseline = "";
+  let reviewIndex = new Map();
+  let linkedPayments = new Map();
+  let reviewsBySubscription = new Map();
   let homeView = "dashboard";
   let userNavigated = false;
   let pendingBackup = null;
@@ -408,10 +566,12 @@ function startApp() {
       find(id).disabled = busy || storage === "loading" || storage === "closed";
     }
     find("download-original").hidden = storage !== "unreadable";
-    for (const form of [subscriptionForm, budgetForm, paymentForm]) {
+    for (const form of [subscriptionForm, budgetForm, paymentForm, billingForm]) {
       for (const control of form.querySelectorAll("button, input, select, textarea")) control.disabled = busy;
     }
     for (const button of find("payment-list").querySelectorAll("button")) button.disabled = busy || storage !== "ready";
+    for (const button of all(".billing-review-button")) button.disabled = busy || storage !== "ready";
+    if (editingBill) find("billing-record-payment").disabled = busy || !paymentSubscriptions().has(editingBill.record.id.toLowerCase());
     find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
     find("home-preference").disabled = busy || storage === "loading" || storage === "disconnected" || storage === "closed";
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
@@ -456,10 +616,11 @@ function startApp() {
   async function acceptLedger(response, beforeRender) {
     const data = await response.json();
     const revision = response.headers.get("ETag");
-    if (!Array.isArray(data.subscriptions) || !data.budgets || (data.payments != null && !Array.isArray(data.payments)) || !revision) {
+    const collections = [data.payments, data.billingReviews, data.lifecycleEvents];
+    if (!Array.isArray(data.subscriptions) || !data.budgets || collections.some(value => value != null && !Array.isArray(value)) || !revision) {
       throw new Error("本机服务返回了无效的账本数据。");
     }
-    snapshot = { ...data, payments: data.payments ?? [] };
+    snapshot = { ...empty, ...data, payments: data.payments ?? [], billingReviews: data.billingReviews ?? [], lifecycleEvents: data.lifecycleEvents ?? [] };
     etag = revision;
     undoAvailable = response.headers.get("X-Backup-Undo-Available") === "true";
     storage = "ready";
@@ -650,22 +811,23 @@ function startApp() {
     const logo = node("span", "deck-card-logo", deckInitials(record.name));
     logo.setAttribute("aria-hidden", "true");
     const amount = money(units(record.amount), record.currencyCode);
-    const date = nextCharge(record, today);
-    const phase = subscriptionPhase(record, today);
-    const lifecycleDate = phase === "待生效" ? record.startsOn : phase === "免费试用" ? record.trialEndDate : null;
-    const lifecyclePrefix = phase === "待生效" ? "生效日" : "试用至";
-    const timing = lifecycleDate ? `${lifecyclePrefix} ${calendarDateLabel(serialDay(lifecycleDate))}`
-      : date === null ? phase : dueText(date, record.cycle === "once" ? "扣费" : "续费");
-    const datePart = date === null ? null : dateParts(date);
-    const peek = lifecycleDate ? `${lifecyclePrefix}${lifecycleDate.month}月${lifecycleDate.day}日`
-      : datePart ? date === today ? "今天" : `${datePart.month}月${datePart.day}日` : phase;
+    const date = nextCharge(record, today, reviewIndex);
+    const lifecycle = resolveLifecycle(record, today, relevantBill(record), date);
+    const label = lifecycle.primary;
+    card.dataset.lifecycleTone = lifecycle.tone;
+    const focus = lifecycle.focus;
+    const datePart = focus === null ? null : dateParts(focus);
+    const timing = focus === null ? label : `${lifecycle.focusLabel} ${calendarDateLabel(focus)}`;
+    const peek = datePart ? `${focus === today ? "今天" : `${datePart.month}月${datePart.day}日`}` : label;
+    const secondary = lifecycle.tone === "normal" && label === "订阅中" ? peek
+      : datePart ? `${label} · ${peek}` : label;
     const identity = node("span", "deck-card-identity");
     identity.append(node("span", "deck-card-name", record.name),
-      node("span", "deck-card-meta", [record.planName, cycles[record.cycle], phase].filter(Boolean).join(" · ")),
-      node("span", "deck-card-peek-meta", `${cycles[record.cycle]} · ${peek}`));
+      node("span", "deck-card-meta", [record.planName, cycles[record.cycle], label].filter(Boolean).join(" · ")),
+      node("span", "deck-card-peek-meta", `${cycles[record.cycle]} · ${secondary}`));
     const billing = node("span", "deck-card-billing");
     billing.append(node("span", "deck-card-price", amount), node("span", "deck-card-date", timing), node("span", "deck-card-peek-price", amount));
-    face.setAttribute("aria-label", `${record.name}，${amount} ${record.currencyCode}，${cycles[record.cycle]}，${phase}${timing === phase ? "" : `，${timing}`}`);
+    face.setAttribute("aria-label", `${record.name}，${amount} ${record.currencyCode}，${cycles[record.cycle]}，${label}${timing === label ? "" : `，${timing}`}`);
     face.replaceChildren(logo, identity, billing);
   }
 
@@ -673,6 +835,89 @@ function startApp() {
     const field = node("div", "deck-detail-field");
     field.append(node("dt", "muted", label), node("dd", "", value));
     return field;
+  }
+
+  function indexBills() {
+    reviewIndex = new Map();
+    reviewsBySubscription = new Map();
+    linkedPayments = new Map();
+    for (const review of snapshot.billingReviews) {
+      const id = review.subscriptionID.toLowerCase();
+      reviewIndex.set(billKey(id, dayOf(review.date)), review);
+      if (!reviewsBySubscription.has(id)) reviewsBySubscription.set(id, []);
+      reviewsBySubscription.get(id).push(review);
+    }
+    for (const payment of snapshot.payments) {
+      if (!payment.billingDate) continue;
+      const key = billKey(payment.subscriptionID, dayOf(payment.billingDate));
+      if (!linkedPayments.has(key)) linkedPayments.set(key, []);
+      linkedPayments.get(key).push(payment);
+    }
+  }
+
+  function billAt(record, date) {
+    const key = billKey(record.id, date);
+    return billingSnapshot(record, date, today, reviewIndex.get(key), linkedPayments.get(key));
+  }
+
+  function relevantBills(record) {
+    const dates = new Set((reviewsBySubscription.get(record.id.toLowerCase()) || []).map(review => dayOf(review.date)));
+    for (const { date } of scheduledCharges([record], Math.max(firstSupportedDay, today - 30), today, reviewIndex)) dates.add(date);
+    const next = nextCharge(record, today, reviewIndex);
+    if (next !== null) dates.add(next);
+    return [...dates].map(date => billAt(record, date)).sort((left, right) => right.date - left.date);
+  }
+
+  function needsAttention(bill) {
+    return exceptionBills.has(bill.state) || (bill.date <= today && ["unconfirmed", "partiallyPaid", "refundRecorded"].includes(bill.state));
+  }
+
+  function relevantBill(record) {
+    const bills = relevantBills(record);
+    const past = bills.filter(bill => bill.date <= today && !["skipped", "voided"].includes(bill.state));
+    return past.find(bill => exceptionBills.has(bill.state)) || past[0] || bills.find(bill => bill.date === nextCharge(record, today, reviewIndex));
+  }
+
+  function billingRow(record, date) {
+    const bill = billAt(record, date);
+    const wrapper = node("div", "billing-row");
+    wrapper.append(recordRow(record, `${calendarDateLabel(date)} · ${bill.label}`, { showAmount: false }));
+    const button = node("button", "text-button billing-review-button", "跟进");
+    button.type = "button";
+    button.disabled = busy || storage !== "ready";
+    button.dataset.billingDate = dateString(date);
+    button.dataset.subscriptionId = record.id;
+    button.setAttribute("aria-label", `跟进 ${record.name} ${calendarDateLabel(date)}账单`);
+    button.addEventListener("click", () => openBilling(record, date));
+    const actions = node("div", "billing-row-actions");
+    actions.append(node("span", "metric-amount", money(units(bill.amount), bill.currency)), button);
+    wrapper.append(actions);
+    return wrapper;
+  }
+
+  function showTimeline(record) {
+    const details = node("details", "deck-timeline");
+    details.id = "deck-lifecycle-timeline";
+    details.append(node("summary", "", "生命周期记录"));
+    const events = snapshot.lifecycleEvents.filter(event => event.subscriptionID.toLowerCase() === record.id.toLowerCase())
+      .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
+    if (!events.length) details.append(node("p", "muted", "暂无已记录的变化。"));
+    else {
+      const list = node("ol", "lifecycle-events");
+      for (const event of events) {
+        const entry = node("li");
+        const recorded = new Date(event.recordedAt);
+        const lines = [recorded.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" }), event.source === "imported" ? "导入" : "用户记录"];
+        if (event.effectiveOn) lines.push(`生效日 ${dateString(dayOf(event.effectiveOn))}`);
+        entry.append(node("strong", "", eventKinds[event.kind]), node("span", "muted", lines.join(" · ")));
+        if (event.before) entry.append(node("p", "muted", `原记录 ${event.before}`));
+        if (event.after) entry.append(node("p", "muted", `变更后 ${event.after}`));
+        if (event.note) entry.append(node("p", "", event.note));
+        list.append(entry);
+      }
+      details.append(list);
+    }
+    return details;
   }
 
   function deckAction(id, label, action, style = "secondary", orderBlocked = false) {
@@ -693,9 +938,12 @@ function startApp() {
     }
     deckDetail.hidden = false;
     const fields = node("dl", "deck-detail-layout");
-    const date = nextCharge(record, today);
-    const phase = subscriptionPhase(record, today);
-    const month = monthForecast([record], today).totals.get(record.currencyCode) || 0n;
+    const date = nextCharge(record, today, reviewIndex);
+    const bill = relevantBill(record);
+    const lifecycle = resolveLifecycle(record, today, bill, date);
+    const phase = lifecycle.phase;
+    const life = record.lifecycle || {};
+    const month = monthForecast([record], today, reviewIndex).totals.get(record.currencyCode) || 0n;
     fields.append(deckField("扣费金额", `${money(units(record.amount), record.currencyCode)} · ${cycles[record.cycle]}`),
       deckField("状态", statuses[record.status]), deckField("本月预计扣费", money(month, record.currencyCode)),
       deckField("下次预计扣费", date === null ? "无安排" : `${calendarDateLabel(date)}${date < today ? " · 已逾期" : ""}`),
@@ -705,7 +953,21 @@ function startApp() {
     if (record.planName) fields.append(deckField("方案", record.planName));
     if (record.paymentMethod) fields.append(deckField("支付方式", record.paymentMethod));
     if (record.startsOn) fields.append(deckField("订阅开始日", calendarDateLabel(serialDay(record.startsOn))));
-    if (record.autoRenew != null) fields.append(deckField("自动续费", record.autoRenew ? "开启" : "到期后结束"));
+    fields.append(deckField("自动续费", renewalModes[renewalMode(record)]));
+    const entitlement = entitlements[lifecycle.entitlement];
+    const proof = verifications[lifecycle.verification];
+    fields.append(deckField("权益记录", `${entitlement} · ${proof}`));
+    for (const [key, label] of Object.entries(lifeDates)) {
+      if (life[key]) fields.append(deckField(label, calendarDateLabel(dayOf(life[key]))));
+    }
+    if (life.trackingPaused) fields.append(deckField("账本提醒", "暂停追踪"));
+    if (life.pausedOn) fields.append(deckField("暂停期间的扣费安排", life.pauseBilling === false ? "仍安排扣费" : "暂不安排扣费"));
+    const billSection = node("div", "deck-bill");
+    if (bill) {
+      const line = `${calendarDateLabel(bill.date)} · ${bill.label} · ${money(units(bill.amount), bill.currency)}`;
+      billSection.append(node("h3", "", "账单跟进"), node("p", "muted", line),
+        deckAction("deck-billing-review", "查看及跟进账单", () => openBilling(record, bill.date)));
+    }
     const actions = node("div", "deck-detail-actions");
     const menu = node("details", "deck-action-menu");
     const menuItems = node("div", "deck-menu-items");
@@ -732,7 +994,7 @@ function startApp() {
     }
     const heading = node("div", "section-header compact");
     heading.append(node("h2", "", record.name), deckAction("deck-close", "返回卡片", () => selectDeckCard(null, { focus: true }), "text-button"));
-    deckDetail.replaceChildren(heading, fields, ...(record.notes ? [notes] : []), actions);
+    deckDetail.replaceChildren(heading, fields, ...(bill ? [billSection] : []), ...(record.notes ? [notes] : []), showTimeline(record), actions);
     deckEntries.get(record.id).card.after(deckDetail);
   }
 
@@ -1045,7 +1307,9 @@ function startApp() {
     const status = group(preview.statusCounts, key => Object.hasOwn(statuses, key) ? statuses[key] : null);
     const currencies = group(preview.currencyCounts, key => /^[A-Z]{3}$/.test(key) ? key : null);
     const payments = preview.payments ?? 0;
-    if (!validCount(preview.subscriptions) || !validCount(preview.budgets) || !validCount(payments) || status === null || currencies === null) {
+    const reviews = preview.billingReviews ?? 0;
+    const events = preview.lifecycleEvents ?? 0;
+    if (![preview.subscriptions, preview.budgets, payments, reviews, events].every(validCount) || status === null || currencies === null) {
       throw new Error("本机服务返回了无效的备份预览。");
     }
     const before = storage === "ready"
@@ -1053,6 +1317,8 @@ function startApp() {
       : "无法读取";
     const rows = [metric("备份文件", filename), metric("当前账本", before),
       metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`), metric("备份付款记录", `${payments} 笔`)];
+    if (reviews) rows.push(metric("账单跟进", `${reviews} 笔`));
+    if (events) rows.push(metric("生命周期记录", `${events} 项`));
     if (status) rows.push(metric("订阅状态", status));
     if (currencies) rows.push(metric("订阅币种", currencies));
     return rows;
@@ -1096,7 +1362,7 @@ function startApp() {
 
   function renderForecast() {
     const days = Number(forecastHorizon.value);
-    const upcomingForecast = forecast(snapshot.subscriptions, today, today + days - 1);
+    const upcomingForecast = forecast(snapshot.subscriptions, today, today + days - 1, reviewIndex);
     find("forecast-title").textContent = `未来 ${days} 天`;
     find("forecast").replaceChildren(
       node("p", "muted", upcomingForecast.count ? `预计扣费 ${upcomingForecast.count} 笔` : "没有计划扣费"),
@@ -1105,7 +1371,7 @@ function startApp() {
   }
 
   function renderCategorySpending() {
-    const totals = categorySpending(snapshot.subscriptions, today);
+    const totals = categorySpending(snapshot.subscriptions, today, reviewIndex);
     const codes = [...totals.keys()].sort();
     const previous = categoryCurrency.value;
     const currency = totals.has(previous) ? previous : codes[0];
@@ -1130,7 +1396,7 @@ function startApp() {
   }
 
   function renderDashboard() {
-    const monthly = monthForecast(snapshot.subscriptions, today);
+    const monthly = monthForecast(snapshot.subscriptions, today, reviewIndex);
     const monthlyTotals = [...monthly.totals].sort(([left], [right]) => left.localeCompare(right));
     find("monthly-forecast").replaceChildren(...(monthlyTotals.length
       ? monthlyTotals.map(([code, amount]) => metric(code, money(amount, code)))
@@ -1146,7 +1412,7 @@ function startApp() {
         node("span", "muted actual-breakdown", `付款 ${money(totals.paid, code)} · 退款 ${money(totals.refunded, code)}`));
       return group;
     }) : [node("p", "muted", "本月还没有已记录的付款或退款。") ]));
-    const annual = annualized(snapshot.subscriptions);
+    const annual = annualized(snapshot.subscriptions, today);
     const codes = [...annual.keys()].sort((a, b) => Number(b === "CNY") - Number(a === "CNY") || a.localeCompare(b));
     const spending = find("spending");
     if (codes.length) {
@@ -1187,7 +1453,7 @@ function startApp() {
       budgetPanel.replaceChildren(node("p", "muted", "可在设置中按币种添加预算。"));
     }
 
-    const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextCharge(record, today) }))
+    const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextCharge(record, today, reviewIndex) }))
       .filter(item => item.date !== null).sort(compareDates);
     find("upcoming").replaceChildren(...(upcoming.length ? upcoming.slice(0, 6).map(item => row(item.record, item.date))
       : [emptyPanel("没有待续费的订阅", "有效订阅的下次扣费会显示在这里。")]));
@@ -1198,16 +1464,26 @@ function startApp() {
       : [emptyPanel("未来 30 天没有试用到期", "为订阅填写试用结束日期后即可查看。")]));
 
     const reminders = [];
-    for (const { record, date } of upcoming) {
-      if (record.reminderDays == null) continue;
-      if (date - today <= record.reminderDays) reminders.push({ record, date, kind: "续费" });
-      if (record.trialEndDate) {
-        const trial = serialDay(record.trialEndDate);
-        if (trial >= today && trial - today <= record.reminderDays) reminders.push({ record, date: trial, kind: "试用到期" });
-      }
+    for (const record of snapshot.subscriptions) {
+      if (record.reminderDays == null || record.lifecycle?.trackingPaused || !canSchedule(record, today)) continue;
+      const within = date => date !== null && date >= today && date - today <= record.reminderDays;
+      const next = nextCharge(record, today, reviewIndex);
+      if (within(next)) reminders.push({ record, date: next, kind: "续费" });
+      const trial = dayOf(record.trialEndDate);
+      if (within(trial) && canSchedule(record, trial) && !billingIsPaused(record, trial)) reminders.push({ record, date: trial, kind: "试用到期" });
+      const end = dayOf(record.lifecycle?.endsOn);
+      if (within(end)) reminders.push({ record, date: end, kind: "权益到期" });
+      const grace = dayOf(record.lifecycle?.graceEndsOn || relevantBill(record)?.review?.graceEndsOn);
+      if (within(grace)) reminders.push({ record, date: grace, kind: "宽限期结束" });
     }
     find("reminders-section").hidden = !reminders.length;
     find("reminders").replaceChildren(...reminders.sort(compareDates).map(item => row(item.record, item.date, item.kind)));
+    const attention = snapshot.subscriptions.flatMap(record => relevantBills(record).filter(needsAttention).map(bill => ({ record, date: bill.date })));
+    attention.sort((left, right) => right.date - left.date || compareRecords(left.record, right.record));
+    find("billing-attention-section").hidden = !attention.length;
+    const rows = document.createDocumentFragment();
+    for (const { record, date } of attention) rows.append(billingRow(record, date));
+    find("billing-attention").replaceChildren(rows);
   }
 
   function renderSubscriptions() {
@@ -1229,7 +1505,7 @@ function startApp() {
       && (type !== "once" || record.cycle === "once")
       && (type !== "recurring" || record.cycle !== "once")
       && matchesSearch(record, terms));
-    const sorted = matches.map(record => ({ record, date: nextCharge(record, today) })).sort((a, b) => {
+    const sorted = matches.map(record => ({ record, date: nextCharge(record, today, reviewIndex) })).sort((a, b) => {
       if (sort === "name") return compareRecords(a.record, b.record);
       if (sort === "price") {
         return a.record.currencyCode.localeCompare(b.record.currencyCode) || b.record.amount - a.record.amount
@@ -1268,6 +1544,7 @@ function startApp() {
     const selected = calendarDay === day;
     const chargeCount = events?.charges.length || 0;
     const trialCount = events?.trials.length || 0;
+    const reviewCount = events?.reviews.length || 0;
     const description = [calendarDateLabel(day)];
     const button = node("button", "calendar-day");
     const marks = node("span", "calendar-day-marks");
@@ -1279,6 +1556,10 @@ function startApp() {
     if (trialCount) {
       description.push(`试用到期 ${trialCount} 项`);
       marks.append(node("span", "calendar-mark trial"));
+    }
+    if (reviewCount) {
+      description.push(`跟进记录 ${reviewCount} 笔`);
+      marks.append(node("span", "calendar-mark review"));
     }
 
     cell.setAttribute("aria-selected", String(selected));
@@ -1292,10 +1573,11 @@ function startApp() {
     return cell;
   }
 
-  function calendarEventRows(events) {
+  function calendarEventRows(events, date) {
     return [
-      ...events.charges.sort(compareRecords).map(record => recordRow(record, "预计扣费")),
+      ...events.charges.sort(compareRecords).map(record => billingRow(record, date)),
       ...events.trials.sort(compareRecords).map(record => recordRow(record, "试用到期", { showAmount: false })),
+      ...events.reviews.sort(compareRecords).map(record => billingRow(record, date)),
     ];
   }
 
@@ -1310,7 +1592,7 @@ function startApp() {
         calendarGrid.scrollIntoView({ block: "nearest" });
       });
       heading.append(jump);
-      agenda.append(heading, ...calendarEventRows(events));
+      agenda.append(heading, ...calendarEventRows(events, date));
     }
     if (!days.size) agenda.append(emptyPanel("本月没有符合条件的日程", "选择其他月份或调整筛选条件。"));
     find("calendar-agenda").replaceChildren(agenda);
@@ -1327,9 +1609,10 @@ function startApp() {
     if (monthTitle.textContent !== title) monthTitle.textContent = title;
     find("calendar-day-title").textContent = calendarDateLabel(calendarDay);
     calendarJumpDate.value = dateString(calendarDay);
-    const schedule = calendarMonth(visibleRecords, calendarDay, kind);
+    const schedule = calendarMonth(visibleRecords, calendarDay, kind, reviewIndex);
     find("calendar-charge-legend").hidden = kind === "trials";
     find("calendar-trial-legend").hidden = kind === "charges";
+    find("calendar-review-legend").hidden = ![...schedule.days.values()].some(day => day.reviews.length);
     find("calendar-total-panel").hidden = kind === "trials";
     find("calendar-previous").disabled = schedule.first === firstSupportedDay;
     find("calendar-next").disabled = schedule.last === lastSupportedDay;
@@ -1360,7 +1643,7 @@ function startApp() {
       : [node("p", "muted", "当月没有预计扣费。") ]));
 
     const events = schedule.days.get(calendarDay);
-    const details = events ? calendarEventRows(events) : [emptyPanel("当日没有计划事项", "选择其他日期或调整筛选条件。")];
+    const details = events ? calendarEventRows(events, calendarDay) : [emptyPanel("当日没有计划事项", "选择其他日期或调整筛选条件。")];
     find("calendar-events").replaceChildren(...details);
     renderCalendarAgenda(schedule.days);
   }
@@ -1424,6 +1707,7 @@ function startApp() {
     const identity = node("span", "row-identity");
     const date = serialDay(payment.date);
     const labels = [calendarDateLabel(date), refund ? "退款" : "付款"];
+    if (payment.billingDate) labels.push(`账单日 ${dateString(dayOf(payment.billingDate))}`);
     if (payment.paymentMethod) labels.push(payment.paymentMethod);
     if (date > today) labels.push("未来日期");
     identity.append(node("span", "row-title", payment.subscriptionName), node("span", "row-meta", labels.join(" · ")));
@@ -1449,6 +1733,7 @@ function startApp() {
   }
 
   function render() {
+    indexBills();
     if (!find("deck").hidden) renderDeck();
     renderDashboard();
     renderSubscriptions();
@@ -1460,9 +1745,32 @@ function startApp() {
   function recordInput(name) { return subscriptionForm.elements.namedItem(name); }
   function budgetInput(name) { return budgetForm.elements.namedItem(name); }
   function paymentInput(name) { return paymentForm.elements.namedItem(name); }
+  function billingInput(name) { return billingForm.elements.namedItem(name); }
 
   function updateManagementLink() {
     setLink("editor-link", recordInput("managementURL").value.trim());
+  }
+
+  function lifecycleFrom(values) {
+    const lifecycle = {};
+    for (const key of ["renewalMode", "entitlement", "verification"]) {
+      if (values.get(key)) lifecycle[key] = values.get(key);
+    }
+    for (const key of Object.keys(lifeDates)) {
+      if (values.get(key)) lifecycle[key] = parseDate(values.get(key));
+    }
+    if (values.has("trackingPaused")) lifecycle.trackingPaused = true;
+    const pauseBilling = values.has("pauseBilling");
+    if (lifecycle.pausedOn || !pauseBilling || editingRecord?.lifecycle?.pauseBilling != null) lifecycle.pauseBilling = pauseBilling;
+    const trialEnd = values.get("trialEndDate");
+    const startsOn = values.get("startsOn");
+    if (trialEnd && lifecycle.trialStartsOn && dayOf(parseDate(trialEnd)) < dayOf(lifecycle.trialStartsOn)) throw new Error("试用结束日不能早于试用开始日。");
+    if (startsOn && lifecycle.endsOn && dayOf(lifecycle.endsOn) < dayOf(parseDate(startsOn))) throw new Error("权益结束日不能早于订阅开始日。");
+    if (lifecycle.resumesOn && (!lifecycle.pausedOn && values.get("status") !== "paused"
+      || lifecycle.pausedOn && dayOf(lifecycle.resumesOn) <= dayOf(lifecycle.pausedOn))) {
+      throw new Error("服务恢复日须晚于暂停日。");
+    }
+    return lifecycle;
   }
 
   function updateSubscriptionPlan() {
@@ -1474,14 +1782,15 @@ function startApp() {
     find("complete-one-time").hidden = cycle !== "once" || status !== "active";
 
     let message = "填写首个扣费日后查看预计扣费。";
-    if (status !== "active") message = "当前状态不安排扣费。";
+    if (status === "cancelled" || status === "completed") message = "当前状态不安排扣费。";
     else if (renewal.value && renewal.validity.valid) {
       try {
-        const date = nextCharge({ renewalDate: parseDate(renewal.value), cycle, status, autoRenew: recordInput("autoRenew").value !== "false" }, today);
+        const lifecycle = lifecycleFrom(new FormData(subscriptionForm));
+        const date = nextCharge({ id: editingRecord?.id, renewalDate: parseDate(renewal.value), cycle, status, lifecycle }, today, reviewIndex);
         if (date === null) message = "日期范围内没有下次预计扣费。";
         else message = `${date < today ? "计划扣费已逾期" : "下次预计扣费"} · ${calendarDateLabel(date)}`;
-      } catch {
-        message = "请填写有效的首个扣费日。";
+      } catch (error) {
+        message = error.message;
       }
     }
     find("editor-plan-text").textContent = message;
@@ -1502,6 +1811,9 @@ function startApp() {
   function canCloseDialog(dialog) {
     if (busy) return false;
     if (dialog === paymentDialog) return !paymentHasChanges() || window.confirm("放弃尚未保存的付款记录更改？");
+    if (dialog === billingDialog) {
+      return JSON.stringify([...new FormData(billingForm)]) === billingBaseline || window.confirm("放弃尚未保存的账单跟进？");
+    }
     if (dialog !== subscriptionDialog || !editorHasChanges()) return true;
     return window.confirm("放弃尚未保存的订阅更改？");
   }
@@ -1511,6 +1823,7 @@ function startApp() {
     editingRecord = record;
     originalManagementURL = record?.managementURL ?? null;
     copyDraft = false;
+    const life = record?.lifecycle || {};
     const values = record ? {
       ...record,
       reminderDays: record.reminderDays ?? "",
@@ -1519,11 +1832,19 @@ function startApp() {
       startsOn: record.startsOn ? dateString(serialDay(record.startsOn)) : "",
       planName: record.planName ?? "",
       paymentMethod: record.paymentMethod ?? "",
-      autoRenew: record.autoRenew == null ? "" : String(record.autoRenew),
     } : { name: "", amount: "", currencyCode: "CNY", category: "other", cycle: "monthly", status: "active",
       renewalDate: dateString(renewalDay), trialEndDate: "", reminderDays: 3, managementURL: "", notes: "",
-      startsOn: "", planName: "", paymentMethod: "", autoRenew: "" };
-    for (const input of subscriptionForm.querySelectorAll("[name]")) input.value = values[input.name];
+      startsOn: "", planName: "", paymentMethod: "" };
+    Object.assign(values, {
+      renewalMode: record ? renewalMode(record) : "unknown", entitlement: life.entitlement || "", verification: life.verification || "",
+      trackingPaused: Boolean(life.trackingPaused), pauseBilling: life.pauseBilling !== false,
+    });
+    for (const key of Object.keys(lifeDates)) if (life[key]) values[key] = dateString(dayOf(life[key]));
+    for (const input of subscriptionForm.querySelectorAll("[name]")) {
+      if (input.type === "checkbox") input.checked = Boolean(values[input.name]);
+      else input.value = values[input.name] ?? "";
+    }
+    find("subscription-lifecycle").open = Object.keys(life).some(key => key !== "renewalMode");
     preset.value = "";
     find("preset-choice").hidden = Boolean(record);
     find("editor-title").textContent = record ? "编辑订阅" : "添加订阅";
@@ -1549,7 +1870,7 @@ function startApp() {
     if (currency) budgetInput("amount").focus();
   }
 
-  function openPayment(payment = null, subscription = paymentScope) {
+  function openPayment(payment = null, subscription = paymentScope, bill = null) {
     if (busy || storage !== "ready") return;
     const choices = paymentSubscriptions();
     if (!choices.size) return;
@@ -1567,7 +1888,8 @@ function startApp() {
     paymentInput("date").max = dateString(today);
     paymentInput("date").value = payment ? dateString(serialDay(payment.date)) : dateString(today);
     paymentInput("amount").value = payment?.amount ?? "";
-    paymentInput("currencyCode").value = payment?.currencyCode || record?.currencyCode || "";
+    paymentInput("currencyCode").value = payment?.currencyCode || bill?.currency || record?.currencyCode || "";
+    paymentInput("billingDate").value = payment?.billingDate ? dateString(dayOf(payment.billingDate)) : bill ? dateString(bill.date) : "";
     paymentInput("paymentMethod").value = payment ? payment.paymentMethod || "" : record?.paymentMethod || "";
     paymentBaseline = JSON.stringify([...new FormData(paymentForm)]);
     find("payment-editor-title").textContent = payment ? "编辑付款记录" : "记录付款或退款";
@@ -1575,6 +1897,29 @@ function startApp() {
     formError("payment-error", "");
     paymentDialog.showModal();
     (select.value ? paymentInput("amount") : select).focus();
+  }
+
+  function openBilling(record, date) {
+    if (busy || storage !== "ready") return;
+    const bill = billAt(record, date);
+    const review = bill.review;
+    editingBill = { record, date, bill, review };
+    const title = find("billing-editor-title");
+    title.textContent = `${record.name} · 账单跟进`;
+    const summary = find("billing-summary");
+    summary.replaceChildren(metric("账单日", calendarDateLabel(date)), metric("计划金额", money(units(bill.amount), bill.currency)),
+      metric("账单状态", bill.label), metric("已记录付款", money(bill.paid, bill.currency)), metric("已记录退款", money(bill.refunded, bill.currency)));
+    billingInput("state").value = review?.state || "";
+    for (const key of ["retryOn", "graceEndsOn"]) {
+      billingInput(key).min = dateString(date);
+      billingInput(key).value = review?.[key] ? dateString(dayOf(review[key])) : "";
+    }
+    billingInput("note").value = review?.note || "";
+    find("delete-billing-review").hidden = !review;
+    formError("billing-error", "");
+    billingBaseline = JSON.stringify([...new FormData(billingForm)]);
+    billingDialog.showModal();
+    billingInput("state").focus();
   }
 
   function uniqueID() {
@@ -1652,13 +1997,18 @@ function startApp() {
       if (plan) record.planName = plan;
       if (method) record.paymentMethod = method;
       if (values.get("startsOn")) record.startsOn = parseDate(values.get("startsOn"));
-      if (values.get("autoRenew")) record.autoRenew = values.get("autoRenew") === "true";
+      record.lifecycle = lifecycleFrom(values);
+      if (editingRecord?.autoRenew != null) record.autoRenew = editingRecord.autoRenew;
       const duplicate = findDuplicate(record, snapshot.subscriptions);
       if (duplicate && !window.confirm(`已有同名、同币种订阅「${duplicate.name}」（${duplicate.currencyCode}）。仍要保存？`)) return;
       const subscriptions = editingRecord ? snapshot.subscriptions.map(item => item.id === record.id ? record : item)
         : [...snapshot.subscriptions, record];
+      const changeReason = values.get("changeReason").trim();
+      if (exceedsTextLimit(changeReason, 500)) throw new Error("变更原因最多 500 个字符。");
       const showNewCard = !editingRecord && !find("deck").hidden;
-      await saveLedger({ ...snapshot, subscriptions }, () => {
+      const next = { ...snapshot, subscriptions };
+      if (changeReason) next.changeReason = changeReason;
+      await saveLedger(next, () => {
         if (showNewCard) {
           showArchived = false;
           selectedDeckCard = record.id;
@@ -1737,6 +2087,7 @@ function startApp() {
     const record = paymentSubscriptions().get(paymentInput("subscriptionID").value);
     paymentInput("currencyCode").value = record?.currencyCode || "";
     paymentInput("paymentMethod").value = record?.paymentMethod || "";
+    paymentInput("billingDate").value = "";
   });
 
   paymentForm.addEventListener("submit", event => {
@@ -1757,6 +2108,11 @@ function startApp() {
       };
       const method = optionalLabel(values.get("paymentMethod"), "支付方式别名", true);
       if (method) payment.paymentMethod = method;
+      if (values.get("billingDate")) payment.billingDate = parseDate(values.get("billingDate"));
+      if (!editingPayment && snapshot.payments.some(existing => existing.subscriptionID.toLowerCase() === payment.subscriptionID.toLowerCase()
+        && dayOf(existing.date) === dayOf(payment.date) && dayOf(existing.billingDate) === dayOf(payment.billingDate)
+        && existing.kind === payment.kind && existing.currencyCode === payment.currencyCode && existing.amount === payment.amount)
+        && !window.confirm("已有相同日期和金额的付款记录。仍要保存这笔交易？")) return;
       const payments = editingPayment ? snapshot.payments.map(entry => entry.id === payment.id ? payment : entry) : [...snapshot.payments, payment];
       await saveLedger({ ...snapshot, payments });
       paymentDialog.close();
@@ -1773,6 +2129,61 @@ function startApp() {
       notify("付款记录已删除。");
     }, message => formError("payment-error", message));
   });
+
+  function ensureBillUnchanged() {
+    const { record, date, review } = editingBill;
+    const current = reviewIndex.get(billKey(record.id, date));
+    const owner = snapshot.subscriptions.find(entry => entry.id === record.id);
+    if (JSON.stringify(current) !== JSON.stringify(review) || !owner || (!review && JSON.stringify(owner) !== JSON.stringify(record))) {
+      throw new Error("订阅或账单跟进已更新。请关闭后重新打开账单。");
+    }
+  }
+
+  billingForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!editingBill) return;
+    const values = new FormData(billingForm);
+    operation(async () => {
+      ensureBillUnchanged();
+      const { record, date, bill } = editingBill;
+      const state = values.get("state");
+      if (!Object.hasOwn(billingStates, state)) throw new Error("请选择账单跟进状态。");
+      const entry = { subscriptionID: record.id, date: dateParts(date), amount: bill.amount, currencyCode: bill.currency, state };
+      for (const field of ["retryOn", "graceEndsOn"]) {
+        if (!values.get(field)) continue;
+        entry[field] = parseDate(values.get(field));
+        if (dayOf(entry[field]) < date) throw new Error("重试和宽限日期不能早于账单日。");
+      }
+      const note = values.get("note").trim();
+      if (exceedsTextLimit(note, 2000)) throw new Error("跟进备注最多 2,000 个字符。");
+      if (note) entry.note = note;
+      const key = billKey(record.id, date);
+      const billingReviews = snapshot.billingReviews.filter(item => billKey(item.subscriptionID, dayOf(item.date)) !== key);
+      await saveLedger({ ...snapshot, billingReviews: [...billingReviews, entry] });
+      billingDialog.close();
+      notify("账单跟进已保存。");
+    }, message => formError("billing-error", message));
+  });
+
+  find("delete-billing-review").addEventListener("click", () => {
+    if (!editingBill?.review || !window.confirm("清除这笔账单的手动跟进状态？")) return;
+    operation(async () => {
+      ensureBillUnchanged();
+      const key = billKey(editingBill.record.id, editingBill.date);
+      const billingReviews = snapshot.billingReviews.filter(item => billKey(item.subscriptionID, dayOf(item.date)) !== key);
+      await saveLedger({ ...snapshot, billingReviews });
+      billingDialog.close();
+      notify("已清除账单跟进。");
+    }, message => formError("billing-error", message));
+  });
+
+  find("billing-record-payment").addEventListener("click", () => {
+    if (!editingBill || !canCloseDialog(billingDialog)) return;
+    const { record, bill } = editingBill;
+    billingDialog.close();
+    openPayment(null, record.id, bill);
+  });
+  billingDialog.addEventListener("close", () => { editingBill = null; });
 
   find("backup-file").addEventListener("change", event => {
     const file = event.target.files[0];
@@ -1839,6 +2250,10 @@ function startApp() {
   optionList(recordInput("status"), statuses);
   optionList(recordInput("category"), categories);
   optionList(recordInput("cycle"), cycles);
+  optionList(recordInput("renewalMode"), renewalModes);
+  optionList(recordInput("entitlement"), entitlements, "未填写");
+  optionList(recordInput("verification"), verifications, "未填写");
+  optionList(billingInput("state"), billingStates, "请选择状态");
   preset.append(new Option("自行填写", ""), ...Object.keys(servicePresets).map(name => new Option(name, name)));
   preset.addEventListener("change", () => {
     if (!preset.value || editingRecord) return;
@@ -1882,11 +2297,12 @@ function startApp() {
     const dialog = find(button.dataset.close);
     if (canCloseDialog(dialog)) dialog.close();
   });
-  for (const dialog of [subscriptionDialog, paymentDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
+  for (const dialog of [subscriptionDialog, paymentDialog, billingDialog, budgetDialog, restoreDialog]) dialog.addEventListener("cancel", event => {
     if (!canCloseDialog(dialog)) event.preventDefault();
   });
   window.addEventListener("beforeunload", event => {
-    const draft = (subscriptionDialog.open && (busy || editorHasChanges())) || (paymentDialog.open && (busy || paymentHasChanges()));
+    const draft = (subscriptionDialog.open && (busy || editorHasChanges())) || (paymentDialog.open && (busy || paymentHasChanges()))
+      || (billingDialog.open && (busy || JSON.stringify([...new FormData(billingForm)]) !== billingBaseline));
     if (!draft) return;
     event.preventDefault();
     event.returnValue = "";
@@ -1900,7 +2316,9 @@ function startApp() {
     find("search").focus();
   });
   recordInput("managementURL").addEventListener("input", updateManagementLink);
-  for (const field of ["renewalDate", "trialEndDate", "cycle", "status", "autoRenew"]) recordInput(field).addEventListener("input", updateSubscriptionPlan);
+  for (const field of ["startsOn", "renewalDate", "trialEndDate", "cycle", "status", "renewalMode", "entitlement", "verification", "pauseBilling", ...Object.keys(lifeDates)]) {
+    recordInput(field).addEventListener("input", updateSubscriptionPlan);
+  }
   find("payment-add").addEventListener("click", () => openPayment());
   find("payment-show-all").addEventListener("click", () => navigate("payments"));
   find("home-preference").addEventListener("change", event => {

@@ -133,6 +133,116 @@ private struct BillingDay: Codable, Equatable {
     }
 }
 
+struct SubscriptionLifecycle: Codable, Equatable {
+    enum RenewalMode: String, Codable, CaseIterable, Identifiable {
+        case enabled, disabled, manual, pendingCancellation, unknown, notApplicable
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .enabled: return "已开启"
+            case .disabled: return "已关闭"
+            case .manual: return "手动续费"
+            case .pendingCancellation: return "待关闭"
+            case .unknown: return "未知"
+            case .notApplicable: return "不适用"
+            }
+        }
+        fileprivate var stopsRepeating: Bool { self == .disabled || self == .manual || self == .notApplicable }
+    }
+
+    enum Entitlement: String, Codable, CaseIterable, Identifiable {
+        case unknown, valid, grace, limited, suspended, expired
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .unknown: return "待确认"
+            case .valid: return "有效"
+            case .grace: return "宽限期内"
+            case .limited: return "部分受限"
+            case .suspended: return "暂停使用"
+            case .expired: return "已失效"
+            }
+        }
+    }
+
+    enum Verification: String, Codable, CaseIterable, Identifiable {
+        case userConfirmed, dateEstimate, unknown
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .userConfirmed: return "用户已确认"
+            case .dateEstimate: return "按日期估算"
+            case .unknown: return "待确认"
+            }
+        }
+    }
+
+    var renewalMode: RenewalMode?
+    var entitlement: Entitlement?
+    var verification: Verification?
+    var trackingPaused: Bool?
+    var pauseBilling: Bool?
+    fileprivate var end: BillingDay?
+    fileprivate var trialStart: BillingDay?
+    fileprivate var pause: BillingDay?
+    fileprivate var resume: BillingDay?
+    fileprivate var termination: BillingDay?
+    fileprivate var graceEnd: BillingDay?
+
+    var endsOn: Date? {
+        get { end?.date(in: LedgerCalendar.current) }
+        set { end = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var trialStartsOn: Date? {
+        get { trialStart?.date(in: LedgerCalendar.current) }
+        set { trialStart = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var pausedOn: Date? {
+        get { pause?.date(in: LedgerCalendar.current) }
+        set { pause = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var resumesOn: Date? {
+        get { resume?.date(in: LedgerCalendar.current) }
+        set { resume = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var terminatedOn: Date? {
+        get { termination?.date(in: LedgerCalendar.current) }
+        set { termination = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var graceEndsOn: Date? {
+        get { graceEnd?.date(in: LedgerCalendar.current) }
+        set { graceEnd = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+
+    var isEmpty: Bool {
+        renewalMode == nil && entitlement == nil && verification == nil && trackingPaused == nil && pauseBilling == nil &&
+            [end, trialStart, pause, resume, termination, graceEnd].allSatisfy { $0 == nil }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case renewalMode, entitlement, verification, trackingPaused, pauseBilling
+        case end = "endsOn", trialStart = "trialStartsOn", pause = "pausedOn", resume = "resumesOn"
+        case termination = "terminatedOn", graceEnd = "graceEndsOn"
+    }
+
+    init(renewalMode: RenewalMode? = nil, endsOn: Date? = nil, trialStartsOn: Date? = nil,
+         pausedOn: Date? = nil, resumesOn: Date? = nil, terminatedOn: Date? = nil, graceEndsOn: Date? = nil,
+         entitlement: Entitlement? = nil, verification: Verification? = nil,
+         trackingPaused: Bool? = nil, pauseBilling: Bool? = nil, calendar: Calendar = LedgerCalendar.current) {
+        self.renewalMode = renewalMode
+        self.entitlement = entitlement
+        self.verification = verification
+        self.trackingPaused = trackingPaused
+        self.pauseBilling = pauseBilling
+        end = endsOn.map { BillingDay($0, calendar: calendar) }
+        trialStart = trialStartsOn.map { BillingDay($0, calendar: calendar) }
+        pause = pausedOn.map { BillingDay($0, calendar: calendar) }
+        resume = resumesOn.map { BillingDay($0, calendar: calendar) }
+        termination = terminatedOn.map { BillingDay($0, calendar: calendar) }
+        graceEnd = graceEndsOn.map { BillingDay($0, calendar: calendar) }
+    }
+}
+
 struct Subscription: Codable, Equatable, Identifiable {
     let id: UUID
     var name: String
@@ -148,6 +258,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var planName: String?
     var paymentMethod: String?
     var autoRenew: Bool?
+    var lifecycle: SubscriptionLifecycle?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
@@ -178,7 +289,32 @@ struct Subscription: Codable, Equatable, Identifiable {
     }
 
     var hasValidDates: Bool {
-        renewal.isValid && (trialEnd?.isValid ?? true) && (start?.isValid ?? true)
+        let life = lifecycle
+        return [renewal, trialEnd, start, life?.end, life?.trialStart, life?.pause, life?.resume, life?.termination, life?.graceEnd]
+            .allSatisfy { $0?.isValid ?? true }
+    }
+
+    var hasConsistentLifecycleDates: Bool {
+        guard let life = lifecycle else { return true }
+        if let end = life.end, let start = start, end.isoString < start.isoString { return false }
+        if let trialStart = life.trialStart, let trialEnd = trialEnd, trialStart.isoString > trialEnd.isoString { return false }
+        if let resume = life.resume {
+            if let pause = life.pause { return resume.isoString > pause.isoString }
+            return status == .paused
+        }
+        return true
+    }
+
+    var isTrackingPaused: Bool { lifecycle?.trackingPaused == true }
+
+    var renewalMode: SubscriptionLifecycle.RenewalMode {
+        if cycle == .once { return .notApplicable }
+        if let mode = lifecycle?.renewalMode { return mode }
+        switch autoRenew {
+        case true?: return .enabled
+        case false?: return .disabled
+        case nil: return .unknown
+        }
     }
 
     var renewalDateText: String { renewal.isoString }
@@ -186,7 +322,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
-        case planName, paymentMethod, autoRenew
+        case planName, paymentMethod, autoRenew, lifecycle
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
         case start = "startsOn"
@@ -198,6 +334,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         renewalDate: Date = Date(), status: SubscriptionStatus = .active, reminderDays: Int? = 3,
         trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
         planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
+        lifecycle: SubscriptionLifecycle? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -214,6 +351,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.planName = planName
         self.paymentMethod = paymentMethod
         self.autoRenew = autoRenew
+        self.lifecycle = lifecycle
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
         start = startsOn.map { BillingDay($0, calendar: calendar) }
@@ -225,15 +363,50 @@ struct Subscription: Codable, Equatable, Identifiable {
     }
 
     func isOverdue(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
-        guard status == .active, cycle == .once, let anchor = renewal.date(in: calendar) else { return false }
+        guard cycle == .once, let anchor = nextRenewal(on: date, calendar: calendar) else { return false }
         return anchor < calendar.startOfDay(for: date)
     }
 
     func nextRenewal(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Date? {
-        guard status == .active, let anchor = renewal.date(in: calendar) else { return nil }
+        guard status != .cancelled, status != .completed else { return nil }
         let day = calendar.startOfDay(for: date)
+        guard var charge = nextAnchoredCharge(on: day, calendar: calendar) else { return nil }
+        if lifecycle?.pauseBilling != false && isServicePaused(on: charge, calendar: calendar) {
+            guard cycle != .once, let resume = lifecycle?.resume?.date(in: calendar),
+                  let resumedCharge = nextAnchoredCharge(on: resume, calendar: calendar) else { return nil }
+            charge = resumedCharge
+        }
+        return withinBillingLifetime(charge, calendar: calendar) ? charge : nil
+    }
+
+    fileprivate func isServicePaused(on date: Date, calendar: Calendar) -> Bool {
+        let pause = lifecycle?.pause?.date(in: calendar)
+        guard pause != nil || status == .paused else { return false }
+        let resume = lifecycle?.resume?.date(in: calendar)
+        return date >= (pause ?? .distantPast) && date < (resume ?? .distantFuture)
+    }
+
+    private func withinBillingLifetime(_ date: Date, calendar: Calendar) -> Bool {
+        if let termination = lifecycle?.termination?.date(in: calendar), date >= termination { return false }
+        let end = lifecycle?.end?.date(in: calendar)
+        if lifecycle?.entitlement == .expired { return end.map { date < $0 } ?? false }
+        if renewalMode.stopsRepeating, let end = end, date >= end { return false }
+        return true
+    }
+
+    fileprivate func shouldProjectTrial(_ date: Date, calendar: Calendar) -> Bool {
+        guard status != .cancelled, status != .completed, !isServicePaused(on: date, calendar: calendar) else { return false }
+        if let termination = lifecycle?.termination?.date(in: calendar), date >= termination { return false }
+        let end = lifecycle?.end?.date(in: calendar)
+        if lifecycle?.entitlement == .expired { return end.map { date <= $0 } ?? false }
+        if renewalMode.stopsRepeating, let end = end, date > end { return false }
+        return true
+    }
+
+    private func nextAnchoredCharge(on day: Date, calendar: Calendar) -> Date? {
+        guard let anchor = renewal.date(in: calendar) else { return nil }
         if cycle == .once || day <= anchor { return anchor }
-        guard autoRenew != false else { return nil }
+        guard !renewalMode.stopsRepeating else { return nil }
 
         if let interval = cycle.daysBetweenCharges {
             guard let elapsedDays = calendar.dateComponents([.day], from: anchor, to: day).day else { return nil }
@@ -308,13 +481,19 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     var paymentMethod: String?
 
     private var transactionDay: BillingDay
+    fileprivate var billingDay: BillingDay?
 
     var date: Date {
         get { transactionDate(in: LedgerCalendar.current) ?? .distantPast }
         set { transactionDay = BillingDay(newValue, calendar: LedgerCalendar.current) }
     }
 
-    var hasValidDate: Bool { transactionDay.isValid }
+    var billingDate: Date? {
+        get { billingDay?.date(in: LedgerCalendar.current) }
+        set { billingDay = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+
+    var hasValidDate: Bool { transactionDay.isValid && (billingDay?.isValid ?? true) }
     var dateText: String { transactionDay.isoString }
 
     fileprivate func transactionDate(in calendar: Calendar) -> Date? {
@@ -324,11 +503,13 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, subscriptionID, subscriptionName, amount, currencyCode, kind, paymentMethod
         case transactionDay = "date"
+        case billingDay = "billingDate"
     }
 
     init(
         id: UUID = UUID(), subscriptionID: UUID, subscriptionName: String, date: Date = Date(),
         amount: Decimal, currencyCode: String, kind: Kind = .paid, paymentMethod: String? = nil,
+        billingDate: Date? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -339,34 +520,182 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
         self.kind = kind
         self.paymentMethod = paymentMethod
         transactionDay = BillingDay(date, calendar: calendar)
+        billingDay = billingDate.map { BillingDay($0, calendar: calendar) }
+    }
+}
+
+struct LedgerBillingReview: Codable, Equatable, Identifiable {
+    enum State: String, Codable, CaseIterable, Identifiable {
+        case pending, failed, retrying, skipped, voided, refundPending, disputed
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .pending: return "待确认"
+            case .failed: return "扣款失败"
+            case .retrying: return "重新扣款中"
+            case .skipped: return "已跳过"
+            case .voided: return "已作废"
+            case .refundPending: return "退款处理中"
+            case .disputed: return "存在争议"
+            }
+        }
+        var blocksProjection: Bool { self == .skipped || self == .voided }
+    }
+
+    let subscriptionID: UUID
+    var amount: Decimal
+    var currencyCode: String
+    var state: State
+    var note: String?
+    fileprivate var dueDay: BillingDay
+    fileprivate var retry: BillingDay?
+    fileprivate var graceEnd: BillingDay?
+
+    var id: String { Self.identity(of: subscriptionID, on: dueDay) }
+    var dateText: String { dueDay.isoString }
+    var date: Date {
+        get { dueDay.date(in: LedgerCalendar.current) ?? .distantPast }
+        set { dueDay = BillingDay(newValue, calendar: LedgerCalendar.current) }
+    }
+    var retryOn: Date? {
+        get { retry?.date(in: LedgerCalendar.current) }
+        set { retry = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var graceEndsOn: Date? {
+        get { graceEnd?.date(in: LedgerCalendar.current) }
+        set { graceEnd = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
+    }
+    var hasValidDates: Bool {
+        dueDay.isValid && [retry, graceEnd].allSatisfy { ($0?.isValid ?? true) && ($0.map { $0.isoString >= dateText } ?? true) }
+    }
+
+    fileprivate static func identity(of subscriptionID: UUID, on day: BillingDay) -> String {
+        "\(subscriptionID.uuidString)-\(day.isoString)"
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case subscriptionID, amount, currencyCode, state, note
+        case dueDay = "date", retry = "retryOn", graceEnd = "graceEndsOn"
+    }
+
+    init(subscriptionID: UUID, date: Date, amount: Decimal, currencyCode: String, state: State = .pending,
+         retryOn: Date? = nil, graceEndsOn: Date? = nil, note: String? = nil, calendar: Calendar = LedgerCalendar.current) {
+        self.subscriptionID = subscriptionID
+        self.amount = amount
+        self.currencyCode = currencyCode
+        self.state = state
+        self.note = note
+        dueDay = BillingDay(date, calendar: calendar)
+        retry = retryOn.map { BillingDay($0, calendar: calendar) }
+        graceEnd = graceEndsOn.map { BillingDay($0, calendar: calendar) }
+    }
+}
+
+struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case created, edited, reviewed, paid, refund, tracking, archived, removed
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .created: return "创建订阅"
+            case .edited: return "更新订阅"
+            case .reviewed: return "更新账单状态"
+            case .paid: return "更新支付记录"
+            case .refund: return "更新退款记录"
+            case .tracking: return "更新追踪设置"
+            case .archived: return "更新归档状态"
+            case .removed: return "删除本地订阅"
+            }
+        }
+    }
+
+    enum Source: String, Codable, CaseIterable, Identifiable {
+        case user, imported
+        var id: String { rawValue }
+        var title: String { self == .user ? "用户记录" : "导入" }
+    }
+
+    let id: UUID
+    let subscriptionID: UUID
+    let subscriptionName: String
+    let kind: Kind
+    let recordedAt: String
+    let note: String?
+    let before: String?
+    let after: String?
+    let linkedPaymentID: UUID?
+    let source: Source
+    private let effectiveDay: BillingDay?
+
+    var effectiveOn: Date? { effectiveDay?.date(in: LedgerCalendar.current) }
+    var hasValidDates: Bool { (effectiveDay?.isValid ?? true) && Self.timestampDate(recordedAt) != nil }
+
+    fileprivate static func timestamp(_ date: Date) -> String {
+        ISO8601DateFormatter().string(from: date)
+    }
+
+    private static func timestampDate(_ value: String) -> Date? {
+        guard value.hasSuffix("Z") || value.hasSuffix("+00:00") else { return nil }
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, subscriptionID, subscriptionName, kind, recordedAt, note, before, after, linkedPaymentID, source
+        case effectiveDay = "effectiveOn"
+    }
+
+    init(id: UUID = UUID(), subscriptionID: UUID, subscriptionName: String, kind: Kind, recordedAt: String,
+         effectiveOn: Date? = nil, note: String? = nil, before: String? = nil, after: String? = nil,
+         linkedPaymentID: UUID? = nil, source: Source = .user, calendar: Calendar = LedgerCalendar.current) {
+        self.id = id
+        self.subscriptionID = subscriptionID
+        self.subscriptionName = subscriptionName
+        self.kind = kind
+        self.recordedAt = recordedAt
+        self.note = note
+        self.before = before
+        self.after = after
+        self.linkedPaymentID = linkedPaymentID
+        self.source = source
+        effectiveDay = effectiveOn.map { BillingDay($0, calendar: calendar) }
     }
 }
 
 struct LedgerSnapshot: Codable, Equatable {
-    static let formatVersion = 2
+    static let formatVersion = 3
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]
     var payments: [LedgerPayment]
+    var billingReviews: [LedgerBillingReview]
+    var lifecycleEvents: [LedgerLifecycleEvent]
 
     private enum CodingKeys: String, CodingKey {
-        case version, subscriptions, budgets, payments
+        case version, subscriptions, budgets, payments, billingReviews, lifecycleEvents
     }
 
-    init(subscriptions: [Subscription] = [], budgets: [String: Decimal] = [:], payments: [LedgerPayment] = []) {
+    init(subscriptions: [Subscription] = [], budgets: [String: Decimal] = [:], payments: [LedgerPayment] = [],
+         billingReviews: [LedgerBillingReview] = [], lifecycleEvents: [LedgerLifecycleEvent] = []) {
         version = Self.formatVersion
         self.subscriptions = subscriptions
         self.budgets = budgets
         self.payments = payments
+        self.billingReviews = billingReviews
+        self.lifecycleEvents = lifecycleEvents
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let storedVersion = try values.decode(Int.self, forKey: .version)
-        version = storedVersion == 1 ? Self.formatVersion : storedVersion
+        version = (1...Self.formatVersion).contains(storedVersion) ? Self.formatVersion : storedVersion
         subscriptions = try values.decode([Subscription].self, forKey: .subscriptions)
         budgets = try values.decode([String: Decimal].self, forKey: .budgets)
         payments = try values.decodeIfPresent([LedgerPayment].self, forKey: .payments) ?? []
+        billingReviews = try values.decodeIfPresent([LedgerBillingReview].self, forKey: .billingReviews) ?? []
+        lifecycleEvents = try values.decodeIfPresent([LedgerLifecycleEvent].self, forKey: .lifecycleEvents) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -375,6 +704,8 @@ struct LedgerSnapshot: Codable, Equatable {
         try values.encode(subscriptions, forKey: .subscriptions)
         try values.encode(budgets, forKey: .budgets)
         if !payments.isEmpty { try values.encode(payments, forKey: .payments) }
+        if !billingReviews.isEmpty { try values.encode(billingReviews, forKey: .billingReviews) }
+        if !lifecycleEvents.isEmpty { try values.encode(lifecycleEvents, forKey: .lifecycleEvents) }
     }
 
     mutating func moveCard(_ id: UUID, to target: UUID) {
@@ -391,6 +722,123 @@ struct LedgerSnapshot: Codable, Equatable {
             subscriptions[position] = subscriptions[next]
         }
         subscriptions[targetIndex] = moved
+    }
+}
+
+extension LedgerSnapshot {
+    mutating func appendLifecycleEvents(from previous: LedgerSnapshot, on date: Date = Date(), reason: String? = nil) {
+        let timestamp = LedgerLifecycleEvent.timestamp(date)
+        let oldSubscriptions = Dictionary(previous.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let subscriptionsByID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let paymentNames = Dictionary((payments + previous.payments).map { ($0.subscriptionID, $0.subscriptionName) },
+                                      uniquingKeysWith: { first, _ in first })
+        var events: [LedgerLifecycleEvent] = []
+
+        func record(_ id: UUID, _ kind: LedgerLifecycleEvent.Kind, name: String? = nil, effectiveOn: Date? = nil,
+                    note: String? = nil, before: String? = nil, after: String? = nil, paymentID: UUID? = nil) {
+            let name = name ?? subscriptionsByID[id]?.name ?? oldSubscriptions[id]?.name ?? paymentNames[id] ?? "订阅记录"
+            events.append(LedgerLifecycleEvent(subscriptionID: id, subscriptionName: name, kind: kind, recordedAt: timestamp,
+                                               effectiveOn: effectiveOn, note: reason ?? note,
+                                               before: before, after: after, linkedPaymentID: paymentID))
+        }
+
+        for subscription in subscriptions {
+            let id = subscription.id
+            guard let old = oldSubscriptions[id] else {
+                record(id, .created, effectiveOn: subscription.startsOn, after: Self.lifecycleDescription(subscription))
+                continue
+            }
+            if old.isArchived != subscription.isArchived {
+                record(id, .archived, before: old.isArchived ? "已归档" : "未归档",
+                       after: subscription.isArchived ? "已归档" : "未归档")
+            }
+            if old.isTrackingPaused != subscription.isTrackingPaused {
+                record(id, .tracking, before: old.isTrackingPaused ? "追踪已暂停" : "追踪中",
+                       after: subscription.isTrackingPaused ? "追踪已暂停" : "追踪中")
+            }
+            if Self.withoutPresentation(old) != Self.withoutPresentation(subscription) {
+                record(id, .edited, effectiveOn: Self.changedEffectiveDate(from: old, to: subscription),
+                       before: Self.lifecycleDescription(old), after: Self.lifecycleDescription(subscription))
+            }
+        }
+        for subscription in previous.subscriptions where subscriptionsByID[subscription.id] == nil {
+            record(subscription.id, .removed, before: Self.lifecycleDescription(subscription))
+        }
+
+        let previousReviews = Dictionary(previous.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentReviewIDs = Set(billingReviews.map(\.id))
+        for review in billingReviews where previousReviews[review.id] != review {
+            let old = previousReviews[review.id]
+            record(review.subscriptionID, .reviewed, effectiveOn: review.date, note: review.note,
+                   before: old.map(Self.reviewDescription), after: Self.reviewDescription(review))
+        }
+        for review in previous.billingReviews where !currentReviewIDs.contains(review.id) {
+            record(review.subscriptionID, .reviewed, effectiveOn: review.date, before: Self.reviewDescription(review))
+        }
+
+        let previousPayments = Dictionary(previous.payments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentPaymentIDs = Set(payments.map(\.id))
+        for payment in payments where previousPayments[payment.id] != payment {
+            record(payment.subscriptionID, payment.kind == .paid ? .paid : .refund,
+                   name: payment.subscriptionName, effectiveOn: payment.date,
+                   before: previousPayments[payment.id].map(Self.paymentDescription),
+                   after: Self.paymentDescription(payment), paymentID: payment.id)
+        }
+        for payment in previous.payments where !currentPaymentIDs.contains(payment.id) {
+            record(payment.subscriptionID, payment.kind == .paid ? .paid : .refund,
+                   name: payment.subscriptionName, effectiveOn: payment.date, before: Self.paymentDescription(payment), paymentID: payment.id)
+        }
+        lifecycleEvents.append(contentsOf: events)
+    }
+
+    private static func withoutPresentation(_ subscription: Subscription) -> Subscription {
+        var entry = subscription
+        entry.archived = nil
+        entry.lifecycle?.trackingPaused = nil
+        if entry.lifecycle?.isEmpty == true { entry.lifecycle = nil }
+        return entry
+    }
+
+    private static func changedEffectiveDate(from old: Subscription, to updated: Subscription) -> Date? {
+        let before = old.lifecycle
+        let after = updated.lifecycle
+        if before?.termination != after?.termination { return after?.terminatedOn }
+        if before?.pause != after?.pause { return after?.pausedOn }
+        if before?.resume != after?.resume { return after?.resumesOn }
+        if old.startsOn != updated.startsOn { return updated.startsOn }
+        return nil
+    }
+
+    private static func lifecycleDescription(_ subscription: Subscription) -> String {
+        var fields = [subscription.name, subscription.status.title, subscription.cycle.title,
+                      subscription.renewalMode.title, subscription.renewalDateText,
+                      "\(subscription.currencyCode) \(NSDecimalNumber(decimal: subscription.amount).stringValue)"]
+        if let plan = subscription.planName { fields.append(plan) }
+        if let payment = subscription.paymentMethod { fields.append(payment) }
+        if let trialEnd = subscription.trialEndDateText { fields.append("试用结束 \(trialEnd)") }
+        if let entitlement = subscription.lifecycle?.entitlement { fields.append(entitlement.title) }
+        if let life = subscription.lifecycle {
+            if let verification = life.verification { fields.append(verification.title) }
+            if let pauseBilling = life.pauseBilling { fields.append(pauseBilling ? "暂停期间暂不扣费" : "暂停期间仍预计扣费") }
+            let dates = [("权益结束", life.end), ("试用开始", life.trialStart), ("暂停", life.pause),
+                         ("恢复", life.resume), ("终止", life.termination), ("宽限期结束", life.graceEnd)]
+            fields.append(contentsOf: dates.compactMap { label, day in day.map { "\(label) \($0.isoString)" } })
+        }
+        return fields.joined(separator: " · ")
+    }
+
+    private static func reviewDescription(_ review: LedgerBillingReview) -> String {
+        var fields = [review.state.title, "\(review.currencyCode) \(NSDecimalNumber(decimal: review.amount).stringValue)"]
+        if let retry = review.retry { fields.append("重试 \(retry.isoString)") }
+        if let grace = review.graceEnd { fields.append("宽限结束 \(grace.isoString)") }
+        return fields.joined(separator: " · ")
+    }
+
+    private static func paymentDescription(_ payment: LedgerPayment) -> String {
+        var fields = [payment.kind.title, "\(payment.currencyCode) \(NSDecimalNumber(decimal: payment.amount).stringValue)"]
+        if let method = payment.paymentMethod { fields.append(method) }
+        if let day = payment.billingDay { fields.append("账单 \(day.isoString)") }
+        return fields.joined(separator: " · ")
     }
 }
 
@@ -467,13 +915,329 @@ struct LedgerFinanceOverview {
     let upcomingWeek: [LedgerCalendarEvent]
 }
 
+struct LedgerBillingSummary {
+    enum State: String {
+        case notDue, unconfirmed, paid, partiallyPaid, failed, retrying, skipped, voided
+        case refundPending, partiallyRefunded, refunded, refundRecorded, disputed
+
+        var title: String {
+            switch self {
+            case .notDue: return "尚未到期"
+            case .unconfirmed: return "待确认"
+            case .paid: return "已支付"
+            case .partiallyPaid: return "部分支付"
+            case .failed: return "扣款失败"
+            case .retrying: return "重新扣款中"
+            case .skipped: return "已跳过"
+            case .voided: return "已作废"
+            case .refundPending: return "退款处理中"
+            case .partiallyRefunded: return "部分退款"
+            case .refunded: return "已退款"
+            case .refundRecorded: return "已记录退款"
+            case .disputed: return "存在争议"
+            }
+        }
+
+        fileprivate var isIssue: Bool { self == .failed || self == .retrying || self == .disputed || self == .refundPending }
+        fileprivate var settled: Bool {
+            self == .paid || self == .skipped || self == .voided || self == .refunded || self == .partiallyRefunded
+        }
+    }
+
+    let state: State
+    let review: LedgerBillingReview?
+    let dueDate: Date
+    let quotedAmount: Decimal
+    let currencyCode: String
+    let paid: Decimal
+    let refunded: Decimal
+}
+
+struct SubscriptionLifecycleState {
+    enum Phase: String {
+        case scheduled, trial, active, paused, expired, terminated, cancelled, completed
+        var title: String {
+            switch self {
+            case .scheduled: return "待生效"
+            case .trial: return "免费试用"
+            case .active: return "订阅中"
+            case .paused: return "已暂停"
+            case .expired: return "已到期"
+            case .terminated: return "已终止"
+            case .cancelled: return "已取消"
+            case .completed: return "已完成"
+            }
+        }
+    }
+
+    enum Primary: String {
+        case scheduled, trial, trialEnding, active, renewalSoon, renewalToday, renewalUnconfirmed, expiring, autoRenewOff
+        case paused, expired, terminated, cancelled, completed, paymentIssue, graceEnding
+        var title: String {
+            switch self {
+            case .scheduled: return "待生效"
+            case .trial: return "免费试用"
+            case .trialEnding: return "试用即将结束"
+            case .active: return "订阅中"
+            case .renewalSoon: return "即将续费"
+            case .renewalToday: return "今日续费"
+            case .renewalUnconfirmed: return "续费待确认"
+            case .expiring: return "权益即将到期"
+            case .autoRenewOff: return "已关闭自动续费"
+            case .paused: return "已暂停"
+            case .expired: return "已到期"
+            case .terminated: return "已终止"
+            case .cancelled: return "已取消"
+            case .completed: return "已完成"
+            case .paymentIssue: return "支付异常"
+            case .graceEnding: return "宽限期即将结束"
+            }
+        }
+    }
+
+    enum FocusKind: String {
+        case start, trialEnd, retry, graceEnd, charge, rightsEnd, terminated, resume
+        var title: String {
+            switch self {
+            case .start: return "预计生效"
+            case .trialEnd: return "试用结束"
+            case .retry: return "预计重试"
+            case .graceEnd: return "宽限期结束"
+            case .charge: return "预计扣费"
+            case .rightsEnd: return "权益结束"
+            case .terminated: return "终止日期"
+            case .resume: return "预计恢复"
+            }
+        }
+    }
+
+    let phase: Phase
+    let primary: Primary
+    let renewalMode: SubscriptionLifecycle.RenewalMode
+    let entitlement: SubscriptionLifecycle.Entitlement
+    let verification: SubscriptionLifecycle.Verification
+    let nextChargeDate: Date?
+    let focusDate: Date?
+    let focusKind: FocusKind?
+    let daysRemaining: Int?
+    let trackingPaused: Bool
+    let billing: LedgerBillingSummary?
+
+    var isActive: Bool { phase == .active || phase == .trial }
+    var primaryTitle: String {
+        if primary == .paymentIssue { return billing?.state.title ?? primary.title }
+        if primary == .expired && verification != .userConfirmed { return "预计已到期" }
+        if primary == .autoRenewOff && renewalMode != .disabled { return renewalMode.title }
+        if renewalMode == .notApplicable {
+            switch primary {
+            case .renewalToday: return "今日扣费"
+            case .renewalSoon: return "即将扣费"
+            case .renewalUnconfirmed: return "扣费待确认"
+            default: break
+            }
+        }
+        return primary.title
+    }
+    var warningTitle: String? {
+        switch primary {
+        case .paymentIssue, .graceEnding, .trialEnding, .renewalUnconfirmed, .renewalToday, .expiring, .renewalSoon:
+            return primaryTitle
+        default: return nil
+        }
+    }
+}
+
+extension Subscription {
+    func lifecycleState(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current,
+                        billing: LedgerBillingSummary? = nil) -> SubscriptionLifecycleState {
+        resolveLifecycle(on: date, calendar: calendar, billing: billing, nextCharge: nextRenewal(on: date, calendar: calendar))
+    }
+
+    fileprivate func resolveLifecycle(on date: Date, calendar: Calendar, billing: LedgerBillingSummary?,
+                                      nextCharge: Date?) -> SubscriptionLifecycleState {
+        typealias Phase = SubscriptionLifecycleState.Phase
+        typealias Primary = SubscriptionLifecycleState.Primary
+        typealias FocusKind = SubscriptionLifecycleState.FocusKind
+        let today = calendar.startOfDay(for: date)
+        let life = lifecycle
+        let mode = renewalMode
+        let end = life?.end?.date(in: calendar)
+        let terminated = life?.termination?.date(in: calendar)
+        let trialEnd = trialEnding(in: calendar)
+        let start = self.start?.date(in: calendar)
+        let trialStart = life?.trialStart?.date(in: calendar) ?? start
+        let retryDate = billing?.review?.retry?.date(in: calendar)
+        let grace = billing?.review?.graceEnd?.date(in: calendar) ?? life?.graceEnd?.date(in: calendar)
+        let possibleTrial = trialEnd.map { today <= $0 && (trialStart.map { $0 <= today } ?? true) } ?? false
+        let rightsEnded = end.map { $0 <= today } ?? false
+        let paused = isServicePaused(on: today, calendar: calendar)
+        let billingIssue = billing?.state.isIssue == true
+        let lead = reminderDays ?? 3
+
+        func days(to target: Date?) -> Int? {
+            target.flatMap { calendar.dateComponents([.day], from: today, to: $0).day }
+        }
+        func isNear(_ target: Date?) -> Bool {
+            days(to: target).map { (0...lead).contains($0) } ?? false
+        }
+
+        let phase: Phase
+        if terminated.map({ $0 <= today }) == true { phase = .terminated }
+        else if status == .cancelled { phase = .cancelled }
+        else if status == .completed { phase = .completed }
+        else if let start = start, start > today, !possibleTrial { phase = .scheduled }
+        else if life?.entitlement == .expired || (rightsEnded && mode.stopsRepeating) { phase = .expired }
+        else if paused { phase = .paused }
+        else if possibleTrial { phase = .trial }
+        else { phase = .active }
+
+        var entitlement = life?.entitlement ?? .unknown
+        var verification = life?.verification ?? .unknown
+        if entitlement == .grace && grace.map({ $0 < today }) == true {
+            entitlement = .unknown
+            verification = .unknown
+        } else if entitlement == .unknown && (phase == .trial || (phase == .active && end.map { $0 > today } == true)) {
+            entitlement = .valid
+            verification = .dateEstimate
+        }
+        if phase == .expired && entitlement != .expired {
+            entitlement = .expired
+            verification = .dateEstimate
+        } else if rightsEnded && entitlement == .valid && phase == .active {
+            entitlement = .unknown
+            verification = .unknown
+        }
+
+        func presentation() -> (Primary, FocusKind, Date?) {
+            switch phase {
+            case .terminated: return (.terminated, .terminated, terminated)
+            case .cancelled: return (.cancelled, .rightsEnd, end)
+            case .completed: return (.completed, .charge, nil)
+            case .expired: return (.expired, .rightsEnd, end)
+            case .scheduled: return (.scheduled, .start, start)
+            case .paused, .trial, .active: break
+            }
+            if billingIssue {
+                return retryDate == nil ? (.paymentIssue, .charge, billing?.dueDate) : (.paymentIssue, .retry, retryDate)
+            }
+            if entitlement == .grace && isNear(grace) { return (.graceEnding, .graceEnd, grace) }
+            if phase == .trial && isNear(trialEnd) { return (.trialEnding, .trialEnd, trialEnd) }
+            if let billing = billing, billing.state == .unconfirmed, billing.dueDate < today || billing.review != nil {
+                return (.renewalUnconfirmed, .charge, billing.dueDate)
+            }
+            if nextCharge == today { return (.renewalToday, .charge, nextCharge) }
+            if isNear(terminated ?? end) {
+                return terminated == nil ? (.expiring, .rightsEnd, end) : (.expiring, .terminated, terminated)
+            }
+            if isNear(nextCharge) { return (.renewalSoon, .charge, nextCharge) }
+            if phase == .paused { return (.paused, .resume, life?.resume?.date(in: calendar)) }
+            if phase == .trial { return (.trial, .trialEnd, trialEnd) }
+            if mode.stopsRepeating && cycle != .once { return (.autoRenewOff, .rightsEnd, end) }
+            return nextCharge == nil ? (.active, .rightsEnd, end) : (.active, .charge, nextCharge)
+        }
+
+        let (primary, focusKind, focusDate) = presentation()
+        return SubscriptionLifecycleState(phase: phase, primary: primary, renewalMode: mode,
+                                          entitlement: entitlement, verification: verification, nextChargeDate: nextCharge,
+                                          focusDate: focusDate, focusKind: focusDate == nil ? nil : focusKind,
+                                          daysRemaining: days(to: focusDate), trackingPaused: isTrackingPaused, billing: billing)
+    }
+}
+
 enum LedgerAnalytics {
+    static func billingSummary(for subscription: Subscription, dueOn date: Date, in snapshot: LedgerSnapshot,
+                               on today: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> LedgerBillingSummary {
+        let dueDay = BillingDay(date, calendar: calendar)
+        let dueDate = calendar.startOfDay(for: date)
+        let through = calendar.startOfDay(for: today)
+        let reviewID = LedgerBillingReview.identity(of: subscription.id, on: dueDay)
+        let review = snapshot.billingReviews.first { $0.id == reviewID }
+        let currency = review?.currencyCode ?? subscription.currencyCode
+        let quotedAmount = review?.amount ?? subscription.amount
+        var paid: Decimal = 0
+        var refunded: Decimal = 0
+        var foundPayment = false
+        for payment in snapshot.payments where payment.subscriptionID == subscription.id && payment.billingDay == dueDay && payment.currencyCode == currency {
+            guard payment.transactionDate(in: calendar).map({ $0 <= through }) == true else { continue }
+            if payment.kind == .paid {
+                foundPayment = true
+                paid += payment.amount
+            } else {
+                refunded += payment.amount
+            }
+        }
+
+        let state: LedgerBillingSummary.State
+        switch review?.state {
+        case .skipped?: state = .skipped
+        case .voided?: state = .voided
+        case .disputed?: state = .disputed
+        case .refundPending?: state = .refundPending
+        default:
+            if refunded > 0 && paid > 0 { state = refunded >= paid ? .refunded : .partiallyRefunded }
+            else if refunded > 0 { state = .refundRecorded }
+            else if foundPayment && paid > 0 && paid < quotedAmount { state = .partiallyPaid }
+            else if foundPayment && paid >= quotedAmount { state = .paid }
+            else if review?.state == .retrying { state = .retrying }
+            else if review?.state == .failed { state = .failed }
+            else { state = dueDate > through ? .notDue : .unconfirmed }
+        }
+        return LedgerBillingSummary(state: state, review: review, dueDate: dueDate, quotedAmount: quotedAmount,
+                                    currencyCode: currency, paid: paid, refunded: refunded)
+    }
+
+    static func isOccurrenceSettled(_ snapshot: LedgerSnapshot, subscription: Subscription, date: Date,
+                                    asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
+        billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar).state.settled
+    }
+
+    static func lifecycleState(for subscription: Subscription, in snapshot: LedgerSnapshot, on date: Date = Date(),
+                               calendar: Calendar = LedgerCalendar.current) -> SubscriptionLifecycleState {
+        let today = calendar.startOfDay(for: date)
+        let skipped = excludedReviewIDs(in: snapshot)
+        let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped, calendar: calendar)
+        let reviewSummaries = snapshot.billingReviews.filter { $0.subscriptionID == subscription.id && !$0.state.blocksProjection }
+            .compactMap { review -> LedgerBillingSummary? in
+                guard let due = review.dueDay.date(in: calendar), due <= today else { return nil }
+                return billingSummary(for: subscription, dueOn: due, in: snapshot, on: today, calendar: calendar)
+            }
+        let issue = reviewSummaries.filter { $0.state.isIssue }.max { $0.dueDate < $1.dueDate }
+        let recentStart = calendar.date(byAdding: .day, value: -30, to: today) ?? today
+        let recentDue = subscription.renewalDates(from: recentStart, through: today, calendar: calendar).last {
+            !skipped.contains(reviewID(for: subscription, on: $0, calendar: calendar))
+        }
+        let lastReview = reviewSummaries.max { $0.dueDate < $1.dueDate }?.dueDate
+        let focusDue = [recentDue, lastReview].compactMap { $0 }.max() ?? next
+        let billing = issue ?? focusDue.map { billingSummary(for: subscription, dueOn: $0, in: snapshot, on: today, calendar: calendar) }
+        return subscription.resolveLifecycle(on: today, calendar: calendar, billing: billing, nextCharge: next)
+    }
+
+    private static func reviewID(for subscription: Subscription, on date: Date, calendar: Calendar) -> String {
+        LedgerBillingReview.identity(of: subscription.id, on: BillingDay(date, calendar: calendar))
+    }
+
+    private static func excludedReviewIDs(in snapshot: LedgerSnapshot) -> Set<String> {
+        Set(snapshot.billingReviews.lazy.filter { $0.state.blocksProjection }.map(\.id))
+    }
+
+    private static func nextProjectedRenewal(for subscription: Subscription, on date: Date, excluding skipped: Set<String>,
+                                             calendar: Calendar) -> Date? {
+        var next = subscription.nextRenewal(on: date, calendar: calendar)
+        while let charge = next, skipped.contains(reviewID(for: subscription, on: charge, calendar: calendar)) {
+            guard let dayAfter = calendar.date(byAdding: .day, value: 1, to: charge),
+                  let following = subscription.nextRenewal(on: dayAfter, calendar: calendar), following > charge else { return nil }
+            next = following
+        }
+        return next
+    }
+
     static func upcoming(
         _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
     ) -> [UpcomingRenewal] {
         let today = calendar.startOfDay(for: date)
+        let skipped = excludedReviewIDs(in: snapshot)
         return snapshot.subscriptions.compactMap { subscription in
-            guard let next = subscription.nextRenewal(on: today, calendar: calendar) else { return nil }
+            guard let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped, calendar: calendar) else { return nil }
             return UpcomingRenewal(subscription: subscription, date: next, isOverdue: next < today)
         }.sorted(by: sortsBefore)
     }
@@ -481,9 +1245,11 @@ enum LedgerAnalytics {
     static func renewals(
         _ snapshot: LedgerSnapshot, from start: Date, through end: Date, calendar: Calendar = LedgerCalendar.current
     ) -> [UpcomingRenewal] {
-        snapshot.subscriptions.flatMap { subscription in
-            subscription.renewalDates(from: start, through: end, calendar: calendar).map { date in
-                UpcomingRenewal(subscription: subscription, date: date, isOverdue: false)
+        let skipped = excludedReviewIDs(in: snapshot)
+        return snapshot.subscriptions.flatMap { subscription in
+            subscription.renewalDates(from: start, through: end, calendar: calendar).compactMap { date -> UpcomingRenewal? in
+                guard !skipped.contains(reviewID(for: subscription, on: date, calendar: calendar)) else { return nil }
+                return UpcomingRenewal(subscription: subscription, date: date, isOverdue: false)
             }
         }.sorted(by: sortsBefore)
     }
@@ -526,12 +1292,15 @@ enum LedgerAnalytics {
         guard firstDay <= lastDay else { return [] }
 
         var events: [LedgerCalendarEvent] = []
-        for subscription in snapshot.subscriptions where subscription.status == .active {
+        let skipped = excludedReviewIDs(in: snapshot)
+        for subscription in snapshot.subscriptions {
             let dates = subscription.renewalDates(from: firstDay, through: lastDay, calendar: calendar)
-            events.append(contentsOf: dates.map {
-                LedgerCalendarEvent(subscription: subscription, date: $0, kind: .charge, calendar: calendar)
+            events.append(contentsOf: dates.compactMap {
+                guard !skipped.contains(reviewID(for: subscription, on: $0, calendar: calendar)) else { return nil }
+                return LedgerCalendarEvent(subscription: subscription, date: $0, kind: .charge, calendar: calendar)
             })
-            if let trial = subscription.trialEnding(in: calendar), (firstDay...lastDay).contains(trial) {
+            if let trial = subscription.trialEnding(in: calendar), (firstDay...lastDay).contains(trial),
+               subscription.shouldProjectTrial(trial, calendar: calendar) {
                 events.append(LedgerCalendarEvent(subscription: subscription, date: trial, kind: .trialEnd, calendar: calendar))
             }
         }
@@ -573,7 +1342,7 @@ enum LedgerAnalytics {
             return LedgerMonthlyActual(interval: interval, amounts: actual)
         }
         let yearForecast = renewals(snapshot, from: today, through: calendar.startOfDay(for: yearEnd).addingTimeInterval(-1), calendar: calendar)
-        let activeCount = snapshot.subscriptions.filter { $0.status == .active && $0.hasStarted(on: today, calendar: calendar) }.count
+        let activeCount = snapshot.subscriptions.filter { $0.lifecycleState(on: today, calendar: calendar).isActive }.count
         return LedgerFinanceOverview(
             currentMonth: current, previousMonth: previous, currentMonthActual: trend.last?.amounts ?? [:],
             nextTwelveMonths: expenses(for: yearForecast), recentMonthlyTrend: trend, activeCount: activeCount,
@@ -666,10 +1435,12 @@ enum LedgerAnalytics {
         return folded
     }
 
-    static func totals(_ snapshot: LedgerSnapshot) -> [CurrencyTotals] {
+    static func totals(_ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> [CurrencyTotals] {
         var yearly: [String: Decimal] = [:]
-        for subscription in snapshot.subscriptions where subscription.status == .active {
-            let chargesPerYear = subscription.autoRenew == false ? 0 : subscription.cycle.chargesPerYear
+        for subscription in snapshot.subscriptions {
+            let candidate = subscription.nextRenewal(on: date, calendar: calendar)
+            guard subscription.status == .active || candidate != nil else { continue }
+            let chargesPerYear = subscription.renewalMode.stopsRepeating || candidate == nil ? 0 : subscription.cycle.chargesPerYear
             yearly[subscription.currencyCode, default: 0] += subscription.amount * chargesPerYear
         }
         let currencies = Set(yearly.keys).union(snapshot.budgets.keys).sorted()

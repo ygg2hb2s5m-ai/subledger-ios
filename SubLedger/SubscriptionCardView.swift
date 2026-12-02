@@ -2,17 +2,12 @@ import SwiftUI
 
 struct SubscriptionCardFace: View {
     let subscription: Subscription
-    var nextCharge: Date? = nil
-    var isOverdue = false
-    var referenceDate = Date()
+    let presentation: SubscriptionPresentation
 
     @Environment(\.sizeCategory) private var sizeCategory
     @ScaledMetric(relativeTo: .title3) private var amountSize: CGFloat = 24
 
     private var theme: SubscriptionCardTheme { SubscriptionCardTheme(category: subscription.category) }
-    private var presentation: SubscriptionPresentation {
-        SubscriptionPresentation(subscription: subscription, nextCharge: nextCharge, isOverdue: isOverdue, today: referenceDate)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -36,17 +31,10 @@ struct SubscriptionCardFace: View {
                 .frame(height: 1)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                if presentation.status != presentation.summary {
-                    Text(presentation.status)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(presentation.needsAttention ? SubscriptionCardTheme.overdue : theme.accent)
-                }
-                Text(subscription.planName ?? subscription.category.title)
-                    .font(.caption)
-                    .foregroundColor(SubscriptionCardTheme.secondary)
-                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-            }
+            Text(subscription.planName ?? subscription.category.title)
+                .font(.subheadline)
+                .foregroundColor(SubscriptionCardTheme.secondary)
+                .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -65,18 +53,37 @@ struct SubscriptionCardFace: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(theme.accent.opacity(0.13)))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(subscription.name)
                     .font(.headline.weight(.semibold))
                     .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-                Text(presentation.summary)
-                    .font(.caption)
-                    .foregroundColor(presentation.needsAttention ? SubscriptionCardTheme.overdue : SubscriptionCardTheme.secondary)
-                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-                    .minimumScaleFactor(0.72)
+                primaryBadge
+                if let summary = presentation.summary {
+                    Text(summary)
+                        .font(.caption2)
+                        .foregroundColor(SubscriptionCardTheme.secondary)
+                        .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+                        .minimumScaleFactor(0.72)
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var primaryBadge: some View {
+        let tint = theme.tint(for: presentation.tone)
+        return HStack(spacing: 4) {
+            Image(systemName: presentation.symbol)
+                .accessibilityHidden(true)
+            Text(presentation.status)
+                .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+                .minimumScaleFactor(0.8)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundColor(tint)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(tint.opacity(0.14)))
     }
 
     private func price(alignment: HorizontalAlignment) -> some View {
@@ -85,7 +92,7 @@ struct SubscriptionCardFace: View {
                 .font(.system(size: amountSize, weight: .semibold).monospacedDigit())
                 .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
                 .minimumScaleFactor(0.54)
-            Text("\(subscription.cycle.title) · \(subscription.currencyCode)")
+            Text("\(presentation.state.phase == .trial ? "试用后 · " : "")\(subscription.cycle.title) · \(subscription.currencyCode)")
                 .font(.caption.weight(.medium))
                 .foregroundColor(theme.accent)
                 .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
@@ -103,71 +110,76 @@ struct SubscriptionCardFace: View {
                     .clipShape(outline)
             )
             .overlay(outline.strokeBorder(theme.accent.opacity(0.16), lineWidth: 1))
+            .saturation(presentation.isHistorical ? 0.55 : 1)
             .accessibilityHidden(true)
     }
 }
 
 struct SubscriptionPresentation {
-    let subscription: Subscription
-    let nextCharge: Date?
-    let isOverdue: Bool
+    enum Tone {
+        case neutral, muted, information, warning, critical
+    }
+
+    let state: SubscriptionLifecycleState
     let today: Date
     var calendar = LedgerCalendar.current
 
-    private var currentDay: Date { calendar.startOfDay(for: today) }
+    var status: String { state.primaryTitle }
 
-    private var futureStart: Date? {
-        guard let start = subscription.startsOn, start > currentDay else { return nil }
-        return start
+    var tone: Tone {
+        switch state.primary {
+        case .paymentIssue, .graceEnding: return .critical
+        case .trialEnding, .renewalUnconfirmed, .renewalToday, .expiring, .renewalSoon: return .warning
+        case .trial, .scheduled: return .information
+        case .paused, .expired, .terminated, .cancelled, .completed, .autoRenewOff: return .muted
+        case .active: return .neutral
+        }
     }
 
-    private var activeTrialEnd: Date? {
-        guard let end = subscription.trialEndDate, end >= currentDay else { return nil }
-        return end
+    var symbol: String {
+        switch state.primary {
+        case .paymentIssue: return "exclamationmark.triangle.fill"
+        case .graceEnding, .expiring, .trialEnding: return "hourglass"
+        case .renewalUnconfirmed: return "questionmark.circle"
+        case .renewalToday, .renewalSoon: return "clock"
+        case .trial: return "hourglass"
+        case .scheduled: return "calendar"
+        case .paused: return "pause.circle"
+        case .autoRenewOff: return "minus.circle"
+        case .expired, .terminated, .cancelled: return "xmark.circle"
+        case .active, .completed: return "checkmark.circle"
+        }
     }
 
-    var status: String {
-        guard subscription.status == .active else { return subscription.status.title }
-        if futureStart != nil { return "待生效" }
-        if activeTrialEnd != nil { return "免费试用" }
-        if subscription.autoRenew == false && subscription.cycle != .once { return "自动续费已关闭" }
-        if isOverdue { return "计划扣费已逾期" }
-        if needsAttention { return subscription.cycle == .once ? "即将扣费" : "即将续费" }
-        return subscription.status.title
+    var isHistorical: Bool {
+        switch state.primary {
+        case .expired, .terminated, .cancelled, .completed: return true
+        default: return false
+        }
     }
 
-    var needsAttention: Bool {
-        if isOverdue { return true }
-        guard subscription.status == .active, futureStart == nil,
-              let next = activeTrialEnd ?? nextCharge else { return false }
-        let days = calendar.dateComponents([.day], from: currentDay, to: next).day ?? 0
-        return days >= 0 && days <= (subscription.reminderDays ?? 0)
+    var needsAttention: Bool { tone == .warning || tone == .critical }
+
+    var attentionColor: Color {
+        tone == .critical ? .red : LedgerPalette.warning
     }
 
-    var summary: String {
-        guard subscription.status == .active else { return status }
-        if let start = futureStart { return "\(shortDate(start)) 生效" }
-        if let trial = activeTrialEnd { return eventSummary(trial, title: "试用结束") }
-        if isOverdue, let nextCharge = nextCharge { return "逾期 · \(shortDate(nextCharge))" }
-        if let nextCharge = nextCharge { return eventSummary(nextCharge, title: "扣费") }
-        return subscription.autoRenew == false ? "自动续费已关闭" : "暂无计划扣费"
-    }
-
-    private func eventSummary(_ date: Date, title: String) -> String {
-        let days = calendar.dateComponents([.day], from: currentDay, to: date).day ?? 0
+    var summary: String? {
+        guard let date = state.focusDate, let kind = state.focusKind else { return nil }
+        let title = kind.title
+        let days = state.daysRemaining ?? 0
         switch days {
-        case 0: return "今天\(title)"
-        case 1: return "明天\(title)"
-        default:
-            if title == "试用结束" { return "\(shortDate(date)) 试用结束" }
-            return "\(shortDate(date)) · \(days) 天后"
+        case 0: return "今天 · \(title)"
+        case 1: return "明天 · \(title)"
+        case 2...: return "\(shortDate(date)) \(title) · \(days) 天后"
+        default: return "\(shortDate(date)) \(title)"
         }
     }
 
     private func shortDate(_ date: Date) -> String {
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         let suffix = "\(components.month ?? 0) 月 \(components.day ?? 0) 日"
-        if let year = components.year, year != calendar.component(.year, from: currentDay) {
+        if let year = components.year, year != calendar.component(.year, from: today) {
             return "\(year) 年 \(suffix)"
         }
         return suffix
@@ -176,10 +188,14 @@ struct SubscriptionPresentation {
 
 struct SubscriptionCardDetail: View {
     let subscription: Subscription
+    let presentation: SubscriptionPresentation
     let onEdit: () -> Void
     let onArchive: () -> Void
     let onDelete: () -> Void
     var onPayments: (() -> Void)? = nil
+    var onLifecycle: (() -> Void)? = nil
+
+    @Environment(\.sizeCategory) private var sizeCategory
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -192,6 +208,10 @@ struct SubscriptionCardDetail: View {
                 moreActions
             }
 
+            lifecycleRows
+
+            Divider().accessibilityHidden(true)
+
             VStack(alignment: .leading, spacing: 12) {
                 if let paymentMethod = subscription.paymentMethod {
                     fact("支付方式", value: paymentMethod)
@@ -200,11 +220,6 @@ struct SubscriptionCardDetail: View {
                 if !subscription.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     fact("备注", value: subscription.notes)
                 }
-                if subscription.isArchived {
-                    Text("已归档，统计和提醒仍按订阅状态处理。")
-                        .font(.footnote)
-                        .foregroundColor(LedgerPalette.muted)
-                }
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -212,6 +227,13 @@ struct SubscriptionCardDetail: View {
                     actionLabel("编辑订阅", symbol: "square.and.pencil")
                 }
                 .buttonStyle(PlainButtonStyle())
+
+                if let onLifecycle = onLifecycle {
+                    Button(action: onLifecycle) {
+                        actionLabel("生命周期管理", symbol: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
 
                 if let url = LedgerValidation.parseManagementURL(subscription.managementURL) {
                     Link(destination: url) {
@@ -230,6 +252,64 @@ struct SubscriptionCardDetail: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18).fill(LedgerPalette.panel))
+    }
+
+    private var trackingDescription: String {
+        let flags = [subscription.isArchived ? "已归档" : nil, presentation.state.trackingPaused ? "已暂停追踪" : nil]
+            .compactMap { $0 }
+        return flags.isEmpty ? "正常" : flags.joined(separator: " · ")
+    }
+
+    private var lifecycleRows: some View {
+        let state = presentation.state
+        let phase = state.phase == .expired ? state.primaryTitle : state.phase.title
+        let entitlement = state.entitlement.title == state.verification.title
+            ? state.entitlement.title
+            : "\(state.entitlement.title) · \(state.verification.title)"
+
+        return VStack(alignment: .leading, spacing: 10) {
+            stateRow("订阅阶段", value: phase)
+            stateRow("续费方式", value: state.renewalMode.title)
+            stateRow("账单状态", value: state.billing?.state.title ?? "尚无确认")
+            stateRow("服务权益", value: entitlement)
+            stateRow("时间预警", value: state.warningTitle ?? "暂无预警")
+            stateRow("账本追踪", value: trackingDescription)
+            if let end = subscription.lifecycle?.endsOn {
+                stateRow("权益截止", value: dateLabel(end))
+            }
+            if let retry = state.billing?.review?.retryOn {
+                stateRow("预计重试", value: dateLabel(retry))
+            }
+            if let grace = state.billing?.review?.graceEndsOn ?? subscription.lifecycle?.graceEndsOn {
+                stateRow("宽限期截止", value: dateLabel(grace))
+            }
+        }
+    }
+
+    private func dateLabel(_ date: Date) -> String {
+        DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)
+    }
+
+    private func stateRow(_ title: String, value: String) -> some View {
+        let heading = Text(title).font(.subheadline).foregroundColor(LedgerPalette.muted)
+        let content = Text(value).font(.subheadline.weight(.medium)).foregroundColor(LedgerPalette.ink)
+            .fixedSize(horizontal: false, vertical: true)
+
+        return Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 3) {
+                    heading
+                    content
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    heading
+                    Spacer(minLength: 0)
+                    content.multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var moreActions: some View {
@@ -253,9 +333,10 @@ struct SubscriptionCardDetail: View {
     }
 
     private var reminderDescription: String {
+        if presentation.state.trackingPaused { return "追踪暂停" }
         guard let lead = subscription.reminderDays else { return "已关闭" }
         let timing = lead == 0 ? "扣费当天" : "提前 \(lead) 天"
-        return subscription.status == .active ? "\(timing) · 当地时间 09:00" : "\(timing) · 当前停用"
+        return "\(timing) · 当地时间 09:00"
     }
 
     private func fact(_ label: String, value: String) -> some View {
@@ -287,7 +368,9 @@ private struct SubscriptionCardTheme {
 
     static let ink = rgb(0xF5F4EF)
     static let secondary = rgb(0xD0D5D8)
-    static let overdue = rgb(0xFFC5AD)
+    private static let caution = rgb(0xFFDBAE)
+    private static let critical = rgb(0xFFB9B1)
+    private static let informational = rgb(0xB9D8FF)
 
     init(category: SubscriptionCategory) {
         switch category {
@@ -307,6 +390,16 @@ private struct SubscriptionCardTheme {
             light = Self.rgb(0x343B43)
             dark = Self.rgb(0x202832)
             accent = Self.rgb(0xCBD7DD)
+        }
+    }
+
+    func tint(for tone: SubscriptionPresentation.Tone) -> Color {
+        switch tone {
+        case .neutral: return accent
+        case .muted: return Self.secondary
+        case .information: return Self.informational
+        case .warning: return Self.caution
+        case .critical: return Self.critical
         }
     }
 

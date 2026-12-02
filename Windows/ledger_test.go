@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"hash/fnv"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -66,7 +67,7 @@ func TestIOSBackupRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var original, recreated any
-	originalDecoder := json.NewDecoder(strings.NewReader(strings.Replace(iOSBackupFixture, `"version" : 1`, `"version" : 2`, 1)))
+	originalDecoder := json.NewDecoder(strings.NewReader(strings.Replace(iOSBackupFixture, `"version" : 1`, `"version" : 3`, 1)))
 	originalDecoder.UseNumber()
 	encodedDecoder := json.NewDecoder(bytes.NewReader(encoded))
 	encodedDecoder.UseNumber()
@@ -131,7 +132,7 @@ func TestArchivedCardsKeepBackupOrderAndForecast(t *testing.T) {
 
 func TestRejectInvalidCrossPlatformBackup(t *testing.T) {
 	tests := map[string][2]string{
-		"version":          {`"version" : 1`, `"version" : 3`},
+		"version":          {`"version" : 1`, `"version" : 4`},
 		"missing budgets":  {`"budgets"`, `"savedBudgets"`},
 		"unnamed":          {`＝1+1，影音`, ""},
 		"missing amount":   {`"amount" : 10.0501,`, ""},
@@ -422,7 +423,7 @@ func TestPaymentBackupPreservesMetadataAndDetachedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, err := DecodeBackup(bytes.NewReader(backup))
-	if err != nil || !reflect.DeepEqual(ledger, restored) || !bytes.Contains(backup, []byte(`"version": 2`)) {
+	if err != nil || !reflect.DeepEqual(ledger, restored) || !bytes.Contains(backup, []byte(`"version": 3`)) {
 		t.Fatalf("backup failed to preserve metadata or history: %v\n%s", err, backup)
 	}
 	csv, err := EncodePaymentsCSV(restored)
@@ -483,5 +484,144 @@ func TestAutoRenewFlagDoesNotTurnPaymentHistoryIntoForecasts(t *testing.T) {
 	events, err = ScheduledEvents(ledger, start, end)
 	if err != nil || len(events) != 2 || events[1].Kind != ScheduleCharge {
 		t.Fatalf("one-time charge must remain visible: %+v %v", events, err)
+	}
+}
+
+const lifecycleBackupFixture = `{
+  "version":3,
+  "subscriptions":[{
+    "id":"5D3ED0B7-8F16-4B07-ACE0-E99AA8D63AAC","name":"生命周期示例","amount":29.9901,
+    "currencyCode":"CNY","category":"productivity","cycle":"monthly","status":"active",
+    "renewalDate":{"year":2026,"month":1,"day":15},"startsOn":{"year":2026,"month":1,"day":1},
+    "trialEndDate":{"year":2026,"month":1,"day":10},"managementURL":"","notes":"","archived":true,
+    "lifecycle":{"renewalMode":"enabled","endsOn":{"year":2026,"month":2,"day":1},
+      "trialStartsOn":{"year":2026,"month":1,"day":1},"pausedOn":{"year":2026,"month":2,"day":15},
+      "resumesOn":{"year":2026,"month":4,"day":15},"terminatedOn":{"year":2026,"month":5,"day":15},
+      "entitlement":"valid","verification":"dateEstimate","trackingPaused":true,"pauseBilling":true}
+  }],
+  "budgets":{},
+  "payments":[{"id":"98D1CB4E-EF6F-4E99-B49C-73965D58D371","subscriptionID":"5D3ED0B7-8F16-4B07-ACE0-E99AA8D63AAC",
+    "subscriptionName":"生命周期示例","date":{"year":2026,"month":1,"day":16},"billingDate":{"year":2026,"month":1,"day":15},
+    "amount":5.0101,"currencyCode":"CNY","kind":"paid"}],
+  "billingReviews":[{"subscriptionID":"5d3ed0b7-8f16-4b07-ace0-e99aa8d63aac","date":{"year":2026,"month":4,"day":15},
+    "amount":29.9901,"currencyCode":"CNY","state":"voided","graceEndsOn":{"year":2026,"month":4,"day":19}}],
+  "lifecycleEvents":[{"id":"597C90E0-E1EE-4EC5-B7C5-8F8AA94897A3","subscriptionID":"5D3ED0B7-8F16-4B07-ACE0-E99AA8D63AAC",
+    "subscriptionName":"生命周期示例","kind":"paid","recordedAt":"2026-01-16T10:00:00Z","source":"imported",
+    "linkedPaymentID":"98D1CB4E-EF6F-4E99-B49C-73965D58D371"}]
+}`
+
+func TestV3LifecyclePaymentLinksAndHistoryRoundTrip(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(lifecycleBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *ledger.Subscriptions[0].Lifecycle.RenewalMode != "enabled" || !ledger.Subscriptions[0].trackingPaused() ||
+		ledger.Payments[0].BillingDate.String() != "2026-01-15" || ledger.BillingReviews[0].Amount != 299_901 ||
+		*ledger.LifecycleEvents[0].LinkedPaymentID != ledger.Payments[0].ID {
+		t.Fatalf("v3 fields did not survive import: %+v", ledger)
+	}
+	output, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := DecodeBackup(bytes.NewReader(output))
+	if err != nil || !reflect.DeepEqual(read, ledger) {
+		t.Fatalf("v3 round trip changed the data: %+v %v", read, err)
+	}
+}
+
+func TestLifecycleForecastCutoffsAndBillingReviews(t *testing.T) {
+	ledger, err := DecodeBackup(strings.NewReader(lifecycleBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := BillingDay{2026, 1, 1}, BillingDay{2026, 5, 31}
+	assertForecast := func(expected ...string) {
+		t.Helper()
+		events, err := ScheduledEvents(ledger, from, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		actual := make([]string, 0, len(events))
+		for _, event := range events {
+			actual = append(actual, string(event.Kind)+" "+event.Day.String())
+		}
+		if !slices.Equal(actual, expected) {
+			t.Fatalf("forecast got %v, want %v", actual, expected)
+		}
+	}
+	assertForecast("trialEnd 2026-01-10", "charge 2026-01-15")
+	ledger.BillingReviews[0].State = "failed"
+	assertForecast("trialEnd 2026-01-10", "charge 2026-01-15", "charge 2026-04-15")
+	continuesBilling := false
+	state := ledger.Subscriptions[0].Lifecycle
+	state.PauseBilling = &continuesBilling
+	assertForecast("trialEnd 2026-01-10", "charge 2026-01-15", "charge 2026-02-15", "charge 2026-03-15", "charge 2026-04-15")
+	ledger.BillingReviews[0].State = "skipped"
+	assertForecast("trialEnd 2026-01-10", "charge 2026-01-15", "charge 2026-02-15", "charge 2026-03-15")
+	mode := "manual"
+	state.RenewalMode = &mode
+	assertForecast("trialEnd 2026-01-10", "charge 2026-01-15")
+	state.EndsOn = &ledger.Subscriptions[0].RenewalDate
+	assertForecast("trialEnd 2026-01-10")
+	state.EndsOn = ledger.Subscriptions[0].TrialEndDate
+	assertForecast("trialEnd 2026-01-10")
+	mode = "enabled"
+	expired := "expired"
+	state.Entitlement = &expired
+	assertForecast("trialEnd 2026-01-10")
+	state.EndsOn = nil
+	assertForecast()
+	state.Entitlement = nil
+	state.PausedOn = nil
+	state.PauseBilling = nil
+	ledger.Subscriptions[0].Status = "paused"
+	ledger.BillingReviews[0].State = "pending"
+	assertForecast("charge 2026-04-15")
+	endedBeforeStarting := BillingDay{2025, 12, 31}
+	state.TerminatedOn = &endedBeforeStarting
+	assertForecast()
+	if len(ledger.Payments) != 1 || ledger.Payments[0].Amount != 50_101 {
+		t.Fatal("a lifecycle change modified the real paid ledger")
+	}
+}
+
+func TestV3RejectsMalformedLifecycleInputs(t *testing.T) {
+	for _, pair := range [][2]string{
+		{`"renewalMode":"enabled"`, `"renewalMode":"paused"`},
+		{`"resumesOn":{"year":2026,"month":4,"day":15}`, `"resumesOn":{"year":2026,"month":2,"day":15}`},
+		{`"trialEndDate":{"year":2026,"month":1,"day":10}`, `"trialEndDate":{"year":2025,"month":12,"day":31}`},
+		{`"billingDate":{"year":2026,"month":1,"day":15}`, `"billingDate":{"year":2026,"month":2,"day":29}`},
+		{`"state":"voided"`, `"state":"paid"`},
+		{`"amount":29.9901,"currencyCode":"CNY","state":"voided"`, `"currencyCode":"CNY","state":"voided"`},
+		{`"graceEndsOn":{"year":2026,"month":4,"day":19}`, `"graceEndsOn":{"year":2026,"month":4,"day":14}`},
+		{`"recordedAt":"2026-01-16T10:00:00Z"`, `"recordedAt":"2026-01-16"`},
+	} {
+		altered := strings.Replace(lifecycleBackupFixture, pair[0], pair[1], 1)
+		if altered == lifecycleBackupFixture {
+			t.Fatalf("fixture has no key %s", pair[0])
+		}
+		if _, err := DecodeBackup(strings.NewReader(altered)); err == nil {
+			t.Errorf("accepted invalid input %s", pair[1])
+		}
+	}
+	ledger, err := DecodeBackup(strings.NewReader(lifecycleBackupFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"reviews", "history"} {
+		bad := ledger
+		if field == "reviews" {
+			duplicate := ledger.BillingReviews[0]
+			duplicate.SubscriptionID = strings.ToUpper(duplicate.SubscriptionID)
+			bad.BillingReviews = append(bad.BillingReviews, duplicate)
+		} else {
+			duplicate := ledger.LifecycleEvents[0]
+			duplicate.ID = strings.ToLower(duplicate.ID)
+			bad.LifecycleEvents = append(bad.LifecycleEvents, duplicate)
+		}
+		if _, err := EncodeBackup(bad); err == nil {
+			t.Errorf("accepted duplicate %s", field)
+		}
 	}
 }

@@ -75,6 +75,13 @@ struct SubscriptionEditorView: View {
         return subscriptionID == nil ? "新增订阅" : "编辑订阅"
     }
 
+    private var savedLifecycle: SubscriptionLifecycle? {
+        guard let lifecycle = original?.lifecycle else { return nil }
+        if !isCopying { return lifecycle }
+        let preferences = SubscriptionLifecycle(renewalMode: lifecycle.renewalMode, trackingPaused: lifecycle.trackingPaused)
+        return preferences == SubscriptionLifecycle() ? nil : preferences
+    }
+
     private var hasUnsavedChanges: Bool {
         let calendar = LedgerCalendar.current
         let initialAmountText = original == nil ? "" : LedgerAmountInput.format(initialDraft.amount)
@@ -186,7 +193,7 @@ struct SubscriptionEditorView: View {
                 }
             }
             Group {
-                Picker("状态", selection: $status) {
+                Picker("账本状态", selection: $status) {
                     ForEach(SubscriptionStatus.allCases) { status in
                         Text(status.title).tag(status)
                     }
@@ -195,10 +202,10 @@ struct SubscriptionEditorView: View {
                     Button("标为已完成") { status = .completed }
                         .accessibilityHint(Text("保存后更新账本状态"))
                 }
-                if subscriptionID != nil && status == .paused {
+                if subscriptionID != nil && savedLifecycle == nil && status == .paused {
                     Button("在账本中恢复") { status = .active }
                         .accessibilityHint(Text("保存后恢复账本中的扣费计划和提醒"))
-                } else if subscriptionID != nil && status == .active && cycle != .once {
+                } else if subscriptionID != nil && savedLifecycle == nil && status == .active && cycle != .once {
                     Button("在账本中暂停") { status = .paused }
                         .accessibilityHint(Text("保存后暂停账本中的扣费计划和提醒"))
                 }
@@ -255,7 +262,7 @@ struct SubscriptionEditorView: View {
         Subscription(
             id: original?.id ?? UUID(), name: "", amount: amount, currencyCode: currencyCode,
             cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate,
-            startsOn: startsOn, autoRenew: autoRenew
+            startsOn: startsOn, autoRenew: autoRenew, lifecycle: savedLifecycle
         )
     }
 
@@ -293,7 +300,7 @@ struct SubscriptionEditorView: View {
     }
 
     private var reminderTimingNotice: String? {
-        guard status == .active, let lead = reminderDays else { return nil }
+        guard status == .active, savedLifecycle?.trackingPaused != true, let lead = reminderDays else { return nil }
         let calendar = LedgerCalendar.current
         if !isCopying, let original = original, original.status == status, original.cycle == cycle,
            original.reminderDays == lead, original.trialEndDate == trialEndDate,
@@ -328,10 +335,23 @@ struct SubscriptionEditorView: View {
                 .id(EditorField.paymentMethod)
             fieldIssueRow(.paymentMethod)
 
-            Picker("自动续费", selection: $autoRenew) {
-                Text("未记录").tag(nil as Bool?)
-                Text("开启").tag(Optional(true))
-                Text("关闭").tag(Optional(false))
+            if cycle == .once || savedLifecycle?.renewalMode != nil {
+                HStack {
+                    Text("续费方式")
+                    Spacer(minLength: 8)
+                    Text(schedulePreview().renewalMode.title).foregroundColor(.secondary)
+                }
+                if cycle != .once {
+                    Text("可在订阅生命周期中修改续费方式。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Picker("自动续费", selection: $autoRenew) {
+                    Text("未记录").tag(nil as Bool?)
+                    Text("开启").tag(Optional(true))
+                    Text("关闭").tag(Optional(false))
+                }
             }
         }
     }
@@ -442,7 +462,8 @@ struct SubscriptionEditorView: View {
             planName: optionalText(planName),
             paymentMethod: optionalText(paymentMethod),
             startsOn: startsOn,
-            autoRenew: autoRenew
+            autoRenew: autoRenew,
+            lifecycle: savedLifecycle
         )
 
         do {
@@ -539,7 +560,7 @@ struct SubscriptionEditorView: View {
     }
 }
 
-private struct EditorSwipeGuard: UIViewControllerRepresentable {
+struct EditorSwipeGuard: UIViewControllerRepresentable {
     let protected: Bool
 
     func makeUIViewController(context: Context) -> Observer { Observer() }

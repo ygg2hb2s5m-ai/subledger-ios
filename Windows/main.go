@@ -29,7 +29,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.5.0"
+var appVersion = "1.6.0"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -414,11 +414,7 @@ func (s *ledgerStore) currentRevision() ledgerRevision {
 	return ledgerRevision{s.etag(), s.rollbackAvailable}
 }
 
-func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledgerRevision, *requestError) {
-	data, err := EncodeBackup(ledger)
-	if err != nil {
-		return ledgerRevision{}, &requestError{http.StatusBadRequest, err.Error()}
-	}
+func (s *ledgerStore) save(ledger *Ledger, expected string, restore bool) (ledgerRevision, *requestError) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.unreadable {
@@ -431,6 +427,17 @@ func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledger
 	previous, failure := s.expectDiskRevision()
 	if failure != nil {
 		return ledgerRevision{}, failure
+	}
+	if !restore {
+		updated, err := prepareLedgerUpdate(s.ledger, *ledger, time.Now())
+		if err != nil {
+			return ledgerRevision{}, s.storageFailure("无法生成订阅历史，请重试。")
+		}
+		*ledger = updated
+	}
+	data, err := EncodeBackup(*ledger)
+	if err != nil {
+		return ledgerRevision{}, &requestError{http.StatusBadRequest, err.Error()}
 	}
 	digest := digestOf(data)
 	if restore && digest == s.digest {
@@ -469,7 +476,7 @@ func (s *ledgerStore) save(ledger Ledger, expected string, restore bool) (ledger
 			return ledgerRevision{}, failure
 		}
 	}
-	s.finishSave(ledger, digest, keepUndo)
+	s.finishSave(*ledger, digest, keepUndo)
 	if corruptArchive != "" {
 		s.lastMessage = "账本已恢复。原文件已另存为 " + filepath.Base(corruptArchive) + "。"
 	}
@@ -878,15 +885,7 @@ func (a *appHandler) ledger(w http.ResponseWriter, r *http.Request, backup bool)
 	if !ok {
 		return
 	}
-	// Older editors don't include payments. Preserve them on ordinary edits;
-	// an explicit empty array or a whole-backup restore can still clear them.
-	if !backup && ledger.Payments == nil {
-		current, _, ready := a.store.current()
-		if ready {
-			ledger.Payments = current.Payments
-		}
-	}
-	revision, failure := a.store.save(ledger, expected, backup)
+	revision, failure := a.store.save(&ledger, expected, backup)
 	if failure != nil {
 		writeError(w, failure.status, failure.message)
 		return
@@ -913,12 +912,14 @@ func (a *appHandler) previewBackup(w http.ResponseWriter, r *http.Request) {
 		currencyCounts[record.CurrencyCode]++
 	}
 	writeJSON(w, struct {
-		Subscriptions  int            `json:"subscriptions"`
-		Budgets        int            `json:"budgets"`
-		StatusCounts   map[string]int `json:"statusCounts"`
-		CurrencyCounts map[string]int `json:"currencyCounts"`
-		Payments       int            `json:"payments,omitempty"`
-	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts, len(ledger.Payments)})
+		Subscriptions   int            `json:"subscriptions"`
+		Budgets         int            `json:"budgets"`
+		StatusCounts    map[string]int `json:"statusCounts"`
+		CurrencyCounts  map[string]int `json:"currencyCounts"`
+		Payments        int            `json:"payments,omitempty"`
+		BillingReviews  int            `json:"billingReviews,omitempty"`
+		LifecycleEvents int            `json:"lifecycleEvents,omitempty"`
+	}{len(ledger.Subscriptions), len(ledger.Budgets), statusCounts, currencyCounts, len(ledger.Payments), len(ledger.BillingReviews), len(ledger.LifecycleEvents)})
 }
 
 func (a *appHandler) rollbackBackup(w http.ResponseWriter, r *http.Request) {

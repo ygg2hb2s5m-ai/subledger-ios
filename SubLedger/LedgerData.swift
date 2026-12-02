@@ -38,6 +38,9 @@ enum LedgerValidation {
         guard subscription.hasValidDates else {
             throw LedgerIssue("请填写有效的开始日期、扣费日期和试用结束日期。")
         }
+        guard subscription.hasConsistentLifecycleDates else {
+            throw LedgerIssue("请核对服务开始、试用或暂停与恢复日期的顺序。")
+        }
     }
 
     static func validate(_ payment: LedgerPayment) throws {
@@ -49,6 +52,21 @@ enum LedgerValidation {
         }
         try validateAmount(payment.amount, currencyCode: payment.currencyCode)
         try validatePaymentMethod(payment.paymentMethod)
+    }
+
+    static func validate(_ review: LedgerBillingReview) throws {
+        try validateAmount(review.amount, currencyCode: review.currencyCode)
+        guard review.hasValidDates else { throw LedgerIssue("账单重试与宽限日期不能早于预计扣费日。") }
+        guard (review.note?.count ?? 0) <= 2_000 else { throw LedgerIssue("账单备注最多可填写 2,000 个字符。") }
+    }
+
+    static func validate(_ event: LedgerLifecycleEvent) throws {
+        guard validLabel(event.subscriptionName), event.recordedAt.utf8.count <= 64, event.hasValidDates else {
+            throw LedgerIssue("生命周期记录的服务名称或日期无效。")
+        }
+        guard [event.note, event.before, event.after].allSatisfy({ ($0?.count ?? 0) <= 2_000 }) else {
+            throw LedgerIssue("生命周期记录文字最多可填写 2,000 个字符。")
+        }
     }
 
     static func validatePaymentMethod(_ text: String?) throws {
@@ -445,6 +463,16 @@ struct LedgerStorage {
         for payment in snapshot.payments {
             try LedgerValidation.validate(payment)
         }
+        let reviewIDs = Set(snapshot.billingReviews.map(\.id))
+        guard reviewIDs.count == snapshot.billingReviews.count else {
+            throw LedgerIssue("备份含有重复的账单状态记录。")
+        }
+        for review in snapshot.billingReviews { try LedgerValidation.validate(review) }
+        let eventIDs = Set(snapshot.lifecycleEvents.map(\.id))
+        guard eventIDs.count == snapshot.lifecycleEvents.count else {
+            throw LedgerIssue("备份含有重复的生命周期记录。")
+        }
+        for event in snapshot.lifecycleEvents { try LedgerValidation.validate(event) }
         for (code, amount) in snapshot.budgets {
             try LedgerValidation.validateBudget(amount, currencyCode: code)
         }

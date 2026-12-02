@@ -97,6 +97,11 @@ main > section { display: grid; gap: 1.3rem; }
 .actual-breakdown { font-size: .88rem; }
 .payment-row .refund { color: var(--accent); }
 #payment-list-status:empty { display: none; }
+.billing-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .2rem .45rem; }
+.billing-row > .row { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) minmax(0, auto); border-radius: .5rem; }
+.billing-row + .billing-row, .row + .billing-row, .billing-row + .row { border-top: 1px solid var(--line); }
+.billing-row-actions { display: flex; flex: 0 0 auto; min-width: 0; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; padding-right: .45rem; }
+.billing-row-actions .metric-amount { font-size: .87rem; }
 .metric-stack { display: grid; gap: .66rem; }
 .metric-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem; }
 .metric-amount { font-weight: 680; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -293,6 +298,9 @@ label { display: grid; gap: .24rem; }
 .deck-card-face > *, .deck-card-identity > *, .deck-card-billing > * { position: relative; min-width: 0; }
 .deck-card.is-selected .deck-card-face { touch-action: none; }
 .deck-card.is-selected::before { border-color: var(--deck-trim); }
+.deck-card[data-lifecycle-tone="past"]::before { filter: saturate(.55); }
+.deck-card[data-lifecycle-tone="notice"] :is(.deck-card-meta, .deck-card-peek-meta) { color: #fff0c4; }
+.deck-card[data-lifecycle-tone="attention"] :is(.deck-card-meta, .deck-card-peek-meta) { color: #ffd9ce; }
 .deck-card.is-dragging { z-index: 2; }
 .deck-card.is-dragging::before { height: 100%; filter: brightness(1.1); }
 .deck-card.is-dragging .deck-card-face { cursor: grabbing; }
@@ -404,6 +412,14 @@ label { display: grid; gap: .24rem; }
 .deck-action-menu[open] summary::after { transform: rotate(180deg); transform-origin: 70% 50%; }
 .deck-menu-items { display: flex; flex-wrap: wrap; gap: .42rem; margin-top: .55rem; }
 .deck-menu-items .secondary, .deck-menu-items .danger { font-size: .87rem; }
+.deck-bill, .deck-timeline { min-width: 0; border-top: 1px solid var(--line); padding-top: .72rem; }
+.deck-bill { display: grid; justify-items: start; gap: .35rem; }
+.deck-bill h3 { margin: 0; font-size: .96rem; }
+.deck-timeline summary, .lifecycle-editor summary { cursor: pointer; font-weight: 650; }
+.deck-timeline > p { padding-top: .45rem; }
+.lifecycle-events { display: grid; gap: .65rem; padding-left: 1.25rem; margin: .6rem 0 0; }
+.lifecycle-events li > * { display: block; overflow-wrap: anywhere; }
+.lifecycle-events li > .muted { font-size: .86rem; }
 
 @media (prefers-color-scheme: dark) {
   .deck-view { --deck-shadow: 0 .45rem 1.3rem #0006; }
@@ -429,6 +445,7 @@ label { display: grid; gap: .24rem; }
 .calendar-day-marks { display: flex; align-items: center; justify-content: center; gap: .35rem; }
 .calendar-mark { display: inline-block; width: .38rem; height: .38rem; border-radius: 50%; flex: none; background: var(--accent); }
 .calendar-mark.trial { border-radius: .05rem; transform: rotate(45deg); background: var(--warning); }
+.calendar-mark.review { background: transparent; border: 1px solid var(--warning); }
 .agenda-day { margin: 0; padding: .18rem .45rem; }
 .agenda-day:not(:first-child) { border-top: 1px solid var(--line); }
 
@@ -439,6 +456,9 @@ dialog::backdrop { background: #10262088; }
 .form-grid .full { grid-column: 1 / -1; }
 .editor-plan { display: grid; gap: .55rem; padding: .72rem .8rem; border-radius: .68rem; background: var(--canvas); }
 .editor-plan .actions:has(> [hidden]:first-child + [hidden]:last-child) { display: none; }
+.lifecycle-editor .form-grid { margin-top: .6rem; }
+.check-field { display: flex; align-items: center; gap: .45rem; }
+.check-field input { width: 1.12rem; min-height: auto; accent-color: var(--accent); }
 .dialog-actions { justify-content: flex-end; }
 
 @media (max-width: 66rem) {
@@ -465,4 +485,6 @@ dialog::backdrop { background: #10262088; }
   .deck-actions button { padding-inline: .58rem; font-size: .87rem; }
   .deck-card-date { font-size: .83rem; }
   .deck-card:not(.is-front, .is-selected) .deck-card-face { padding-inline-start: .52rem; padding-inline-end: 3.04rem; }
+  .billing-row { flex-wrap: wrap; }
+  .billing-row-actions { margin-inline-start: auto; padding-left: 1rem; }
 }

@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +18,7 @@ import (
 )
 
 const (
-	backupVersion = 2
+	backupVersion = 3
 	maxLedgerSize = 32 * 1024 * 1024
 	amountScale   = 10_000
 	maxAmount     = 999_999_999 * amountScale
@@ -132,23 +134,38 @@ func (day BillingDay) order() int {
 }
 
 type Subscription struct {
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	Amount        Amount      `json:"amount"`
-	CurrencyCode  string      `json:"currencyCode"`
-	Category      string      `json:"category"`
-	Cycle         string      `json:"cycle"`
-	RenewalDate   BillingDay  `json:"renewalDate"`
-	Status        string      `json:"status"`
-	ReminderDays  *int        `json:"reminderDays,omitempty"`
-	TrialEndDate  *BillingDay `json:"trialEndDate,omitempty"`
-	ManagementURL string      `json:"managementURL"`
-	Notes         string      `json:"notes"`
-	Archived      bool        `json:"archived,omitempty"`
-	PlanName      *string     `json:"planName,omitempty"`
-	PaymentMethod *string     `json:"paymentMethod,omitempty"`
-	StartsOn      *BillingDay `json:"startsOn,omitempty"`
-	AutoRenew     *bool       `json:"autoRenew,omitempty"`
+	ID            string                 `json:"id"`
+	Name          string                 `json:"name"`
+	Amount        Amount                 `json:"amount"`
+	CurrencyCode  string                 `json:"currencyCode"`
+	Category      string                 `json:"category"`
+	Cycle         string                 `json:"cycle"`
+	RenewalDate   BillingDay             `json:"renewalDate"`
+	Status        string                 `json:"status"`
+	ReminderDays  *int                   `json:"reminderDays,omitempty"`
+	TrialEndDate  *BillingDay            `json:"trialEndDate,omitempty"`
+	ManagementURL string                 `json:"managementURL"`
+	Notes         string                 `json:"notes"`
+	Archived      bool                   `json:"archived,omitempty"`
+	PlanName      *string                `json:"planName,omitempty"`
+	PaymentMethod *string                `json:"paymentMethod,omitempty"`
+	StartsOn      *BillingDay            `json:"startsOn,omitempty"`
+	AutoRenew     *bool                  `json:"autoRenew,omitempty"`
+	Lifecycle     *SubscriptionLifecycle `json:"lifecycle,omitempty"`
+}
+
+type SubscriptionLifecycle struct {
+	RenewalMode    *string     `json:"renewalMode,omitempty"`
+	EndsOn         *BillingDay `json:"endsOn,omitempty"`
+	TrialStartsOn  *BillingDay `json:"trialStartsOn,omitempty"`
+	PausedOn       *BillingDay `json:"pausedOn,omitempty"`
+	ResumesOn      *BillingDay `json:"resumesOn,omitempty"`
+	TerminatedOn   *BillingDay `json:"terminatedOn,omitempty"`
+	GraceEndsOn    *BillingDay `json:"graceEndsOn,omitempty"`
+	Entitlement    *string     `json:"entitlement,omitempty"`
+	Verification   *string     `json:"verification,omitempty"`
+	TrackingPaused *bool       `json:"trackingPaused,omitempty"`
+	PauseBilling   *bool       `json:"pauseBilling,omitempty"`
 }
 
 func (record *Subscription) UnmarshalJSON(data []byte) error {
@@ -175,9 +192,12 @@ func (record *Subscription) UnmarshalJSON(data []byte) error {
 }
 
 type Ledger struct {
-	Subscriptions []Subscription    `json:"subscriptions"`
-	Budgets       map[string]Amount `json:"budgets"`
-	Payments      []Payment         `json:"payments,omitempty"`
+	Subscriptions   []Subscription    `json:"subscriptions"`
+	Budgets         map[string]Amount `json:"budgets"`
+	Payments        []Payment         `json:"payments,omitempty"`
+	BillingReviews  []BillingReview   `json:"billingReviews,omitempty"`
+	LifecycleEvents []LifecycleEvent  `json:"lifecycleEvents,omitempty"`
+	changeReason    *string
 }
 
 type PaymentKind string
@@ -196,6 +216,7 @@ type Payment struct {
 	CurrencyCode     string      `json:"currencyCode"`
 	Kind             PaymentKind `json:"kind"`
 	PaymentMethod    *string     `json:"paymentMethod,omitempty"`
+	BillingDate      *BillingDay `json:"billingDate,omitempty"`
 }
 
 func (payment *Payment) UnmarshalJSON(data []byte) error {
@@ -213,6 +234,295 @@ func (payment *Payment) UnmarshalJSON(data []byte) error {
 	*payment = Payment(input.paymentFields)
 	payment.Amount = *input.Amount
 	return nil
+}
+
+type BillingReview struct {
+	SubscriptionID string      `json:"subscriptionID"`
+	Date           BillingDay  `json:"date"`
+	Amount         Amount      `json:"amount"`
+	CurrencyCode   string      `json:"currencyCode"`
+	State          string      `json:"state"`
+	RetryOn        *BillingDay `json:"retryOn,omitempty"`
+	GraceEndsOn    *BillingDay `json:"graceEndsOn,omitempty"`
+	Note           *string     `json:"note,omitempty"`
+}
+
+func (review *BillingReview) UnmarshalJSON(data []byte) error {
+	type reviewFields BillingReview
+	var input struct {
+		reviewFields
+		Amount *Amount `json:"amount"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	if input.Amount == nil {
+		return errors.New("账单复核缺少计划金额。")
+	}
+	*review = BillingReview(input.reviewFields)
+	review.Amount = *input.Amount
+	return nil
+}
+
+func billKey(subscriptionID string, date BillingDay) string {
+	return strings.ToUpper(subscriptionID) + ":" + date.String()
+}
+
+type LifecycleEvent struct {
+	ID               string      `json:"id"`
+	SubscriptionID   string      `json:"subscriptionID"`
+	SubscriptionName string      `json:"subscriptionName"`
+	Kind             string      `json:"kind"`
+	RecordedAt       string      `json:"recordedAt"`
+	EffectiveOn      *BillingDay `json:"effectiveOn,omitempty"`
+	Note             *string     `json:"note,omitempty"`
+	Before           *string     `json:"before,omitempty"`
+	After            *string     `json:"after,omitempty"`
+	LinkedPaymentID  *string     `json:"linkedPaymentID,omitempty"`
+	Source           string      `json:"source"`
+}
+
+func prepareLedgerUpdate(previous, updated Ledger, recordedAt time.Time) (Ledger, error) {
+	if updated.Payments == nil {
+		updated.Payments = previous.Payments
+	}
+	if updated.BillingReviews == nil {
+		updated.BillingReviews = previous.BillingReviews
+	}
+	changes := ledgerChanges{names: make(map[string]string, len(previous.Subscriptions)+len(updated.Subscriptions))}
+	for _, record := range previous.Subscriptions {
+		changes.names[strings.ToUpper(record.ID)] = record.Name
+	}
+	for _, record := range updated.Subscriptions {
+		changes.names[strings.ToUpper(record.ID)] = record.Name
+	}
+	changes.subscriptions(previous.Subscriptions, updated.Subscriptions)
+	// A reason accompanies subscription changes only. Reviews and payments have their own notes.
+	if updated.changeReason != nil {
+		for index := range changes.events {
+			changes.events[index].Note = updated.changeReason
+		}
+	}
+	updated.changeReason = nil
+	changes.billingReviews(previous.BillingReviews, updated.BillingReviews)
+	changes.payments(previous.Payments, updated.Payments)
+	updated.LifecycleEvents = previous.LifecycleEvents
+	if len(changes.events) == 0 {
+		return updated, nil
+	}
+	timestamp := recordedAt.UTC().Format(time.RFC3339)
+	for index := range changes.events {
+		id, err := newEventID()
+		if err != nil {
+			return Ledger{}, err
+		}
+		changes.events[index].ID = id
+		changes.events[index].RecordedAt = timestamp
+		changes.events[index].Source = "user"
+	}
+	updated.LifecycleEvents = slices.Concat(previous.LifecycleEvents, changes.events)
+	return updated, nil
+}
+
+type ledgerChanges struct {
+	names  map[string]string
+	events []LifecycleEvent
+}
+
+func (changes *ledgerChanges) add(event LifecycleEvent) {
+	if event.SubscriptionName == "" {
+		event.SubscriptionName = changes.names[strings.ToUpper(event.SubscriptionID)]
+		if event.SubscriptionName == "" {
+			event.SubscriptionName = "已移除的订阅"
+		}
+	}
+	changes.events = append(changes.events, event)
+}
+
+func (changes *ledgerChanges) subscriptions(previous, updated []Subscription) {
+	old := make(map[string]Subscription, len(previous))
+	for _, record := range previous {
+		old[strings.ToUpper(record.ID)] = record
+	}
+	for index, record := range updated {
+		key := strings.ToUpper(record.ID)
+		before, found := old[key]
+		delete(old, key)
+		if !found {
+			summary := record.historySummary()
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "created", EffectiveOn: record.StartsOn, After: &summary})
+			continue
+		}
+		if record.Lifecycle == nil {
+			// Legacy editors omit lifecycle fields. An explicit object can replace them.
+			record.Lifecycle = before.Lifecycle
+			updated[index].Lifecycle = record.Lifecycle
+		}
+		if before.Archived != record.Archived {
+			from, to := "未归档", "已归档"
+			if before.Archived {
+				from, to = to, from
+			}
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "archived", Before: &from, After: &to})
+		}
+		if before.trackingPaused() != record.trackingPaused() {
+			from, to := "正常追踪", "暂停追踪"
+			if before.trackingPaused() {
+				from, to = to, from
+			}
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "tracking", Before: &from, After: &to})
+		}
+		if !reflect.DeepEqual(before.withoutTracking(), record.withoutTracking()) {
+			from, to := before.historySummary(), record.historySummary()
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "edited", Before: &from, After: &to})
+		}
+	}
+	for _, record := range previous {
+		if _, found := old[strings.ToUpper(record.ID)]; found {
+			summary := record.historySummary()
+			changes.add(LifecycleEvent{SubscriptionID: record.ID, Kind: "removed", Before: &summary})
+		}
+	}
+}
+
+func (record Subscription) trackingPaused() bool {
+	return record.Lifecycle != nil && record.Lifecycle.TrackingPaused != nil && *record.Lifecycle.TrackingPaused
+}
+
+func (record Subscription) withoutTracking() Subscription {
+	record.ID = strings.ToUpper(record.ID)
+	record.Archived = false
+	if record.Lifecycle != nil {
+		state := *record.Lifecycle
+		state.TrackingPaused = nil
+		record.Lifecycle = &state
+		if state == (SubscriptionLifecycle{}) {
+			record.Lifecycle = nil
+		}
+	}
+	return record
+}
+
+func (record Subscription) historySummary() string {
+	fields := []string{record.Name, record.CurrencyCode + " " + record.Amount.String(), cycleTitles[record.Cycle], statusTitles[record.Status], "扣费 " + record.RenewalDate.String()}
+	fields = appendSummaryText(fields, "套餐", record.PlanName)
+	fields = appendSummaryText(fields, "支付方式", record.PaymentMethod)
+	fields = appendSummaryDay(fields, "开始", record.StartsOn)
+	fields = appendSummaryDay(fields, "试用结束", record.TrialEndDate)
+	if record.AutoRenew != nil {
+		fields = append(fields, "自动续费 "+strconv.FormatBool(*record.AutoRenew))
+	}
+	if state := record.Lifecycle; state != nil {
+		fields = appendSummaryText(fields, "续费方式", state.RenewalMode)
+		fields = appendSummaryText(fields, "权益", state.Entitlement)
+		fields = appendSummaryText(fields, "确认方式", state.Verification)
+		fields = appendSummaryDay(fields, "试用开始", state.TrialStartsOn)
+		fields = appendSummaryDay(fields, "权益结束", state.EndsOn)
+		fields = appendSummaryDay(fields, "服务暂停", state.PausedOn)
+		fields = appendSummaryDay(fields, "服务恢复", state.ResumesOn)
+		fields = appendSummaryDay(fields, "终止", state.TerminatedOn)
+		fields = appendSummaryDay(fields, "宽限结束", state.GraceEndsOn)
+		if state.PauseBilling != nil {
+			fields = append(fields, "暂停期间停扣 "+strconv.FormatBool(*state.PauseBilling))
+		}
+	}
+	return strings.Join(fields, " · ")
+}
+
+func appendSummaryText(fields []string, label string, value *string) []string {
+	if value != nil {
+		return append(fields, label+" "+*value)
+	}
+	return fields
+}
+
+func appendSummaryDay(fields []string, label string, day *BillingDay) []string {
+	if day != nil {
+		return append(fields, label+" "+day.String())
+	}
+	return fields
+}
+
+func (changes *ledgerChanges) billingReviews(previous, updated []BillingReview) {
+	old := make(map[string]BillingReview, len(previous))
+	for _, review := range previous {
+		old[billKey(review.SubscriptionID, review.Date)] = review
+	}
+	for _, review := range updated {
+		key := billKey(review.SubscriptionID, review.Date)
+		before, found := old[key]
+		delete(old, key)
+		if found && reflect.DeepEqual(before, review) {
+			continue
+		}
+		day, summary := review.Date, review.historySummary()
+		event := LifecycleEvent{SubscriptionID: review.SubscriptionID, Kind: "reviewed", EffectiveOn: &day, Note: review.Note, After: &summary}
+		if found {
+			from := before.historySummary()
+			event.Before = &from
+		}
+		changes.add(event)
+	}
+	for _, review := range previous {
+		if _, found := old[billKey(review.SubscriptionID, review.Date)]; found {
+			day, summary := review.Date, review.historySummary()
+			changes.add(LifecycleEvent{SubscriptionID: review.SubscriptionID, Kind: "reviewed", EffectiveOn: &day, Before: &summary})
+		}
+	}
+}
+
+func (review BillingReview) historySummary() string {
+	fields := []string{review.State, review.CurrencyCode + " " + review.Amount.String()}
+	fields = appendSummaryDay(fields, "重试", review.RetryOn)
+	fields = appendSummaryDay(fields, "宽限结束", review.GraceEndsOn)
+	return strings.Join(fields, " · ")
+}
+
+func (changes *ledgerChanges) payments(previous, updated []Payment) {
+	old := make(map[string]Payment, len(previous))
+	for _, payment := range previous {
+		old[strings.ToUpper(payment.ID)] = payment
+	}
+	for _, payment := range updated {
+		key := strings.ToUpper(payment.ID)
+		before, found := old[key]
+		delete(old, key)
+		if found && reflect.DeepEqual(before, payment) {
+			continue
+		}
+		id, day, summary := payment.ID, payment.Date, payment.historySummary()
+		event := LifecycleEvent{SubscriptionID: payment.SubscriptionID, SubscriptionName: payment.SubscriptionName,
+			Kind: string(payment.Kind), EffectiveOn: &day, After: &summary, LinkedPaymentID: &id}
+		if found {
+			from, note := before.historySummary(), "更新支付记录"
+			event.Kind, event.Before, event.Note = "edited", &from, &note
+		}
+		changes.add(event)
+	}
+	for _, payment := range previous {
+		if _, found := old[strings.ToUpper(payment.ID)]; found {
+			id, day, summary, note := payment.ID, payment.Date, payment.historySummary(), "删除支付记录"
+			changes.add(LifecycleEvent{SubscriptionID: payment.SubscriptionID, SubscriptionName: payment.SubscriptionName,
+				Kind: "edited", EffectiveOn: &day, Before: &summary, Note: &note, LinkedPaymentID: &id})
+		}
+	}
+}
+
+func (payment Payment) historySummary() string {
+	fields := []string{payment.CurrencyCode + " " + payment.Amount.String(), payment.Date.String()}
+	fields = appendSummaryDay(fields, "账单日", payment.BillingDate)
+	fields = appendSummaryText(fields, "支付方式", payment.PaymentMethod)
+	return strings.Join(fields, " · ")
+}
+
+func newEventID() (string, error) {
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	value[6] = (value[6] & 0x0f) | 0x40
+	value[8] = (value[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", value[:4], value[4:6], value[6:8], value[8:10], value[10:]), nil
 }
 
 type ScheduleKind string
@@ -250,9 +560,15 @@ func ScheduledEvents(ledger Ledger, start, end BillingDay) ([]ScheduledEvent, er
 	if err := ledger.validate(); err != nil {
 		return nil, err
 	}
+	skipped := make(map[string]struct{}, len(ledger.BillingReviews))
+	for _, review := range ledger.BillingReviews {
+		if review.State == "skipped" || review.State == "voided" {
+			skipped[billKey(review.SubscriptionID, review.Date)] = struct{}{}
+		}
+	}
 	var events []ScheduledEvent
 	for _, record := range ledger.Subscriptions {
-		if record.Status != "active" {
+		if !record.allowsForecast() {
 			continue
 		}
 		add := func(day BillingDay, kind ScheduleKind) {
@@ -260,10 +576,13 @@ func ScheduledEvents(ledger Ledger, start, end BillingDay) ([]ScheduledEvent, er
 			events = append(events, ScheduledEvent{ID: id, Subscription: record, Day: day, Kind: kind})
 		}
 		for _, charge := range record.projectedCharges(first, last) {
-			add(billingDay(charge), ScheduleCharge)
+			day := billingDay(charge)
+			if _, isSkipped := skipped[billKey(record.ID, day)]; !isSkipped && record.billsDuringPause(day) {
+				add(day, ScheduleCharge)
+			}
 		}
 		trial := record.TrialEndDate
-		if trial != nil && trial.order() >= start.order() && trial.order() <= end.order() {
+		if trial != nil && trial.order() >= start.order() && trial.order() <= end.order() && record.projectsTrialEnd(*trial) {
 			add(*trial, ScheduleTrialEnd)
 		}
 	}
@@ -282,12 +601,79 @@ func ScheduledEvents(ledger Ledger, start, end BillingDay) ([]ScheduledEvent, er
 	return events, nil
 }
 
+func (record Subscription) allowsForecast() bool {
+	if state := record.Lifecycle; state.isExpired() && state.EndsOn == nil {
+		return false
+	}
+	return record.Status == "active" || (record.Status == "paused" && record.Lifecycle != nil &&
+		(record.Lifecycle.PausedOn != nil || record.Lifecycle.ResumesOn != nil || (record.Lifecycle.PauseBilling != nil && !*record.Lifecycle.PauseBilling)))
+}
+
+func (record Subscription) renewsAutomatically() bool {
+	if record.Cycle == "once" {
+		return false
+	}
+	if state := record.Lifecycle; state != nil && state.RenewalMode != nil {
+		return !slices.Contains([]string{"disabled", "manual", "notApplicable"}, *state.RenewalMode)
+	}
+	return record.AutoRenew == nil || *record.AutoRenew
+}
+
+func (record Subscription) forecastCutoff() *BillingDay {
+	state := record.Lifecycle
+	if state == nil {
+		return nil
+	}
+	if state.EndsOn != nil && (!record.renewsAutomatically() || state.isExpired()) &&
+		(state.TerminatedOn == nil || dateBefore(state.EndsOn, state.TerminatedOn)) {
+		return state.EndsOn
+	}
+	return state.TerminatedOn
+}
+
+func (record Subscription) projectsTrialEnd(day BillingDay) bool {
+	if record.servicePausedOn(day) {
+		return false
+	}
+	cutoff := record.forecastCutoff()
+	if cutoff == nil {
+		return true
+	}
+	// A trial can expire on the same day as the entitlement ends. Confirmed service termination still takes precedence.
+	termination := record.Lifecycle.TerminatedOn
+	return day.order() <= cutoff.order() && (termination == nil || day.order() < termination.order())
+}
+
+func (state *SubscriptionLifecycle) isExpired() bool {
+	return state != nil && state.Entitlement != nil && *state.Entitlement == "expired"
+}
+
+func (record Subscription) billsDuringPause(day BillingDay) bool {
+	state := record.Lifecycle
+	return (state != nil && state.PauseBilling != nil && !*state.PauseBilling) || !record.servicePausedOn(day)
+}
+
+func (record Subscription) servicePausedOn(day BillingDay) bool {
+	state := record.Lifecycle
+	if state == nil {
+		return record.Status == "paused"
+	}
+	started := record.Status == "paused"
+	if state.PausedOn != nil {
+		started = day.order() >= state.PausedOn.order()
+	}
+	return started && (state.ResumesOn == nil || day.order() < state.ResumesOn.order())
+}
+
 func (record Subscription) projectedCharges(first, last time.Time) []time.Time {
 	anchor := record.RenewalDate.utcDate()
+	if cutoff := record.forecastCutoff(); cutoff != nil && !last.Before(cutoff.utcDate()) {
+		last = cutoff.utcDate().AddDate(0, 0, -1)
+	}
 	if last.Before(anchor) {
 		return nil
 	}
-	if record.Cycle == "once" || (record.AutoRenew != nil && !*record.AutoRenew) {
+	if !record.renewsAutomatically() {
 		if first.After(anchor) {
 			return nil
 		}
@@ -445,7 +831,8 @@ func decodeLedger(input io.Reader, backup bool) (Ledger, error) {
 		return Ledger{}, readError
 	}
 	var document struct {
-		Version *int `json:"version"`
+		Version      *int            `json:"version"`
+		ChangeReason json.RawMessage `json:"changeReason"`
 		Ledger
 	}
 	if err := json.Unmarshal(data, &document); err != nil {
@@ -460,7 +847,7 @@ func decodeLedger(input io.Reader, backup bool) (Ledger, error) {
 	if backup && document.Version == nil {
 		return Ledger{}, readError
 	}
-	if document.Version != nil && *document.Version != 1 && *document.Version != backupVersion {
+	if document.Version != nil && (*document.Version < 1 || *document.Version > backupVersion) {
 		if backup {
 			return Ledger{}, errors.New("这个备份使用了其他版本的账本格式。")
 		}
@@ -468,6 +855,15 @@ func decodeLedger(input io.Reader, backup bool) (Ledger, error) {
 	}
 	if document.Subscriptions == nil || document.Budgets == nil {
 		return Ledger{}, readError
+	}
+	if !backup && len(document.ChangeReason) > 0 {
+		var reason string
+		if err := json.Unmarshal(document.ChangeReason, &reason); err != nil || !fitsTextLimit(strings.TrimSpace(reason), 500) {
+			return Ledger{}, errors.New("变更原因最多可填写 500 个字符。")
+		}
+		if reason = strings.TrimSpace(reason); reason != "" {
+			document.Ledger.changeReason = &reason
+		}
 	}
 	if err := document.Ledger.validate(); err != nil {
 		return Ledger{}, err
@@ -572,6 +968,28 @@ func (ledger Ledger) validate() error {
 		}
 		paymentIdentifiers[key] = struct{}{}
 	}
+	reviewKeys := make(map[string]struct{}, len(ledger.BillingReviews))
+	for _, review := range ledger.BillingReviews {
+		if err := review.validate(); err != nil {
+			return err
+		}
+		key := billKey(review.SubscriptionID, review.Date)
+		if _, duplicate := reviewKeys[key]; duplicate {
+			return errors.New("账本含有同一订阅同一天的重复账单复核。")
+		}
+		reviewKeys[key] = struct{}{}
+	}
+	eventIDs := make(map[string]struct{}, len(ledger.LifecycleEvents))
+	for _, event := range ledger.LifecycleEvents {
+		if err := event.validate(); err != nil {
+			return err
+		}
+		key := strings.ToUpper(event.ID)
+		if _, duplicate := eventIDs[key]; duplicate {
+			return errors.New("账本含有重复的订阅历史记录。")
+		}
+		eventIDs[key] = struct{}{}
+	}
 	return nil
 }
 
@@ -609,7 +1027,46 @@ func (record Subscription) validate() error {
 	if record.StartsOn != nil && !record.StartsOn.valid() {
 		return errors.New("请填写有效的订阅开始日期。")
 	}
+	if err := record.validateLifecycle(); err != nil {
+		return err
+	}
 	return validatePaymentMethod(record.PaymentMethod)
+}
+
+func (record Subscription) validateLifecycle() error {
+	state := record.Lifecycle
+	if state == nil {
+		return nil
+	}
+	if !optionalOption(state.RenewalMode, "enabled", "disabled", "manual", "pendingCancellation", "unknown", "notApplicable") ||
+		!optionalOption(state.Entitlement, "unknown", "valid", "grace", "limited", "suspended", "expired") ||
+		!optionalOption(state.Verification, "userConfirmed", "dateEstimate", "unknown") {
+		return errors.New("请选择有效的续费模式、服务权益和确认方式。")
+	}
+	for _, day := range []*BillingDay{state.EndsOn, state.TrialStartsOn, state.PausedOn, state.ResumesOn, state.TerminatedOn, state.GraceEndsOn} {
+		if day != nil && !day.valid() {
+			return errors.New("请填写有效的订阅生命周期日期。")
+		}
+	}
+	if dateBefore(record.TrialEndDate, state.TrialStartsOn) {
+		return errors.New("试用结束日不能早于试用开始日。")
+	}
+	if state.ResumesOn != nil && ((state.PausedOn == nil && record.Status != "paused") ||
+		(state.PausedOn != nil && state.ResumesOn.order() <= state.PausedOn.order())) {
+		return errors.New("恢复服务日期须晚于暂停服务日期。")
+	}
+	if dateBefore(state.EndsOn, record.StartsOn) {
+		return errors.New("权益结束日期不能早于订阅开始日。")
+	}
+	return nil
+}
+
+func optionalOption(value *string, valid ...string) bool {
+	return value == nil || slices.Contains(valid, *value)
+}
+
+func dateBefore(first, second *BillingDay) bool {
+	return first != nil && second != nil && first.order() < second.order()
 }
 
 func (payment Payment) validate() error {
@@ -619,7 +1076,7 @@ func (payment Payment) validate() error {
 	if !validLedgerLabel(payment.SubscriptionName) {
 		return errors.New("请填写支付记录的订阅名称，最多 100 个字符。")
 	}
-	if !payment.Date.valid() {
+	if !payment.Date.valid() || (payment.BillingDate != nil && !payment.BillingDate.valid()) {
 		return errors.New("请填写有效的支付日期。")
 	}
 	if !validCurrency(payment.CurrencyCode) {
@@ -632,6 +1089,46 @@ func (payment Payment) validate() error {
 		return err
 	}
 	return validatePaymentMethod(payment.PaymentMethod)
+}
+
+func (review BillingReview) validate() error {
+	if !validIdentifier(review.SubscriptionID) || !review.Date.valid() || !validCurrency(review.CurrencyCode) {
+		return errors.New("账单复核的订阅编号、账单日期或币种无效。")
+	}
+	if !slices.Contains([]string{"pending", "failed", "retrying", "skipped", "voided", "refundPending", "disputed"}, review.State) {
+		return errors.New("请选择有效的账单复核状态。")
+	}
+	for _, day := range []*BillingDay{review.RetryOn, review.GraceEndsOn} {
+		if day != nil && (!day.valid() || day.order() < review.Date.order()) {
+			return errors.New("账单重试和宽限日期不能早于账单日期。")
+		}
+	}
+	if review.Note != nil && !fitsTextLimit(*review.Note, 2_000) {
+		return errors.New("账单复核说明最多可填写 2,000 个字符。")
+	}
+	return review.Amount.validate()
+}
+
+func (event LifecycleEvent) validate() error {
+	if !validIdentifier(event.ID) || !validIdentifier(event.SubscriptionID) || !validLedgerLabel(event.SubscriptionName) ||
+		(event.LinkedPaymentID != nil && !validIdentifier(*event.LinkedPaymentID)) {
+		return errors.New("订阅历史的记录编号或订阅名称无效。")
+	}
+	if !slices.Contains([]string{"created", "edited", "reviewed", "paid", "refund", "tracking", "archived", "removed"}, event.Kind) ||
+		(event.Source != "user" && event.Source != "imported") {
+		return errors.New("订阅历史的事件类型或来源无效。")
+	}
+	if _, err := time.Parse(time.RFC3339, event.RecordedAt); err != nil || len(event.RecordedAt) > 64 ||
+		(!strings.HasSuffix(event.RecordedAt, "Z") && !strings.HasSuffix(event.RecordedAt, "+00:00")) ||
+		(event.EffectiveOn != nil && !event.EffectiveOn.valid()) {
+		return errors.New("订阅历史的记录或生效日期无效。")
+	}
+	for _, text := range []*string{event.Note, event.Before, event.After} {
+		if text != nil && !fitsTextLimit(*text, 2_000) {
+			return errors.New("订阅历史说明最多可填写 2,000 个字符。")
+		}
+	}
+	return nil
 }
 
 func validLedgerLabel(label string) bool {

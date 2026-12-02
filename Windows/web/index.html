@@ -98,6 +98,10 @@
           <div class="section-header"><h2 id="reminders-title">提醒</h2></div>
           <div id="reminders" class="panel row-panel"></div>
         </section>
+        <section id="billing-attention-section" aria-labelledby="billing-attention-title" hidden>
+          <div class="section-header"><h2 id="billing-attention-title">需要跟进的账单</h2></div>
+          <div id="billing-attention" class="panel row-panel"></div>
+        </section>
         <section aria-labelledby="upcoming-title">
           <div class="section-header"><h2 id="upcoming-title">即将续费</h2><button class="text-button" type="button" data-view="subscriptions">查看全部</button></div>
           <div id="upcoming" class="panel row-panel"></div>
@@ -158,6 +162,7 @@
             <div class="calendar-legend">
               <span id="calendar-charge-legend"><span class="calendar-mark charge" aria-hidden="true"></span>预计扣费</span>
               <span id="calendar-trial-legend"><span class="calendar-mark trial" aria-hidden="true"></span>试用到期</span>
+              <span id="calendar-review-legend" hidden><span class="calendar-mark review" aria-hidden="true"></span>跟进记录</span>
             </div>
           </section>
           <div class="stack">
@@ -269,13 +274,29 @@
         <label>方案名称<input name="planName" placeholder="例如 家庭版"></label>
         <label>支付方式别名<input name="paymentMethod" placeholder="例如 工资卡"></label>
         <label>订阅开始日<input name="startsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
-        <label>自动续费<select name="autoRenew"><option value="">未确认</option><option value="true">开启</option><option value="false">到期后结束</option></select></label>
+        <label>自动续费<select name="renewalMode" id="renewal-mode"></select></label>
         <label>首个扣费日<input name="renewalDate" required type="date" min="0001-01-01" max="9999-12-31"></label>
         <label>试用到期<input name="trialEndDate" type="date" min="0001-01-01" max="9999-12-31"></label>
         <label>提前提醒（天）<input name="reminderDays" type="number" min="0" max="30" step="1" placeholder="留空关闭"></label>
         <label class="full">服务商管理网址<input name="managementURL" type="url" maxlength="2048" placeholder="https://"></label>
         <label class="full">备注<textarea name="notes" rows="2"></textarea></label>
       </div>
+      <details id="subscription-lifecycle" class="editor-plan lifecycle-editor">
+        <summary>服务权益与追踪</summary>
+        <div class="form-grid">
+          <label>服务权益<select name="entitlement" id="lifecycle-entitlement"></select></label>
+          <label>确认方式<select name="verification" id="lifecycle-verification"></select></label>
+          <label>权益结束日<input name="endsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>试用开始日<input name="trialStartsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>服务暂停日<input name="pausedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>服务恢复日<input name="resumesOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>确认终止日<input name="terminatedOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label>宽限期结束日<input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label class="check-field"><input name="trackingPaused" type="checkbox">暂停账本提醒</label>
+          <label class="check-field"><input name="pauseBilling" type="checkbox">服务暂停期间停止预计扣费</label>
+          <label class="full">变更原因<input name="changeReason" placeholder="例如 已在服务商处关闭续费"></label>
+        </div>
+      </details>
       <div class="editor-plan">
         <p id="editor-plan-text" class="muted" aria-live="polite"></p>
         <div class="actions">
@@ -300,12 +321,33 @@
         <label class="full">关联订阅<select name="subscriptionID" required></select></label>
         <label>类型<select name="kind"><option value="paid">付款</option><option value="refund">退款</option></select></label>
         <label>日期<input name="date" required type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label>关联账单日<input name="billingDate" type="date" min="0001-01-01" max="9999-12-31"></label>
         <label>金额<input name="amount" required inputmode="decimal" maxlength="14" placeholder="0.00"></label>
         <label>币种<input name="currencyCode" required list="currencies" maxlength="3" pattern="[A-Za-z]{3}" placeholder="CNY"></label>
         <label class="full">支付方式别名<input name="paymentMethod" placeholder="例如 工资卡"></label>
       </div>
       <p id="payment-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions"><button id="delete-payment" class="danger" type="button" hidden>删除记录</button><button class="primary" type="submit">保存记录</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="billing-dialog" aria-labelledby="billing-editor-title">
+    <form id="billing-form" class="dialog-content">
+      <header class="section-header compact"><h2 id="billing-editor-title">账单跟进</h2><button class="text-button" type="button" data-close="billing-dialog">关闭</button></header>
+      <div id="billing-summary" class="metric-stack"></div>
+      <div class="form-grid">
+        <label class="full">跟进状态<select name="state" id="billing-state"></select></label>
+        <label>预计重试日<input name="retryOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label>宽限期结束日<input name="graceEndsOn" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <label class="full">跟进备注<textarea name="note" rows="2"></textarea></label>
+      </div>
+      <p class="muted">实际支出根据单独记录的付款和退款计算。</p>
+      <p id="billing-error" class="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <button id="delete-billing-review" class="text-button" type="button" hidden>清除跟进</button>
+        <button id="billing-record-payment" class="secondary" type="button">记录实际付款或退款</button>
+        <button class="primary" type="submit">保存跟进</button>
+      </footer>
     </form>
   </dialog>
 
@@ -325,7 +367,7 @@
     <div class="dialog-content">
       <h2 id="restore-title">核对备份</h2>
       <div id="restore-summary" class="stack"></div>
-      <p class="muted">确认后，备份内容会替换当前账本中的订阅、预算及付款记录。</p>
+      <p class="muted">确认后，备份内容会替换当前账本，包括账单跟进与生命周期记录。</p>
       <p id="restore-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions">
         <button class="secondary" type="button" data-close="restore-dialog" autofocus>取消</button>

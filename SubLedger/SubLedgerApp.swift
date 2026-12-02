@@ -135,6 +135,12 @@ private struct LedgerRootView: View {
                         snapshot: store.snapshot, selected: selected,
                         onSave: store.savePayment, onDelete: store.deletePayment
                     )
+                case .lifecycle(let subscription, let billingDate):
+                    LifecycleManagementView(
+                        snapshot: store.snapshot, subscription: subscription,
+                        onSave: store.saveLifecycle, onSaveReview: store.saveBillingReview,
+                        onDeleteReview: store.deleteBillingReview, billingDate: billingDate
+                    )
                 }
             }
             .accentColor(LedgerPalette.accent)
@@ -218,9 +224,10 @@ private struct LedgerRootView: View {
                 selectedTab = .subscriptions
             }
         case .calendar:
-            BillingCalendarView(snapshot: store.snapshot, onEdit: edit) { date in
-                add(renewingOn: date)
-            }
+            BillingCalendarView(
+                snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
+                onReview: { showLifecycle(for: $0, billingDate: $1) }
+            )
         case .subscriptions:
             if showingFilters {
                 VStack(alignment: .leading, spacing: 0) {
@@ -246,7 +253,8 @@ private struct LedgerRootView: View {
                     onArchive: store.setArchived,
                     onDelete: store.delete,
                     onFilters: { showFilters(true) },
-                    onPayments: { showPayments(for: $0) }
+                    onPayments: { showPayments(for: $0) },
+                    onLifecycle: { showLifecycle(for: $0) }
                 )
                 .transition(.opacity)
             }
@@ -273,11 +281,23 @@ private struct LedgerRootView: View {
         else { selectedTab = .settings }
     }
 
+    private func showLifecycle(for subscription: Subscription, billingDate: Date? = nil) {
+        if store.loadError == nil { sheet = .lifecycle(subscription, billingDate: billingDate) }
+        else { selectedTab = .settings }
+    }
+
     private func configureLaunch() {
         guard !configuredLaunch else { return }
         configuredLaunch = true
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--cards-smoke") {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--lifecycle-smoke"),
+           let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) {
+            selectedTab = .subscriptions
+            showLifecycle(for: sample)
+            return
+        }
+        if arguments.contains("--cards-smoke") {
             selectedTab = .subscriptions
             return
         }
@@ -300,12 +320,14 @@ private enum LedgerSheet: Identifiable {
     case subscription(Subscription?, renewalDate: Date?)
     case budget(String?)
     case payments(Subscription?)
+    case lifecycle(Subscription, billingDate: Date?)
 
     var id: String {
         switch self {
         case .subscription(let subscription, _): return "subscription-\(subscription?.id.uuidString ?? "new")"
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
+        case .lifecycle(let subscription, _): return "lifecycle-\(subscription.id.uuidString)"
         }
     }
 }

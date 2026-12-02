@@ -9,6 +9,7 @@ struct FinanceOverviewView: View {
     var onPayments: (() -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.scenePhase) private var scenePhase
     @State private var today = Date()
     @State private var selectedCurrency: String?
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 43
@@ -21,6 +22,9 @@ struct FinanceOverviewView: View {
         .onAppear { today = Date() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { today = Date() }
         }
     }
 
@@ -130,7 +134,7 @@ struct FinanceOverviewView: View {
     private func overview(_ report: LedgerFinanceOverview, currency: String, calendar: Calendar, wide: Bool) -> some View {
         let upcoming = report.upcomingWeek.filter { $0.subscription.currencyCode == currency }
         let charges = upcoming.filter { $0.kind == .charge }.count
-        let trials = upcoming.count - charges
+        let trials = upcoming.filter { $0.kind == .trialEnd }.count
 
         return VStack(alignment: .leading, spacing: 24) {
             monthSummary(report, currency: currency, calendar: calendar)
@@ -238,12 +242,7 @@ struct FinanceOverviewView: View {
                             .font(.subheadline.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         ForEach(days[date] ?? []) { event in
-                            FinanceMetric(
-                                label: event.subscription.name,
-                                value: event.kind == .charge
-                                    ? money(event.subscription.amount, currency: event.subscription.currencyCode)
-                                    : "试用结束"
-                            )
+                            scheduleEvent(event, calendar: calendar)
                         }
                     }
                     .financePanel()
@@ -252,6 +251,26 @@ struct FinanceOverviewView: View {
 
             linkButton("查看日历", symbol: "calendar", action: onTimeline)
         }
+    }
+
+    private func scheduleEvent(_ event: LedgerCalendarEvent, calendar: Calendar) -> some View {
+        let state = LedgerAnalytics.lifecycleState(for: event.subscription, in: snapshot, on: today, calendar: calendar)
+        let presentation = SubscriptionPresentation(state: state, today: today, calendar: calendar)
+
+        return VStack(alignment: .leading, spacing: 4) {
+            FinanceMetric(
+                label: event.subscription.name,
+                value: event.kind == .charge
+                    ? money(event.subscription.amount, currency: event.subscription.currencyCode)
+                    : "试用结束"
+            )
+            if presentation.needsAttention {
+                Label("当前 · \(presentation.status)", systemImage: presentation.symbol)
+                    .font(.caption)
+                    .foregroundColor(presentation.attentionColor)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func dayTitle(_ date: Date, calendar: Calendar) -> String {

@@ -11,8 +11,10 @@ struct SubscriptionDeckView: View {
     let onDelete: (UUID) throws -> Void
     var onFilters: (() -> Void)? = nil
     var onPayments: ((Subscription) -> Void)? = nil
+    var onLifecycle: ((Subscription) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sizeCategory) private var sizeCategory
     @Namespace private var faceGeometry
     @State private var today = Date()
@@ -38,6 +40,9 @@ struct SubscriptionDeckView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
         }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { today = Date() }
+        }
         .onChange(of: cards.map(\.id)) { ids in
             if let expandedID = expandedID, !ids.contains(expandedID) { setExpanded(nil) }
         }
@@ -50,8 +55,10 @@ struct SubscriptionDeckView: View {
         return snapshot.subscriptions.filter { subscription in
             guard subscription.isArchived == showsArchive else { return false }
             guard !tokens.isEmpty else { return true }
+            let state = LedgerAnalytics.lifecycleState(for: subscription, in: snapshot, on: today)
             let fields = [subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
-                          subscription.category.title, subscription.status.title, subscription.cycle.title,
+                          subscription.category.title, subscription.status.title, state.phase.title, state.primaryTitle,
+                          state.renewalMode.title, state.billing?.state.title ?? "", subscription.cycle.title,
                           subscription.planName ?? "", subscription.paymentMethod ?? ""]
             return tokens.allSatisfy { token in fields.contains { $0.localizedStandardContains(token) } }
         }
@@ -283,7 +290,7 @@ struct SubscriptionDeckView: View {
             } else if metrics.overlaps {
                 Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
-                cardFace(record, metrics: metrics)
+                cardFace(record, display: presentation(for: record), metrics: metrics)
                     .hidden()
             }
         } else {
@@ -328,14 +335,13 @@ struct SubscriptionDeckView: View {
 
     private func cardButton(_ record: Subscription, clipped: Bool, metrics: DeckMetrics, moveUp: UUID?, moveDown: UUID?) -> some View {
         let amount = LedgerFormatting.amount(record.amount, currencyCode: record.currencyCode)
-        let presentation = SubscriptionPresentation(
-            subscription: record, nextCharge: record.nextRenewal(on: today),
-            isOverdue: record.isOverdue(on: today), today: today
-        )
+        let display = presentation(for: record)
+        let accessParts: [String?] = [display.status, "\(record.currencyCode) \(amount)", record.cycle.title, display.summary]
+        let accessValue = accessParts.compactMap { $0 }.joined(separator: "，")
         return Button {
             setExpanded(record.id)
         } label: {
-            tappableFace(record, clipped: clipped, metrics: metrics)
+            tappableFace(record, display: display, clipped: clipped, metrics: metrics)
                 .overlay(
                     RoundedRectangle(cornerRadius: 18)
                         .strokeBorder(dropTarget == record.id ? LedgerPalette.accent : Color.clear, lineWidth: 2)
@@ -345,40 +351,39 @@ struct SubscriptionDeckView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityLabel(Text(record.name))
-        .accessibilityValue(Text("\(presentation.status)，\(record.currencyCode) \(amount)，\(record.cycle.title)，\(presentation.summary)"))
+        .accessibilityValue(Text(accessValue))
         .accessibilityHint(Text(moveUp == nil && moveDown == nil ? "打开卡片详情" : "打开卡片详情。按住可拖动排序。"))
         .modifier(DeckMoveAction(title: "上移卡片", target: moveUp) { move(record.id, to: $0) })
         .modifier(DeckMoveAction(title: "下移卡片", target: moveDown) { move(record.id, to: $0) })
     }
 
-    @ViewBuilder private func tappableFace(_ record: Subscription, clipped: Bool, metrics: DeckMetrics) -> some View {
+    @ViewBuilder private func tappableFace(_ record: Subscription, display: SubscriptionPresentation, clipped: Bool, metrics: DeckMetrics) -> some View {
         if clipped {
             Color.clear
                 .frame(height: metrics.stripHeight)
                 .frame(maxWidth: .infinity)
                 .background(
-                    matchedFace(record, metrics: metrics)
+                    matchedFace(record, display: display, metrics: metrics)
                         .accessibilityHidden(true)
                         .allowsHitTesting(false),
                     alignment: .top
                 )
         } else {
-            matchedFace(record, metrics: metrics)
+            matchedFace(record, display: display, metrics: metrics)
         }
     }
 
-    @ViewBuilder private func matchedFace(_ record: Subscription, metrics: DeckMetrics) -> some View {
+    @ViewBuilder private func matchedFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics) -> some View {
         if reduceMotion {
-            cardFace(record, metrics: metrics)
+            cardFace(record, display: display, metrics: metrics)
         } else {
-            cardFace(record, metrics: metrics)
+            cardFace(record, display: display, metrics: metrics)
                 .matchedGeometryEffect(id: record.id, in: faceGeometry, properties: .frame, anchor: .top)
         }
     }
 
-    @ViewBuilder private func cardFace(_ record: Subscription, metrics: DeckMetrics) -> some View {
-        let next = record.nextRenewal(on: today)
-        let face = SubscriptionCardFace(subscription: record, nextCharge: next, isOverdue: record.isOverdue(on: today), referenceDate: today)
+    @ViewBuilder private func cardFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics) -> some View {
+        let face = SubscriptionCardFace(subscription: record, presentation: display)
         if metrics.overlaps {
             face.frame(height: metrics.faceHeight)
                 .shadow(color: Color.black.opacity(0.16), radius: 5, x: 0, y: 3)
@@ -387,16 +392,25 @@ struct SubscriptionDeckView: View {
         }
     }
 
+    private func presentation(for record: Subscription) -> SubscriptionPresentation {
+        let state = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: today)
+        return SubscriptionPresentation(state: state, today: today)
+    }
+
     private func detailPage(_ record: Subscription, metrics: DeckMetrics, allowsPullToClose: Bool) -> some View {
-        ScrollView {
+        let display = presentation(for: record)
+
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                detailHeader(record, metrics: metrics, allowsPullToClose: allowsPullToClose)
+                detailHeader(record, display: display, metrics: metrics, allowsPullToClose: allowsPullToClose)
                 SubscriptionCardDetail(
                     subscription: record,
+                    presentation: display,
                     onEdit: { onEdit(record) },
                     onArchive: { toggleArchive(record) },
                     onDelete: { alert = .delete(record) },
-                    onPayments: onPayments.map { action in { action(record) } }
+                    onPayments: onPayments.map { action in { action(record) } },
+                    onLifecycle: onLifecycle.map { action in { action(record) } }
                 )
             }
             .frame(maxWidth: 620)
@@ -409,10 +423,10 @@ struct SubscriptionDeckView: View {
         .accessibilityAction(.escape) { setExpanded(nil) }
     }
 
-    @ViewBuilder private func detailHeader(_ record: Subscription, metrics: DeckMetrics, allowsPullToClose: Bool) -> some View {
+    @ViewBuilder private func detailHeader(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics, allowsPullToClose: Bool) -> some View {
         let header = VStack(alignment: .leading, spacing: 10) {
             closeButton
-            matchedFace(record, metrics: metrics)
+            matchedFace(record, display: display, metrics: metrics)
         }
         if allowsPullToClose {
             header.contentShape(Rectangle()).highPriorityGesture(dismissGesture)
@@ -587,7 +601,7 @@ private struct DeckMetrics {
     }
 
     var stacksHeader: Bool { sizeCategory.isAccessibilityCategory || width < (overlaps ? 338 : 450) }
-    var faceHeight: CGFloat { width >= 560 ? 143 : 137 }
+    var faceHeight: CGFloat { width >= 560 ? 145 : 140 }
     var stripHeight: CGFloat { 72 }
     var gutter: CGFloat { width < 360 ? 16 : 20 }
 }

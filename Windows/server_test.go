@@ -138,8 +138,8 @@ func TestPaymentHistorySurvivesLedgerEditsAndBackupRollback(t *testing.T) {
 	restarted := testHandler(directory, func() {})
 	backup := performRequest(restarted, "GET", "api/backup", "", "")
 	persisted, err := DecodeBackup(bytes.NewReader(backup.Body.Bytes()))
-	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 2`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
-		t.Fatalf("edited ledger did not persist its detached history as v2: %d %s (%v)", backup.Code, backup.Body, err)
+	if backup.Code != 200 || err != nil || !strings.Contains(backup.Body.String(), `"version": 3`) || len(persisted.Subscriptions) != 0 || len(persisted.Payments) != 2 {
+		t.Fatalf("edited ledger did not persist its detached history as v3: %d %s (%v)", backup.Code, backup.Body, err)
 	}
 	current := performRequest(restarted, "GET", "api/ledger", "", "")
 	legacy := performRequest(restarted, "POST", "api/backup", current.Header().Get("ETag"), iOSBackupFixture)
@@ -180,6 +180,99 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 	restarted := testHandler(directory, func() {})
 	if get := performRequest(restarted, "GET", "api/preferences", "", ""); get.Code != 200 || strings.TrimSpace(get.Body.String()) != `{"homeView":"deck"}` {
 		t.Fatalf("chosen home view did not survive a process restart: %d %s", get.Code, get.Body)
+	}
+}
+
+func TestLifecycleHistoryFollowsCommittedEditsAndSurvivesRestart(t *testing.T) {
+	directory := t.TempDir()
+	handler := testHandler(directory, func() {})
+	initial := performRequest(handler, "GET", "api/ledger", "", "")
+	preview := performRequest(handler, "POST", "api/backup/preview", "", lifecycleBackupFixture)
+	if preview.Code != 200 || !strings.Contains(preview.Body.String(), `"billingReviews":1`) || !strings.Contains(preview.Body.String(), `"lifecycleEvents":1`) {
+		t.Fatalf("v3 backup preview returned %d %s", preview.Code, preview.Body)
+	}
+	backupWithReason := strings.TrimSuffix(lifecycleBackupFixture, "}") + `,"changeReason":123}`
+	imported := performRequest(handler, "POST", "api/backup", initial.Header().Get("ETag"), backupWithReason)
+	read := func(reply *httptest.ResponseRecorder) Ledger {
+		t.Helper()
+		ledger, err := DecodeLedger(bytes.NewReader(reply.Body.Bytes()))
+		if reply.Code != 200 || err != nil {
+			t.Fatalf("could not read ledger: %d %s (%v)", reply.Code, reply.Body, err)
+		}
+		return ledger
+	}
+	update := read(imported)
+	if len(update.LifecycleEvents) != 1 || update.LifecycleEvents[0].Source != "imported" {
+		t.Fatal("import created or rewrote existing history")
+	}
+	update.Subscriptions[0].Archived = false
+	update.Subscriptions[0].Amount = 300_001
+	update.Subscriptions[0].Lifecycle = nil
+	update.BillingReviews[0].State = "skipped"
+	refund := update.Payments[0]
+	refund.ID = "EE119B52-30E5-41E3-900A-0584F88E0899"
+	refund.Kind = PaymentRefund
+	refund.Amount = 1_001
+	update.Payments = append(update.Payments, refund)
+	forgedEvent := update.LifecycleEvents[0]
+	forgedEvent.ID = "47CA1229-F701-48CB-9DD9-5F71BB79E85D"
+	update.LifecycleEvents = []LifecycleEvent{forgedEvent}
+	data, err := json.Marshal(update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := strings.TrimSuffix(string(data), "}")
+	invalid := performRequest(handler, "PUT", "api/ledger", imported.Header().Get("ETag"), change+`,"changeReason":"`+strings.Repeat("字", 501)+`"}`)
+	if invalid.Code != 400 {
+		t.Fatalf("accepted a reason longer than 500 characters: %d", invalid.Code)
+	}
+	updated := performRequest(handler, "PUT", "api/ledger", imported.Header().Get("ETag"), change+`,"changeReason":"  与服务商确认权益期限  "}`)
+	committed := read(updated)
+	if committed.Subscriptions[0].Lifecycle == nil || committed.BillingReviews[0].State != "skipped" || len(committed.Payments) != 2 {
+		t.Fatalf("edit lost data or omitted lifecycle fields: %+v", committed)
+	}
+	kinds := []string{"paid", "archived", "edited", "reviewed", "refund"}
+	if len(committed.LifecycleEvents) != len(kinds) || committed.LifecycleEvents[0].ID == forgedEvent.ID {
+		t.Fatalf("existing or generated history was overwritten: %+v", committed.LifecycleEvents)
+	}
+	for i, event := range committed.LifecycleEvents {
+		if event.Kind != kinds[i] || (i > 0 && (event.Source != "user" || event.Before == nil && i < 4)) {
+			t.Fatalf("unexpected event %d: %+v", i, event)
+		}
+	}
+	if edited := committed.LifecycleEvents[2]; edited.Note == nil || *edited.Note != "与服务商确认权益期限" ||
+		strings.Contains(updated.Body.String(), `"changeReason"`) || committed.LifecycleEvents[3].Note != nil {
+		t.Fatal("the transient reason was not trimmed and recorded only on the subscription history")
+	}
+	if recordedRefund := committed.LifecycleEvents[4]; recordedRefund.LinkedPaymentID == nil || *recordedRefund.LinkedPaymentID != refund.ID {
+		t.Fatal("refund history did not link to the actual record")
+	}
+	unchanged := performRequest(handler, "PUT", "api/ledger", updated.Header().Get("ETag"), updated.Body.String())
+	if got := read(unchanged).LifecycleEvents; len(got) != len(kinds) {
+		t.Fatalf("a no-op edit generated duplicate history: %+v", got)
+	}
+	const removeSubscription = `{"subscriptions":[],"budgets":{}}`
+	stale := performRequest(handler, "PUT", "api/ledger", updated.Header().Get("ETag"), removeSubscription)
+	if stale.Code != 412 {
+		t.Fatalf("cached editor could write after revision changed: %d", stale.Code)
+	}
+	removed := performRequest(handler, "PUT", "api/ledger", unchanged.Header().Get("ETag"), removeSubscription)
+	if got := read(removed).LifecycleEvents; len(got) != len(kinds)+1 || got[len(kinds)].Kind != "removed" {
+		t.Fatalf("subscription removal was not recorded: %+v", got)
+	}
+	restarted := testHandler(directory, func() {})
+	current := performRequest(restarted, "GET", "api/ledger", "", "")
+	persisted := read(current)
+	if len(persisted.Subscriptions) != 0 || len(persisted.BillingReviews) != 1 || len(persisted.Payments) != 2 || len(persisted.LifecycleEvents) != len(kinds)+1 {
+		t.Fatalf("restart lost detached records: %+v", persisted)
+	}
+	legacy := performRequest(restarted, "POST", "api/backup", current.Header().Get("ETag"), paymentBackupFixture)
+	if got := read(legacy); len(got.LifecycleEvents) != 0 || len(got.BillingReviews) != 0 {
+		t.Fatal("restoring v2 unexpectedly generated or kept v3 history")
+	}
+	undo := performRequest(restarted, "POST", "api/backup/rollback", legacy.Header().Get("ETag"), "")
+	if got := read(undo); len(got.LifecycleEvents) != len(kinds)+1 || got.LifecycleEvents[4].ID != committed.LifecycleEvents[4].ID || len(got.BillingReviews) != 1 {
+		t.Fatal("backup undo did not restore the original history and review")
 	}
 }
 
@@ -248,7 +341,7 @@ func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	if status.Code != 200 || !strings.Contains(status.Body.String(), `"storageState":"unreadable"`) {
 		t.Fatalf("corruption status missing: %d %s", status.Code, status.Body)
 	}
-	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":3,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
+	if reply := performRequest(handler, "POST", "api/backup", "*", `{"version":4,"subscriptions":[],"budgets":{}}`); reply.Code != 400 {
 		t.Fatalf("invalid restore returned %d", reply.Code)
 	}
 	if reply := performRequest(handler, "PUT", "api/ledger", "*", `{"subscriptions":[],"budgets":{}}`); reply.Code != 409 {
