@@ -463,6 +463,30 @@ function startApp() {
     return row;
   }
 
+  function restorePreviewRows(preview, filename) {
+    const validCount = count => Number.isSafeInteger(count) && count >= 0;
+    const group = (counts, labelFor) => {
+      if (!counts || typeof counts !== "object" || Array.isArray(counts)) return null;
+      const entries = Object.entries(counts);
+      if (entries.some(([key, count]) => !labelFor(key) || !validCount(count))
+        || entries.reduce((sum, [, count]) => sum + count, 0) !== preview.subscriptions) return null;
+      return entries.filter(([, count]) => count > 0).map(([key, count]) => `${labelFor(key)} ${count} 项`).join(" · ");
+    };
+    const status = group(preview.statusCounts, key => Object.hasOwn(statuses, key) ? statuses[key] : null);
+    const currencies = group(preview.currencyCounts, key => /^[A-Z]{3}$/.test(key) ? key : null);
+    if (!validCount(preview.subscriptions) || !validCount(preview.budgets) || status === null || currencies === null) {
+      throw new Error("本机服务返回了无效的备份预览。");
+    }
+    const before = storage === "ready"
+      ? `${snapshot.subscriptions.length} 项订阅 · ${Object.keys(snapshot.budgets).length} 个预算`
+      : "无法读取";
+    const rows = [metric("备份文件", filename), metric("当前账本", before),
+      metric("备份订阅", `${preview.subscriptions} 项`), metric("备份预算", `${preview.budgets} 个`)];
+    if (status) rows.push(metric("订阅状态", status));
+    if (currencies) rows.push(metric("订阅币种", currencies));
+    return rows;
+  }
+
   function dueText(day, label) {
     const difference = day - today;
     if (difference < 0) return `${label}逾期 ${-difference} 天`;
@@ -907,15 +931,9 @@ function startApp() {
       const preview = await (await api("backup/preview", {
         method: "POST", headers: { "Content-Type": "application/json" }, body,
       })).json();
-      if (![preview.subscriptions, preview.budgets].every(count => Number.isSafeInteger(count) && count >= 0)) {
-        throw new Error("本机服务返回了无效的备份预览。");
-      }
+      const rows = restorePreviewRows(preview, file.name);
       pendingBackup = { body, revision };
-      find("restore-summary").replaceChildren(
-        metric("备份文件", file.name),
-        metric("订阅记录", `${preview.subscriptions} 项`),
-        metric("预算", `${preview.budgets} 个`),
-      );
+      find("restore-summary").replaceChildren(...rows);
       formError("restore-error", "");
       restoreDialog.showModal();
     }, message => notify(message, true));
