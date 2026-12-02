@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 const (
@@ -103,6 +104,39 @@ func TestPortableHostPersistsOnlyTheCurrentRevision(t *testing.T) {
 	}
 	if reply := performRequest(restarted, "GET", "api/csv", "", ""); reply.Code != 200 || !strings.HasPrefix(reply.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("CSV export returned %d %q", reply.Code, reply.Header().Get("Content-Type"))
+	}
+}
+
+func forecastTestHandler(t *testing.T) http.Handler {
+	t.Helper()
+	directory := t.TempDir()
+	now := time.Now()
+	ledger := NewLedger()
+	ledger.Subscriptions = []Subscription{{
+		ID: "2ac1788d-8f33-4b56-9b9a-d8deb97769f1", Name: "Calendar test subscription",
+		Amount: 250000, CurrencyCode: "CNY", Category: "other", Cycle: "monthly", Status: "active",
+		RenewalDate: BillingDay{Year: now.Year(), Month: int(now.Month()), Day: 1},
+	}}
+	data, err := EncodeBackup(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "ledger.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return testHandler(directory, func() {})
+}
+
+func TestForecastCalendarDownloadsAnAttachment(t *testing.T) {
+	handler := forecastTestHandler(t)
+	calendar := performRequest(handler, "GET", "api/calendar.ics", "", "")
+	if calendar.Code != 200 || calendar.Header().Get("Content-Type") != "text/calendar; charset=utf-8" ||
+		!strings.Contains(calendar.Header().Get("Content-Disposition"), "SubLedger-90-days.ics") ||
+		!strings.Contains(calendar.Body.String(), "BEGIN:VEVENT\r\n") {
+		t.Fatalf("unexpected calendar attachment: %d %s", calendar.Code, calendar.Body)
+	}
+	if reply := performRequest(handler, "POST", "api/calendar.ics", "", ""); reply.Code != 405 {
+		t.Fatalf("calendar export accepted POST: %d", reply.Code)
 	}
 }
 

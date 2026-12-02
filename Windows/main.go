@@ -661,6 +661,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.rollbackBackup(w, r)
 	case "api/csv":
 		a.csv(w, r)
+	case "api/calendar.ics":
+		a.forecastDownload(w, r, EncodeForecastICalendar, "text/calendar; charset=utf-8", "SubLedger-90-days.ics")
 	case "api/status":
 		if allowMethod(w, r, http.MethodGet) {
 			a.status(w)
@@ -820,6 +822,25 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeDownload(w, "text/csv; charset=utf-8", "SubLedger.csv", data)
+}
+
+func (a *appHandler) forecastDownload(w http.ResponseWriter, r *http.Request, encode func(Ledger, BillingDay) ([]byte, error), mediaType, filename string) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	ledger, _, ready := a.store.current()
+	if !ready {
+		writeError(w, http.StatusConflict, unreadableMessage)
+		return
+	}
+	now := time.Now()
+	start := BillingDay{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}
+	data, err := encode(ledger, start)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "无法生成扣费预测文件。")
+		return
+	}
+	writeDownload(w, mediaType, filename, data)
 }
 
 func (a *appHandler) status(w http.ResponseWriter) {
