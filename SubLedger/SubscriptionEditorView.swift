@@ -22,6 +22,7 @@ struct SubscriptionEditorView: View {
     @State private var managementURL: String
     @State private var notes: String
     @State private var isCopying = false
+    @State private var showsFieldIssues = false
     @State private var activeAlert: EditorAlert?
 
     init(
@@ -66,38 +67,42 @@ struct SubscriptionEditorView: View {
 
     var body: some View {
         NavigationView {
-            Form {
-                basicsSection
-                scheduleSection
-                estimateSection
-                trialSection
-                managementSection
+            ScrollViewReader { proxy in
+                Form {
+                    basicsSection
+                    scheduleSection
+                    estimateSection
+                    trialSection
+                    managementSection
 
-                Section(header: Text("备注（选填）")) {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: notesHeight)
-                        .accessibilityLabel(Text("备注"))
-                }
+                    Section(header: Text("备注（选填）")) {
+                        TextEditor(text: $notes)
+                            .frame(minHeight: notesHeight)
+                            .accessibilityLabel(Text("备注"))
+                            .id(EditorField.notes)
+                        fieldIssueRow(.notes)
+                    }
 
-                if subscriptionID != nil && onDelete != nil {
-                    Section {
-                        Button("删除订阅") { activeAlert = .confirmDeletion }
-                            .foregroundColor(.red)
+                    if subscriptionID != nil && onDelete != nil {
+                        Section {
+                            Button("删除订阅") { activeAlert = .confirmDeletion }
+                                .foregroundColor(.red)
+                        }
                     }
                 }
-            }
-            .navigationTitle(editorTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(isCopying ? "取消" : "关闭", action: dismiss)
+                .navigationTitle(editorTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(isCopying ? "取消" : "关闭", action: dismiss)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { save(scrollProxy: proxy) }
+                            .font(.body.bold())
+                    }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .font(.body.bold())
-                }
+                .alert(item: $activeAlert, content: alert(for:))
             }
-            .alert(item: $activeAlert, content: alert(for:))
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
@@ -130,6 +135,8 @@ struct SubscriptionEditorView: View {
 
             TextField("订阅名称，例如 iCloud+", text: $name)
                 .accessibilityLabel(Text("订阅名称"))
+                .id(EditorField.name)
+            fieldIssueRow(.name)
 
             HStack {
                 Text("金额")
@@ -139,6 +146,8 @@ struct SubscriptionEditorView: View {
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(Text("金额"))
             }
+            .id(EditorField.amount)
+            fieldIssueRow(.amount)
 
             NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                 HStack {
@@ -278,6 +287,8 @@ struct SubscriptionEditorView: View {
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
                 .accessibilityLabel(Text("商家管理链接"))
+                .id(EditorField.link)
+            fieldIssueRow(.link)
 
             if let url = LedgerValidation.parseManagementURL(managementURL) {
                 Link(destination: url) {
@@ -287,16 +298,41 @@ struct SubscriptionEditorView: View {
         }
     }
 
-    private func save(allowingDuplicate: Bool = false) {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else {
-            activeAlert = .error("请输入订阅名称。")
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedLink: String { managementURL.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func fieldIssue(_ field: EditorField) -> String? {
+        switch field {
+        case .name:
+            return trimmedName.isEmpty || trimmedName.count > 100 ? "请填写订阅名称，最多 100 个字符。" : nil
+        case .amount:
+            return LedgerValidation.parseAmount(amountText) == nil
+                ? "按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。" : nil
+        case .link:
+            return !trimmedLink.isEmpty && LedgerValidation.parseManagementURL(trimmedLink) == nil
+                ? "请输入以 https:// 或 http:// 开头的有效管理网址。" : nil
+        case .notes:
+            return notes.count > 2_000 ? "将备注缩短至 2,000 个字符以内。" : nil
+        }
+    }
+
+    @ViewBuilder
+    private func fieldIssueRow(_ field: EditorField) -> some View {
+        if showsFieldIssues, let message = fieldIssue(field) {
+            Text(message)
+                .font(.footnote)
+                .foregroundColor(LedgerPalette.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func save(allowingDuplicate: Bool = false, scrollProxy: ScrollViewProxy? = nil) {
+        if let invalid = EditorField.allCases.first(where: { fieldIssue($0) != nil }) {
+            showsFieldIssues = true
+            scrollProxy?.scrollTo(invalid, anchor: .center)
             return
         }
-        guard let amount = LedgerValidation.parseAmount(amountText) else {
-            activeAlert = .error("请输入有效金额，免费项目可填 0。")
-            return
-        }
+        guard let amount = LedgerValidation.parseAmount(amountText) else { return }
         if !allowingDuplicate && hasDuplicate(named: trimmedName) {
             activeAlert = .confirmDuplicate
             return
@@ -313,7 +349,7 @@ struct SubscriptionEditorView: View {
             status: status,
             reminderDays: reminderDays,
             trialEndDate: trialEndDate,
-            managementURL: managementURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            managementURL: trimmedLink,
             notes: notes
         )
 
@@ -391,6 +427,10 @@ struct SubscriptionEditorView: View {
             case .confirmDuplicate: return 2
             }
         }
+    }
+
+    private enum EditorField: Hashable, CaseIterable {
+        case name, amount, link, notes
     }
 }
 
