@@ -89,6 +89,21 @@ jobs:
             $ledger = $read.Content | ConvertFrom-Json -AsHashtable
             if ($null -eq $ledger['budgets']) { $ledger['budgets'] = @{} }
             $ledger['budgets']['CNY'] = 123
+            $trial = [DateTime]::Today.AddDays(7)
+            $renewal = $trial.AddDays(1)
+            $ledger['subscriptions'] = @(@{
+              id = 'DBAB05B2-B0BC-4FCD-AB79-8C02A883B830'
+              name = 'Calendar smoke plan'
+              amount = [decimal]12.3456
+              currencyCode = 'CNY'
+              category = 'productivity'
+              cycle = 'monthly'
+              status = 'active'
+              managementURL = 'https://example.com/private-account'
+              notes = 'private-smoke-note'
+              renewalDate = @{ year = $renewal.Year; month = $renewal.Month; day = $renewal.Day }
+              trialEndDate = @{ year = $trial.Year; month = $trial.Month; day = $trial.Day }
+            })
             $writeHeaders = $headers.Clone()
             $writeHeaders['If-Match'] = $etag
             $body = $ledger | ConvertTo-Json -Depth 10 -Compress
@@ -105,25 +120,59 @@ jobs:
             if (-not $csv.Content -or ($csv.Headers['Content-Type'] -join '') -notlike 'text/csv*') {
               throw 'CSV export returned an invalid response'
             }
+            $calendarFile = Join-Path $scratch 'forecast.ics'
+            $calendar = Invoke-WebRequest -Uri "${url}api/calendar.ics" -Headers $headers -TimeoutSec 8 `
+              -OutFile $calendarFile -PassThru
+            $calendarText = [IO.File]::ReadAllText($calendarFile)
+            if (($calendar.Headers['Content-Type'] -join '') -notlike 'text/calendar*' -or
+                ($calendar.Headers['Content-Disposition'] -join '') -notmatch 'attachment.*\.ics' -or
+                $calendarText -notmatch 'BEGIN:VCALENDAR' -or
+                $calendarText -notmatch ('DTSTART;VALUE=DATE:' + $renewal.ToString('yyyyMMdd')) -or
+                $calendarText -notmatch ('DTSTART;VALUE=DATE:' + $trial.ToString('yyyyMMdd')) -or
+                $calendarText -match 'private-smoke-note|private-account') {
+              throw 'Forecast calendar did not contain the expected public events'
+            }
+            $forecastFile = Join-Path $scratch 'forecast.csv'
+            $forecast = Invoke-WebRequest -Uri "${url}api/forecast.csv" -Headers $headers -TimeoutSec 8 `
+              -OutFile $forecastFile -PassThru
+            $forecastText = [IO.File]::ReadAllText($forecastFile)
+            if (($forecast.Headers['Content-Type'] -join '') -notlike 'text/csv*' -or
+                ($forecast.Headers['Content-Disposition'] -join '') -notmatch 'attachment.*\.csv' -or
+                $forecastText -notmatch 'Calendar smoke plan' -or $forecastText -notmatch '12\.3456' -or
+                $forecastText -match 'private-smoke-note|private-account') {
+              throw 'Forecast CSV did not contain the expected exact charge'
+            }
 
             $backup['budgets']['CNY'] = 456
             $writeHeaders['If-Match'] = [string]($backupResponse.Headers['ETag'] | Select-Object -First 1)
             $body = $backup | ConvertTo-Json -Depth 10 -Compress
             Invoke-WebRequest -Uri "${url}api/backup" -Headers $writeHeaders -Method Post `
               -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 8 | Out-Null
+            $restored = Invoke-WebRequest -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
+            if (($restored.Content | ConvertFrom-Json).budgets.CNY -ne 456) { throw 'Restore did not replace the budget' }
+
+            $ledgerFile = Join-Path $data 'ledger.json'
+            $backup['budgets']['CNY'] = 789
+            $body = $backup | ConvertTo-Json -Depth 10 -Compress
+            [IO.File]::WriteAllText($ledgerFile, $body)
+            $reload = Invoke-WebRequest -Uri "${url}api/reload" -Headers $headers -Method Post -TimeoutSec 8
+            $reloadedLedger = $reload.Content | ConvertFrom-Json
+            if (-not $reload.Headers['ETag'] -or $reloadedLedger.budgets.CNY -ne 789) {
+              throw 'Reload did not use the current data file'
+            }
           }
 
           Invoke-WithSubLedger {
             param($url, $headers)
             $ledger = Invoke-RestMethod -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
-            if ($ledger.budgets.CNY -ne 456) { throw 'Restored budget did not survive a restart' }
+            if ($ledger.budgets.CNY -ne 789) { throw 'The current data file did not survive a restart' }
           }
 
       - name: Build portable Windows ZIPs
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.2.0+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.3.0+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]

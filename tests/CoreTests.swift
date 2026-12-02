@@ -338,6 +338,10 @@ struct CoreTests {
         try expect(csv.contains("\"' \t=1+1\""), "CSV defuses formula prefixes even after whitespace")
         try expect(csv.contains("\"10.05\""), "CSV amounts use dot decimals independent of device locale")
         try expect(csv.contains("\"第一行\n\"\"第二行\"\"\""), "CSV quotes multiline notes and doubles embedded quotes")
+        let combinedFormula = Subscription(name: "＋\u{0301}1", amount: 1)
+        let combinedCSV = LedgerStorage.exportCSV(LedgerSnapshot(subscriptions: [combinedFormula]))
+        try expect(String(decoding: combinedCSV, as: UTF8.self).contains("\"'＋\u{0301}1\""),
+                   "Subscription CSV protects leading formula markers with combining characters")
 
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

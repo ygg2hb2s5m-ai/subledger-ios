@@ -63,6 +63,7 @@ jobs:
           python3 - "$RUNNER_TEMP/SubLedger.xcarchive" <<'PY'
           import pathlib
           import plistlib
+          import re
           import sys
 
           info_path = pathlib.Path(sys.argv[1], 'Products', 'Applications', 'SubLedger.app', 'Info.plist')
@@ -70,7 +71,12 @@ jobs:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert sorted(info['UIDeviceFamily']) == [1, 2], info['UIDeviceFamily']
-          print('Archive targets iOS 14.0 and includes iPhone and iPad.')
+          project = pathlib.Path('SubLedger.xcodeproj/project.pbxproj').read_text()
+          for key, setting in [('CFBundleShortVersionString', 'MARKETING_VERSION'),
+                               ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')]:
+              expected = set(re.findall(rf'\b{setting}\s*=\s*([\d.]+);', project))
+              assert expected == {info[key]}, (key, expected, info[key])
+          print(f"SubLedger {info['CFBundleShortVersionString']} ({info['CFBundleVersion']}) targets iOS 14.0.")
           PY
 
           app="$RUNNER_TEMP/SubLedger.xcarchive/Products/Applications/SubLedger.app"

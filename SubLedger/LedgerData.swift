@@ -363,7 +363,7 @@ struct LedgerStorage {
              record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
         }
         let csv = ([header] + records).map { row in
-            row.map(csvCell).joined(separator: ",")
+            row.map(LedgerFormatting.csvCell).joined(separator: ",")
         }.joined(separator: "\r\n")
         return Data(("\u{FEFF}" + csv + "\r\n").utf8)
     }
@@ -397,14 +397,6 @@ struct LedgerStorage {
         guard size <= maximumSize else {
             throw LedgerIssue("账本文件超过 32 MB。")
         }
-    }
-
-    private static func csvCell(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
-        let isFormula = trimmed.first.map { "=+-@＝＋－＠".contains($0) } ?? false
-        let startsWithControl = value.first.map { "\t\r\n".contains($0) || $0 == "\r\n" } ?? false
-        let safeValue = isFormula || startsWithControl ? "'" + value : value
-        return "\"" + safeValue.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }
 

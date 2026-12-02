@@ -412,13 +412,7 @@ enum LedgerAnalytics {
     }
 
     private static func csvLine(_ fields: [String]) -> String {
-        fields.map { value in
-            let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
-            let startsWithFormula = trimmed.unicodeScalars.first.map { "=+-@＝＋－＠".unicodeScalars.contains($0) } ?? false
-            let startsWithControl = value.unicodeScalars.first.map { "\t\r\n".unicodeScalars.contains($0) } ?? false
-            let safe = (startsWithFormula || startsWithControl ? "'" : "") + value
-            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-        }.joined(separator: ",") + "\r\n"
+        fields.map(LedgerFormatting.csvCell).joined(separator: ",") + "\r\n"
     }
 
     private static func forecastEvents(
@@ -490,6 +484,14 @@ enum LedgerAnalytics {
 }
 
 enum LedgerFormatting {
+    static func csvCell(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
+        let startsWithFormula = trimmed.unicodeScalars.first.map { "=+-@＝＋－＠".unicodeScalars.contains($0) } ?? false
+        let startsWithControl = value.unicodeScalars.first.map { "\t\r\n".unicodeScalars.contains($0) } ?? false
+        let safe = (startsWithFormula || startsWithControl ? "'" : "") + value
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
     static func amount(_ value: Decimal, currencyCode: String, locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
         formatter.locale = locale
