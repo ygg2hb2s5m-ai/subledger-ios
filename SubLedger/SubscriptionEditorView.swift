@@ -231,24 +231,20 @@ struct SubscriptionEditorView: View {
     }
 
     private var trialSection: some View {
-        Section(header: Text("试用"), footer: trialFooter) {
+        Section(header: Text("试用")) {
             Toggle("包含试用", isOn: Binding(
                 get: { trialEndDate != nil },
                 set: { trialEndDate = $0 ? trialEndDate ?? renewalDate : nil }
             ))
-            if trialEndDate != nil {
+            if let trialEnd = trialEndDate {
                 DatePicker("试用结束", selection: Binding(
                     get: { trialEndDate ?? renewalDate },
                     set: { trialEndDate = $0 }
                 ), displayedComponents: .date)
+                if !LedgerCalendar.current.isDate(renewalDate, inSameDayAs: trialEnd) {
+                    Button("将首次扣费设为试用结束日") { renewalDate = trialEnd }
+                }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var trialFooter: some View {
-        if trialEndDate != nil {
-            Text("若试用结束时会扣费，请将扣费日期设为试用结束日。")
         }
     }
 
