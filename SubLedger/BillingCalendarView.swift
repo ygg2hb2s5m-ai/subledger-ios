@@ -12,6 +12,8 @@ struct BillingCalendarView: View {
     @State private var today = Date()
     @State private var selectedCurrency: String?
     @State private var selectedKind: LedgerCalendarEvent.Kind?
+    @State private var jumpDate = Date()
+    @State private var isChoosingDate = false
 
     private static let weekdays = ["日", "一", "二", "三", "四", "五", "六"]
     private static let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
@@ -24,6 +26,9 @@ struct BillingCalendarView: View {
         .onAppear { today = Date() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
+        }
+        .sheet(isPresented: $isChoosingDate) {
+            dateJumpSheet(calendar: LedgerCalendar.current)
         }
     }
 
@@ -136,25 +141,14 @@ struct BillingCalendarView: View {
         VStack(alignment: .leading, spacing: 12) {
             monthNavigation(calendar: calendar)
                 .padding(.horizontal, 12)
+            jumpButton
+                .padding(.horizontal, 16)
 
             if sizeCategory.isAccessibilityCategory {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("选择日期")
-                        .font(.subheadline)
-                        .foregroundColor(LedgerPalette.muted)
-                        .accessibilityHidden(true)
-                    DatePicker("选择日期", selection: $selectedDate, displayedComponents: .date)
-                        .labelsHidden()
-                        .accessibilityLabel(Text("选择日期"))
-                        .datePickerStyle(CompactDatePickerStyle())
-                        .environment(\.calendar, calendar)
-                        .environment(\.locale, Locale(identifier: "zh_Hans"))
-
-                    if !eventsByDay.isEmpty {
-                        eventDateMenu(eventsByDay, calendar: calendar)
-                    }
+                if !eventsByDay.isEmpty {
+                    eventDateMenu(eventsByDay, calendar: calendar)
+                        .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
             } else if let month = month {
                 monthGrid(month.interval, eventsByDay: eventsByDay, calendar: calendar)
 
@@ -167,6 +161,49 @@ struct BillingCalendarView: View {
         }
         .padding(.vertical, 12)
         .billingCalendarPanel()
+    }
+
+    private var jumpButton: some View {
+        Button {
+            jumpDate = selectedDate
+            isChoosingDate = true
+        } label: {
+            Label("跳到日期", systemImage: "calendar")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(LedgerPalette.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityHint(Text("选择日期并打开所在月份"))
+    }
+
+    private func dateJumpSheet(calendar: Calendar) -> some View {
+        let first = calendar.date(from: DateComponents(era: 1, year: 1, month: 1, day: 1)) ?? .distantPast
+        let last = calendar.date(from: DateComponents(era: 1, year: 9999, month: 12, day: 31, hour: 23, minute: 59)) ?? .distantFuture
+
+        return NavigationView {
+            Form {
+                DatePicker("日期", selection: $jumpDate, in: first...last, displayedComponents: .date)
+                    .datePickerStyle(CompactDatePickerStyle())
+            }
+            .navigationTitle("跳到日期")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { isChoosingDate = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("前往") {
+                        selectedDate = calendar.startOfDay(for: jumpDate)
+                        isChoosingDate = false
+                    }
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .environment(\.calendar, calendar)
+        .environment(\.locale, Locale(identifier: "zh_Hans"))
     }
 
     private func eventDateMenu(_ eventsByDay: [Date: [LedgerCalendarEvent]], calendar: Calendar) -> some View {
