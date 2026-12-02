@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var preparingExport: LedgerExport?
     @State private var showExporter = false
     @State private var exportDocument: LedgerDocument?
+    @State private var backupPreview: BackupPreview?
     @State private var alert: SettingsAlert?
 
     private var currencyCodes: [String] {
@@ -55,6 +56,12 @@ struct SettingsView: View {
         }
         .onChange(of: showExporter) { isPresented in
             if !isPresented { exportDocument = nil }
+        }
+        .sheet(item: $backupPreview) { preview in
+            BackupPreviewView(preview: preview) {
+                try store.replaceWithBackup(preview.incoming, replacing: preview.current)
+            }
+            .accentColor(LedgerPalette.accent)
         }
         .alert(item: $alert, content: makeAlert)
     }
@@ -286,7 +293,8 @@ struct SettingsView: View {
                 DispatchQueue.main.async {
                     readingBackup = false
                     switch result {
-                    case .success(let snapshot): alert = .replace(snapshot, current: store.readableSnapshot)
+                    case .success(let snapshot):
+                        backupPreview = BackupPreview(incoming: snapshot, current: store.readableSnapshot)
                     case .failure(let error): alert = .error("无法导入备份", error.localizedDescription)
                     }
                 }
@@ -311,21 +319,6 @@ struct SettingsView: View {
         switch item {
         case .error(let title, let message):
             return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
-        case .replace(let backup, let current):
-            let currentCounts = current.map { "当前账本有 \(counts($0))。" }
-                ?? "当前账本无法读取，现有数量未知。原始文件会保留在本机。"
-            return Alert(
-                title: Text("用备份替换当前账本？"),
-                message: Text("\(currentCounts)\n备份有 \(counts(backup))。\n继续会替换本机账本。"),
-                primaryButton: .destructive(Text("替换账本")) {
-                    do { try store.replaceWithBackup(backup, replacing: current) }
-                    catch {
-                        let message = error.localizedDescription
-                        DispatchQueue.main.async { alert = .error("无法恢复账本", message) }
-                    }
-                },
-                secondaryButton: .cancel(Text("取消"))
-            )
         case .undoImport(let recovery, let current):
             return Alert(
                 title: Text("撤销最近一次导入？"),
@@ -364,6 +357,72 @@ struct SettingsView: View {
         VStack(spacing: 0, content: content)
             .background(RoundedRectangle(cornerRadius: 16).fill(LedgerPalette.panel))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(LedgerPalette.divider, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+private struct BackupPreview: Identifiable {
+    let id = UUID()
+    let incoming: LedgerSnapshot
+    let current: LedgerSnapshot?
+}
+
+private struct BackupPreviewView: View {
+    @Environment(\.presentationMode) private var presentationMode
+    @State private var errorMessage: String?
+    let preview: BackupPreview
+    let replace: () throws -> Void
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("本机账本")) {
+                    if let current = preview.current {
+                        details(current)
+                    } else {
+                        Text("当前账本无法读取。确认恢复后，原始文件会保留在本机。")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Section(header: Text("待导入的备份"), footer: Text("确认后会替换本机账本。")) {
+                    details(preview.incoming)
+                }
+                if let errorMessage = errorMessage {
+                    Section { Text(errorMessage).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle("导入预览")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("替换账本", action: confirm).foregroundColor(.red)
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func details(_ snapshot: LedgerSnapshot) -> some View {
+        let currencies = Set(snapshot.subscriptions.map(\.currencyCode)).union(snapshot.budgets.keys).sorted()
+        let byStatus = Dictionary(grouping: snapshot.subscriptions, by: \.status).mapValues(\.count)
+        let statuses = SubscriptionStatus.allCases.map { "\($0.title) \(byStatus[$0] ?? 0)" }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(snapshot.subscriptions.count) 项订阅 · \(snapshot.budgets.count) 项预算")
+            Text(currencies.isEmpty ? "暂无币种" : "币种 \(currencies.joined(separator: "、"))")
+            Text(statuses.joined(separator: " · "))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func confirm() {
+        do {
+            try replace()
+            presentationMode.wrappedValue.dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
@@ -472,13 +531,11 @@ struct BudgetEditorView: View {
 
 private enum SettingsAlert: Identifiable {
     case error(String, String)
-    case replace(LedgerSnapshot, current: LedgerSnapshot?)
     case undoImport(LedgerImportRecovery, current: LedgerSnapshot)
 
     var id: String {
         switch self {
         case .error(let title, let message): return "\(title)-\(message)"
-        case .replace: return "replace"
         case .undoImport(let recovery, _): return recovery.id.uuidString
         }
     }
