@@ -604,6 +604,7 @@ function startApp() {
         chart.setAttribute("aria-label", `${code} 本月预计扣费占预算比例`);
         group.append(metric(code, `${money(amount, code)} / ${money(limit, code)}`), chart);
         if (amount > limit) group.append(node("span", "warning-text", `预计超预算 ${money(amount - limit, code)}`));
+        else group.append(node("span", "muted", `预计剩余 ${money(limit - amount, code)}`));
         return group;
       }));
     } else {
