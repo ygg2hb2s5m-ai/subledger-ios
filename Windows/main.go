@@ -663,6 +663,8 @@ func (a *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.csv(w, r)
 	case "api/calendar.ics":
 		a.forecastDownload(w, r, EncodeForecastICalendar, "text/calendar; charset=utf-8", "SubLedger-90-days.ics")
+	case "api/forecast.csv":
+		a.forecastDownload(w, r, EncodeForecastCSV, "text/csv; charset=utf-8", "SubLedger-90-days.csv")
 	case "api/status":
 		if allowMethod(w, r, http.MethodGet) {
 			a.status(w)

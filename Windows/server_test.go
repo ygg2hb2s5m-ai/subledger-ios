@@ -140,6 +140,24 @@ func TestForecastCalendarDownloadsAnAttachment(t *testing.T) {
 	}
 }
 
+func TestForecastCSVMatchesTheUpcomingLedger(t *testing.T) {
+	handler := forecastTestHandler(t)
+	forecast := performRequest(handler, "GET", "api/forecast.csv", "", "")
+	if forecast.Code != 200 || forecast.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		!strings.Contains(forecast.Header().Get("Content-Disposition"), "SubLedger-90-days.csv") ||
+		!strings.HasPrefix(forecast.Body.String(), "\uFEFF") ||
+		!strings.Contains(forecast.Body.String(), "Calendar test subscription") {
+		t.Fatalf("unexpected forecast attachment: %d %s", forecast.Code, forecast.Body)
+	}
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "ledger.json"), []byte("unreadable"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if reply := performRequest(testHandler(directory, func() {}), "GET", "api/forecast.csv", "", ""); reply.Code != 409 {
+		t.Fatalf("unreadable ledger forecast returned %d", reply.Code)
+	}
+}
+
 func TestCorruptFileRequiresAValidExplicitRestore(t *testing.T) {
 	directory := t.TempDir()
 	file := filepath.Join(directory, "ledger.json")
