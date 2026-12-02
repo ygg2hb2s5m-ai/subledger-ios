@@ -160,6 +160,15 @@ struct SettingsView: View {
                 .buttonStyle(PlainButtonStyle())
                 .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
                 Divider().padding(.leading, 48)
+                Button { export(.forecast) } label: {
+                    SettingsRow(
+                        title: preparingExport == .forecast ? "正在准备预测表格…" : "导出未来 90 天预测（CSV）",
+                        symbol: "tablecells"
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.loadError != nil || preparingExport != nil || readingBackup)
+                Divider().padding(.leading, 48)
                 Button { showImporter = true } label: {
                     SettingsRow(title: readingBackup ? "正在读取备份…" : "导入 JSON 备份", symbol: "square.and.arrow.down")
                 }
@@ -232,6 +241,7 @@ struct SettingsView: View {
                 case .backup: return try LedgerStorage.encodeBackup(snapshot)
                 case .subscriptions: return LedgerStorage.exportCSV(snapshot)
                 case .calendar: return LedgerAnalytics.forecastICalendar(snapshot, startingOn: start)
+                case .forecast: return LedgerAnalytics.forecastCSV(snapshot, startingOn: start)
                 }
             }
             DispatchQueue.main.async {
@@ -457,12 +467,12 @@ private enum SettingsAlert: Identifiable {
 }
 
 private enum LedgerExport {
-    case backup, subscriptions, calendar
+    case backup, subscriptions, calendar, forecast
 
     var contentType: UTType {
         switch self {
         case .backup: return .json
-        case .subscriptions: return .commaSeparatedText
+        case .subscriptions, .forecast: return .commaSeparatedText
         case .calendar: return .calendarEvent
         }
     }
@@ -472,6 +482,7 @@ private enum LedgerExport {
         case .backup: return "订阅账本-备份"
         case .subscriptions: return "订阅账本-订阅列表"
         case .calendar: return "订阅账本-未来90天"
+        case .forecast: return "订阅账本-未来90天预测"
         }
     }
 }
