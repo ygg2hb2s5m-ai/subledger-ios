@@ -174,6 +174,7 @@ struct LedgerCapsuleSearchEntry: View {
 private struct LedgerFocusedSearchEntry: View {
     @Binding var text: String
     let placeholder: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -182,7 +183,10 @@ private struct LedgerFocusedSearchEntry: View {
             .disableAutocorrection(true)
             .focused($focused)
             .accessibilityLabel(Text(verbatim: placeholder))
-            .onAppear { DispatchQueue.main.async { focused = true } }
+            .task {
+                if !reduceMotion { try? await Task.sleep(nanoseconds: 320_000_000) }
+                if !Task.isCancelled { focused = true }
+            }
     }
 }
 
@@ -190,11 +194,13 @@ private struct LedgerFocusedSearchEntry: View {
 private struct LedgerCompatibleSearchEntry: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     func makeUIView(context: Context) -> UITextField {
         let field = SearchField()
+        field.focusDelay = reduceMotion ? 0 : 0.32
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.autocorrectionType = .no
@@ -221,12 +227,13 @@ private struct LedgerCompatibleSearchEntry: UIViewRepresentable {
 
     private final class SearchField: UITextField {
         private var requestedFocus = false
+        var focusDelay: TimeInterval = 0
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil, !requestedFocus else { return }
             requestedFocus = true
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + focusDelay) { [weak self] in
                 if let self = self, self.window != nil { self.becomeFirstResponder() }
             }
         }

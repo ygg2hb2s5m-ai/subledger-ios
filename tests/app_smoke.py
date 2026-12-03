@@ -192,25 +192,17 @@ def localized_expectations(route, language, pid=None):
 
 
 def launch_simulator_route(device, bundle_id, arguments, expected, language, marker):
+    marker.unlink(missing_ok=True)
     budget = 300 if expected['route'] == 'finance' else 120
-    for attempt in range(2):
-        marker.unlink(missing_ok=True)
-        launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
-                              *arguments, *localization_launch_arguments(language),
-                              budget=budget, attempt_timeout=120).strip()
-        print(launch)
-        pid = launch.rsplit(': ', 1)[-1]
-        if not pid.isdecimal():
-            raise RuntimeError(f'Could not read the launched app PID: {launch}')
-        localized = localized_expectations(expected, language, pid)
-        try:
-            wait_for_route(marker, localized)
-        except RuntimeError as error:
-            if attempt:
-                raise
-            print(f'Relaunching {expected["route"]} after the first process did not present it: {error}')
-        else:
-            return localized
+    launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
+                          *arguments, *localization_launch_arguments(language), budget=budget, attempt_timeout=120).strip()
+    print(launch)
+    pid = launch.rsplit(': ', 1)[-1]
+    if not pid.isdecimal():
+        raise RuntimeError(f'Could not read the launched app PID: {launch}')
+    localized = localized_expectations(expected, language, pid)
+    wait_for_route(marker, localized)
+    return localized
 
 
 def simulator_process_running(device, app, pid):
@@ -246,8 +238,7 @@ def validate_png(screenshot):
         raise RuntimeError(f'Simulator screenshot has unexpected dimensions: {width} × {height}')
 
 
-def verify_screenshot_content(screenshot, sample, appearance):
-    # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
+def screenshot_luminance(screenshot, sample):
     sample.unlink(missing_ok=True)
     subprocess.run(['/usr/bin/sips', '--resampleHeightWidth', '48', '48', '-s', 'format', 'bmp',
                     str(screenshot), '--out', str(sample)], check=True, capture_output=True, text=True, timeout=15)
@@ -262,12 +253,23 @@ def verify_screenshot_content(screenshot, sample, appearance):
     row_bytes = (width * pixel_bytes + 3) & ~3
     if offset < 54 or offset + row_bytes * abs(height) > len(bitmap):
         raise RuntimeError('Incomplete screenshot sample')
-    shades = []
-    for row in range(7, 41):
-        for column in range(3, 45):
+    rows = []
+    # BMP uses bottom-up rows when its signed height is positive.
+    scanlines = range(height - 1, -1, -1) if height > 0 else range(-height)
+    for row in scanlines:
+        shades = []
+        for column in range(width):
             position = offset + row * row_bytes + column * pixel_bytes
             blue, green, red = bitmap[position:position + 3]
             shades.append((red * 21 + green * 72 + blue * 7) // 100)
+        rows.append(shades)
+    return rows
+
+
+def verify_screenshot_content(screenshot, sample, appearance):
+    # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
+    rows = screenshot_luminance(screenshot, sample)
+    shades = [shade for row in rows[7:41] for shade in row[3:45]]
     median = sorted(shades)[len(shades) // 2]
     variation = sum(abs(value - median) >= 12 for value in shades) / len(shades)
     if variation < 0.02:
@@ -275,6 +277,19 @@ def verify_screenshot_content(screenshot, sample, appearance):
     if (appearance == 'dark' and median >= 150) or (appearance == 'light' and median < 150):
         raise RuntimeError(f'The rendered frame did not match {appearance} appearance (median luminance {median})')
     return median, variation
+
+
+def verify_expanded_search(screenshot, collapsed):
+    with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
+        sample = Path(directory) / 'header.bmp'
+        before = screenshot_luminance(collapsed, sample)
+        after = screenshot_luminance(screenshot, sample)
+    # These cells cover the wide iPad's toolbar at x=.42–.78, y=.125–.166.
+    # The keyboard and status bar cannot satisfy this assertion.
+    changed = sum(abs(after[y][x] - before[y][x]) >= 8 for y in range(6, 8) for x in range(20, 38))
+    if changed < 3:
+        raise RuntimeError(f'iPad search toolbar stayed collapsed in the captured image ({changed} changed samples)')
+    print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
 def capture_simulator_screenshot(device, screenshot, appearance=None):
@@ -469,8 +484,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     dark_routes = {'detail', 'appearance'}
     if family == 'iPhone':
         payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
-        routes.append(('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
-                       {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}))
+        routes.insert(1, ('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
+                          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}))
         routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
     else:
         first_routes = {'finance', 'deck'}
@@ -478,8 +493,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
                   + [route for route in routes if route[2]['route'] in dark_routes]
                   + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
         routes.append(('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'}))
-        routes.append(('-deck-search', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
-                       {'route': 'deck-search'}))
+        routes.insert(2, ('-deck-search', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
+                          {'route': 'deck-search', 'presentation': 'expanded'}))
     current_appearance = None
     for suffix, arguments, expected in routes:
         payment_fixture = ledger.read_bytes() if expected['route'] == 'calendar-payment' else None
@@ -496,23 +511,36 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
               + (f' in {captured_appearance} appearance' if captured_appearance else ''))
         screenshot = screenshots / f'{family}{suffix}.png'
-        try:
-            expected = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
-        except RuntimeError:
-            # Preserve the wrong screen for diagnosis without concealing the failed route check.
+        for attempt in range(2):
+            screenshot.unlink(missing_ok=True)
             try:
-                simctl('io', device, 'screenshot', str(screenshot.with_stem(screenshot.stem + '-failure')), timeout=45)
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-                print(f'Could not capture failed route: {error_detail(error)}')
-            raise
-
-        # Let the native presentation animation finish after the destination appeared.
-        time.sleep(1)
-        capture_simulator_screenshot(device, screenshot, captured_appearance)
-        if not simulator_process_running(device, app, expected['pid']):
-            raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
-        if not route_matches(read_marker(marker), expected):
-            raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
+                visible = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
+                time.sleep(1)
+                capture_simulator_screenshot(device, screenshot, captured_appearance)
+                if expected['route'] == 'deck-search':
+                    verify_expanded_search(screenshot, screenshots / 'iPad-cards.png')
+                if not simulator_process_running(device, app, visible['pid']):
+                    raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
+                if not route_matches(read_marker(marker), visible):
+                    raise RuntimeError(f'SubLedger left {visible} during screenshot capture')
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                if payment_fixture is not None and ledger.read_bytes() != payment_fixture:
+                    raise RuntimeError('Opening the calendar payment editor changed the fixture ledger') from error
+                if not attempt:
+                    print(f'Relaunching {expected["route"]} once after capture or route failure: {error}')
+                    continue
+                diagnostic = screenshot.with_stem(screenshot.stem + '-failure')
+                if screenshot.exists():
+                    screenshot.replace(diagnostic)
+                elif not screenshot.with_stem(screenshot.stem + '-unusable').exists():
+                    try:
+                        simctl('io', device, 'screenshot', str(diagnostic), timeout=45)
+                    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as capture_error:
+                        print(f'Could not capture failed route: {error_detail(capture_error)}')
+                raise
+            else:
+                screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
+                break
         if payment_fixture is not None and ledger.read_bytes() != payment_fixture:
             raise RuntimeError('Opening the calendar payment editor changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')

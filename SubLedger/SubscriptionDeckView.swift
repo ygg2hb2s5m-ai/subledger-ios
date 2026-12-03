@@ -37,9 +37,9 @@ struct SubscriptionDeckView: View {
     @AppStorage("cardDeleteEffect") private var deletionStyleRaw = LedgerCardShredStyle.shred.rawValue
     @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
     @SceneStorage("subscriptionDeckMode") private var modeRaw = DeckMode.stack.rawValue
-    @SceneStorage("subscriptionDeckQuery") private var query = ""
-    @SceneStorage("subscriptionDeckSearch") private var showsSearch = false
     @SceneStorage("subscriptionDeckArchive") private var showsArchive = false
+    @State private var query = ""
+    @State private var showsSearch = false
     @State private var today = Date()
     @State private var localSelection: UUID?
     @State private var interaction = DeckInteraction.stacked
@@ -386,12 +386,21 @@ struct SubscriptionDeckView: View {
     }
 
     private func browsingControls(metrics: DeckMetrics) -> some View {
+        let spacing: CGFloat = 8
+        let expandedWidth = max(1, metrics.contentWidth - 44 - spacing)
         let searchWidth = min(190, max(72, metrics.contentWidth - (showsArchive ? 146 : 198)))
-        return HStack(spacing: 8) {
+        return HStack(spacing: spacing) {
             searchCapsule
-                .frame(maxWidth: showsSearch ? .infinity : searchWidth)
-                .ledgerCapsuleSurface(interactive: !showsSearch)
+                .frame(width: showsSearch ? expandedWidth : searchWidth)
+                .background(Color.clear.ledgerCapsuleSurface().allowsHitTesting(false).accessibilityHidden(true))
                 .layoutPriority(showsSearch ? 1 : 0)
+                #if DEBUG
+                .background(GeometryReader { geometry in
+                    Color.clear
+                        .onAppear { markExpandedSearch(width: geometry.size.width) }
+                        .onChange(of: geometry.size.width) { markExpandedSearch(width: $0) }
+                }.allowsHitTesting(false))
+                #endif
 
             if showsSearch {
                 Button { setSearch(false) } label: { toolIcon("xmark") }
@@ -553,13 +562,6 @@ struct SubscriptionDeckView: View {
             .padding(.leading, 12)
             .padding(.trailing, query.isEmpty ? 12 : 2)
             .frame(minHeight: 44)
-            #if DEBUG
-            .onAppear {
-                if LedgerSimulatorSmoke.arguments.contains("--deck-search-smoke") {
-                    LedgerSimulatorSmoke.mark("deck-search")
-                }
-            }
-            #endif
         } else {
             Button { setSearch(true) } label: {
                 HStack(spacing: 7) {
@@ -593,6 +595,15 @@ struct SubscriptionDeckView: View {
             if !open { query = "" }
         }
     }
+
+    #if DEBUG
+    private func markExpandedSearch(width: CGFloat) {
+        guard showsSearch, width > 200, LedgerSimulatorSmoke.arguments.contains("--deck-search-smoke") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            if showsSearch { LedgerSimulatorSmoke.mark("deck-search", presentation: "expanded") }
+        }
+    }
+    #endif
 
     private func searchSuggestions(_ records: [Subscription]) -> some View {
         let names = Set(records.prefix(8).map(\.name))
