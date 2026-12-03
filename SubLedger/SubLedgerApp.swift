@@ -509,7 +509,7 @@ private struct LedgerRootView: View {
             selectedTab = .home
             return
         }
-        if arguments.contains("--cards-smoke") || arguments.contains("--detail-smoke") {
+        if arguments.contains("--cards-smoke") || arguments.contains("--detail-smoke") || LedgerSimulatorSmoke.verifiesDeletion {
             selectedTab = .subscriptions
             return
         }

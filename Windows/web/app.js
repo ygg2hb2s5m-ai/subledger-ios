@@ -2568,6 +2568,9 @@ function startApp() {
     }
     finishDeckEffect();
     const isDeletion = type !== "archive";
+    const reduced = subduedCardMotion();
+    const deck = find("deck");
+    const focused = type === "shred" && !reduced;
     if (isDeletion) {
       deckRemoval = effect;
       effect.entry.card.classList.add("is-removal-source");
@@ -2575,9 +2578,16 @@ function startApp() {
       deckInspector.inert = true;
     }
     const stop = window.CardShred.play(effect.texture, effect.bounds, {
-      type, speed: cardPreferences.cardAnimationSpeed, reduced: subduedCardMotion(),
+      type, speed: cardPreferences.cardAnimationSpeed, reduced,
+      deckBounds: focused ? deck.getBoundingClientRect() : undefined,
       onRelease: isDeletion ? () => releaseCardSlots(effect) : undefined,
-      onFinish: () => { if (activeDeckEffect === stop) activeDeckEffect = null; },
+      onFinish: () => {
+        if (activeDeckEffect === stop) activeDeckEffect = null;
+        if (focused) {
+          deck.inert = false;
+          if (!deck.hidden && !deck.contains(document.activeElement)) find("deck-add").focus({ preventScroll: true });
+        }
+      },
     });
     if (!stop) {
       if (isDeletion) releaseCardSlots(effect);
@@ -2585,7 +2595,8 @@ function startApp() {
       return;
     }
     activeDeckEffect = stop;
-    if (isDeletion && !subduedCardMotion()) {
+    if (focused) deck.inert = true;
+    if (isDeletion && !reduced) {
       if (cardPreferences.cardHaptics && !find("card-haptics-pref").hidden) navigator.vibrate?.(12);
       sound?.play();
     } else sound?.dispose();

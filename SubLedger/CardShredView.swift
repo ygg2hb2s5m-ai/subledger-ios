@@ -127,7 +127,9 @@ private final class ShredPlayback {
         style = effect.style
         scene = ShredScene(image: effect.snapshot.image, style: effect.style)
         cardFrame = effect.cardFrame
-        duration = effect.duration.isFinite ? min(1.6, max(0.08, effect.duration)) : 1.1
+        let longest = effect.style == .shred ? 3.2 : 1.6
+        let fallback = effect.style == .shred ? 2.6 : 1.1
+        duration = effect.duration.isFinite ? min(longest, max(0.08, effect.duration)) : fallback
         sound = effect.sound
         onCut = effect.onCut
         onComplete = effect.onComplete
@@ -169,7 +171,8 @@ private final class ShredPlayback {
     private func advance() {
         guard timer != nil, let started = started else { return }
         progress = min(1, CGFloat((ProcessInfo.processInfo.systemUptime - started) / duration))
-        if sound && !playedSound && style != .fade && style != .none && progress >= 0.15 {
+        let soundStart = style == .shred ? ShredDissolveTiming.eraseStart : 0.15
+        if sound && !playedSound && style != .fade && style != .none && progress >= soundStart {
             playedSound = true
             player = ShredPaperSound.play()
         }
@@ -259,10 +262,10 @@ private final class ShredSurface: UIView {
 private struct ShredScene {
     let image: CGImage
     let style: LedgerCardShredStyle
-    private let sweepFragments: [SweepFragment]
+    private let dissolve: ShredDissolve?
     private let fragments: [Fragment]
 
-    var cutProgress: CGFloat { style == .shred ? ShredSweep.end : 0.59 }
+    var cutProgress: CGFloat { style == .shred ? ShredDissolveTiming.release : 0.59 }
 
     init(image: CGImage, style: LedgerCardShredStyle) {
         self.image = image
@@ -270,7 +273,7 @@ private struct ShredScene {
         var random = ShredRandom(seed: UInt64(image.width) &* 9_701 &+ UInt64(image.height))
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let capacity = cores <= 4 ? 112 : (cores <= 8 ? 176 : 252)
-        sweepFragments = style == .shred ? Self.sweepPieces(in: image, count: capacity * 2, random: &random) : []
+        dissolve = style == .shred ? ShredDissolve(image: image, count: capacity * 18, random: &random) : nil
         switch style {
         case .pixels: fragments = Self.tiles(in: image, count: capacity, paper: false, random: &random)
         case .paper: fragments = Self.tiles(in: image, count: max(72, capacity / 2), paper: true, random: &random)
@@ -289,8 +292,8 @@ private struct ShredScene {
             return
         }
 
-        if style == .shred {
-            drawSweep(in: context, bounds: bounds, card: card, progress: progress)
+        if let dissolve = dissolve {
+            drawDissolve(dissolve, in: context, bounds: bounds, card: card, progress: progress)
             return
         }
 
@@ -306,57 +309,35 @@ private struct ShredScene {
         context.restoreGState()
     }
 
-    private func drawSweep(in context: CGContext, bounds: CGRect, card: CGRect, progress: CGFloat) {
-        guard progress > ShredSweep.start else {
-            drawUpright(image, in: card, context)
-            return
-        }
-
-        let region = card.insetBy(dx: -card.width * 0.36, dy: -card.height * 0.36).intersection(bounds)
-        guard !region.isNull, !region.isEmpty else { return }
+    private func drawDissolve(_ dissolve: ShredDissolve, in context: CGContext, bounds: CGRect,
+                              card: CGRect, progress: CGFloat) {
         context.saveGState()
-        context.clip(to: region)
+        context.clip(to: bounds)
+        context.setFillColor(red: 0.021, green: 0.024, blue: 0.035,
+                             alpha: ShredDissolveTiming.backdropOpacity(at: progress))
+        context.fill(bounds)
 
-        if progress < ShredSweep.end {
-            let intact = CGMutablePath()
-            intact.move(to: CGPoint(x: card.minX, y: card.minY))
-            for row in 0...72 {
-                let y = CGFloat(row) / 72
-                let x = ShredSweep.front(progress: progress, y: y)
-                intact.addLine(to: CGPoint(x: card.minX + x * card.width, y: card.minY + y * card.height))
-            }
-            intact.addLine(to: CGPoint(x: card.minX, y: card.maxY))
-            intact.closeSubpath()
-
+        let focused = ShredDissolveTiming.cardFrame(from: card, in: bounds, at: progress)
+        if progress < ShredDissolveTiming.eraseStart {
+            drawUpright(image, in: focused, context)
+        } else if progress < ShredDissolveTiming.eraseEnd {
             context.saveGState()
-            context.addPath(intact)
-            context.clip()
-            drawUpright(image, in: card, context)
+            if let mask = dissolve.mask(at: progress) {
+                context.clip(to: focused)
+                context.beginTransparencyLayer(auxiliaryInfo: nil)
+                drawUpright(image, in: focused, context)
+                context.setBlendMode(.destinationIn)
+                drawUpright(mask, in: focused, context)
+                context.endTransparencyLayer()
+            } else {
+                let edge = min(1, max(0, ShredDissolveTiming.front(at: progress)))
+                context.clip(to: CGRect(x: focused.minX + edge * focused.width, y: focused.minY,
+                                        width: focused.width * (1 - edge), height: focused.height))
+                drawUpright(image, in: focused, context)
+            }
             context.restoreGState()
-
-            // Keep newly detached fragments away from the face that has yet to dissolve.
-            let dissolved = CGMutablePath()
-            dissolved.addRect(region)
-            dissolved.addPath(intact)
-            context.addPath(dissolved)
-            context.clip(using: .evenOdd)
         }
-
-        for fragment in sweepFragments {
-            let age = (progress - fragment.birth) / fragment.life
-            guard age >= 0, age < 1 else { continue }
-            let drift = 1 - (1 - age) * (1 - age)
-            let flutter = sin(fragment.phase + age * 8) * age
-            let x = fragment.patch.midX + fragment.travel * drift + flutter * 0.011
-            let y = fragment.patch.midY + fragment.spread * drift + 0.14 * age * age
-            let center = CGPoint(x: card.minX + x * card.width, y: card.minY + y * card.height)
-            let scale = 1 - 0.78 * Self.smooth(age)
-            let size = CGSize(width: fragment.patch.width * card.width * scale,
-                              height: fragment.patch.height * card.height * scale)
-            let opacity = 1 - Self.smooth((age - 0.08) / 0.92)
-            drawPiece(fragment.image, in: context, center: center, size: size,
-                      angle: fragment.spin * age + flutter * 0.21, opacity: opacity, jagged: true)
-        }
+        dissolve.drawDust(in: context, card: focused, progress: progress)
         context.restoreGState()
     }
 
@@ -426,17 +407,6 @@ private struct ShredScene {
         return t * t * (3 - 2 * t)
     }
 
-    private struct SweepFragment {
-        let image: CGImage
-        let patch: CGRect
-        let birth: CGFloat
-        let life: CGFloat
-        let travel: CGFloat
-        let spread: CGFloat
-        let spin: CGFloat
-        let phase: CGFloat
-    }
-
     private struct Fragment {
         let image: CGImage
         let x: CGFloat
@@ -465,28 +435,6 @@ private struct ShredScene {
             fall = random.between(0.06, 0.26)
             spin = random.between(jagged ? -2.4 : -1.3, jagged ? 2.4 : 1.3)
             phase = random.between(0, .pi * 2)
-        }
-    }
-
-    private static func sweepPieces(in image: CGImage, count: Int, random: inout ShredRandom) -> [SweepFragment] {
-        let aspect = CGFloat(image.width) / CGFloat(image.height)
-        let columns = max(8, min(36, Int(sqrt(CGFloat(count) * aspect))))
-        let rows = max(4, count / columns)
-        return (0..<(columns * rows)).compactMap { index in
-            let column = CGFloat(index % columns)
-            let row = CGFloat(index / columns)
-            let x = (column + random.between(0.16, 0.84)) / CGFloat(columns)
-            let y = (row + random.between(0.14, 0.86)) / CGFloat(rows)
-            let width = random.between(0.15, 0.64) / CGFloat(columns)
-            let height = random.between(0.14, 0.66) / CGFloat(rows)
-            let patch = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
-                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            guard let texture = crop(image, normalized: patch) else { return nil }
-            let birth = ShredSweep.crossing(x: patch.midX, y: patch.midY)
-            let life = min(1 - birth, random.between(0.20, 0.34))
-            return SweepFragment(image: texture, patch: patch, birth: birth, life: life,
-                                 travel: random.between(0.065, 0.30), spread: random.between(-0.16, 0.18),
-                                 spin: random.between(-3.1, 3.1), phase: random.between(0, 2 * .pi))
         }
     }
 
@@ -523,28 +471,171 @@ private struct ShredScene {
     }
 }
 
-private enum ShredSweep {
-    static let start: CGFloat = 0.02
-    static let end: CGFloat = 0.74
+private enum ShredDissolveTiming {
+    static let focusEnd: CGFloat = 0.13
+    static let eraseStart: CGFloat = 0.25
+    static let eraseEnd: CGFloat = 0.70
+    static let release: CGFloat = 0.74
+    static let reveal: CGFloat = 0.77
+    private static let halfBand: CGFloat = 0.078
+    private static let overscan: CGFloat = 0.15
 
-    static func front(progress: CGFloat, y: CGFloat) -> CGFloat {
-        guard progress > start else { return 1 }
-        guard progress < end else { return 0 }
-        let travel = (progress - start) / (end - start)
-        let broad = sin(y * 32 + 0.8) * 0.015
-        let fine = sin(y * 88 + 1.9) * 0.008 + sin(y * 151) * 0.004
-        return 1 - travel + (broad + fine) * sin(.pi * travel)
+    static func cardFrame(from card: CGRect, in bounds: CGRect, at progress: CGFloat) -> CGRect {
+        let focus = smooth(progress / focusEnd)
+        guard focus > 0 else { return card }
+        let targetScale = min(0.69, bounds.width * 0.86 / card.width, bounds.height * 0.80 / card.height)
+        let scale = 1 + (targetScale - 1) * focus
+        let width = card.width * scale
+        let height = card.height * scale
+        let centerX = card.midX + (bounds.midX - card.midX) * focus
+        let centerY = card.midY + (bounds.midY - card.midY) * focus
+        return CGRect(x: centerX - width / 2, y: centerY - height / 2, width: width, height: height)
     }
 
-    static func crossing(x: CGFloat, y: CGFloat) -> CGFloat {
-        var before = start
-        var after = end
-        for _ in 0..<14 {
-            let candidate = (before + after) / 2
-            if front(progress: candidate, y: y) > x { before = candidate }
-            else { after = candidate }
+    static func backdropOpacity(at progress: CGFloat) -> CGFloat {
+        0.99 * smooth(progress / focusEnd) * (1 - smooth((progress - reveal) / (1 - reveal)))
+    }
+
+    static func front(at progress: CGFloat) -> CGFloat {
+        (progress - eraseStart) / (eraseEnd - eraseStart) * (1 + 2 * overscan) - overscan
+    }
+
+    static func threshold(x: CGFloat, y: CGFloat, grain: CGFloat) -> CGFloat {
+        let broad = sin(x * 16 + y * 32 + 0.8) * 0.012
+        let fine = sin(y * 81 + x * 28 + 1.9) * 0.007
+        return x + broad + fine + grain
+    }
+
+    static func opacity(threshold: CGFloat, front: CGFloat) -> CGFloat {
+        smooth((threshold - front + halfBand) / (2 * halfBand))
+    }
+
+    static func birth(threshold: CGFloat) -> CGFloat {
+        eraseStart + (threshold + overscan) / (1 + 2 * overscan) * (eraseEnd - eraseStart)
+    }
+
+    static func smooth(_ value: CGFloat) -> CGFloat {
+        let fraction = min(1, max(0, value))
+        return fraction * fraction * (3 - 2 * fraction)
+    }
+}
+
+private struct ShredDissolve {
+    private struct Grain {
+        let origin: CGPoint
+        let color: UInt32
+        let opacity: CGFloat
+        let birth: CGFloat
+        let life: CGFloat
+        let travel: CGFloat
+        let spread: CGFloat
+        let size: CGFloat
+    }
+
+    private static let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private static let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+                                                  | CGBitmapInfo.byteOrder32Big.rawValue)
+
+    private let width: Int
+    private let height: Int
+    private let thresholds: [CGFloat]
+    private let grains: [Grain]
+
+    init(image: CGImage, count: Int, random: inout ShredRandom) {
+        let aspect = CGFloat(image.width) / CGFloat(image.height)
+        let width = 188
+        let height = max(80, min(200, Int(CGFloat(width) / aspect)))
+        self.width = width
+        self.height = height
+        var thresholds = [CGFloat]()
+        thresholds.reserveCapacity(width * height)
+        for row in 0..<height {
+            let y = (CGFloat(row) + 0.5) / CGFloat(height)
+            for column in 0..<width {
+                let x = (CGFloat(column) + 0.5) / CGFloat(width)
+                thresholds.append(ShredDissolveTiming.threshold(x: x, y: y, grain: random.between(-0.046, 0.046)))
+            }
         }
-        return after
+        self.thresholds = thresholds
+
+        let pixels = Self.sample(image, width: width, height: height)
+        let columns = max(32, min(125, Int(sqrt(CGFloat(count) * aspect))))
+        let rows = max(14, count / columns)
+        grains = (0..<(columns * rows)).compactMap { index in
+            let x = (CGFloat(index % columns) + random.between(0.03, 0.97)) / CGFloat(columns)
+            let y = (CGFloat(index / columns) + random.between(0.03, 0.97)) / CGFloat(rows)
+            let cell = min(width - 1, Int(x * CGFloat(width))) + width * min(height - 1, Int(y * CGFloat(height)))
+            let pixel = cell * 4
+            let alpha = UInt32(pixels[pixel + 3])
+            guard alpha >= 48 else { return nil }
+            let red = Self.channel(pixels[pixel], alpha: alpha)
+            let green = Self.channel(pixels[pixel + 1], alpha: alpha)
+            let blue = Self.channel(pixels[pixel + 2], alpha: alpha)
+            let birth = ShredDissolveTiming.birth(threshold: thresholds[cell])
+            return Grain(origin: CGPoint(x: x, y: y), color: (red << 8) | (green << 4) | blue,
+                         opacity: CGFloat(alpha) / 255 * random.between(0.43, 0.88),
+                         birth: birth, life: min(0.995 - birth, random.between(0.23, 0.40)),
+                         travel: random.between(0.025, 0.18), spread: random.between(-0.082, 0.078),
+                         size: random.between(0.40, 1.26))
+        }
+    }
+
+    func mask(at progress: CGFloat) -> CGImage? {
+        let front = ShredDissolveTiming.front(at: progress)
+        var bitmap = Data(count: thresholds.count * 4)
+        bitmap.withUnsafeMutableBytes { bytes in
+            let pixels = bytes.bindMemory(to: UInt8.self)
+            for (index, threshold) in thresholds.enumerated() {
+                pixels[index * 4 + 3] = UInt8(255 * ShredDissolveTiming.opacity(threshold: threshold, front: front))
+            }
+        }
+        guard let provider = CGDataProvider(data: bitmap as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: Self.colorSpace, bitmapInfo: Self.bitmapInfo, provider: provider, decode: nil,
+                       shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    func drawDust(in context: CGContext, card: CGRect, progress: CGFloat) {
+        guard progress >= ShredDissolveTiming.eraseStart else { return }
+        let displayScale = min(1.5, max(0.65, card.width / 255))
+        var batches: [UInt32: [CGRect]] = [:]
+        for grain in grains {
+            let age = (progress - grain.birth) / grain.life
+            guard age > 0, age < 1 else { continue }
+            let drift = age * (1.43 - 0.43 * age)
+            let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.11) * (1 - ShredDissolveTiming.smooth(age))
+            let level = UInt32((opacity * 7).rounded())
+            guard level > 0 else { continue }
+            let x = card.minX + (grain.origin.x - grain.travel * drift) * card.width
+            let y = card.minY + (grain.origin.y + grain.spread * drift + 0.017 * age * age) * card.height
+            let side = grain.size * displayScale * (1 - age * 0.57)
+            let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
+            batches[(grain.color << 3) | level, default: []].append(rect)
+        }
+        // Batch tiny points by sampled RGB and opacity to keep the dust drawing bounded on iOS 14.
+        for (key, rects) in batches.sorted(by: { $0.key < $1.key }) {
+            let color = key >> 3
+            context.setFillColor(red: CGFloat((color >> 8) & 15) / 15,
+                                 green: CGFloat((color >> 4) & 15) / 15,
+                                 blue: CGFloat(color & 15) / 15, alpha: CGFloat(key & 7) / 7)
+            context.fill(rects)
+        }
+    }
+
+    private static func channel(_ component: UInt8, alpha: UInt32) -> UInt32 {
+        min(15, (UInt32(component) * 15 + alpha / 2) / alpha)
+    }
+
+    private static func sample(_ image: CGImage, width: Int, height: Int) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace,
+                                          bitmapInfo: bitmapInfo.rawValue) else { return }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
     }
 }
 

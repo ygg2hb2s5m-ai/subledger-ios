@@ -86,9 +86,9 @@ def seed_ledger(ledger):
     return reviewed['id']
 
 
-def simctl(*arguments, timeout):
+def simctl(*arguments, timeout, env=None):
     return subprocess.run(
-        ['xcrun', 'simctl', *arguments], check=True, text=True, capture_output=True, timeout=timeout,
+        ['xcrun', 'simctl', *arguments], check=True, text=True, capture_output=True, timeout=timeout, env=env,
     ).stdout
 
 
@@ -227,6 +227,122 @@ def capture_simulator_screenshot(device, screenshot):
             return
 
 
+def mp4_boxes(stream, parent_end):
+    while stream.tell() < parent_end:
+        start = stream.tell()
+        header = stream.read(8)
+        if len(header) != 8:
+            raise RuntimeError('Simulator recording contains an incomplete MP4 box')
+        size, kind = struct.unpack('>I4s', header)
+        if size == 1:
+            extended_size = stream.read(8)
+            if len(extended_size) != 8:
+                raise RuntimeError('Simulator recording contains an incomplete extended MP4 box')
+            size, = struct.unpack('>Q', extended_size)
+        end = start + size if size else parent_end
+        if not stream.tell() <= end <= parent_end:
+            raise RuntimeError('Simulator recording contains an out-of-range MP4 box')
+        yield kind, end
+        stream.seek(end)
+
+
+def validate_simulator_video(path):
+    types = set()
+    media_bytes = 0
+    duration = 0
+    with path.open('rb') as stream:
+        for kind, end in mp4_boxes(stream, path.stat().st_size):
+            types.add(kind)
+            if kind == b'mdat':
+                media_bytes += end - stream.tell()
+            elif kind == b'moov':
+                for movie_kind, movie_end in mp4_boxes(stream, end):
+                    types.add(movie_kind)
+                    if movie_kind == b'mvhd':
+                        header = stream.read(min(32, movie_end - stream.tell()))
+                        if len(header) >= 20 and header[0] == 0:
+                            timescale, ticks = struct.unpack_from('>II', header, 12)
+                        elif len(header) >= 32 and header[0] == 1:
+                            timescale, ticks = struct.unpack_from('>IQ', header, 20)
+                        else:
+                            raise RuntimeError('Simulator recording contains an invalid movie header')
+                        duration = ticks / timescale if timescale > 0 else 0
+    if not {b'ftyp', b'mdat', b'moov', b'mvhd', b'trak'}.issubset(types) or media_bytes < 16 * 1024 or duration < 2:
+        raise RuntimeError(f'Simulator recording did not contain two seconds of finalized media: {duration:.2f}s')
+    return duration
+
+
+def assert_fixture_deletion(before, after, subscription_id):
+    original_ids = [record['id'] for record in before['subscriptions']]
+    actual_ids = [record['id'] for record in after['subscriptions']]
+    if subscription_id not in original_ids or actual_ids != [key for key in original_ids if key != subscription_id]:
+        raise RuntimeError('Deletion smoke did not remove exactly the intended fixture subscription')
+    deleted_ids = [item['subscription']['id'] for item in after.get('recentlyDeleted', [])]
+    if deleted_ids != [subscription_id]:
+        raise RuntimeError('Deletion smoke did not retain the fixture subscription in Recently Deleted')
+    if after.get('payments', []) != before['payments']:
+        raise RuntimeError('Deletion smoke changed the fixture payment history')
+
+
+def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
+    before = json.loads(ledger.read_text(encoding='utf-8'))
+    marker.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(dir=screenshots) as directory:
+        video = Path(directory) / 'deletion.mp4'
+        recording_log = Path(directory) / 'record.log'
+        with recording_log.open('w+', encoding='utf-8') as log:
+            recording = subprocess.Popen(
+                ['xcrun', 'simctl', 'io', device, 'recordVideo', '--codec=h264', '--force', str(video)],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+            finalized = True
+            try:
+                deadline = time.monotonic() + 25
+                while time.monotonic() < deadline and recording.poll() is None:
+                    if ('Recording started' in recording_log.read_text(encoding='utf-8', errors='replace')
+                            or (video.is_file() and video.stat().st_size >= 2048)):
+                        break
+                    time.sleep(0.2)
+                else:
+                    raise RuntimeError('Simulator video recording did not receive its first frame before launch')
+                # The seeded deletion can write once. Never retry this mutating launch.
+                environment = dict(os.environ, SIMCTL_CHILD_SUBLEDGER_SMOKE_DELETION='1')
+                launch = simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
+                                '--delete-effect-smoke', *localization_launch_arguments('en'),
+                                timeout=90, env=environment).strip()
+                print(launch)
+                pid = launch.rsplit(': ', 1)[-1]
+                if not pid.isdecimal():
+                    raise RuntimeError(f'Could not read the deletion smoke app PID: {launch}')
+                route = {'route': 'delete-effect', 'subscriptionID': subscription_id}
+                wait_for_route(marker, localized_expectations(route, 'en', pid), timeout=45)
+                time.sleep(0.75)
+                assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
+                if recording.poll() is not None:
+                    raise RuntimeError('Simulator video recording stopped before the end of the deletion')
+            finally:
+                if recording.poll() is None:
+                    try:
+                        os.killpg(recording.pid, signal.SIGINT)
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        recording.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        recording.kill()
+                        recording.wait(timeout=5)
+                        finalized = False
+                log.seek(0)
+                output = log.read()[-2500:].strip()
+                if output:
+                    print(output)
+        if not finalized:
+            raise RuntimeError('Simulator did not finalize the video before the recording deadline')
+        duration = validate_simulator_video(video)
+        video.replace(screenshots / 'iPhone-delete-effect.mp4')
+        print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
+
+
 def simulator_smoke(app, bundle_id, family, screenshots):
     selected = select_device(family)
     device = selected['udid']
@@ -245,7 +361,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
                                  budget=90, attempt_timeout=45).strip())
     if not container.is_absolute() or not container.is_dir():
         raise RuntimeError('Simulator did not return an app data container')
-    subscription_id = seed_ledger(container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json')
+    ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
+    subscription_id = seed_ledger(ledger)
     marker = container / 'Library' / 'Caches' / MARKER_NAME
     screenshots.mkdir(parents=True, exist_ok=True)
 
@@ -283,6 +400,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         if not route_matches(read_marker(marker), expected):
             raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
         print(f'Captured {screenshot.name} on {selected["name"]}')
+    if family == 'iPhone':
+        record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
 
 
 def find_macos_smoke_process(executable, session_argument):

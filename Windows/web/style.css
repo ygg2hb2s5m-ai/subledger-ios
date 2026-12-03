@@ -500,6 +500,7 @@ label { display: grid; gap: .24rem; }
 .deck-drag-handle:focus-visible { outline-color: #fff; outline-offset: -3px; }
 .deck-card.is-removal-source { visibility: hidden; }
 
+.card-deletion-backdrop { position: fixed; z-index: 39; pointer-events: none; background: #050609; border-radius: .9rem; }
 .card-deletion-effect { position: fixed; z-index: 40; display: block; pointer-events: none; }
 .deck-undo-toast {
   position: fixed;

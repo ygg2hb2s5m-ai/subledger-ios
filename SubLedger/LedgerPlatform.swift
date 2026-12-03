@@ -154,6 +154,14 @@ enum LedgerSimulatorSmoke {
     static var verifiesAppearance: Bool {
         arguments.contains("--verify-smoke") && arguments.contains("--appearance-smoke")
     }
+    static var verifiesDeletion: Bool {
+        #if targetEnvironment(simulator)
+        return arguments.contains("--verify-smoke") && arguments.contains("--delete-effect-smoke")
+            && ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_DELETION"] == "1"
+        #else
+        return false
+        #endif
+    }
 
     static var storage: LedgerStorage {
         if arguments.contains("--verify-smoke"),

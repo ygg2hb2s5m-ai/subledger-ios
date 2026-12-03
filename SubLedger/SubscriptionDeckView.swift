@@ -64,6 +64,7 @@ struct SubscriptionDeckView: View {
     @State private var hoverVector: CGSize = .zero
     #if DEBUG
     @State private var selectedSmokeDetail = false
+    @State private var startedSmokeDeletion = false
     #endif
 
     private static let deckSpace = "subscription-deck-canvas"
@@ -114,6 +115,9 @@ struct SubscriptionDeckView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 today = Date()
+                #if DEBUG
+                startSmokeDeletionIfReady()
+                #endif
             } else {
                 restoreTransientGestures()
                 clearDeletionEffect()
@@ -187,12 +191,13 @@ struct SubscriptionDeckView: View {
         let deckMetrics = DeckMetrics(width: deckWidth, sizeCategory: sizeCategory, density: density, mode: mode, hasInspector: hasInspector)
         let inspectorMetrics = DeckMetrics(width: max(0, width - deckWidth - 1), sizeCategory: sizeCategory)
         let detailMetrics = hasInspector ? inspectorMetrics : DeckMetrics(width: width, sizeCategory: sizeCategory)
+        let focusedDeletion = deletion?.style == .shred
 
         return ZStack(alignment: .top) {
             HStack(spacing: 0) {
                 deckPage(visible, base: base, metrics: deckMetrics)
                     .frame(width: hasInspector ? deckWidth : nil)
-                    .opacity(hasInspector || expanded == nil ? (deletion?.holdsSeat == true && !limitsMotion ? 0.89 : 1) : deckBackdropOpacity)
+                    .opacity(hasInspector || expanded == nil ? (deletion?.holdsSeat == true && !focusedDeletion && !limitsMotion ? 0.89 : 1) : deckBackdropOpacity)
                     .allowsHitTesting(hasInspector || expanded == nil)
                     .accessibilityHidden(!hasInspector && expanded != nil)
 
@@ -205,6 +210,8 @@ struct SubscriptionDeckView: View {
                         .accessibilityHidden(expanded != nil)
                 }
             }
+            .allowsHitTesting(!focusedDeletion)
+            .accessibilityHidden(focusedDeletion)
 
             if let expanded = expanded {
                 detailPage(expanded, metrics: detailMetrics, allowsPullToClose: !hasInspector)
@@ -234,7 +241,12 @@ struct SubscriptionDeckView: View {
         }
         .coordinateSpace(name: Self.deckSpace)
         .onPreferenceChange(DeckCardFrames.self) { cardFrames = $0 }
-        .onPreferenceChange(DeckSnapshotLocation.self) { snapshotFrame = $0 }
+        .onPreferenceChange(DeckSnapshotLocation.self) {
+            snapshotFrame = $0
+            #if DEBUG
+            startSmokeDeletionIfReady()
+            #endif
+        }
         .onPreferenceChange(DeckViewportFrame.self) { deckViewport = $0 }
         .onChange(of: hasInspector) { _ in
             restoreTransientGestures()
@@ -666,7 +678,8 @@ struct SubscriptionDeckView: View {
     @ViewBuilder private func cardFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
                                        lifted: Bool = false, motion: Bool = false, hovered: Bool = false) -> some View {
         let face = SubscriptionCardFace(subscription: record, presentation: display,
-                                        allowsMotion: motion && allowsMotion && !interaction.transitionsSelection && !isInserting(record.id),
+                                        allowsMotion: motion && allowsMotion && deletion?.style != .shred
+                                            && !interaction.transitionsSelection && !isInserting(record.id),
                                         allowsLighting: !limitsMotion,
                                         lightOffset: hovered ? hoverVector : .zero)
         let raised = lifted || hovered
@@ -850,6 +863,9 @@ struct SubscriptionDeckView: View {
         guard token == transitionNumber, interaction.transitionsSelection else { return }
         interaction = expandedID.map(DeckInteraction.expanded) ?? .stacked
         LedgerPlatform.moveAccessibilityFocus()
+        #if DEBUG
+        startSmokeDeletionIfReady()
+        #endif
     }
 
     private func reconcileSelection(_ id: UUID?) {
@@ -892,6 +908,16 @@ struct SubscriptionDeckView: View {
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
         if arguments.contains("--lifecycle-smoke") { return }
+        if LedgerSimulatorSmoke.verifiesDeletion {
+            guard !selectedSmokeDetail,
+                  let fixture = visible.first(where: { $0.id == Self.smokeDeletionFixture && $0.lifecycle != nil }) else { return }
+            selectedSmokeDetail = true
+            DispatchQueue.main.async {
+                pendingDelete = fixture.id
+                setExpanded(fixture.id)
+            }
+            return
+        }
         LedgerSimulatorSmoke.mark("deck", presentation: inspector ? "inspector" : "fullScreen")
         if arguments.contains("--detail-smoke"), !selectedSmokeDetail,
            let first = visible.first(where: { $0.lifecycle != nil }) ?? visible.first {
@@ -900,6 +926,23 @@ struct SubscriptionDeckView: View {
         }
         #endif
     }
+
+    #if DEBUG
+    private static let smokeDeletionFixture = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+
+    private func startSmokeDeletionIfReady() {
+        guard LedgerSimulatorSmoke.verifiesDeletion, !startedSmokeDeletion,
+              scenePhase == .active, !interaction.transitionsSelection,
+              pendingDelete == Self.smokeDeletionFixture, expandedID == Self.smokeDeletionFixture,
+              snapshotFrame?.foreground == true, snapshotFrame?.id == Self.smokeDeletionFixture,
+              let fixture = snapshot.subscriptions.first(where: { $0.id == Self.smokeDeletionFixture }) else { return }
+        startedSmokeDeletion = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            guard pendingDelete == fixture.id, expandedID == fixture.id else { return }
+            delete(fixture)
+        }
+    }
+    #endif
 
     private func markDetail(_ id: UUID, inspector: Bool) {
         #if DEBUG
@@ -1045,6 +1088,13 @@ struct SubscriptionDeckView: View {
     }
 
     private func deletionDuration(_ style: LedgerCardShredStyle) -> TimeInterval {
+        if style == .shred {
+            switch animationSpeed {
+            case "simple": return 1.85
+            case "immersive": return 3.05
+            default: return 2.60
+            }
+        }
         switch animationSpeed {
         case "simple": return style == .fade ? 0.16 : 0.76
         case "immersive": return style == .fade ? 0.28 : 1.20
@@ -1083,15 +1133,21 @@ struct SubscriptionDeckView: View {
     }
 
     private func releaseDeletionSeat(_ token: UUID) {
-        guard deletion?.token == token else { return }
-        withAnimation(transitionAnimation) { deletion?.holdsSeat = false }
+        guard let deletion = deletion, deletion.token == token else { return }
+        let animation = deletion.style == .shred ? .easeOut(duration: 0.20) : transitionAnimation
+        withAnimation(animation) { self.deletion?.holdsSeat = false }
         selectionFeedback()
     }
 
     private func finishDeletion(_ token: UUID) {
-        guard deletion?.token == token else { return }
+        guard let deletion = deletion, deletion.token == token else { return }
         clearDeletionEffect()
         selectionFeedback()
+        #if DEBUG
+        if LedgerSimulatorSmoke.verifiesDeletion, deletion.style == .shred, deletion.record.id == Self.smokeDeletionFixture {
+            LedgerSimulatorSmoke.mark("delete-effect", subscriptionID: deletion.record.id)
+        }
+        #endif
     }
 
     private func clearDeletionEffect() {
