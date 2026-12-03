@@ -1,6 +1,6 @@
 # 订阅账本 · SubLedger
 
-订阅账本 1.10.6 在 iPhone、iPad、Mac 和 Windows 上离线管理 App Store、网站和其他渠道的订阅。首页按原币种查看实际支出、预计扣费和月均成本。
+订阅账本面向 iPhone、iPad 和 Mac，可离线管理 App Store、网站和其他渠道的订阅。首页按原币种查看实际支出、预计扣费和月均成本。
 
 - 在「订阅卡片」添加和搜索订阅，可选择紧凑、标准或舒展的堆叠密度。点开卡片查看详情、费用分析、支付历史与生命周期，关闭时返回原来的浏览位置。卡片主题独立于订阅分类。
 - 在新增、编辑或卡片的更多菜单打开「卡片外观」，从内置图库或本机图片选择背景。先预览，再保存裁剪、色彩和文字对比。确认删除且账本成功保存后，卡片在暗色背景上缩小，随后从左往右化成保留原卡面颜色的细尘。尘粒散去后，卡片列表重新显现。短暂的撤销和「最近删除」均可恢复卡片。归档使用独立动效。
@@ -16,7 +16,7 @@
 - 在「设置」的显示区域可选择浅色、深色或跟随系统。界面外观按设备保存，卡片背景可以另外设置。
 - 启动页面可选总览、订阅卡片或日历，方便直接查看即将扣费的日期。
 - 按币种、试用或仅一次扣费筛选订阅，并按续费日期、名称或同币种金额排序。搜索也会匹配备注、分类、周期、状态、币种和服务商链接。
-- 可在扣费当天或提前 1 至 30 天提醒。Apple 设备可发送本地通知并隐藏通知详情，Windows 在打开的应用页面中显示提醒。
+- 可在扣费当天或提前 1 至 30 天发送本地通知，并可隐藏通知详情。
 - 在系统订阅页管理 App Store 订阅，或前往相应服务商管理其他渠道的订阅。
 - 在设置导出未来 90 天的预计扣费和试用到期，可选 iCalendar 或 CSV。日历文件是导出当时的快照，账本变更后可重新导出。
 - 通过 JSON 备份及恢复订阅。导入前可比较两份账本的记录数量，并查看备份的状态和币种分布。导入后可在账本再次修改前撤销。文件无法读取时，可以先保存原始文件以便排查。
@@ -25,29 +25,26 @@
 
 订阅记录由用户录入或通过账本备份导入。实际扣款、变更及取消由 Apple 或相应服务商处理。Apple 的交易接口以调用方应用的内购为范围。 [Apple 订阅管理](https://support.apple.com/zh-cn/118428) · [StoreKit 交易接口](https://developer.apple.com/documentation/storekit/transaction)
 
-## 在 Windows 上运行
-
-1. 打开仓库的 Windows 工作流，进入最近一次成功的运行，在 **Artifacts** 下载与你电脑系统类型对应的 ZIP。Intel 和 AMD 电脑通常选 `SubLedger-Windows-x64.zip`，Windows ARM 电脑选 `SubLedger-Windows-arm64.zip`。 [Windows 构建下载](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/windows.yml)
-2. 解压后双击 `SubLedger.exe`。程序会在默认浏览器打开运行于本机的账本。用完后可在应用设置中选择「退出程序」。
-
-升级时先退出正在运行的旧版本，再解压并打开新包里的 `SubLedger.exe`。新版本会读取原有本机账本。
-
-账本保存在 `%LOCALAPPDATA%\SubLedger\ledger.json`。在应用内导出 JSON 备份，可手动迁移至另一台 Windows 电脑、iPhone 或 iPad。
-
-1.10.6 可读取 v1–v5 账本，保存与导出使用 v5。备份包含主题、本地卡面图片、排序、支付历史、账单核对、生命周期、最近删除和待办规则。全局显示、语言及动效偏好按设备保存。可以选择将加密备份导出到另一台设备或移动硬盘。
-
-Windows 版可以在项目的 `Windows/` 目录用 Go 构建。`go test ./...` 运行测试，`go build -trimpath -o SubLedger.exe .` 生成程序。
-
 ## 在 Xcode 中运行
 
-1. 在 macOS 上打开 `SubLedger.xcodeproj`，选择 `SubLedger` scheme。
-2. 选择 iPhone 或 iPad 模拟器，按 `⌘R`。在真机上运行前，在 `Signing & Capabilities` 中选择有权限的开发团队，使用该团队注册的 Bundle ID。
+在 Mac 上用 Xcode 打开 `SubLedger.xcodeproj`，选择设备对应的 scheme，按 `⌘R` 运行。
 
-项目的最低部署版本为 iOS / iPadOS 14.0。可用 Xcode 15.4 在 iOS / iPadOS 14 真机验证。当前工具链的模拟器可验证新系统上的启动和布局。发行工具链、签名和旧系统的上架要求详见 [App Store 上架资料](Docs/AppStore.md)。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+| 设备 | 最低部署版本 | Scheme | 运行目标 |
+| --- | --- | --- | --- |
+| iPhone、iPad | iOS / iPadOS 14.0 | `SubLedger` | 模拟器或已连接的真机 |
+| Mac | macOS 13.0 | `SubLedgerMac` | `My Mac` |
+
+在 iPhone 或 iPad 真机运行前，在 `Signing & Capabilities` 中选择有权限的开发团队，使用该团队注册的 Bundle ID。可用 Xcode 15.4 验证 iOS / iPadOS 14 真机。发行工具链、签名和旧系统兼容性验证见 [App Store 上架资料](Docs/AppStore.md)。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+
+原生 Mac 版支持 Apple 芯片和 Intel 机型。宽窗口可同时打开侧边栏、卡片区和详情检查器。使用 `⌘1` 至 `⌘5` 切换页面，使用 `⇧⌘N` 新增订阅。
+
+## 迁移旧账本
+
+可读取 v1–v5 账本，保存与导出使用 v5。备份包含主题、本地卡面图片、排序、支付历史、账单核对、生命周期、最近删除和待办规则。全局显示、语言及动效偏好按设备保存。
+
+已有 Windows 1.10.6 版账本可在旧版中导出 JSON，再在 iPhone、iPad 或 Mac 的「设置 → 数据与备份」选择「从文件导入备份」。
 
 ## 验证构建
-
-在 macOS 13 或更新版本上，可以选择 `SubLedgerMac` scheme 构建并运行原生 Mac 版。宽窗口可同时打开侧边栏、卡片区和详情检查器。使用 `⌘1` 至 `⌘5` 切换页面，使用 `⇧⌘N` 新增订阅。
 
 ```sh
 swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
@@ -55,7 +52,7 @@ swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swif
 /tmp/subledger-core-tests
 ```
 
-GitHub Actions 运行核心逻辑测试，构建通用模拟器应用和未签名的归档，并检查归档的最低系统版本和设备类型。iPhone、iPad 和 Mac 使用样例账本验证财务首页、卡片、订阅详情和生命周期页面。Windows 工作流测试启动、账本保存、导出和恢复，再打包便携版。带签名的 TestFlight 和 App Store 构建通过 App Store Connect 管理。
+GitHub Actions 运行核心逻辑测试，构建 iPhone 和 iPad 模拟器应用与未签名的 iOS / iPadOS 归档，并核对归档的最低系统版本和设备类型。Mac 工作流验证原生应用的架构、最低版本和启动。发行时通过 Xcode 生成签名归档，再在 App Store Connect 管理 TestFlight 和 App Store 构建。 [iOS / iPadOS 构建](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) · [macOS 构建](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
 
 [隐私政策](Docs/privacy.html) · [使用帮助](Docs/support.html)
 
