@@ -788,13 +788,14 @@ struct SubscriptionDeckView: View {
             setExpanded(nil)
         } label: {
             if compact {
-                Image(systemName: "chevron.left")
+                Image(systemName: layoutDirection.ledgerBackChevron)
                     .font(.body.weight(.semibold))
                     .foregroundColor(LedgerPalette.accent)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             } else {
-                Label(showsArchive ? LedgerLocalization.text("返回归档") : LedgerLocalization.text("返回卡片"), systemImage: "chevron.left")
+                Label(showsArchive ? LedgerLocalization.text("返回归档") : LedgerLocalization.text("返回卡片"),
+                      systemImage: layoutDirection.ledgerBackChevron)
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(LedgerPalette.accent)
                     .frame(minHeight: 44)

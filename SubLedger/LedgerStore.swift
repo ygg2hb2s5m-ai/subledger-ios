@@ -300,7 +300,15 @@ final class LedgerStore: ObservableObject {
         let now = Date()
         committed.recentlyDeleted.removeAll { !isRestorable($0, asOf: now) }
         committed.appendLifecycleEvents(from: snapshot, reason: reason)
-        try storage.save(committed, discardingRecovery: importRecovery?.id, checkpointRetention: checkpointRetention)
+        do {
+            try storage.save(committed, replacing: snapshot, discardingRecovery: importRecovery?.id,
+                             checkpointRetention: checkpointRetention)
+        } catch {
+            let before = snapshot
+            reload()
+            if loadError != nil || snapshot != before { refreshNotifications() }
+            throw error
+        }
         snapshot = committed
         importRecovery = nil
         if updateReminders { refreshNotifications() }

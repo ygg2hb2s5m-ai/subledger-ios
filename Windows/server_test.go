@@ -179,7 +179,10 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"deck"}`); !matchesPreference(saved, "deck", "spacious") {
 		t.Fatalf("legacy home change erased density: %d %s", saved.Code, saved.Body)
 	}
-	if invalid := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"calendar"}`); invalid.Code != 400 {
+	if saved := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"calendar"}`); !matchesPreference(saved, "calendar", "spacious") {
+		t.Fatalf("could not save calendar as the launch page: %d %s", saved.Code, saved.Body)
+	}
+	if invalid := performRequest(handler, "PUT", "api/preferences", "", `{"homeView":"settings","cardDensity":"standard"}`); invalid.Code != 400 {
 		t.Fatalf("unexpected home view was accepted: %d %s", invalid.Code, invalid.Body)
 	}
 	if current := performRequest(handler, "GET", "api/ledger", "", ""); current.Header().Get("ETag") != initial.Header().Get("ETag") {
@@ -189,7 +192,7 @@ func TestHomeViewPreferencePersistsIndependentlyOfTheLedger(t *testing.T) {
 		t.Fatal("the default view affected the contents of the ledger backup")
 	}
 	restarted := testHandler(directory, func() {})
-	if get := performRequest(restarted, "GET", "api/preferences", "", ""); !matchesPreference(get, "deck", "spacious") {
+	if get := performRequest(restarted, "GET", "api/preferences", "", ""); !matchesPreference(get, "calendar", "spacious") {
 		t.Fatalf("chosen home view did not survive a process restart: %d %s", get.Code, get.Body)
 	}
 }

@@ -101,17 +101,20 @@ def error_detail(error):
 
 def retry_simctl(*arguments, budget, attempt_timeout):
     deadline = time.monotonic() + budget
-    while True:
+    remaining = budget
+    last_error = None
+    while remaining > 0:
         try:
-            remaining = max(1, deadline - time.monotonic())
             return simctl(*arguments, timeout=min(attempt_timeout, remaining))
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            detail = error_detail(error)
+            last_error = error
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from error
-            print(f'Retrying {arguments[0]}: {detail}')
-            time.sleep(min(8, remaining))
+            if remaining > 0:
+                print(f'Retrying {arguments[0]}: {error_detail(error)}')
+                time.sleep(min(8, remaining))
+                remaining = deadline - time.monotonic()
+    detail = error_detail(last_error) if last_error else 'retry budget expired'
+    raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from last_error
 
 
 def select_device(family):
@@ -471,6 +474,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         routes = ([route for route in routes if route[2]['route'] in first_routes]
                   + [route for route in routes if route[2]['route'] in dark_routes]
                   + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
+        routes.append(('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'}))
     current_appearance = None
     for suffix, arguments, expected in routes:
         settings_override = family == 'iPhone' and expected['route'] == 'settings'

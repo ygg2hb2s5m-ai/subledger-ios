@@ -56,10 +56,27 @@ struct SubLedgerApp: App {
     }
 }
 
-private enum LedgerTab: String, CaseIterable, Identifiable {
+enum LedgerTab: String, CaseIterable, Identifiable {
     case home, subscriptions, calendar, overview, settings
 
+    static let launchPreferenceKey = "ledgerLaunchPage"
+    static let legacyLaunchPreferenceKey = "launchesOnCards"
+    static let launchOptions: [Self] = [.home, .subscriptions, .calendar]
+
     var id: Self { self }
+
+    static func launchPage(preference: String, legacyOpensCards: Bool) -> Self {
+        if let tab = Self(rawValue: preference), launchOptions.contains(tab) { return tab }
+        return legacyOpensCards ? .subscriptions : .home
+    }
+
+    var launchTitleKey: String {
+        switch self {
+        case .home: return "财务概览"
+        case .subscriptions: return "订阅卡片"
+        default: return titleKey
+        }
+    }
 
     var titleKey: String {
         switch self {
@@ -91,13 +108,12 @@ private struct LedgerRootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @ObservedObject var store: LedgerStore
     let language: LedgerLanguage
-    @AppStorage("launchesOnCards") private var launchesOnCards = false
-    @State private var selectedTab: LedgerTab = .home
+    @State private var selectedTab: LedgerTab
     @State private var selectedCard: Subscription.ID?
     @State private var insertedCardID: Subscription.ID?
-    @State private var configuredLaunch = false
     @State private var sidebarOpen = true
     @State private var sheet: LedgerSheet?
     @State private var showingFilters = false
@@ -107,6 +123,7 @@ private struct LedgerRootView: View {
     @State private var actionError: LedgerActionError?
     #if DEBUG
     @Environment(\.sizeCategory) private var sizeCategory
+    @State private var configuredLaunch = false
     @State private var launchedSheetSmoke = false
 
     private var verifiesSettings: Bool {
@@ -114,6 +131,16 @@ private struct LedgerRootView: View {
         return arguments.contains("--verify-smoke") && arguments.contains("--settings-smoke")
     }
     #endif
+
+    init(store: LedgerStore, language: LedgerLanguage) {
+        self.store = store
+        self.language = language
+        let preferences = UserDefaults.standard
+        _selectedTab = State(initialValue: LedgerTab.launchPage(
+            preference: preferences.string(forKey: LedgerTab.launchPreferenceKey) ?? "",
+            legacyOpensCards: preferences.bool(forKey: LedgerTab.legacyLaunchPreferenceKey)
+        ))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -135,7 +162,9 @@ private struct LedgerRootView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .accentColor(LedgerPalette.accent)
+        #if DEBUG
         .onAppear(perform: configureLaunch)
+        #endif
         .sheet(item: $sheet) { route in
             Group {
                 switch route {
@@ -403,6 +432,9 @@ private struct LedgerRootView: View {
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
                     onBills: { showingBills = true }
                 )
+                #if DEBUG
+                .onAppear { LedgerSimulatorSmoke.mark("calendar") }
+                #endif
             }
         case .subscriptions:
             if showingFilters {
@@ -442,7 +474,7 @@ private struct LedgerRootView: View {
 
     private func returnButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(LocalizedStringKey(title), systemImage: "chevron.left")
+            Label(LocalizedStringKey(title), systemImage: layoutDirection.ledgerBackChevron)
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
                 .padding(.horizontal, 20)
@@ -489,10 +521,10 @@ private struct LedgerRootView: View {
         }
     }
 
+    #if DEBUG
     private func configureLaunch() {
         guard !configuredLaunch else { return }
         configuredLaunch = true
-        #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
         if verifiesSettings {
             selectedTab = .settings
@@ -519,13 +551,9 @@ private struct LedgerRootView: View {
         }
         if arguments.contains("--cards-smoke") || arguments.contains("--detail-smoke") || LedgerSimulatorSmoke.verifiesDeletion {
             selectedTab = .subscriptions
-            return
         }
-        #endif
-        selectedTab = launchesOnCards ? .subscriptions : .home
     }
 
-    #if DEBUG
     private func launchSheetSmoke() {
         guard !launchedSheetSmoke,
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }

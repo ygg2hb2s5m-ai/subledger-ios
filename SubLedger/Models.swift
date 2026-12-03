@@ -1759,8 +1759,28 @@ enum LedgerFormatting {
         formatter.locale = locale
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
-        formatter.maximumFractionDigits = 4
+        // The currency's minor unit can override the formatter's fractional digit limit.
+        // Keep its locale-specific pattern and explicitly allow additional ledger precision.
+        if let positive = formatter.positiveFormat {
+            let negative = formatter.negativeFormat
+            formatter.positiveFormat = currencyPatternWithLedgerPrecision(positive)
+            if let negative = negative, negative != positive {
+                formatter.negativeFormat = currencyPatternWithLedgerPrecision(negative)
+            }
+        } else {
+            formatter.maximumFractionDigits = 4
+        }
         let number = NSDecimalNumber(decimal: value)
         return formatter.string(from: number) ?? "\(currencyCode) \(number.stringValue)"
+    }
+
+    private static func currencyPatternWithLedgerPrecision(_ pattern: String) -> String {
+        guard let number = pattern.range(of: #"[0#,]*0(?:\.[0#]+)?"#, options: .regularExpression) else { return pattern }
+        let fractionCount = pattern[number].split(separator: ".", maxSplits: 1).dropFirst().first?.count ?? 0
+        guard fractionCount < 4 else { return pattern }
+        var result = pattern
+        let separator = fractionCount == 0 ? "." : ""
+        result.insert(contentsOf: separator + String(repeating: "#", count: 4 - fractionCount), at: number.upperBound)
+        return result
     }
 }

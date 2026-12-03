@@ -9,6 +9,7 @@ struct BillingCalendarView: View {
     var onBills: (() -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedDate = Date()
     @State private var today = Date()
@@ -248,8 +249,8 @@ struct BillingCalendarView: View {
                 .padding(.horizontal, 4)
 
             HStack(spacing: 6) {
-                monthButton("上个月", symbol: "chevron.left", date: previous)
-                monthButton("下个月", symbol: "chevron.right", date: next)
+                monthButton("上个月", symbol: layoutDirection.ledgerBackChevron, date: previous)
+                monthButton("下个月", symbol: layoutDirection.ledgerForwardChevron, date: next)
                 Spacer(minLength: 0)
                 Button {
                     today = Date()
@@ -565,7 +566,7 @@ struct BillingCalendarView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: layoutDirection.ledgerForwardChevron)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .accessibilityHidden(true)

@@ -56,6 +56,11 @@ enum LedgerPalette {
     }
 }
 
+extension LayoutDirection {
+    var ledgerBackChevron: String { self == .rightToLeft ? "chevron.right" : "chevron.left" }
+    var ledgerForwardChevron: String { self == .rightToLeft ? "chevron.left" : "chevron.right" }
+}
+
 struct DashboardView: View {
     let snapshot: LedgerSnapshot
     let onAdd: () -> Void
@@ -63,6 +68,7 @@ struct DashboardView: View {
     var onShowAll: (() -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var today = Date()
     @State private var forecastDays = 30
     @State private var reportCurrency: String?
@@ -394,7 +400,7 @@ struct DashboardView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: layoutDirection.ledgerForwardChevron)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .accessibilityHidden(true)
@@ -767,6 +773,7 @@ private struct LedgerSectionHeader: View {
     let action: (() -> Void)?
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         Group {
@@ -797,7 +804,7 @@ private struct LedgerSectionHeader: View {
             Button(action: action) {
                 HStack(spacing: 5) {
                     Text(actionTitle)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: layoutDirection.ledgerForwardChevron)
                         .font(.caption.weight(.semibold))
                         .accessibilityHidden(true)
                 }
@@ -992,6 +999,7 @@ private struct LedgerSubscriptionRow: View {
     let onEdit: () -> Void
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 42
 
     var body: some View {
@@ -1010,7 +1018,7 @@ private struct LedgerSubscriptionRow: View {
                         Spacer(minLength: 0)
                         cost(amount, trailing: true)
                             .layoutPriority(1)
-                        Image(systemName: "chevron.right")
+                        Image(systemName: layoutDirection.ledgerForwardChevron)
                             .font(.caption.weight(.semibold))
                             .foregroundColor(LedgerPalette.muted)
                     }

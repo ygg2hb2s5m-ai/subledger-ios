@@ -259,7 +259,7 @@ label { display: grid; gap: .24rem; }
   max-width: var(--deck-width);
   margin-inline: auto;
 }
-.deck-header { gap: .68rem 1rem; margin-bottom: 0; }
+.deck-header { position: relative; gap: .68rem 1rem; margin-bottom: 0; }
 .deck-header h1 { font-size: clamp(1.78rem, 3vw, 2.55rem); }
 .deck-actions, .deck-detail-actions {
   display: flex;
@@ -285,7 +285,8 @@ label { display: grid; gap: .24rem; }
 .deck-view-options {
   position: absolute;
   z-index: 20;
-  inset: calc(100% + .4rem) 0 auto auto;
+  inset-block-start: calc(100% + .4rem);
+  inset-inline-end: 0;
   display: grid;
   gap: .65rem;
   width: max-content;
@@ -764,6 +765,8 @@ dialog::backdrop { background: #10262088; }
 }
 @media (max-width: 38rem) {
   .summary-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .deck-view-menu { position: static; }
+  .deck-view-options { width: min(100%, 23rem); min-width: 0; }
 }
 @media (max-width: 25rem) {
   .form-grid, .row { grid-template-columns: minmax(0, 1fr); }

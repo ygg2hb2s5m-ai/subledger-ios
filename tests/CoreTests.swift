@@ -13,6 +13,7 @@ struct CoreTests {
         try extendedBillingCycles()
         try weeklyRecurrenceYearLimit()
         try mixedCurrencyAnalytics()
+        try currencyDisplayKeepsLedgerPrecision()
         try monthCalendar()
         try iCalendarExport()
         try forecastCSVExport()
@@ -30,6 +31,7 @@ struct CoreTests {
         try versionFourRecycleAndTimeline()
         try portableCardCover()
         try importRecoveryLifecycle()
+        try ordinarySavePreservesExternalLedgerChanges()
         try checkpointRetentionPreservesHealthyFallback()
         print("Core tests passed")
     }
@@ -182,6 +184,18 @@ struct CoreTests {
         let upcoming = LedgerAnalytics.upcoming(snapshot, on: day(2026, 6, 2, in: utc), calendar: utc)
         try expect(upcoming.first?.isOverdue == true && upcoming.first?.subscription.cycle == .once,
                    "Past-due one-time charges sort before upcoming charges")
+    }
+
+    private static func currencyDisplayKeepsLedgerPrecision() throws {
+        let locale = Locale(identifier: "en_US")
+        let fourPlaces = Decimal(string: "999999998.9999", locale: locale)!
+        let smallest = Decimal(string: "0.0001", locale: locale)!
+        let dollars = LedgerFormatting.amount(fourPlaces, currencyCode: "USD", locale: locale)
+        let yen = LedgerFormatting.amount(smallest, currencyCode: "JPY", locale: locale)
+        let refund = LedgerFormatting.amount(-smallest, currencyCode: "CHF", locale: Locale(identifier: "fr_FR"))
+        try expect(dollars.contains("999,999,998.9999") && yen.contains("0.0001") &&
+                   refund.contains("0,0001") && refund.contains(where: { "-−(".contains($0) }),
+                   "Currency presentation preserves exact four-place precision, localized separators and a negative sign")
     }
 
     private static func monthCalendar() throws {
@@ -912,6 +926,35 @@ struct CoreTests {
         try expect(retained.count == 1 && Data(contentsOf: retained[0]) == corrupt,
                    "A recovery import retains the original unreadable bytes")
         try expect(try reopened.load() == original, "The recovered ledger remains usable")
+    }
+
+    private static func ordinarySavePreservesExternalLedgerChanges() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? manager.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("ledger.json")
+        let storage = LedgerStorage(fileURL: file)
+        let opened = LedgerSnapshot(budgets: ["CNY": 23])
+        let external = LedgerSnapshot(budgets: ["EUR": 31])
+        let edited = LedgerSnapshot(budgets: ["USD": 19])
+        try storage.save(opened)
+
+        let replacement = try LedgerStorage.encodeBackup(external)
+        try replacement.write(to: file, options: .atomic)
+        try rejects { try storage.save(edited, replacing: opened) }
+        try expect(try Data(contentsOf: file) == replacement, "A stale save leaves the newer readable ledger untouched")
+
+        let damaged = Data(#"{"version":5,"subscriptions":{},"budgets":{}}"#.utf8)
+        try damaged.write(to: file, options: .atomic)
+        try rejects { try storage.save(edited, replacing: opened) }
+        try expect(try Data(contentsOf: file) == damaged, "A stale save preserves corrupt bytes for explicit recovery")
+
+        try manager.removeItem(at: file)
+        try rejects { try storage.save(edited, replacing: opened) }
+        try expect(!manager.fileExists(atPath: file.path), "A stale save cannot recreate an externally removed ledger")
+
+        try storage.save(edited, replacing: LedgerSnapshot())
+        try expect(try storage.load() == edited, "A new empty ledger remains writable")
     }
 
     private static func checkpointRetentionPreservesHealthyFallback() throws {

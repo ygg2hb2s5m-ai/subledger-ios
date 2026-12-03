@@ -269,11 +269,11 @@ struct LedgerStorage {
         return data
     }
 
-    func save(_ snapshot: LedgerSnapshot, discardingRecovery id: UUID? = nil,
+    func save(_ snapshot: LedgerSnapshot, replacing expected: LedgerSnapshot? = nil, discardingRecovery id: UUID? = nil,
               checkpointRetention: LedgerCheckpointRetention = .fifteen) throws {
         let data = try Self.encodeBackup(snapshot)
         let url = try destination()
-        try checkpointBeforeMigration(at: url, retaining: checkpointRetention)
+        try checkpointBeforeMigration(at: url, retaining: checkpointRetention, replacing: expected)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         discardRecovery(id, nextTo: url)
@@ -459,16 +459,21 @@ struct LedgerStorage {
         }
     }
 
-    private func checkpointBeforeMigration(at url: URL, retaining retention: LedgerCheckpointRetention) throws {
+    private func checkpointBeforeMigration(at url: URL, retaining retention: LedgerCheckpointRetention,
+                                           replacing expected: LedgerSnapshot? = nil) throws {
         let data: Data
         do {
             data = try Self.readJSON(from: url, maximumSize: Self.maximumStoredSize)
         } catch where Self.isMissingFile(error) {
+            if let expected, expected != LedgerSnapshot() { throw Self.changedSincePreview }
             return
+        }
+        if let expected {
+            guard try Self.decodeStoredLedger(data).snapshot == expected else { throw Self.changedSincePreview }
         }
         let version = try JSONDecoder().decode(CheckpointVersion.self, from: Self.withoutUTF8BOM(data)).version
         if version == LedgerSnapshot.formatVersion { return }
-        _ = try Self.decodeStoredLedger(data)
+        if expected == nil { _ = try Self.decodeStoredLedger(data) }
         let tag = migrationTag(version)
         let checksum = CheckpointChecksum.hex(data)
         try withCheckpoints { directory in

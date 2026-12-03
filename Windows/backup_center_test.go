@@ -142,3 +142,35 @@ func TestPortableBackupCenterOffersHistoryDuringLedgerRecovery(t *testing.T) {
 		t.Fatalf("existing backup preview rejected downloaded JSON: %d %s", preview.Code, preview.Body)
 	}
 }
+
+func TestRestorePreviewAccountsForDiscardedHistoryAndSettings(t *testing.T) {
+	directory := t.TempDir()
+	original := []byte(`{"version":5,"subscriptions":[],"budgets":{},
+		"billingReviews":[{"subscriptionID":"12345678-1234-4234-8234-123456789ABC","date":{"year":2026,"month":12,"day":2},"amount":4,"currencyCode":"CNY","state":"pending"}],
+		"lifecycleEvents":[{"id":"01234567-1234-4234-8234-123456789ABC","subscriptionID":"12345678-1234-4234-8234-123456789ABC","subscriptionName":"Test service","kind":"removed","recordedAt":"2026-12-02T12:00:00Z","source":"user"}],
+		"recentlyDeleted":[{"subscription":{"id":"12345678-1234-4234-8234-123456789ABC","name":"Test service","status":"active","cycle":"monthly","category":"other","amount":4,"currencyCode":"CNY","renewalDate":{"year":2026,"month":12,"day":2},"managementURL":"","notes":""},"deletedOn":"2026-12-02"}],
+		"actionCenter":{"disabledKinds":["trialEnding"]}}`)
+	path := filepath.Join(directory, "ledger.json")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := testHandler(directory, func() {})
+	preview := performRequest(handler, http.MethodPost, "api/backup/preview", "", `{"version":5,"subscriptions":[],"budgets":{}}`)
+	var response struct {
+		Changes backupChangeSummary `json:"changes"`
+	}
+	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil {
+		t.Fatalf("Invalid restore preview: %d %s", preview.Code, preview.Body)
+	}
+	for name, counts := range map[string]*backupChangeCounts{
+		"billing reviews": response.Changes.BillingReviews, "lifecycle events": response.Changes.LifecycleEvents,
+		"recently deleted": response.Changes.RecentlyDeleted, "Action Center": response.Changes.ActionCenter,
+	} {
+		if counts == nil || *counts != (backupChangeCounts{Removed: 1}) {
+			t.Errorf("Expected one removed record in %s, got %+v", name, counts)
+		}
+	}
+	if actual, err := os.ReadFile(path); err != nil || !bytes.Equal(actual, original) {
+		t.Fatal("Restore preview changed the live ledger")
+	}
+}

@@ -546,6 +546,7 @@ function startApp() {
   let editorBaseline = "";
   let copyDraft = false;
   let editingBudget = null;
+  let budgetBaseline = "";
   let editingPayment = null;
   let paymentBaseline = "";
   let paymentScope = null;
@@ -626,6 +627,7 @@ function startApp() {
     if (view !== "deck") finishDeckEffect();
     if (focus) userNavigated = true;
     if (deckGesture) releaseDeckGesture(deckGesture, true);
+    find("startup-status").hidden = true;
     for (const name of views) find(name).hidden = name !== view;
     for (const item of all(".nav-item")) {
       if (item.dataset.view === (primaryView[view] || view)) item.setAttribute("aria-current", "page");
@@ -853,7 +855,7 @@ function startApp() {
   }
 
   async function acceptDisplayPreferences(preferences) {
-    if (preferences.homeView !== "dashboard" && preferences.homeView !== "deck") throw new Error(t("无法读取启动页面设置。"));
+    if (!["dashboard", "deck", "calendar"].includes(preferences.homeView)) throw new Error(t("无法读取启动页面设置。"));
     homeView = preferences.homeView;
     find("home-preference").value = homeView;
     appearanceMode = ["light", "dark"].includes(preferences.appearanceMode) ? preferences.appearanceMode : "system";
@@ -874,12 +876,12 @@ function startApp() {
   async function loadDisplayPreferences() {
     try {
       await acceptDisplayPreferences(await (await api("preferences")).json());
-      if (!userNavigated) navigate(homeView, { focus: false });
     } catch {
       find("home-preference").value = homeView;
       await chooseLanguage("system");
       displayCardPreferences();
     } finally {
+      if (!userNavigated) navigate(homeView, { focus: false });
       displayPreferencesLoading = false;
       updateControls();
     }
@@ -2041,7 +2043,7 @@ function startApp() {
       deckField(t("下次预计扣费"), date === null ? t("无安排") : calendarDateLabel(date)),
       deckField(t("自动续费"), renewalModes[renewalMode(record)]),
       deckField(t("权益记录"), `${entitlements[lifecycle.entitlement]} · ${verifications[lifecycle.verification]}`),
-      deckField(t("提醒"), life.trackingPaused ? t("暂停追踪") : record.reminderDays == null ? t("关闭") : record.reminderDays === 0 ? t("扣费当天") : t("提前 {reminderDays} 天", { reminderDays: record.reminderDays })),
+      deckField(t("提醒"), life.trackingPaused ? t("暂停追踪") : record.reminderDays == null ? t("已关闭") : record.reminderDays === 0 ? t("扣费当天") : t("提前 {reminderDays} 天", { reminderDays: record.reminderDays })),
       deckField(t("套餐"), record.planName || cycles[record.cycle]),
     );
     if (lifecycle.phase === "免费试用") {
@@ -2744,9 +2746,13 @@ function startApp() {
     if (Array.isArray(backup.recentlyDeleted) && backup.recentlyDeleted.length) rows.push(metric(t("最近删除"), t("{length} 项", { length: backup.recentlyDeleted.length })));
     const changes = preview.changes;
     if (storage === "ready" && changes) {
-      for (const [key, label] of [["subscriptions", t("订阅变化")], ["payments", t("付款和退款变化")], ["budgets", t("预算变化")]]) {
+      const collections = [["subscriptions", t("订阅变化")], ["payments", t("付款和退款变化")], ["budgets", t("预算变化")],
+        ["billingReviews", t("账单跟进"), true], ["lifecycleEvents", t("生命周期记录"), true],
+        ["recentlyDeleted", t("最近删除"), true], ["actionCenter", t("待办中心"), true]];
+      for (const [key, label, changesOnly] of collections) {
         const delta = changes[key];
-        if (delta && [delta.added, delta.updated, delta.removed].every(validCount)) {
+        const counts = delta && [delta.added, delta.updated, delta.removed];
+        if (counts && counts.every(validCount) && (!changesOnly || counts.some(count => count > 0))) {
           rows.push(metric(label, t("新增 {added} · 更新 {updated} · 移除 {removed}", { added: delta.added, updated: delta.updated, removed: delta.removed })));
         }
       }
@@ -3182,7 +3188,7 @@ function startApp() {
     button.dataset.paymentId = payment.id;
     const identity = node("span", "row-identity");
     const date = serialDay(payment.date);
-    const labels = [calendarDateLabel(date), refund ? t("退款") : t("付款")];
+    const labels = [calendarDateLabel(date), refund ? t("退款") : t("已支付")];
     if (payment.billingDate) labels.push(t("账单日 {date}", { date: calendarDateLabel(dayOf(payment.billingDate)) }));
     if (payment.paymentMethod) labels.push(payment.paymentMethod);
     if (date > today) labels.push(t("未来日期"));
@@ -3290,8 +3296,13 @@ function startApp() {
     return JSON.stringify([...new FormData(paymentForm)]) !== paymentBaseline;
   }
 
+  function budgetHasChanges() {
+    return JSON.stringify([...new FormData(budgetForm)]) !== budgetBaseline;
+  }
+
   function canCloseDialog(dialog) {
     if (busy) return false;
+    if (dialog === budgetDialog) return !budgetHasChanges() || window.confirm(t("放弃尚未保存的预算更改？"));
     if (dialog === paymentDialog) return !paymentHasChanges() || window.confirm(t("放弃尚未保存的付款记录更改？"));
     if (dialog === billingDialog) {
       return JSON.stringify([...new FormData(billingForm)]) === billingBaseline || window.confirm(t("放弃尚未保存的账单跟进？"));
@@ -3350,6 +3361,7 @@ function startApp() {
     budgetInput("currencyCode").value = currency || "CNY";
     budgetInput("currencyCode").readOnly = Boolean(currency);
     budgetInput("amount").value = currency ? editableAmount(snapshot.budgets[currency]) : "";
+    budgetBaseline = JSON.stringify([...new FormData(budgetForm)]);
     find("budget-editor-title").textContent = currency ? t("编辑预算") : t("添加预算");
     find("delete-budget").hidden = !currency;
     formError("budget-error", "");
@@ -3877,6 +3889,7 @@ function startApp() {
   });
   window.addEventListener("beforeunload", event => {
     const draft = (subscriptionDialog.open && (busy || editorHasChanges())) || (paymentDialog.open && (busy || paymentHasChanges()))
+      || (budgetDialog.open && (busy || budgetHasChanges()))
       || (billingDialog.open && (busy || JSON.stringify([...new FormData(billingForm)]) !== billingBaseline));
     if (!draft) return;
     event.preventDefault();

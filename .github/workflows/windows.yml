@@ -82,6 +82,16 @@ jobs:
             if ($page.StatusCode -ne 200 -or $page.Content -notmatch '订阅账本') { throw 'Dashboard did not load' }
             $status = Invoke-RestMethod -Uri "${url}api/status" -Headers $headers -TimeoutSec 8
             if ($status.storageState -ne 'ready') { throw 'Storage is not ready for a new ledger' }
+            $preferences = Invoke-RestMethod -Uri "${url}api/preferences" -Headers $headers -TimeoutSec 8
+            if ($preferences.homeView -ne 'dashboard' -or $preferences.appearanceMode -ne 'system') {
+              throw 'Startup and appearance did not use their defaults for a new profile'
+            }
+            $settings = @{ homeView = 'calendar'; appearanceMode = 'dark' } | ConvertTo-Json -Compress
+            $updatedPreferences = Invoke-RestMethod -Uri "${url}api/preferences" -Headers $headers -Method Put `
+              -Body $settings -ContentType 'application/json; charset=utf-8' -TimeoutSec 8
+            if ($updatedPreferences.homeView -ne 'calendar' -or $updatedPreferences.appearanceMode -ne 'dark') {
+              throw 'Calendar startup and dark appearance did not save'
+            }
 
             $writeHeaders = $headers.Clone()
             foreach ($legacyVersion in 1, 2, 3, 4) {
@@ -212,6 +222,10 @@ jobs:
 
           Invoke-WithSubLedger {
             param($url, $headers)
+            $preferences = Invoke-RestMethod -Uri "${url}api/preferences" -Headers $headers -TimeoutSec 8
+            if ($preferences.homeView -ne 'calendar' -or $preferences.appearanceMode -ne 'dark') {
+              throw 'Calendar startup and dark appearance did not survive a restart'
+            }
             $ledger = Invoke-RestMethod -Uri "${url}api/ledger" -Headers $headers -TimeoutSec 8
             if ($ledger.budgets.CNY -ne 789) { throw 'The current data file did not survive a restart' }
             if ($ledger.subscriptions.Count -ne 0 -or $ledger.payments.Count -ne 2) {
@@ -227,7 +241,7 @@ jobs:
         run: |
           $env:GOOS = 'windows'
           $env:CGO_ENABLED = '0'
-          $version = "1.10.4+$($env:GITHUB_SHA.Substring(0, 12))"
+          $version = "1.10.5+$($env:GITHUB_SHA.Substring(0, 12))"
           $architectures = [ordered]@{ x64 = 'amd64'; arm64 = 'arm64' }
           foreach ($architecture in $architectures.Keys) {
             $env:GOARCH = $architectures[$architecture]

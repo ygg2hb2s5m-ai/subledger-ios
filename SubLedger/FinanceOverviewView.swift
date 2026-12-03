@@ -10,6 +10,7 @@ struct FinanceOverviewView: View {
     var actionBackupIssue: String? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = Date()
     @State private var selectedCurrency: String?
@@ -91,7 +92,7 @@ struct FinanceOverviewView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: layoutDirection.ledgerForwardChevron)
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .accessibilityHidden(true)

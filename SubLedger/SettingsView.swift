@@ -29,7 +29,8 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
-    @AppStorage("launchesOnCards") private var launchesOnCards = false
+    @AppStorage(LedgerTab.launchPreferenceKey) private var preferredLaunchPage = ""
+    @AppStorage(LedgerTab.legacyLaunchPreferenceKey) private var launchesOnCards = false
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
     @AppStorage("privateReminders") private var privateReminders = false
@@ -108,10 +109,11 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     }
                 }
                 Divider().padding(.leading, 14)
-                displayPicker("启动页面", selection: $launchesOnCards,
-                              value: launchesOnCards ? Text("订阅卡片") : Text("财务概览")) {
-                    Text("财务概览").tag(false)
-                    Text("订阅卡片").tag(true)
+                displayPicker("启动页面", selection: launchPageSelection,
+                              value: Text(LocalizedStringKey(launchPageSelection.wrappedValue.launchTitleKey))) {
+                    ForEach(LedgerTab.launchOptions) { page in
+                        Text(LocalizedStringKey(page.launchTitleKey)).tag(page)
+                    }
                 }
                 Divider().padding(.leading, 14)
                 Button {
@@ -123,6 +125,13 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 .buttonStyle(PlainButtonStyle())
             }
         }
+    }
+
+    private var launchPageSelection: Binding<LedgerTab> {
+        Binding(
+            get: { LedgerTab.launchPage(preference: preferredLaunchPage, legacyOpensCards: launchesOnCards) },
+            set: { preferredLaunchPage = $0.rawValue }
+        )
     }
 
     private var appLanguageLabel: Text {
@@ -322,6 +331,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
 
 private struct CardAnimationSettings: View {
     let onBack: () -> Void
+    @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("cardDefaultPreset") private var defaultPreset = ""
     @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
@@ -338,7 +348,7 @@ private struct CardAnimationSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: onBack) { Label("返回设置", systemImage: "chevron.left").frame(minHeight: 44) }
+            Button(action: onBack) { Label("返回设置", systemImage: layoutDirection.ledgerBackChevron).frame(minHeight: 44) }
                 .buttonStyle(PlainButtonStyle())
                 .keyboardShortcut(.cancelAction)
                 .foregroundColor(LedgerPalette.accent)
@@ -415,6 +425,7 @@ struct SettingsRow: View {
     var detail: String? = nil
     let symbol: String
     var accessory: String? = nil
+    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         HStack(spacing: 12) {
@@ -431,7 +442,7 @@ struct SettingsRow: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if let accessory = accessory {
-                Image(systemName: accessory)
+                Image(systemName: accessory == "chevron.right" ? layoutDirection.ledgerForwardChevron : accessory)
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .accessibilityHidden(true)

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
     @ObservedObject var store: LedgerStore
     let onBack: () -> Void
 
+    @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("automaticLedgerBackups") private var automaticBackups = true
     @AppStorage("ledgerBackupRetention") private var retentionCount = 15
     @AppStorage("lastLedgerIntegrityCheck") private var lastIntegrityCheck: Double = 0
@@ -81,7 +82,7 @@ import UniformTypeIdentifiers
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Button(action: onBack) {
-                        Label("返回设置", systemImage: "chevron.left")
+                        Label("返回设置", systemImage: layoutDirection.ledgerBackChevron)
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(LedgerPalette.accent)
                             .frame(minHeight: 44)

@@ -18,7 +18,7 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-icon" aria-hidden="true"><span></span></span><span data-i18n="订阅账本">订阅账本</span></div>
       <nav aria-label="主要导航" data-i18n-aria-label="主要导航">
-        <button class="nav-item" type="button" data-view="dashboard" aria-current="page"><span class="nav-symbol overview-symbol" aria-hidden="true"></span><span data-i18n="总览">总览</span></button>
+        <button class="nav-item" type="button" data-view="dashboard"><span class="nav-symbol overview-symbol" aria-hidden="true"></span><span data-i18n="总览">总览</span></button>
         <button class="nav-item" type="button" data-view="deck"><span class="nav-symbol cards-symbol" aria-hidden="true"></span><span data-i18n="卡片">卡片</span></button>
         <button class="nav-item" type="button" data-view="calendar"><span class="nav-symbol calendar-symbol" aria-hidden="true"></span><span data-i18n="日历">日历</span></button>
         <button class="nav-item" type="button" data-view="payments"><span class="nav-symbol payments-symbol" aria-hidden="true"></span><span data-i18n="付款">付款</span></button>
@@ -28,6 +28,7 @@
     </aside>
 
     <main id="main" tabindex="-1" aria-busy="true">
+      <p id="startup-status" class="muted" role="status" data-i18n="正在连接账本">正在连接账本</p>
       <div id="notice" class="notice" role="status" hidden>
         <span id="notice-text"></span><button id="notice-close" class="text-button" type="button" aria-label="关闭提示" data-i18n-aria-label="关闭提示" data-i18n="关闭">关闭</button>
       </div>
@@ -72,7 +73,7 @@
         </div>
       </section>
 
-      <section id="dashboard" class="finance-view" aria-labelledby="dashboard-title">
+      <section id="dashboard" class="finance-view" aria-labelledby="dashboard-title" hidden>
         <header class="page-header finance-heading">
           <h1 id="dashboard-title" tabindex="-1" data-i18n="订阅总览">订阅总览</h1>
           <button class="primary" type="button" data-add data-needs-ledger data-i18n="＋ 添加订阅">＋ 添加订阅</button>
@@ -290,7 +291,7 @@
             <h2 id="home-preference-title" data-i18n="启动与显示">启动与显示</h2>
             <label><span data-i18n="界面语言">界面语言</span><select id="app-language"><option value="system" data-i18n="跟随系统">跟随系统</option></select></label>
             <label><span data-i18n="界面外观">界面外观</span><select id="appearance-mode"><option value="system" data-i18n="跟随系统">跟随系统</option><option value="light" data-i18n="浅色模式">浅色模式</option><option value="dark" data-i18n="深色模式">深色模式</option></select></label>
-            <label><span data-i18n="打开后显示">打开后显示</span><select id="home-preference"><option value="dashboard" data-i18n="总览">总览</option><option value="deck" data-i18n="卡片">卡片</option></select></label>
+            <label><span data-i18n="打开后显示">打开后显示</span><select id="home-preference"><option value="dashboard" data-i18n="总览">总览</option><option value="deck" data-i18n="卡片">卡片</option><option value="calendar" data-i18n="日历">日历</option></select></label>
           </section>
           <section class="panel card-motion-settings" aria-labelledby="card-motion-title">
             <div class="section-header compact"><h2 id="card-motion-title" data-i18n="卡片与动画">卡片与动画</h2><button id="default-card-appearance" class="secondary" type="button" data-i18n="选择默认主题">选择默认主题</button></div>
@@ -479,7 +480,7 @@
         <label><span data-i18n="主题分类">主题分类</span><select id="appearance-group"></select></label>
         <button id="appearance-reset" class="text-button" type="button" data-i18n="恢复默认外观">恢复默认外观</button>
       </div>
-      <div id="appearance-grid" class="appearance-grid" aria-label="卡片主题" data-i18n-aria-label="卡片主题"></div>
+      <div id="appearance-grid" class="appearance-grid" role="group" aria-label="卡片主题" data-i18n-aria-label="卡片主题"></div>
       <div id="appearance-custom" class="appearance-custom">
         <div class="section-header compact"><h3 data-i18n="本地封面">本地封面</h3><button id="appearance-remove-image" class="text-button" type="button" hidden data-i18n="移除封面">移除封面</button></div>
         <label class="appearance-file"><span data-i18n="从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）">从电脑选择图片（JPEG、PNG，HEIC 需浏览器支持）</span><input id="appearance-photo" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"></label>

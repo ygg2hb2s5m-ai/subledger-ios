@@ -30,7 +30,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.10.4"
+var appVersion = "1.10.5"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -967,9 +967,13 @@ type backupChangeCounts struct {
 }
 
 type backupChangeSummary struct {
-	Subscriptions backupChangeCounts `json:"subscriptions"`
-	Payments      backupChangeCounts `json:"payments"`
-	Budgets       backupChangeCounts `json:"budgets"`
+	Subscriptions   backupChangeCounts  `json:"subscriptions"`
+	Payments        backupChangeCounts  `json:"payments"`
+	Budgets         backupChangeCounts  `json:"budgets"`
+	BillingReviews  *backupChangeCounts `json:"billingReviews,omitempty"`
+	LifecycleEvents *backupChangeCounts `json:"lifecycleEvents,omitempty"`
+	RecentlyDeleted *backupChangeCounts `json:"recentlyDeleted,omitempty"`
+	ActionCenter    *backupChangeCounts `json:"actionCenter,omitempty"`
 }
 
 func compareBackups(current, incoming Ledger) backupChangeSummary {
@@ -979,7 +983,34 @@ func compareBackups(current, incoming Ledger) backupChangeSummary {
 		Payments: backupDiff(indexForBackup(current.Payments, func(row Payment) string { return strings.ToUpper(row.ID) }),
 			indexForBackup(incoming.Payments, func(row Payment) string { return strings.ToUpper(row.ID) })),
 		Budgets: backupDiff(current.Budgets, incoming.Budgets),
+		BillingReviews: optionalBackupChange(backupDiff(indexForBackup(current.BillingReviews, func(row BillingReview) string { return billKey(row.SubscriptionID, row.Date) }),
+			indexForBackup(incoming.BillingReviews, func(row BillingReview) string { return billKey(row.SubscriptionID, row.Date) }))),
+		LifecycleEvents: optionalBackupChange(backupDiff(indexForBackup(current.LifecycleEvents, func(row LifecycleEvent) string { return strings.ToUpper(row.ID) }),
+			indexForBackup(incoming.LifecycleEvents, func(row LifecycleEvent) string { return strings.ToUpper(row.ID) }))),
+		RecentlyDeleted: optionalBackupChange(backupDiff(indexForBackup(current.RecentlyDeleted, func(row DeletedSubscription) string { return strings.ToUpper(row.Subscription.ID) }),
+			indexForBackup(incoming.RecentlyDeleted, func(row DeletedSubscription) string { return strings.ToUpper(row.Subscription.ID) }))),
+		ActionCenter: optionalBackupChange(backupActionCenterDiff(current.ActionCenter, incoming.ActionCenter)),
 	}
+}
+
+func backupActionCenterDiff(current, incoming *LocalActionSettings) backupChangeCounts {
+	switch {
+	case current == nil && incoming != nil:
+		return backupChangeCounts{Added: 1}
+	case current != nil && incoming == nil:
+		return backupChangeCounts{Removed: 1}
+	case !reflect.DeepEqual(current, incoming):
+		return backupChangeCounts{Updated: 1}
+	default:
+		return backupChangeCounts{}
+	}
+}
+
+func optionalBackupChange(counts backupChangeCounts) *backupChangeCounts {
+	if counts == (backupChangeCounts{}) {
+		return nil
+	}
+	return &counts
 }
 
 func indexForBackup[T any](rows []T, key func(T) string) map[string]T {
@@ -1169,7 +1200,7 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 	if !optionalOption(update.AppLanguage, "system", "zh-Hans", "zh-Hant", "en", "es", "fr", "de", "pt-BR", "ja", "ko", "ar", "hi", "id", "ru") {
 		return preferenceUpdate{}, errors.New("请选择有效的应用语言。")
 	}
-	if !optionalOption(update.HomeView, "dashboard", "deck") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
+	if !optionalOption(update.HomeView, "dashboard", "deck", "calendar") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
 		return preferenceUpdate{}, errors.New("请选择有效的启动页面和卡片密度。")
 	}
 	if !optionalOption(update.AppearanceMode, "system", "light", "dark") ||
