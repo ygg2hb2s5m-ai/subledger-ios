@@ -401,7 +401,7 @@ label { display: grid; gap: .24rem; }
   .deck-tool-group .deck-capsule { padding-inline: .5rem; }
   .deck-tool-label { display: none; }
 }
-@container deck-toolbar (max-width: 20rem) {
+@container deck-toolbar (max-width: 22rem) {
   .deck-actions { grid-template-columns: minmax(0, 1fr); }
   .deck-tool-group { justify-self: start; }
   .deck-view-options { inset-inline: 0 auto; }
