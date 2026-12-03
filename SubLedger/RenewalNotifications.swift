@@ -95,12 +95,16 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func requests(for snapshot: LedgerSnapshot, privateReminders: Bool) -> [UNNotificationRequest] {
+        let eligible = snapshot.subscriptions.filter { !$0.isTrackingPaused && $0.reminderDays != nil }
+        guard !eligible.isEmpty else { return [] }
+        var reminderSnapshot = snapshot
+        reminderSnapshot.subscriptions = eligible
         let calendar = LedgerCalendar.current
         let now = Date()
         let today = calendar.startOfDay(for: now)
         let horizon = calendar.date(byAdding: .month, value: 24, to: now) ?? now
         var schedules: [String: Schedule] = [:]
-        let subscriptions = Dictionary(uniqueKeysWithValues: snapshot.subscriptions.map { ($0.id, $0) })
+        let subscriptions = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
         let linkedSubscriptions = Set(snapshot.payments.lazy.filter { $0.billingDate != nil }.map(\.subscriptionID))
 
         func settled(_ subscription: Subscription, on date: Date) -> Bool {
@@ -109,7 +113,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
 
         func add(_ kind: EventKind, for subscription: Subscription, on date: Date?) {
-            guard !subscription.isTrackingPaused, let date = date, date >= today, date <= horizon,
+            guard let date = date, date >= today, date <= horizon,
                   let lead = subscription.reminderDays,
                   let next = schedule(for: subscription, eventDate: date, lead: lead, kind: kind, now: now, calendar: calendar)
             else { return }
@@ -123,14 +127,14 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             schedules[next.id] = next
         }
 
-        for event in LedgerAnalytics.scheduledEvents(snapshot, from: today, through: horizon, calendar: calendar) {
+        for event in LedgerAnalytics.scheduledEvents(reminderSnapshot, from: today, through: horizon, calendar: calendar) {
             if event.kind == .trialEnd {
                 add(.trial, for: event.subscription, on: event.date)
             } else if !settled(event.subscription, on: event.date) {
                 add(.charge, for: event.subscription, on: event.date)
             }
         }
-        for subscription in snapshot.subscriptions where subscription.status != .cancelled {
+        for subscription in eligible where subscription.status != .cancelled {
             add(.entitlementEnd, for: subscription, on: subscription.lifecycle?.endsOn)
             add(.graceEnd, for: subscription, on: subscription.lifecycle?.graceEndsOn)
         }

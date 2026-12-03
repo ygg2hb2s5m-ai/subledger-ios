@@ -850,6 +850,7 @@
 "较上月计划增加" = "Increase from last month’s plan";
 "输入导出此文件时设置的密码。" = "Enter the password you set when exporting this file.";
 "近 6 个月确认净支出" = "Net expenses recognized in the last 6 months";
+"近期备份未能通过完整性检查。其余历史版本已保留。" = "A recent backup failed the integrity check. The remaining historical versions have been retained.";
 "近期计划" = "Recent plans";
 "返回卡片" = "Return card";
 "返回归档" = "Return to archive";

@@ -850,6 +850,7 @@
 "较上月计划增加" = "Erhöhung gegenüber dem Plan vom letzten Monat";
 "输入导出此文件时设置的密码。" = "Geben Sie das Passwort ein, das Sie beim Exportieren dieser Datei festgelegt haben.";
 "近 6 个月确认净支出" = "In den letzten 6 Monaten erfasste Nettoaufwendungen";
+"近期备份未能通过完整性检查。其余历史版本已保留。" = "Eine kürzlich durchgeführte Sicherung hat die Integritätsprüfung nicht bestanden. Die übrigen historischen Versionen wurden beibehalten.";
 "近期计划" = "Aktuelle Pläne";
 "返回卡片" = "Rücksendekarte";
 "返回归档" = "Zurück zum Archiv";

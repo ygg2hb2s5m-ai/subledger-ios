@@ -65,7 +65,7 @@ struct SubscriptionDetailView: View {
         }
     }
 
-    private func actionLabel(_ title: String, symbol: String, prominent: Bool) -> some View {
+    private func actionLabel(_ title: LocalizedStringKey, symbol: String, prominent: Bool) -> some View {
         Label(title, systemImage: symbol)
             .font(.subheadline.weight(.semibold))
             .foregroundColor(prominent ? LedgerPalette.accent : LedgerPalette.ink)

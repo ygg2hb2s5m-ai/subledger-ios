@@ -268,7 +268,7 @@ struct BillingCalendarView: View {
         }
     }
 
-    private func monthButton(_ title: String, symbol: String, date: Date?) -> some View {
+    private func monthButton(_ title: LocalizedStringKey, symbol: String, date: Date?) -> some View {
         Button {
             if let date = date { selectedDate = date }
         } label: {

@@ -343,7 +343,7 @@ struct FinanceOverviewView: View {
         .financePanel()
     }
 
-    private func linkButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func linkButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .font(.subheadline.weight(.semibold))

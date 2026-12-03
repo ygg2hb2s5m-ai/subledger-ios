@@ -89,7 +89,7 @@ struct DashboardView: View {
         let monthCharges = currentMonthCharges(on: today, calendar: calendar)
         let monthForecast = LedgerAnalytics.expenses(for: monthCharges)
         let upcoming = Array(LedgerAnalytics.upcoming(snapshot, on: today, calendar: calendar).prefix(6))
-        let trials = LedgerTrialEnd.upcoming(in: snapshot, on: today)
+        let trials = LedgerTrialEnd.upcoming(in: snapshot, on: today, calendar: calendar)
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -414,14 +414,13 @@ private struct LedgerTrialEnd: Identifiable {
     let subscription: Subscription
     let date: Date
 
-    static func upcoming(in snapshot: LedgerSnapshot, on date: Date) -> [LedgerTrialEnd] {
-        let calendar = LedgerCalendar.current
+    static func upcoming(in snapshot: LedgerSnapshot, on date: Date, calendar: Calendar) -> [LedgerTrialEnd] {
         let firstDay = calendar.startOfDay(for: date)
         guard let end = calendar.date(byAdding: .day, value: 30, to: firstDay) else { return [] }
 
         return snapshot.subscriptions.compactMap { subscription -> LedgerTrialEnd? in
-            guard subscription.status == .active, let trial = subscription.trialEndDate,
-                  trial >= firstDay, trial < end else { return nil }
+            guard let trial = subscription.trialEnding(in: calendar), trial >= firstDay, trial < end,
+                  subscription.shouldProjectTrial(trial, calendar: calendar) else { return nil }
             return LedgerTrialEnd(subscription: subscription, date: trial)
         }
         .sorted { first, second in

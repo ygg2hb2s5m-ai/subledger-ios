@@ -535,8 +535,14 @@ struct LedgerStorage {
     private func pruneCheckpointFiles(in directory: URL, retaining retention: LedgerCheckpointRetention,
                                       keeping protected: Set<UUID>) throws {
         let files = try checkpointFiles(in: directory)
+        guard files.count > retention.rawValue else { return }
         let ordinary = files.filter { !protected.contains($0.checkpoint.id) }
-        for old in ordinary.dropFirst(retention.rawValue - protected.count) {
+        let keepCount = retention.rawValue - protected.count
+        // A protected checkpoint was just created or verified by the caller.
+        guard !protected.isEmpty || ordinary.prefix(keepCount).contains(where: { (try? checkpointData($0)) != nil }) else {
+            throw LedgerIssue("近期备份未能通过完整性检查。其余历史版本已保留。")
+        }
+        for old in ordinary.dropFirst(keepCount) {
             try FileManager.default.removeItem(at: old.url)
         }
     }

@@ -552,6 +552,7 @@ function startApp() {
   let linkedPayments = new Map();
   let reviewsBySubscription = new Map();
   let paymentsBySubscription = new Map();
+  let displayPreferencesLoading = true;
   let homeView = "dashboard";
   let appLanguage = "system";
   let languageReady = false;
@@ -690,7 +691,7 @@ function startApp() {
     for (const button of all(".billing-review-button")) button.disabled = busy || storage !== "ready";
     if (editingBill) find("billing-record-payment").disabled = busy || !paymentSubscriptions().has(editingBill.record.id.toLowerCase());
     find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
-    find("home-preference").disabled = busy || storage === "loading" || storage === "disconnected" || storage === "closed";
+    find("home-preference").disabled = displayPreferencesLoading || busy || storage === "loading" || storage === "disconnected" || storage === "closed";
     find("deck-density").disabled = find("card-density-preference").disabled = find("home-preference").disabled;
     for (const control of all("[data-appearance-pref], #default-card-appearance, #app-language")) control.disabled = find("home-preference").disabled;
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
@@ -865,6 +866,9 @@ function startApp() {
       find("home-preference").value = homeView;
       await chooseLanguage("system");
       displayCardPreferences();
+    } finally {
+      displayPreferencesLoading = false;
+      updateControls();
     }
   }
 
@@ -2126,7 +2130,7 @@ function startApp() {
     find("deck-title").textContent = showArchived ? t("归档卡片") : t("订阅卡片");
     deckCards.setAttribute("aria-label", showArchived ? t("归档卡片列表") : t("订阅卡片列表"));
     const restriction = searchTerms(deckSearch.value).length ? t(" · 搜索结果仅供查看") : deckSort.value !== "custom" ? t(" · 自定义排序后可拖动") : "";
-    const status = t("{length} 张{value2}卡片{restriction}", { length: records.length, value2: showArchived ? t("归档") : "", restriction: restriction });
+    const status = t("卡片 · {length}{restriction}", { length: records.length, restriction: restriction });
     if (find("deck-status").textContent !== status) find("deck-status").textContent = status;
     renderDeckDetail(selected);
     if (selected) {
@@ -2552,7 +2556,7 @@ function startApp() {
     if (!find("deck").hidden) {
       renderDeck();
       animateDeck(first, null, null, 230);
-      find("deck-add").focus({ preventScroll: true });
+      if (document.activeElement === document.body) find("deck-add").focus({ preventScroll: true });
     }
   }
 
@@ -2585,7 +2589,7 @@ function startApp() {
         if (activeDeckEffect === stop) activeDeckEffect = null;
         if (focused) {
           deck.inert = false;
-          if (!deck.hidden && !deck.contains(document.activeElement)) find("deck-add").focus({ preventScroll: true });
+          if (!deck.hidden && document.activeElement === document.body) find("deck-add").focus({ preventScroll: true });
         }
       },
     });

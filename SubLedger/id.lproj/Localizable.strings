@@ -850,6 +850,7 @@
 "较上月计划增加" = "Meningkat dari rencana bulan lalu";
 "输入导出此文件时设置的密码。" = "Masukkan kata sandi yang Anda tetapkan saat mengekspor file ini.";
 "近 6 个月确认净支出" = "Beban bersih diakui dalam 6 bulan terakhir";
+"近期备份未能通过完整性检查。其余历史版本已保留。" = "Cadangan terbaru gagal dalam pemeriksaan integritas. Versi sejarah lainnya masih dipertahankan.";
 "近期计划" = "Rencana terkini";
 "返回卡片" = "Kartu pengembalian";
 "返回归档" = "Kembali ke arsip";

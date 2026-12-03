@@ -372,7 +372,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         set { start = newValue.map { BillingDay($0, calendar: LedgerCalendar.current) } }
     }
 
-    fileprivate func trialEnding(in calendar: Calendar) -> Date? {
+    func trialEnding(in calendar: Calendar) -> Date? {
         trialEnd?.date(in: calendar)
     }
 
@@ -477,7 +477,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         let pause = lifecycle?.pause?.date(in: calendar)
         guard pause != nil || status == .paused else { return false }
         let resume = lifecycle?.resume?.date(in: calendar)
-        return date >= (pause ?? .distantPast) && date < (resume ?? .distantFuture)
+        return (pause.map { $0 <= date } ?? true) && (resume.map { date < $0 } ?? true)
     }
 
     private func withinBillingLifetime(_ date: Date, calendar: Calendar) -> Bool {
@@ -488,7 +488,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         return true
     }
 
-    fileprivate func shouldProjectTrial(_ date: Date, calendar: Calendar) -> Bool {
+    func shouldProjectTrial(_ date: Date, calendar: Calendar) -> Bool {
         guard status != .cancelled, status != .completed, !isServicePaused(on: date, calendar: calendar) else { return false }
         if let termination = lifecycle?.termination?.date(in: calendar), date >= termination { return false }
         let end = lifecycle?.end?.date(in: calendar)
@@ -505,12 +505,9 @@ struct Subscription: Codable, Equatable, Identifiable {
         if let interval = cycle.daysBetweenCharges {
             guard let elapsedDays = calendar.dateComponents([.day], from: anchor, to: day).day else { return nil }
             let fullIntervals = elapsedDays / interval
-            guard let candidate = calendar.date(byAdding: .day, value: fullIntervals * interval, to: anchor) else { return nil }
-            let candidateDay = calendar.startOfDay(for: candidate)
-            if candidateDay >= day { return candidateDay }
-            return calendar.date(byAdding: .day, value: (fullIntervals + 1) * interval, to: anchor).map {
-                calendar.startOfDay(for: $0)
-            }
+            guard let candidate = dayCharge(offset: fullIntervals * interval, from: anchor, calendar: calendar) else { return nil }
+            if candidate >= day { return candidate }
+            return dayCharge(offset: (fullIntervals + 1) * interval, from: anchor, calendar: calendar)
         }
 
         guard let interval = cycle.monthsBetweenCharges else { return nil }
@@ -538,6 +535,12 @@ struct Subscription: Codable, Equatable, Identifiable {
             charge = next
         }
         return dates
+    }
+
+    private func dayCharge(offset: Int, from anchor: Date, calendar: Calendar) -> Date? {
+        guard let charge = calendar.date(byAdding: .day, value: offset, to: anchor),
+              (1...9999).contains(calendar.component(.year, from: charge)) else { return nil }
+        return calendar.startOfDay(for: charge)
     }
 
     private func monthlyCharge(offset: Int, calendar: Calendar) -> Date? {

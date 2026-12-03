@@ -11,6 +11,7 @@ struct CoreTests {
         try appLanguageResolution()
         try recurrences()
         try extendedBillingCycles()
+        try weeklyRecurrenceYearLimit()
         try mixedCurrencyAnalytics()
         try monthCalendar()
         try iCalendarExport()
@@ -28,6 +29,7 @@ struct CoreTests {
         try versionFourRecycleAndTimeline()
         try portableCardCover()
         try importRecoveryLifecycle()
+        try checkpointRetentionPreservesHealthyFallback()
         print("Core tests passed")
     }
 
@@ -49,6 +51,25 @@ struct CoreTests {
         let brazilian = LedgerLocalization.resolve(preference: "", preferredLanguages: ["pt-PT"], systemLocale: Locale(identifier: "pt_PT"))
         try expect(brazilian.language == .brazilianPortuguese && brazilian.locale.regionCode == "BR",
                    "Portuguese uses the Brazilian catalog and number conventions")
+    }
+
+    private static func weeklyRecurrenceYearLimit() throws {
+        let utc = calendar("UTC")
+        let anchor = day(9999, 12, 22, in: utc)
+        let lastWeeklyCharge = day(9999, 12, 29, in: utc)
+        let afterLastCharge = day(9999, 12, 30, in: utc)
+        let through = utc.date(byAdding: .day, value: 14, to: afterLastCharge) ?? afterLastCharge
+        let weekly = Subscription(name: "每周", amount: 10, cycle: .weekly, renewalDate: anchor, calendar: utc)
+        let biweekly = Subscription(name: "每两周", amount: 10, cycle: .biweekly, renewalDate: anchor, calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [weekly, biweekly])
+        var paused = weekly
+        paused.status = .paused
+        try expect(LedgerAnalytics.upcoming(snapshot, on: afterLastCharge, calendar: utc).isEmpty &&
+                   weekly.renewalDates(from: anchor, through: through, calendar: utc) == [anchor, lastWeeklyCharge] &&
+                   biweekly.renewalDates(from: anchor, through: through, calendar: utc) == [anchor] &&
+                   paused.nextRenewal(on: anchor, calendar: utc) == nil &&
+                   paused.lifecycleState(on: anchor, calendar: utc).phase == .paused,
+                   "Weekly and biweekly forecasts respect year 9999 and open-ended pauses")
     }
 
     private static func extendedBillingCycles() throws {
@@ -856,6 +877,36 @@ struct CoreTests {
         try expect(retained.count == 1 && Data(contentsOf: retained[0]) == corrupt,
                    "A recovery import retains the original unreadable bytes")
         try expect(try reopened.load() == original, "The recovered ledger remains usable")
+    }
+
+    private static func checkpointRetentionPreservesHealthyFallback() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? manager.removeItem(at: directory) }
+        let storage = LedgerStorage(fileURL: directory.appendingPathComponent("ledger.json"))
+        let original = LedgerSnapshot(budgets: ["CNY": 90])
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        try storage.save(original)
+        let healthy = try storage.createCheckpoint(retaining: .fifteen, at: start)
+        for offset in 1...7 {
+            _ = try storage.createCheckpoint(retaining: .fifteen, at: start.addingTimeInterval(Double(offset)))
+        }
+
+        let history = directory.appendingPathComponent("ledger.json-checkpoints", isDirectory: true)
+        let files = try manager.contentsOfDirectory(at: history, includingPropertiesForKeys: nil)
+        for file in files where !file.lastPathComponent.contains(healthy.id.uuidString) {
+            var bytes = try Data(contentsOf: file)
+            bytes.append(0x0A) // Valid JSON with a mismatched checksum.
+            try bytes.write(to: file)
+        }
+
+        try rejects { try storage.pruneCheckpoints(retaining: .seven) }
+        try expect(try storage.checkpoints().count == 8 && storage.checkpointSnapshot(healthy) == original,
+                   "Retention preserves the only verified checkpoint when newer backups fail their checksums")
+
+        let replacement = try storage.createCheckpoint(retaining: .seven, at: start.addingTimeInterval(-1))
+        try expect(try storage.checkpoints().count == 7 && storage.checkpointSnapshot(replacement) == original,
+                   "A verified new backup permits pruning even when the clock moved backwards")
     }
 
     private static func calendar(_ zone: String) -> Calendar {
