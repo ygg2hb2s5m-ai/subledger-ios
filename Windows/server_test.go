@@ -227,6 +227,57 @@ func TestAppLanguagePreferenceMigratesAndPersistsIndependentlyOfTheLedger(t *tes
 	}
 }
 
+func TestAppearancePreferenceMigrationAndUpdate(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "preferences.json")
+	legacy := []byte(`{"appLanguage":"ja","homeView":"deck","cardDensity":"compact","cardSounds":true}`)
+	if err := os.WriteFile(path, legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := testHandler(directory, func() {})
+	initial := performRequest(handler, "GET", "api/ledger", "", "")
+	backup := performRequest(handler, "GET", "api/backup", "", "")
+	checkAppearance := func(t *testing.T, reply *httptest.ResponseRecorder, mode string, sounds bool) {
+		t.Helper()
+		var preferences appPreferences
+		if reply.Code != 200 || json.Unmarshal(reply.Body.Bytes(), &preferences) != nil ||
+			preferences.AppearanceMode != mode || preferences.AppLanguage != "ja" ||
+			preferences.HomeView != "deck" || preferences.CardDensity != "compact" || preferences.CardSounds != sounds {
+			t.Fatalf("expected %q appearance and retained display preferences, received %d %s", mode, reply.Code, reply.Body)
+		}
+	}
+
+	t.Run("legacy settings follow system", func(t *testing.T) {
+		checkAppearance(t, performRequest(handler, "GET", "api/preferences", "", ""), "system", true)
+	})
+	t.Run("appearance and other display changes are independent", func(t *testing.T) {
+		checkAppearance(t, performRequest(handler, "PUT", "api/preferences", "", `{"appearanceMode":"dark"}`), "dark", true)
+		checkAppearance(t, performRequest(handler, "PUT", "api/preferences", "", `{"cardSounds":false}`), "dark", false)
+	})
+	t.Run("invalid appearance is rejected without a partial write", func(t *testing.T) {
+		rejected := performRequest(handler, "PUT", "api/preferences", "", `{"appearanceMode":"automatic","cardSounds":true}`)
+		if rejected.Code != http.StatusBadRequest {
+			t.Fatalf("invalid appearance returned %d %s", rejected.Code, rejected.Body)
+		}
+		checkAppearance(t, performRequest(handler, "GET", "api/preferences", "", ""), "dark", false)
+	})
+	t.Run("restart and return to system", func(t *testing.T) {
+		handler = testHandler(directory, func() {})
+		checkAppearance(t, performRequest(handler, "GET", "api/preferences", "", ""), "dark", false)
+		checkAppearance(t, performRequest(handler, "PUT", "api/preferences", "", `{"appearanceMode":"light"}`), "light", false)
+		checkAppearance(t, performRequest(handler, "PUT", "api/preferences", "", `{"appearanceMode":"system"}`), "system", false)
+	})
+	t.Run("appearance is not exported with the ledger", func(t *testing.T) {
+		current := performRequest(handler, "GET", "api/ledger", "", "")
+		exported := performRequest(handler, "GET", "api/backup", "", "")
+		if initial.Code != 200 || current.Code != 200 || initial.Header().Get("ETag") != current.Header().Get("ETag") ||
+			backup.Code != 200 || exported.Code != 200 || !bytes.Equal(backup.Body.Bytes(), exported.Body.Bytes()) {
+			t.Fatal("changing appearance modified the ledger revision or backup")
+		}
+	})
+}
+
 func TestLifecycleHistoryFollowsCommittedEditsAndSurvivesRestart(t *testing.T) {
 	directory := t.TempDir()
 	handler := testHandler(directory, func() {})

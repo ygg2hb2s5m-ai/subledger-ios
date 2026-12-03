@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --canvas: #f3f4f6;
   --panel: #fff;
   --ink: #20252a;
@@ -15,20 +15,19 @@
   font-family: system-ui, "Microsoft YaHei UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #15191d;
-    --panel: #20262b;
-    --ink: #eff3f4;
-    --muted: #afb9bf;
-    --accent: #98dcba;
-    --line: #364149;
-    --soft: #263a37;
-    --pine: #234c40;
-    --pine-end: #132f28;
-    --warning: #ffb49e;
-    --warning-bg: #432b24;
-  }
+:root[data-appearance="dark"] {
+  color-scheme: dark;
+  --canvas: #15191d;
+  --panel: #20262b;
+  --ink: #eff3f4;
+  --muted: #afb9bf;
+  --accent: #98dcba;
+  --line: #364149;
+  --soft: #263a37;
+  --pine: #234c40;
+  --pine-end: #132f28;
+  --warning: #ffb49e;
+  --warning-bg: #432b24;
 }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -708,10 +707,8 @@ label { display: grid; gap: .24rem; }
   .deck-stage.has-selection > .deck-cards { display: none; }
   .deck-view:has(.deck-stage.has-selection) > :is(.deck-header, .deck-search-row, #deck-status) { display: none; }
 }
-@media (prefers-color-scheme: dark) {
-  .deck-view { --deck-shadow: 0 4px 14px #0006; }
-  .deck-card::before { border-color: #ffffff46; }
-}
+:root[data-appearance="dark"] :is(.deck-view, .appearance-preview) { --deck-shadow: 0 4px 14px #0006; }
+:root[data-appearance="dark"] .deck-card::before { border-color: #ffffff46; }
 @media (prefers-reduced-motion: reduce) {
   .deck-card::before, .deck-card::after, .deck-card-face, .deck-inspector-summary, .appearance-choice { transition: none; }
   .appearance-choice[aria-pressed="true"] { scale: 1; }

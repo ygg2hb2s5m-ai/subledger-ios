@@ -378,7 +378,9 @@ struct LedgerStorage {
             }
 
             if automatic {
-                let day = BillingDay(date, calendar: LedgerCalendar.current).isoString
+                var calendar = LedgerCalendar.current
+                calendar.timeZone = .current
+                let day = BillingDay(date, calendar: calendar).isoString
                 let matching = files.contains { file in
                     file.checkpoint.kind == .daily && file.tag == day && (try? checkpointData(file)) != nil
                 }

@@ -182,7 +182,7 @@
 "向上移动" = "move up";
 "向下移动" = "move down";
 "向前回顾未确认账单" = "Looking forward to unconfirmed bills";
-"启动页面" = "Start page";
+"启动页面" = "Start view";
 "周期" = "cycle";
 "哔哩哔哩大会员" = "Bilibili Big Member";
 "商家管理" = "Merchant management";
@@ -318,7 +318,7 @@
 "当月预计扣费" = "Estimated charges for the month";
 "录入付款或退款后，可按月查看净支出。" = "After you enter a payment or refund, you can view your net spend by month.";
 "影音娱乐" = "Audiovisual entertainment";
-"待关闭" = "To be closed";
+"待关闭" = "Cancellation pending";
 "待办中心" = "To-do center";
 "待办标记只调整提醒列表。实际付款或退款由账单核对与支付记录确认。" = "To-do markers only adjust the reminder list. Actual payment or refund is confirmed by bill reconciliation and payment records.";
 "待办类型" = "To-do type";
@@ -618,7 +618,7 @@
 "水平位置" = "horizontal position";
 "永久清除" = "Clear permanently";
 "永久清除「%@」？" = "Permanently clear \"%@\"?";
-"沉浸" = "immerse";
+"沉浸" = "Immersive";
 "没有匹配的卡片" = "No matching cards";
 "没有匹配的订阅" = "No matching subscription";
 "没有安排" = "no arrangements";
@@ -629,12 +629,14 @@
 "活跃订阅 · 全部币种" = "Active subscription · All currencies";
 "流体微动" = "fluid micromotion";
 "浅色" = "light color";
+"浅色模式" = "Light";
 "浮光地平线" = "floating horizon";
 "浮动极光" = "floating aurora";
 "海洋渐变" = "ocean gradient";
 "液态光谱" = "liquid spectrum";
 "深海蓝" = "deep sea blue";
 "深色" = "Dark";
+"深色模式" = "Dark";
 "深黑" = "deep black";
 "添加定期订阅后，即可查看月均和年均支出。" = "Once you add a recurring subscription, you can see your average monthly and annual spend.";
 "添加第一个订阅，记录价格和下次扣费日期。" = "Add the first subscription and record the price and next charge date.";
@@ -657,6 +659,7 @@
 "生活服务" = "Life services";
 "用户已确认" = "User confirmed";
 "用户记录" = "user record";
+"界面外观" = "Appearance";
 "留空并保存可移除该币种的预算。" = "Leave it blank and save the budget to remove this currency.";
 "登记关闭自动续费？" = "Register to turn off automatic renewal?";
 "登记已确认的服务终止？" = "Register confirmed service termination?";
@@ -677,8 +680,8 @@
 "移除自定义图片" = "Remove custom image";
 "立即备份" = "Back up now";
 "简体中文" = "简体中文";
-"简洁" = "concise";
-"简洁淡出" = "concise fade out";
+"简洁" = "Brief";
+"简洁淡出" = "Simple fade";
 "管理网址" = "Manage URL";
 "管理订阅" = "Manage subscriptions";
 "类型" = "Type";
@@ -689,7 +692,7 @@
 "紧凑列表" = "compact list";
 "繁體中文" = "繁體中文";
 "纯色" = "solid color";
-"纸片分解" = "Disintegration of paper";
+"纸片分解" = "Paper fragments";
 "细颗粒纸" = "fine grain paper";
 "终止" = "terminate";
 "终止日期" = "Termination date";
@@ -717,7 +720,7 @@
 "自动续费" = "Auto-renewal";
 "自定义图片" = "custom picture";
 "自然风景" = "natural scenery";
-"舒展" = "stretch";
+"舒展" = "Spacious";
 "虹彩折射" = "iridescence refraction";
 "虹彩渐变" = "iridescent gradient";
 "裁剪" = "Crop";

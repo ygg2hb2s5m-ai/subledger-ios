@@ -28,6 +28,7 @@ final class LedgerStore: ObservableObject {
     private let storage: LedgerStorage
     private let reminders = RenewalNotifications()
     private var checkingCheckpoints = false
+    private var checkpointRefreshPending = false
 
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
@@ -115,7 +116,10 @@ final class LedgerStore: ObservableObject {
             backupIssue = error
             return
         }
-        guard !checkingCheckpoints else { return }
+        guard !checkingCheckpoints else {
+            checkpointRefreshPending = true
+            return
+        }
         checkingCheckpoints = true
         let defaults = UserDefaults.standard
         let automatic = defaults.object(forKey: "automaticLedgerBackups") as? Bool ?? true
@@ -140,6 +144,10 @@ final class LedgerStore: ObservableObject {
                 self.backupIssue = self.loadError ?? issue
                 if self.backupIssue == nil, let currentBuild = currentBuild {
                     UserDefaults.standard.set(currentBuild, forKey: "lastLedgerStartupBuild")
+                }
+                if self.checkpointRefreshPending {
+                    self.checkpointRefreshPending = false
+                    self.refreshAutomaticBackups()
                 }
             }
         }

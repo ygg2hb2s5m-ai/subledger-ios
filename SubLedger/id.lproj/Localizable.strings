@@ -182,7 +182,7 @@
 "向上移动" = "bergerak ke atas";
 "向下移动" = "bergerak ke bawah";
 "向前回顾未确认账单" = "Menantikan tagihan yang belum dikonfirmasi";
-"启动页面" = "Halaman awal";
+"启动页面" = "Tampilan awal";
 "周期" = "siklus";
 "哔哩哔哩大会员" = "Anggota Besar Bilibili";
 "商家管理" = "Manajemen pedagang";
@@ -318,7 +318,7 @@
 "当月预计扣费" = "Perkiraan potongan untuk bulan tersebut";
 "录入付款或退款后，可按月查看净支出。" = "Setelah memasukkan pembayaran atau pengembalian dana, Anda dapat melihat pembelanjaan bersih berdasarkan bulan.";
 "影音娱乐" = "Hiburan audiovisual";
-"待关闭" = "Untuk ditutup";
+"待关闭" = "Pembatalan tertunda";
 "待办中心" = "Pusat tugas";
 "待办标记只调整提醒列表。实际付款或退款由账单核对与支付记录确认。" = "Penanda agenda hanya menyesuaikan daftar pengingat. Pembayaran atau pengembalian dana yang sebenarnya dikonfirmasi oleh rekonsiliasi tagihan dan catatan pembayaran.";
 "待办类型" = "Jenis tugas";
@@ -618,7 +618,7 @@
 "水平位置" = "posisi horisontal";
 "永久清除" = "Hapus secara permanen";
 "永久清除「%@」？" = "Hapus \"%@\" secara permanen?";
-"沉浸" = "membenamkan";
+"沉浸" = "Imersif";
 "没有匹配的卡片" = "Tidak ada kartu yang cocok";
 "没有匹配的订阅" = "Tidak ada langganan yang cocok";
 "没有安排" = "tidak ada pengaturan";
@@ -629,12 +629,14 @@
 "活跃订阅 · 全部币种" = "Langganan aktif · Semua mata uang";
 "流体微动" = "gerakan mikro fluida";
 "浅色" = "warna terang";
+"浅色模式" = "Mode terang";
 "浮光地平线" = "cakrawala mengambang";
 "浮动极光" = "aurora mengambang";
 "海洋渐变" = "gradien laut";
 "液态光谱" = "spektrum cair";
 "深海蓝" = "biru laut dalam";
 "深色" = "Gelap";
+"深色模式" = "Mode gelap";
 "深黑" = "hitam pekat";
 "添加定期订阅后，即可查看月均和年均支出。" = "Setelah menambahkan langganan berulang, Anda dapat melihat rata-rata pembelanjaan bulanan dan tahunan.";
 "添加第一个订阅，记录价格和下次扣费日期。" = "Tambahkan langganan pertama dan catat harga serta tanggal tagihan berikutnya.";
@@ -657,6 +659,7 @@
 "生活服务" = "Layanan kehidupan";
 "用户已确认" = "Pengguna dikonfirmasi";
 "用户记录" = "catatan pengguna";
+"界面外观" = "Tampilan antarmuka";
 "留空并保存可移除该币种的预算。" = "Biarkan kosong dan hemat anggaran untuk menghapus mata uang ini.";
 "登记关闭自动续费？" = "Daftar untuk mematikan perpanjangan otomatis?";
 "登记已确认的服务终止？" = "Daftarkan penghentian layanan yang dikonfirmasi?";
@@ -677,8 +680,8 @@
 "移除自定义图片" = "Hapus gambar khusus";
 "立即备份" = "Cadangkan sekarang";
 "简体中文" = "简体中文";
-"简洁" = "ringkas";
-"简洁淡出" = "ringkas memudar";
+"简洁" = "Singkat";
+"简洁淡出" = "Pudar sederhana";
 "管理网址" = "Kelola URL";
 "管理订阅" = "Kelola langganan";
 "类型" = "Jenis";
@@ -689,7 +692,7 @@
 "紧凑列表" = "daftar kompak";
 "繁體中文" = "繁體中文";
 "纯色" = "warna padat";
-"纸片分解" = "Disintegrasi kertas";
+"纸片分解" = "Potongan kertas";
 "细颗粒纸" = "kertas butiran halus";
 "终止" = "mengakhiri";
 "终止日期" = "Tanggal penghentian";
@@ -717,7 +720,7 @@
 "自动续费" = "Perpanjangan otomatis";
 "自定义图片" = "gambar khusus";
 "自然风景" = "pemandangan alam";
-"舒展" = "meregang";
+"舒展" = "Renggang";
 "虹彩折射" = "pembiasan warna-warni";
 "虹彩渐变" = "gradien warna-warni";
 "裁剪" = "Pangkas";
@@ -842,7 +845,7 @@
 "质感纹理" = "tekstur tekstur";
 "费用估算 · %@" = "Perkiraan biaya · %@";
 "费用分析" = "analisis biaya";
-"跟随系统" = "Ikuti bahasa sistem";
+"跟随系统" = "Ikuti pengaturan sistem";
 "跟随默认外观" = "Ikuti tampilan default";
 "跳到日期" = "Lompat ke tanggal";
 "轨道" = "mengorbit";

@@ -452,7 +452,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
 
     retry_simctl('install', device, str(app), budget=420, attempt_timeout=180)
     container = Path(retry_simctl('get_app_container', device, bundle_id, 'data',
-                                 budget=90, attempt_timeout=45).strip())
+                                 budget=180, attempt_timeout=60).strip())
     if not container.is_absolute() or not container.is_dir():
         raise RuntimeError('Simulator did not return an app data container')
     ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
@@ -465,7 +465,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     routes = smoke_routes(subscription_id, presentation)
     dark_routes = {'detail', 'appearance'}
     if family == 'iPhone':
-        routes.insert(-1, ('-settings', ['--settings-smoke'], {'route': 'settings'}))
+        routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
     else:
         first_routes = {'finance', 'deck'}
         routes = ([route for route in routes if route[2]['route'] in first_routes]
@@ -473,13 +473,18 @@ def simulator_smoke(app, bundle_id, family, screenshots):
                   + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
     current_appearance = None
     for suffix, arguments, expected in routes:
+        settings_override = family == 'iPhone' and expected['route'] == 'settings'
+        if settings_override:
+            # A light Simulator proves the dark capture comes from the app's own preference.
+            retry_simctl('ui', device, 'appearance', 'light', budget=50, attempt_timeout=20)
         if family == 'iPad':
             appearance = 'dark' if expected['route'] in dark_routes else 'light'
             if appearance != current_appearance:
                 retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
                 current_appearance = appearance
+        captured_appearance = 'dark' if settings_override else current_appearance
         print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
-              + (f' in {current_appearance} appearance' if current_appearance else ''))
+              + (f' in {captured_appearance} appearance' if captured_appearance else ''))
         screenshot = screenshots / f'{family}{suffix}.png'
         try:
             expected = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
@@ -493,7 +498,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
 
         # Let the native presentation animation finish after the destination appeared.
         time.sleep(1)
-        capture_simulator_screenshot(device, screenshot, current_appearance)
+        capture_simulator_screenshot(device, screenshot, captured_appearance)
         if not simulator_process_running(device, app, expected['pid']):
             raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
         if not route_matches(read_marker(marker), expected):

@@ -32,18 +32,19 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                 guard let self = self, self.revision == currentRevision else { return }
                 let status = settings.authorizationStatus
                 onStatus(status)
-                guard let snapshot = snapshot else { return }
                 let authorized = Self.canDeliver(status)
-                guard authorized || status == .denied else { return }
+                guard status == .denied || (authorized && (snapshot != nil || privateReminders)) else { return }
 
                 let task = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
-                    let desired = authorized ? self.requests(for: snapshot, privateReminders: privateReminders) : []
+                    let desired = authorized
+                        ? snapshot.map { self.requests(for: $0, privateReminders: privateReminders) }
+                        : []
                     self.center.getPendingNotificationRequests { pending in
                         DispatchQueue.main.async {
                             guard self.revision == currentRevision else { return }
                             self.planning = nil
-                            self.updatePending(pending, to: desired)
+                            self.updatePending(pending, to: desired ?? self.redactedRequests(pending))
                         }
                     }
                 }
@@ -92,6 +93,22 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                 center.add(request, withCompletionHandler: nil)
             }
         }
+    }
+
+    private func redactedRequests(_ pending: [UNNotificationRequest]) -> [UNNotificationRequest] {
+        // Privacy still applies to the existing schedule while the ledger is unavailable.
+        pending.compactMap { request in
+            guard request.identifier.hasPrefix(prefix) else { return nil }
+            let content = UNMutableNotificationContent()
+            hideDetails(in: content)
+            content.sound = request.content.sound
+            return UNNotificationRequest(identifier: request.identifier, content: content, trigger: request.trigger)
+        }
+    }
+
+    private func hideDetails(in content: UNMutableNotificationContent) {
+        content.title = LedgerLocalization.text("订阅提醒")
+        content.body = LedgerLocalization.text("打开订阅账本查看提醒详情。")
     }
 
     private func requests(for snapshot: LedgerSnapshot, privateReminders: Bool) -> [UNNotificationRequest] {
@@ -156,8 +173,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }.prefix(60).map { scheduled in
             let content = UNMutableNotificationContent()
             if privateReminders {
-                content.title = LedgerLocalization.text("订阅提醒")
-                content.body = LedgerLocalization.text("打开订阅账本查看提醒详情。")
+                hideDetails(in: content)
             } else {
                 content.title = LedgerLocalization.format("%@提醒", scheduled.kind.title)
                 content.body = "\(scheduled.name) · \(formatter.string(from: scheduled.eventDate)) \(scheduled.kind.title)"

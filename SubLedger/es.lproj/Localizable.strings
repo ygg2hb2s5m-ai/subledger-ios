@@ -182,7 +182,7 @@
 "向上移动" = "subir";
 "向下移动" = "bajar";
 "向前回顾未确认账单" = "Esperando facturas no confirmadas";
-"启动页面" = "Página de inicio";
+"启动页面" = "Vista inicial";
 "周期" = "ciclo";
 "哔哩哔哩大会员" = "Miembro grande de Bilibili";
 "商家管理" = "Gestión de comerciantes";
@@ -318,7 +318,7 @@
 "当月预计扣费" = "Deducciones estimadas para el mes.";
 "录入付款或退款后，可按月查看净支出。" = "Después de ingresar un pago o reembolso, puede ver su gasto neto por mes.";
 "影音娱乐" = "Entretenimiento audiovisual";
-"待关闭" = "Estar cerrado";
+"待关闭" = "Cancelación pendiente";
 "待办中心" = "centro de tareas pendientes";
 "待办标记只调整提醒列表。实际付款或退款由账单核对与支付记录确认。" = "Los marcadores de tareas pendientes solo ajustan la lista de recordatorios. El pago o reembolso real se confirma mediante la conciliación de facturas y los registros de pago.";
 "待办类型" = "tipo de tarea pendiente";
@@ -618,7 +618,7 @@
 "水平位置" = "posición horizontal";
 "永久清除" = "Borrar permanentemente";
 "永久清除「%@」？" = "¿Borrar permanentemente \"%@\"?";
-"沉浸" = "sumergir";
+"沉浸" = "Inmersiva";
 "没有匹配的卡片" = "No hay cartas iguales";
 "没有匹配的订阅" = "No hay suscripción coincidente";
 "没有安排" = "sin arreglos";
@@ -629,12 +629,14 @@
 "活跃订阅 · 全部币种" = "Suscripción activa · Todas las monedas";
 "流体微动" = "micromovimiento fluido";
 "浅色" = "color claro";
+"浅色模式" = "Modo claro";
 "浮光地平线" = "horizonte flotante";
 "浮动极光" = "aurora flotante";
 "海洋渐变" = "gradiente del océano";
 "液态光谱" = "espectro líquido";
 "深海蓝" = "azul marino profundo";
 "深色" = "oscuro";
+"深色模式" = "Modo oscuro";
 "深黑" = "negro profundo";
 "添加定期订阅后，即可查看月均和年均支出。" = "Una vez que agregue una suscripción recurrente, podrá ver su gasto mensual y anual promedio.";
 "添加第一个订阅，记录价格和下次扣费日期。" = "Agregue la primera suscripción y registre el precio y la fecha del próximo cargo.";
@@ -657,6 +659,7 @@
 "生活服务" = "servicios de vida";
 "用户已确认" = "Usuario confirmado";
 "用户记录" = "registro de usuario";
+"界面外观" = "Aspecto de la interfaz";
 "留空并保存可移除该币种的预算。" = "Déjelo en blanco y guarde el presupuesto para eliminar esta moneda.";
 "登记关闭自动续费？" = "¿Registrarse para desactivar la renovación automática?";
 "登记已确认的服务终止？" = "¿Registrar terminación de servicio confirmada?";
@@ -677,8 +680,8 @@
 "移除自定义图片" = "Eliminar imagen personalizada";
 "立即备份" = "Haz una copia de seguridad ahora";
 "简体中文" = "简体中文";
-"简洁" = "conciso";
-"简洁淡出" = "desvanecimiento conciso";
+"简洁" = "Breve";
+"简洁淡出" = "Fundido sencillo";
 "管理网址" = "Administrar URL";
 "管理订阅" = "Gestionar suscripciones";
 "类型" = "Tipo";
@@ -689,7 +692,7 @@
 "紧凑列表" = "lista compacta";
 "繁體中文" = "繁體中文";
 "纯色" = "color sólido";
-"纸片分解" = "Desintegración del papel";
+"纸片分解" = "Fragmentos de papel";
 "细颗粒纸" = "papel de grano fino";
 "终止" = "terminar";
 "终止日期" = "fecha de terminación";
@@ -717,7 +720,7 @@
 "自动续费" = "Renovación automática";
 "自定义图片" = "imagen personalizada";
 "自然风景" = "paisajes naturales";
-"舒展" = "estirar";
+"舒展" = "Amplia";
 "虹彩折射" = "refracción de iridiscencia";
 "虹彩渐变" = "gradiente iridiscente";
 "裁剪" = "Cultivo";
@@ -842,7 +845,7 @@
 "质感纹理" = "textura textura";
 "费用估算 · %@" = "Estimación de costos · %@";
 "费用分析" = "análisis de costos";
-"跟随系统" = "Usar el idioma del sistema";
+"跟随系统" = "Predeterminado del sistema";
 "跟随默认外观" = "Sigue el aspecto predeterminado";
 "跳到日期" = "Saltar a la fecha";
 "轨道" = "órbita";

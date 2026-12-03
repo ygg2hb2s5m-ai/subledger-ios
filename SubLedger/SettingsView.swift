@@ -1,6 +1,29 @@
 import SwiftUI
 import UserNotifications
 
+enum LedgerAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    static let preferenceKey = "ledgerAppearance"
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色模式"
+        case .dark: return "深色模式"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 @MainActor struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.sizeCategory) private var sizeCategory
@@ -8,6 +31,7 @@ import UserNotifications
     let onEditBudget: (String?) -> Void
     @AppStorage("launchesOnCards") private var launchesOnCards = false
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
+    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
     @AppStorage("privateReminders") private var privateReminders = false
     @State private var showPrivacy = false
     var showBackup: Binding<Bool>? = nil
@@ -71,6 +95,12 @@ import UserNotifications
         VStack(alignment: .leading, spacing: 10) {
             settingsHeading("显示")
             settingsCard {
+                displayPicker("界面外观", selection: $appearance, value: Text(appearance.title)) {
+                    ForEach(LedgerAppearance.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                Divider().padding(.leading, 14)
                 displayPicker("应用语言", selection: languageSelection, value: appLanguageLabel) {
                     Text("跟随系统").tag("")
                     ForEach(LedgerLanguage.allCases) { language in
@@ -296,8 +326,10 @@ private struct CardAnimationSettings: View {
     @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardGloss") private var gloss = true
+    #if os(macOS)
     @AppStorage("cardTilt") private var tilt = true
     @AppStorage("cardParallax") private var parallax = true
+    #endif
     @AppStorage("cardHaptics") private var haptics = true
     @AppStorage("cardSounds") private var sounds = false
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
@@ -328,8 +360,8 @@ private struct CardAnimationSettings: View {
                     Toggle("材质光泽", isOn: $gloss)
                     #if os(macOS)
                     Toggle("指针倾斜", isOn: $tilt)
-                    #endif
                     Toggle("图片视差", isOn: $parallax)
+                    #endif
                     Toggle("触觉反馈", isOn: $haptics)
                     Toggle("低电量模式下降低动效", isOn: $reduceOnLowPower)
                 }

@@ -30,7 +30,7 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-var appVersion = "1.10.3"
+var appVersion = "1.10.4"
 
 const (
 	repositoryURL      = "https://github.com/ygg2hb2s5m-ai/subledger-ios"
@@ -1123,6 +1123,7 @@ func (a *appHandler) csv(w http.ResponseWriter, r *http.Request, filename string
 
 type appPreferences struct {
 	AppLanguage            string `json:"appLanguage"`
+	AppearanceMode         string `json:"appearanceMode"`
 	HomeView               string `json:"homeView"`
 	CardDensity            string `json:"cardDensity"`
 	CardDefaultPreset      string `json:"cardDefaultPreset"`
@@ -1141,6 +1142,7 @@ const maxPreferencesBytes = 1024
 
 type preferenceUpdate struct {
 	AppLanguage            *string `json:"appLanguage"`
+	AppearanceMode         *string `json:"appearanceMode"`
 	HomeView               *string `json:"homeView"`
 	CardDensity            *string `json:"cardDensity"`
 	CardDefaultPreset      *string `json:"cardDefaultPreset"`
@@ -1170,7 +1172,8 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 	if !optionalOption(update.HomeView, "dashboard", "deck") || !optionalOption(update.CardDensity, "compact", "standard", "spacious") {
 		return preferenceUpdate{}, errors.New("请选择有效的启动页面和卡片密度。")
 	}
-	if (update.CardDefaultPreset != nil && *update.CardDefaultPreset != "" && !validCardPreset(*update.CardDefaultPreset)) ||
+	if !optionalOption(update.AppearanceMode, "system", "light", "dark") ||
+		(update.CardDefaultPreset != nil && *update.CardDefaultPreset != "" && !validCardPreset(*update.CardDefaultPreset)) ||
 		!optionalOption(update.CardDeleteEffect, "shred", "pixel", "paper", "fade", "none") ||
 		!optionalOption(update.CardAnimationSpeed, "simple", "standard", "immersive") {
 		return preferenceUpdate{}, errors.New("请选择有效的外观和动画设置。")
@@ -1181,6 +1184,9 @@ func readPreferenceUpdate(input io.Reader) (preferenceUpdate, error) {
 func (update preferenceUpdate) apply(preferences appPreferences) appPreferences {
 	if update.AppLanguage != nil {
 		preferences.AppLanguage = *update.AppLanguage
+	}
+	if update.AppearanceMode != nil {
+		preferences.AppearanceMode = *update.AppearanceMode
 	}
 	if update.HomeView != nil {
 		preferences.HomeView = *update.HomeView
@@ -1223,7 +1229,7 @@ func (update preferenceUpdate) apply(preferences appPreferences) appPreferences 
 
 func readPreferences(path string) appPreferences {
 	preferences := appPreferences{
-		AppLanguage: "system", HomeView: "dashboard", CardDensity: "standard",
+		AppLanguage: "system", AppearanceMode: "system", HomeView: "dashboard", CardDensity: "standard",
 		CardDynamicBackgrounds: true, CardGloss: true, CardTilt: true, CardParallax: true,
 		CardHaptics: true, CardReduceOnLowPower: true, CardDeleteEffect: "shred", CardAnimationSpeed: "standard",
 	}

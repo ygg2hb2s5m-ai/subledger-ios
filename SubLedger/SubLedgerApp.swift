@@ -13,6 +13,7 @@ struct SubLedgerApp: App {
     #endif
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
+    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
     @State private var systemLocale = Locale.current
 
     var body: some Scene {
@@ -22,6 +23,7 @@ struct SubLedgerApp: App {
                 .environment(\.locale, localization.locale)
                 .environment(\.calendar, localization.calendar)
                 .environment(\.layoutDirection, localization.language.isRightToLeft ? .rightToLeft : .leftToRight)
+                .preferredColorScheme(appearance.colorScheme)
                 .onAppear(perform: refreshLocalServices)
                 .onChange(of: scenePhase) { phase in
                     if phase == .active {

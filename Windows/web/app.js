@@ -522,6 +522,7 @@ function startApp() {
   const deckEntries = new Map();
   const deckAnimations = new Map();
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const systemAppearance = window.matchMedia("(prefers-color-scheme: dark)");
   const wideDeck = window.matchMedia("(min-width: 68rem)");
   const listFilters = ["status-filter", "category-filter", "cycle-filter", "currency-filter", "type-filter"];
   const characters = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
@@ -556,6 +557,7 @@ function startApp() {
   let paymentsBySubscription = new Map();
   let displayPreferencesLoading = true;
   let homeView = "dashboard";
+  let appearanceMode = "system";
   let appLanguage = "system";
   let languageReady = false;
   let cardDensity = "standard";
@@ -693,9 +695,10 @@ function startApp() {
     for (const button of all(".billing-review-button")) button.disabled = busy || storage !== "ready";
     if (editingBill) find("billing-record-payment").disabled = busy || !paymentSubscriptions().has(editingBill.record.id.toLowerCase());
     find("payment-add").disabled = busy || storage !== "ready" || (!snapshot.subscriptions.length && !snapshot.payments.length);
-    find("home-preference").disabled = displayPreferencesLoading || busy || storage === "loading" || storage === "disconnected" || storage === "closed";
-    find("deck-density").disabled = find("card-density-preference").disabled = find("home-preference").disabled;
-    for (const control of all("[data-appearance-pref], #default-card-appearance, #app-language")) control.disabled = find("home-preference").disabled;
+    const displayDisabled = displayPreferencesLoading || busy || storage === "loading" || storage === "disconnected" || storage === "closed";
+    for (const control of all("[data-appearance-pref], #default-card-appearance, #app-language, #appearance-mode, #home-preference, #deck-density, #card-density-preference")) {
+      control.disabled = displayDisabled;
+    }
     for (const button of restoreDialog.querySelectorAll("button")) button.disabled = busy;
     restoreConfirm.disabled = busy || !pendingBackup;
     for (const undo of all("[data-undo-backup]")) {
@@ -843,10 +846,18 @@ function startApp() {
     updateControls();
   }
 
+  function displayAppAppearance() {
+    find("appearance-mode").value = appearanceMode;
+    const systemMode = systemAppearance.matches ? "dark" : "light";
+    document.documentElement.dataset.appearance = appearanceMode === "system" ? systemMode : appearanceMode;
+  }
+
   async function acceptDisplayPreferences(preferences) {
     if (preferences.homeView !== "dashboard" && preferences.homeView !== "deck") throw new Error(t("无法读取启动页面设置。"));
     homeView = preferences.homeView;
     find("home-preference").value = homeView;
+    appearanceMode = ["light", "dark"].includes(preferences.appearanceMode) ? preferences.appearanceMode : "system";
+    displayAppAppearance();
     if (["compact", "standard", "spacious"].includes(preferences.cardDensity)) cardDensity = preferences.cardDensity;
     find("deck").dataset.density = cardDensity;
     find("deck-density").value = find("card-density-preference").value = cardDensity;
@@ -893,17 +904,22 @@ function startApp() {
     animateDeck(before, null, null, 180);
   }
 
-  function updateDisplayPreference(field, value, message) {
-    operation(async () => {
+  async function updateDisplayPreference(control, field, value, message) {
+    const hadFocus = document.activeElement === control;
+    await operation(async () => {
       await writeDisplayPreference(field, value);
       if (message) notify(message);
     }, error => {
       find("home-preference").value = homeView;
       find("app-language").value = appLanguage;
       find("deck-density").value = find("card-density-preference").value = cardDensity;
+      displayAppAppearance();
       displayCardPreferences();
       notify(error, true);
     });
+    if (hadFocus && document.activeElement === document.body && control.isConnected && !control.disabled && !control.closest("[hidden]")) {
+      control.focus({ preventScroll: true });
+    }
   }
 
   async function loadCurrencies() {
@@ -2511,6 +2527,7 @@ function startApp() {
   window.addEventListener("scroll", syncInspectorTitle, { passive: true });
   for (const displayMode of [wideDeck, reduceMotion]) displayMode.addEventListener("change", () => {
     if (deckGesture) releaseDeckGesture(deckGesture, true);
+    if (displayMode === reduceMotion && subduedCardMotion()) finishDeckEffect();
     cancelDeckAnimations();
     deckDetailAnimation?.cancel();
     deckStage.dataset.interaction = selectedDeckCard ? "expanded" : "stacked";
@@ -3822,7 +3839,9 @@ function startApp() {
   find("backup-settings-form").addEventListener("input", () => { backupSettingsDirty = true; });
   find("backup-settings-form").addEventListener("submit", event => {
     event.preventDefault();
-    writeBackupCenter("settings", { enabled: find("backup-auto-enabled").checked, retention: Number(find("backup-retention").value) }, t("备份设置已保存。"));
+    const settings = { enabled: find("backup-auto-enabled").checked, retention: Number(find("backup-retention").value) };
+    if (backupCenter?.entries.length > settings.retention && !window.confirm(t("更早的本机备份将被清除。"))) return;
+    writeBackupCenter("settings", settings, t("备份设置已保存。"));
   });
   find("create-local-backup").addEventListener("click", () => writeBackupCenter("checkpoint", null, t("本机备份已创建。")));
   find("check-integrity").addEventListener("click", () => operation(async () => {
@@ -3883,18 +3902,22 @@ function startApp() {
     option.lang = code;
     languageSelector.append(option);
   }
-  languageSelector.addEventListener("change", () => updateDisplayPreference("appLanguage", languageSelector.value));
+  languageSelector.addEventListener("change", () => updateDisplayPreference(languageSelector, "appLanguage", languageSelector.value));
   window.addEventListener("languagechange", () => {
     if (appLanguage === "system") void chooseLanguage("system", true);
   });
+  const appearanceSelector = find("appearance-mode");
+  appearanceSelector.addEventListener("change", () => updateDisplayPreference(appearanceSelector, "appearanceMode", appearanceSelector.value));
+  systemAppearance.addEventListener("change", () => { if (appearanceMode === "system") displayAppAppearance(); });
+  displayAppAppearance();
   find("home-preference").addEventListener("change", event => {
-    updateDisplayPreference("homeView", event.target.value, t("启动页面已更新。"));
+    updateDisplayPreference(event.target, "homeView", event.target.value, t("启动页面已更新。"));
   });
   for (const id of ["deck-density", "card-density-preference"]) find(id).addEventListener("change", event => {
-    updateDisplayPreference("cardDensity", event.target.value);
+    updateDisplayPreference(event.target, "cardDensity", event.target.value);
   });
   for (const control of all("[data-appearance-pref]")) control.addEventListener("change", () => {
-    updateDisplayPreference(control.dataset.appearancePref, control.type === "checkbox" ? control.checked : control.value);
+    updateDisplayPreference(control, control.dataset.appearancePref, control.type === "checkbox" ? control.checked : control.value);
   });
   find("edit-card-appearance").addEventListener("click", () => openAppearance(editorArtworkRecord(), "editor"));
   find("default-card-appearance").addEventListener("click", () => openAppearance({
@@ -3919,7 +3942,7 @@ function startApp() {
   });
   appearanceForm.addEventListener("submit", saveAppearance);
   appearanceDialog.addEventListener("close", () => {
-    const fromCard = appearanceSession?.scope === "card" && appearanceSession.record.id === selectedDeckCard;
+    const session = appearanceSession;
     if (appearancePreviewEntry) {
       artworkVisibility?.unobserve(appearancePreviewEntry.card);
       window.CardAppearance?.dispose(appearancePreviewEntry.card);
@@ -3929,7 +3952,10 @@ function startApp() {
     appearancePreviewEntry = null;
     appearanceImporting = false;
     updateControls();
-    if (fromCard && !find("deck").hidden) find("deck-action-menu")?.querySelector("summary")?.focus();
+    if (session?.scope === "default" && !find("settings").hidden) find("default-card-appearance").focus();
+    else if (session?.scope === "card" && session.record.id === selectedDeckCard && !find("deck").hidden) {
+      find("deck-action-menu")?.querySelector("summary")?.focus();
+    }
   });
   find("deck-undo-delete").addEventListener("click", undoCardDeletion);
   find("deck-undo-close").addEventListener("click", hideDeleteUndo);

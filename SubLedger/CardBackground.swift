@@ -198,7 +198,9 @@ struct CardBackgroundView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardGloss") private var gloss = true
+    #if os(macOS)
     @AppStorage("cardParallax") private var parallax = true
+    #endif
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
     @State private var visible = false
     @State private var lowPower = false
@@ -217,13 +219,13 @@ struct CardBackgroundView: View {
             && visible && scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
     }
 
-    private var hasParallax: Bool {
-        parallax && !reduceMotion && !(reduceOnLowPower && lowPower)
-    }
-
     private var pointer: CGSize {
-        guard allowsLighting && hasParallax else { return .zero }
+        #if os(macOS)
+        guard allowsLighting, parallax, !reduceMotion, !(reduceOnLowPower && lowPower) else { return .zero }
         return CGSize(width: min(1, max(-1, lightOffset.width)), height: min(1, max(-1, lightOffset.height)))
+        #else
+        return .zero
+        #endif
     }
 
     var body: some View {
@@ -306,7 +308,14 @@ struct CardBackgroundView: View {
         }
     }
 
-    private var parallaxMargin: CGFloat { protectsText && hasParallax ? 6 : 0 }
+    private var parallaxMargin: CGFloat {
+        #if os(macOS)
+        // Keep the cover crop unchanged when pointer motion is turned off.
+        return protectsText ? 6 : 0
+        #else
+        return 0
+        #endif
+    }
 
     private var shine: some View {
         let x = pointer.width
