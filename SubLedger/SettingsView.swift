@@ -71,14 +71,15 @@ import UserNotifications
         VStack(alignment: .leading, spacing: 10) {
             settingsHeading("显示")
             settingsCard {
-                displayPicker("应用语言", selection: languageSelection) {
+                displayPicker("应用语言", selection: languageSelection, value: appLanguageLabel) {
                     Text("跟随系统").tag("")
                     ForEach(LedgerLanguage.allCases) { language in
                         Text(verbatim: language.displayName).tag(language.rawValue)
                     }
                 }
                 Divider().padding(.leading, 14)
-                displayPicker("启动页面", selection: $launchesOnCards) {
+                displayPicker("启动页面", selection: $launchesOnCards,
+                              value: launchesOnCards ? Text("订阅卡片") : Text("财务概览")) {
                     Text("财务概览").tag(false)
                     Text("订阅卡片").tag(true)
                 }
@@ -94,22 +95,42 @@ import UserNotifications
         }
     }
 
+    private var appLanguageLabel: Text {
+        if let language = LedgerLanguage(rawValue: preferredLanguage) {
+            return Text(verbatim: language.displayName)
+        }
+        return Text("跟随系统")
+    }
+
     private func displayPicker<Selection: Hashable, Choices: View>(
-        _ title: LocalizedStringKey, selection: Binding<Selection>, @ViewBuilder choices: () -> Choices
+        _ title: LocalizedStringKey, selection: Binding<Selection>, value: Text, @ViewBuilder choices: () -> Choices
     ) -> some View {
         let label = Text(title).font(.body.weight(.medium)).accessibilityHidden(true)
         let picker = Picker(selection: selection, content: choices) { Text(title) }
-            .labelsHidden()
-            .pickerStyle(MenuPickerStyle())
-            .accessibilityLabel(Text(title))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
 
         return Group {
             if sizeCategory.isAccessibilityCategory {
                 VStack(alignment: .leading, spacing: 4) {
                     label
-                    picker
+                    Menu {
+                        picker.labelsHidden().pickerStyle(InlinePickerStyle())
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            value
+                                .lineLimit(nil)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(value)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)
@@ -118,6 +139,11 @@ import UserNotifications
                     label
                     Spacer(minLength: 10)
                     picker
+                        .labelsHidden()
+                        .pickerStyle(MenuPickerStyle())
+                        .accessibilityLabel(Text(title))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
         }

@@ -392,7 +392,6 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                 ['xcrun', 'simctl', 'io', device, 'recordVideo', '--codec=h264', '--force', str(video)],
                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
             )
-            finalized = True
             try:
                 deadline = time.monotonic() + 25
                 while time.monotonic() < deadline and recording.poll() is None:
@@ -424,17 +423,15 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                     except ProcessLookupError:
                         pass
                     try:
-                        recording.wait(timeout=20)
+                        recording.wait(timeout=55)
                     except subprocess.TimeoutExpired:
                         recording.kill()
                         recording.wait(timeout=5)
-                        finalized = False
+                        print('The video encoder command stalled after stopping. Checking the recorded MP4.')
                 log.seek(0)
                 output = log.read()[-2500:].strip()
                 if output:
                     print(output)
-        if not finalized:
-            raise RuntimeError('Simulator did not finalize the video before the recording deadline')
         duration = validate_simulator_video(video)
         video.replace(screenshots / 'iPhone-delete-effect.mp4')
         print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
