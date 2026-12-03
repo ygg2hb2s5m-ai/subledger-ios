@@ -1,59 +1,55 @@
-# 订阅账本 · SubLedger
+<div align="center">
+  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="88" height="88" alt="SubLedger app icon">
+  <h1>SubLedger</h1>
+  <p><strong>An offline subscription tracker for iPhone, iPad, and Mac.</strong></p>
+  <p>See when subscriptions renew, record what you paid, and plan for upcoming charges.</p>
+  <p><a href="#run-from-source">Run from source</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
+</div>
 
-订阅账本面向 iPhone、iPad 和 Mac，可离线管理 App Store、网站和其他渠道的订阅。首页按原币种查看实际支出、预计扣费和月均成本。
+## What you can do
 
-- 在「订阅卡片」添加和搜索订阅，可选择紧凑、标准或舒展的堆叠密度。点开卡片查看详情、费用分析、支付历史与生命周期，关闭时返回原来的浏览位置。卡片主题独立于订阅分类。
-- 在新增、编辑或卡片的更多菜单打开「卡片外观」，从内置图库或本机图片选择背景。先预览，再保存裁剪、色彩和文字对比。确认删除且账本成功保存后，卡片在暗色背景上缩小，随后从左往右化成保留原卡面颜色的细尘。尘粒散去后，卡片列表重新显现。短暂的撤销和「最近删除」均可恢复卡片。归档使用独立动效。
-- 在自定义排序下拖动卡片可预览排列，放下后保存顺序。也可在卡片菜单或使用辅助操作上移、下移。归档后的预算、日历和提醒仍按订阅本身计算。单独暂停追踪可停发提醒，保留扣费预测和历史。
-- 展开卡片可分别查看订阅阶段、续费方式、账单状态、服务权益、时间预警及账本追踪。权益可以由用户确认，也可以按已填日期推算，界面会标示确认程度。记录关闭自动续费后，已知权益期限和已记录的付款仍保留。
-- 按预计扣费日期核对单笔账单，例如记录扣款失败、重试日期、跳过或作废。只有手动录入的付款和退款会进入实际支出。生命周期记录保留相关状态和资料的变更。
-- 在「日历」选择日期并记录付款或退款。可在当天记录或完整历史中查看和更正金额、日期及原币种。删除订阅后，已记录的付款和退款仍保留。
-- 可记录套餐名称、支付方式名称和订阅开始日期，并按实际情况设置续费方式。预计支出按订阅日期、周期、续费方式及已核对的账单计算。
-- 从常用服务模板开始，或直接录入名称、价格、货币、扣费周期、试用日期、备注和管理链接。支持每两周和每半年扣费，支持复制已有记录，同名同币种的订阅会在保存前提示。
-- 在续费日历跳到指定月份，或查看整月日程。按币种筛选预计扣费、试用到期或实际付款和退款，点选预计事件打开对应订阅。
-- 在总览查看月均与年均支出、未来 7／14／30／90 天的预计扣费、本月分类支出、预算剩余，以及未来 30 天结束的试用。不同货币分别统计。
-- 「设置」可跟随系统语言或手动选择简体中文、繁体中文、英语、西班牙语、法语、德语、巴西葡萄牙语、日语、韩语、阿拉伯语、印地语、印度尼西亚语和俄语。阿拉伯语使用从右向左的界面，语言包随应用安装。
-- 在「设置」的显示区域可选择浅色、深色或跟随系统。界面外观按设备保存，卡片背景可以另外设置。
-- 启动页面可选总览、订阅卡片或日历，方便直接查看即将扣费的日期。
-- 按币种、试用或仅一次扣费筛选订阅，并按续费日期、名称或同币种金额排序。搜索也会匹配备注、分类、周期、状态、币种和服务商链接。
-- 可在扣费当天或提前 1 至 30 天发送本地通知，并可隐藏通知详情。
-- 在系统订阅页管理 App Store 订阅，或前往相应服务商管理其他渠道的订阅。
-- 在设置导出未来 90 天的预计扣费和试用到期，可选 iCalendar 或 CSV。日历文件是导出当时的快照，账本变更后可重新导出。
-- 通过 JSON 备份及恢复订阅。导入前可比较两份账本的记录数量，并查看备份的状态和币种分布。导入后可在账本再次修改前撤销。文件无法读取时，可以先保存原始文件以便排查。
-- 在「数据与备份」查看本机完整性、手动快照和每日首次打开时生成的快照。可保留最近 7、15、30 或 90 个版本。外部备份可使用独立密码加密。删除的订阅卡片可在 30 天内恢复。
-- 在「续费日历」打开「预计账单」查看历史和未来账单。概览中的「待办中心」汇总试用结束、支付异常、待核对、预算及备份问题，可稍后处理、忽略或调整生成规则。
+- **Organize subscriptions.** Stack, search, reorder, and archive cards for subscriptions from the App Store, websites, and other providers. Give each card its own artwork and open it to see payment history, renewal details, and service access.
+- **Plan renewals and track payments.** Browse upcoming charges and trial expirations in the calendar. Pick a date to record a payment or refund, then reconcile it with an expected bill. Payment history stays available after you delete a subscription.
+- **Understand your spending.** Compare recorded spending, projected charges, and recurring costs in each original currency. Set per-currency budgets and get local notifications before renewals and trial expirations.
+- **Keep your ledger on your device.** Back up to JSON or a password-protected file and restore from local snapshots. Export payment history as CSV and upcoming events as CSV or iCalendar.
+- **Set up each device your way.** Choose light or dark mode, adjust card density, and switch among 13 languages, including right-to-left Arabic. The native Mac app uses a sidebar and a detail inspector in wider windows.
 
-订阅记录由用户录入或通过账本备份导入。实际扣款、变更及取消由 Apple 或相应服务商处理。Apple 的交易接口以调用方应用的内购为范围。 [Apple 订阅管理](https://support.apple.com/zh-cn/118428) · [StoreKit 交易接口](https://developer.apple.com/documentation/storekit/transaction)
+You enter subscriptions manually or import them from a ledger backup. Apple and each service provider handle billing, plan changes, and cancellations. SubLedger links to their management pages. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
 
-## 在 Xcode 中运行
+<p align="center">
+  <img src="Docs/images/calendar-payment.jpg" width="250" alt="The SubLedger payment form on iPhone, opened from the calendar with a transaction date already selected">
+</p>
 
-在 Mac 上用 Xcode 打开 `SubLedger.xcodeproj`，选择设备对应的 scheme，按 `⌘R` 运行。
+## Run from source
 
-| 设备 | 最低部署版本 | Scheme | 运行目标 |
+Open `SubLedger.xcodeproj` in Xcode, select a scheme and destination, then press **⌘R**.
+
+| Device | Configured minimum OS | Xcode scheme | Run destination |
 | --- | --- | --- | --- |
-| iPhone、iPad | iOS / iPadOS 14.0 | `SubLedger` | 模拟器或已连接的真机 |
-| Mac | macOS 13.0 | `SubLedgerMac` | `My Mac` |
+| iPhone | iOS 14.0 | `SubLedger` | iPhone Simulator |
+| iPad | iPadOS 14.0 | `SubLedger` | iPad Simulator |
+| Mac | macOS 13.0 | `SubLedgerMac` | My Mac (Apple silicon or Intel) |
 
-在 iPhone 或 iPad 真机运行前，在 `Signing & Capabilities` 中选择有权限的开发团队，使用该团队注册的 Bundle ID。可用 Xcode 15.4 验证 iOS / iPadOS 14 真机。发行工具链、签名和旧系统兼容性验证见 [App Store 上架资料](Docs/AppStore.md)。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+These versions are the deployment targets configured in the project. See the release guide for the supported Xcode toolchains and older-device validation. [Release handoff](Docs/AppStore.md)
 
-原生 Mac 版支持 Apple 芯片和 Intel 机型。宽窗口可同时打开侧边栏、卡片区和详情检查器。使用 `⌘1` 至 `⌘5` 切换页面，使用 `⇧⌘N` 新增订阅。
+## Builds and checks
 
-## 迁移旧账本
+- **iOS and iPadOS.** GitHub Actions builds the simulator app, runs launch checks on both device types, and publishes the unsigned `SubLedger-unsigned-archive` artifact for release handoff. The release team handles signing and distribution. [iOS and iPadOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml)
+- **macOS.** GitHub Actions builds the native app for Apple silicon and Intel, checks its deployment target, and runs a launch check. [macOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
 
-可读取 v1–v5 账本，保存与导出使用 v5。备份包含主题、本地卡面图片、排序、支付历史、账单核对、生命周期、最近删除和待办规则。全局显示、语言及动效偏好按设备保存。
-
-已有 Windows 1.10.6 版账本可在旧版中导出 JSON，再在 iPhone、iPad 或 Mac 的「设置 → 数据与备份」选择「从文件导入备份」。
-
-## 验证构建
+Run the core ledger tests locally with Swift.
 
 ```sh
-swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
+  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```
 
-GitHub Actions 运行核心逻辑测试，构建 iPhone 和 iPad 模拟器应用与未签名的 iOS / iPadOS 归档，并核对归档的最低系统版本和设备类型。Mac 工作流验证原生应用的架构、最低版本和启动。发行时通过 Xcode 生成签名归档，再在 App Store Connect 管理 TestFlight 和 App Store 构建。 [iOS / iPadOS 构建](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) · [macOS 构建](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
+## Move an existing ledger
 
-[隐私政策](Docs/privacy.html) · [使用帮助](Docs/support.html)
+SubLedger imports ledger formats v1 through v5 and exports v5. To move an existing Windows 1.10.6 ledger, export its JSON backup and open **Settings → Data and backups → Import backup from file** on your iPhone, iPad, or Mac.
 
-后续阶段见 [开发路线图](Docs/Roadmap.md)。
+## Project resources
+
+[User guide](Docs/support.html) · [Privacy policy](Docs/privacy.html) · [Roadmap](Docs/Roadmap.md) · [Release handoff](Docs/AppStore.md)

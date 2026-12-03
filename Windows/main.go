@@ -53,8 +53,8 @@ type options struct {
 
 func main() {
 	var opts options
-	flag.BoolVar(&opts.headless, "headless", false, "启动服务并在终端打印访问地址")
-	flag.StringVar(&opts.dataDir, "data-dir", "", "使用指定的数据目录")
+	flag.BoolVar(&opts.headless, "headless", false, "start the local server and print its URL")
+	flag.StringVar(&opts.dataDir, "data-dir", "", "use the specified data directory")
 	flag.Parse()
 	if err := run(opts); err != nil {
 		if opts.headless {

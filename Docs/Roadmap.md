@@ -1,26 +1,26 @@
-# 订阅账本开发路线
+# SubLedger roadmap
 
-后续开发、验证和发布覆盖 iPhone、iPad 和原生 Mac 版。
+Development, testing, and releases focus on iPhone, iPad, and native Mac.
 
-## 第一阶段 · 核心体验
+## Core experience
 
-iPhone、iPad 和 Mac 版提供财务首页、订阅卡片、续费日历、提醒和 JSON 备份。可在日历按日期记录付款和退款。卡片支持三种堆叠密度、独立主题和拖拽预览。宽屏窗口可在卡片旁查看详情。支付历史独立保存，删除订阅卡片后仍可查看。
+SubLedger includes a spending overview, subscription cards, a renewal calendar, reminders, and JSON backups. Record payments and refunds by date in the calendar. Choose from three card stack densities, apply themes to individual cards, and preview the order while dragging. On wider windows, view details beside the cards. Payment history remains available after you delete a subscription card.
 
-本阶段独立管理订阅阶段、续费方式、逐笔账单核对、服务权益、时间预警和账本追踪。生命周期事件保留状态与资料的变更。财务首页按原币种展示手动记录的实际支出、预计扣费和月均订阅成本。1.9.0 支持 v1–v5 账本，使用 v5 保存导入卡面、待办、规则和最近删除记录。
+The ledger tracks the subscription stage, renewal method, individual bills, service access, upcoming milestones, and tracking settings. The lifecycle history records changes to the service and the ledger. The overview shows recorded spending, projected charges, and the average monthly subscription cost in the original currencies. Version 1.9.0 introduced v5 backups for imported card images, to-do items, rules, and recently deleted records, with support for importing v1 through v5 ledgers.
 
-1.8.0 增加本机完整性检查、每日和手动快照、密码加密备份、预计账单回补与本地待办。此阶段后续重点是建立可新增、编辑、停用和关联订阅的支付账户，完善按账户筛选和回溯历史，并继续优化 iPhone 紧凑布局、iPad 分屏、Mac 宽窗口、卡片密度和辅助操作。
+Version 1.8.0 added local integrity checks, daily and manual snapshots, password-protected backups, historical billing review, and local to-do entries. Next, add payment accounts that users can create, edit, deactivate, and link to subscriptions. Add account filters and make historical records easier to find. Continue improving compact iPhone layouts, iPad Split View, wide Mac windows, card density, and accessible interactions.
 
-## 第二阶段 · 正式发布前完善
+## Release preparation
 
-- 建立独立的订阅周期、优惠价格阶段和未来套餐变更规则，支持生效日、恢复原价、自定义计费周期及重新订阅的分段预测。扩展价格和套餐历史、实际支出趋势、分类预算及各支付账户的预计扣费。
-- 支持自定义分类、标签和多账本。加入可选汇率来源与折算日期，账单仍保留原币种。
-- 完善离线文件迁移、加密凭证、备份恢复和系统设备认证。
-- 扩展原生 macOS 应用、多窗口与键盘操作。完善排序、筛选、展示方式和近期续费时间轴。
+- Model separate subscription periods, promotional pricing, and scheduled plan changes. Forecast distinct periods using effective dates, returns to regular pricing, custom billing cycles, and resumed subscriptions. Extend price and plan history, spending trends, category budgets, and expected charges by payment account.
+- Add custom categories, tags, and multiple ledgers. Provide optional exchange rate sources and conversion dates while retaining the original currency on each bill.
+- Improve offline migration, encrypted credentials, backup recovery, and device authentication.
+- Expand native Mac support for multiple windows and keyboard controls. Improve sorting, filtering, display options, and the upcoming renewal timeline.
 
-## 第三阶段 · 平台整合与分析工具
+## Platform integration and analysis
 
-- 增加系统小组件、Siri 和快捷指令，以及 macOS 菜单栏入口。
-- 扩展生命周期时间轴，涵盖独立订阅周期、优惠阶段和计划中的变更。
-- 加入续费雷达、成本模拟、订阅健康分析和支付账户资金预测。
+- Add widgets, Siri and Shortcuts support, and a macOS menu bar entry.
+- Extend the lifecycle timeline to cover separate subscription periods, promotional pricing, and planned changes.
+- Help users spot upcoming renewals, model costs, review the subscriptions they keep, and forecast available funds across payment accounts.
 
-每个阶段都验证旧账本迁移、金额和币种口径、离线保存、备份恢复，以及所支持设备的布局和辅助操作。
+At each stage, test older ledger imports, amount and currency calculations, offline saving, backup recovery, and layouts and accessibility across the supported devices.

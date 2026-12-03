@@ -1,50 +1,72 @@
-# 订阅账本 App Store 上架资料
+# SubLedger App Store handoff
 
-## 商店文案（简体中文）
+The repository provides source, build validation, and an unsigned iOS and iPadOS archive. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
-| 字段 | 内容 |
+## English store listing
+
+| Field | Copy |
 | --- | --- |
-| 名称 | 订阅账本 |
-| 平台 | iPhone、iPad、Mac |
-| 副标题 | 续费提醒与订阅支出管理 |
-| 类别 | 财务 |
-| 关键词 | 续费提醒,账单管理,试用到期,扣费周期,每月预算,会员管理,支出统计 |
-| 版本 | 1.10.6 |
+| Name | SubLedger |
+| Platforms | iPhone, iPad, and Mac |
+| Subtitle | Renewals, budgets & reminders |
+| Category | Finance |
+| Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
+| Version | 1.10.6 |
 
-把 App Store、网站和其他渠道的订阅放进一本账。首页按币种展示已记录的实际支出与预计扣费。打开订阅卡片可查看价格、套餐和续费日期。
+Keep App Store, website, and other subscriptions in one ledger. See recorded spending and expected charges by currency. Open a subscription card to check its price, plan, and renewal date.
 
-- 在日历按实际发生日期记录付款和退款，并查看按原币种保存的历史。删除一张订阅卡片后，该订阅的付款和退款记录仍保留。
-- 添加、搜索和编辑卡片，拖动调整顺序，或把卡片移到归档。归档后的订阅仍按自身状态参与预算、日历和提醒。
-- 分开管理订阅阶段、续费方式、账单状态和服务权益。区分用户确认的权益与日期推算，单独暂停追踪时可停发相关提醒。
-- 按预计扣费日期核对单笔账单，记录扣款失败、重试、跳过或作废。可查看生命周期历史中的状态、价格和套餐变更。
-- 从常用服务模板或已有记录开始录入。可填写套餐、支付方式名称、开始日期、原始币种并设置自动续费，按分类和状态查找。
-- 在续费日历按币种、预计扣费或试用到期筛选。可跳到指定月份并查看整月日程。
-- 提前收到续费和试用到期提醒，按计划处理订阅。
-- 按货币查看本月分类支出、预算余额，以及未来 7、14、30 或 90 天的预计扣费。
-- 可由账本跳转到 Apple 或服务商的订阅管理页面办理变更。
-- 把未来 90 天的预计扣费和试用到期导出到日历或表格。恢复 JSON 备份前可核对记录摘要，并在修改账本前撤销最近一次导入。
+- Record payments and refunds on the date they happened. View the history in its original currencies, even after deleting a subscription card.
+- Add, search, edit, reorder, and archive cards. Archived subscriptions continue to appear in budgets, calendars, and reminders according to their status.
+- Track the subscription stage, renewal method, bill status, and service access. The app labels estimates separately from confirmed dates. Pause tracking to stop reminders for an individual subscription.
+- Check a bill by its expected charge date. Record failures, retries, skipped charges, or voided bills. Review changes to status, price, and plan in the lifecycle history.
+- Start from a service template or an existing record. Set the plan, payment method label, start date, currency, and renewal preferences. Find subscriptions by category or status.
+- Browse the renewal calendar by month and filter by currency, expected charges, or trial expirations.
+- Set reminders for upcoming renewals and expiring trials.
+- Review this month's category spending and remaining budgets by currency. See expected charges over the next 7, 14, 30, or 90 days.
+- Open Apple or the provider's subscription settings to make changes to your subscription.
+- Export the next 90 days of expected charges and trial expirations to a calendar file or spreadsheet. Review a JSON backup before restoring it. You can undo the restore until you make another ledger change.
 
-账本资料保存在设备上，打开即可使用。
+SubLedger stores your ledger on your device and works offline.
 
-## App Review 备注
+## App Review notes
 
-> SubLedger is an offline ledger for user-entered subscriptions. The home screen shows recorded spending and estimated charges by currency. Open the cards screen (订阅卡片), choose Add Subscription (添加订阅), enter a name and price, and select a billing date. Open Calendar (日历) and choose a date to record a payment or refund. To review the service stage, renewal mode, access and billing status, open a card and choose View and Manage (查看与管理) under Lifecycle History (生命周期记录). Payment totals are based on transactions entered by the user. Status and access estimates come from ledger dates and user entries. Purchases and cancellations are handled by the provider. The archive (归档) lets you restore archived cards. Settings (设置) provides device-only notifications, per-currency budgets, JSON backup and restore, and a link to Apple's subscription management interface. The native Mac app provides the same workflows in a layout designed for desktop windows.
+> SubLedger is an offline ledger for user-entered subscriptions. The overview shows recorded spending and estimated charges by currency. Open Subscription cards, choose Add subscription, enter a name and price, and select a billing date. From Calendar, choose a date to record a payment or refund. To review the subscription stage, renewal method, access, and bills, open a card and choose View and manage in its lifecycle section. Payment totals come from user-entered transactions. Status and access estimates rely on ledger dates and user entries. Apple or the service provider handles purchases and cancellations. Archive lets you restore archived cards. Settings includes local notification controls, budgets by currency, JSON backup and restore, and a link to Apple subscription management. The native Mac app provides these workflows in an interface designed for desktop windows.
 
-## 部署目标与上架要求
+## Build targets and compatibility
 
-`SubLedger` 面向 iPhone 和 iPad，源码部署目标为 iOS / iPadOS 14.0。`SubLedgerMac` 是原生 Mac 目标，部署目标为 macOS 13.0，支持 Apple 芯片和 Intel 机型。
+| Target | Project deployment target | Devices |
+| --- | --- | --- |
+| `SubLedger` | iOS and iPadOS 14.0 | iPhone and iPad |
+| `SubLedgerMac` | macOS 13.0 | Apple silicon and Intel Macs |
 
-App Store Connect 对新上传的 iOS / iPadOS 构建要求使用 Xcode 26 或更新的版本和 iOS / iPadOS 26 或更新的 SDK，服务端最低部署版本为 iOS 13。Apple 公布的 Xcode 26 和 27 的正式支持范围从 iOS / iPadOS 15 开始。以 Apple 签名构建验证和 14.0 真机安装结果确认该版本的实际覆盖范围。 [SDK 要求](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [部署目标要求](https://developer.apple.com/news/upcoming-requirements/?id=0992026a) · [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
+The project deployment target is a build setting. Confirm support on actual iOS and iPadOS 14.0 hardware with the build intended for distribution.
 
-Apple 已公布 2027 年 4 月起的新要求。届时上传的新构建须使用 iOS / iPadOS 27 或更新的 SDK，并以 iOS 15 或更新版本为最低部署目标。 [Apple 提交指南](https://developer.apple.com/app-store/submitting/)
+App Store Connect currently requires Xcode 26 or later and the iOS and iPadOS 26 SDK or later for new iOS and iPadOS uploads. Apple's current upload floor is iOS 13. The published deployment support range for Xcode 26 and 27 starts at iOS and iPadOS 15. Apple has announced an iOS and iPadOS 27 SDK minimum and an iOS and iPadOS 15 deployment minimum for new uploads starting in April 2027. [SDK requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [Deployment requirements](https://developer.apple.com/news/upcoming-requirements/?id=0992026a) · [Xcode support](https://developer.apple.com/xcode/system-requirements/) · [App Store submission](https://developer.apple.com/app-store/submitting/)
 
-## 签名、验证与提审
+## Repository deliverables
 
-1. 使用加入 Apple Developer Program 的团队，在 Apple 开发者后台注册唯一 Bundle ID。在 Xcode 的 `Signing & Capabilities` 为两个目标选择同一 Team 和 Bundle ID，开启自动签名。在 App Store Connect 创建 iOS 应用记录，然后在该记录中添加 macOS 平台。 [添加新 App](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app) · [添加平台](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/)
-2. 用 Xcode 15.4 在 iOS / iPadOS 14 真机验证源码目标的基本流程。若需要在模拟器中检查精确的 14.0 运行时，可使用配有相应运行时的 macOS Ventura 与 Xcode 14.3.1。分别检查 iPhone 和 iPad，覆盖首次启动、添加和编辑、排序、归档或暂停追踪、关闭自动续费后的权益显示、按日期复核单笔账单、记录付款和退款、预算及 v1 / v2 / v3 备份恢复。确认删除订阅后仍可查看支付历史。iPad 还应验证横竖屏和分屏。 [Xcode 支持范围](https://developer.apple.com/xcode/system-requirements/)
-3. 在 macOS 13 和较新系统上验证 Mac 版。检查窄窗口和宽窗口布局、键盘操作、通知权限、日历记账和 JSON 导入导出。有条件时分别在 Apple 芯片和 Intel 机型上运行签名构建。
-4. 在符合提交要求的 Xcode 中用 `Product → Archive` 分别归档 `SubLedger` 的通用 iOS 真机构建和 `SubLedgerMac` 的 macOS 构建。在 Organizer 校验两个签名归档，再分发至 App Store Connect。构建处理后按平台核对最低系统版本与设备范围，再向内部测试员发放 TestFlight 版本。 [上传构建](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [查看构建元数据](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
-5. 在隐私标签中确认最终构建的实际数据行为。账本只在设备上处理订阅数据并且没有遥测，按照 Apple 的定义，这对应「未收集数据」。填写年龄分级、出口合规与审核联系人。 [App 隐私详情](https://developer.apple.com/app-store/app-privacy-details/)
-6. 将 `privacy.html`、`support.html` 和 `support.css` 发布到免登录的公开 HTTPS 站点。为支持页添加发行方真实客服邮箱或联系表单，再将正式隐私政策和支持 URL 填入 App Store Connect。 [App Review 指南](https://developer.apple.com/app-store/review/guidelines/) · [App Store 页面字段](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
-7. 分别添加从真实应用界面截取的 iPhone、iPad 和 Mac 截图。Apple 当前要求至少一张中等尺寸灵动岛 iPhone 截图（如 iPhone 17 Pro，竖屏 1206 × 2622）以及一张 13 英寸 iPad 截图。Mac 截图使用 16:10 比例，例如 2560 × 1600。使用示例记录展示财务首页、订阅卡片、生命周期详情和续费日历。 [截图规格](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-8. 按平台选择通过测试的构建并提交审核，通过审核后按 App Store Connect 中设定的发布方式发布。 [提交审核](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)
+- The iOS and iPadOS workflow builds and uploads the unsigned archive under `SubLedger-unsigned-archive`. It checks the minimum OS and iPhone and iPad device families and runs simulator checks. The archive is for verification and publisher handoff. [iOS and iPadOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml)
+- The Mac workflow checks native builds, architectures, deployment metadata, and launch. It applies a temporary ad hoc signature for the launch test. [Native macOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
+
+To create an unsigned Mac archive for handoff, run this from the repository root on a Mac with Xcode installed.
+
+```sh
+xcodebuild archive \
+  -project SubLedger.xcodeproj \
+  -scheme SubLedgerMac \
+  -configuration Release \
+  -destination 'generic/platform=macOS' \
+  -archivePath "$PWD/build/SubLedgerMac.xcarchive" \
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64'
+```
+
+## Publisher release checklist
+
+1. Use the publishing team's Apple Developer account and registered bundle identifier for both targets. Create the iOS app record in App Store Connect and add the macOS platform to the same record. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app) · [Add a platform](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/)
+2. Validate first launch, card creation and editing, reordering, archiving, pausing tracking, access after turning off renewal, bill review, calendar payments and refunds, budgets, and older backup imports on iPhone and iPad. Check that payment history survives card deletion and that iPad layouts work in both orientations and Split View. Xcode 15.4 can be used for development verification on iOS and iPadOS 14 devices. To test the exact 14.0 simulator runtime, use Xcode 14.3.1 on macOS Ventura with the matching runtime installed. [Xcode support](https://developer.apple.com/xcode/system-requirements/)
+3. Validate the Mac app on macOS 13 and newer versions, ideally on both Apple silicon and Intel. Check narrow and wide windows, keyboard navigation, notification permissions, calendar entries, and JSON import and export.
+4. Build and sign the iOS and macOS release archives using Xcode and the SDKs required for submission. Upload the resulting builds in Organizer, verify minimum OS versions and supported devices after processing, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [View build metadata](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
+5. Complete the App Privacy details, age rating, export compliance, and review contact information. SubLedger processes ledger data on the device without telemetry. Verify the behavior of the final build before selecting the Data Not Collected privacy label. [App Privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+6. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's real support email or contact form to the support page. Enter the public Privacy Policy URL and Support URL in App Store Connect. [Review guidelines](https://developer.apple.com/app-store/review/guidelines/) · [App Store platform fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
+7. Capture real app screenshots on iPhone, iPad, and Mac with sample subscriptions. Show the spending overview, subscription cards, lifecycle details, and renewal calendar. Use the required iPhone and 13-inch iPad sizes listed by Apple. Mac screenshots use a 16:10 aspect ratio, such as 2560 × 1600 pixels. [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+8. Select the verified build for each platform and submit it for App Review. Use the release option chosen for that version once review is complete. [Submit for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)
