@@ -188,6 +188,47 @@ def localized_expectations(route, language, pid=None):
     return expected
 
 
+def launch_simulator_route(device, bundle_id, arguments, expected, language, marker):
+    budget = 300 if expected['route'] == 'finance' else 120
+    for attempt in range(2):
+        marker.unlink(missing_ok=True)
+        launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
+                              *arguments, *localization_launch_arguments(language),
+                              budget=budget, attempt_timeout=120).strip()
+        print(launch)
+        pid = launch.rsplit(': ', 1)[-1]
+        if not pid.isdecimal():
+            raise RuntimeError(f'Could not read the launched app PID: {launch}')
+        localized = localized_expectations(expected, language, pid)
+        try:
+            wait_for_route(marker, localized)
+        except RuntimeError as error:
+            if attempt:
+                raise
+            print(f'Relaunching {expected["route"]} after the first process did not present it: {error}')
+        else:
+            return localized
+
+
+def simulator_process_running(device, app, pid):
+    # CoreSimulator launches real host processes. Check the app's PID and installed path
+    # before starting a second process on a potentially busy simulator.
+    try:
+        status = subprocess.run(['/bin/ps', '-ww', '-p', pid, '-o', 'command='],
+                                capture_output=True, text=True, timeout=8)
+        executable = f'/{app.name}/{app.stem}'
+        prefix, match, arguments = status.stdout.strip().partition(executable)
+        installed_apps = f'/Devices/{device}/data/Containers/Bundle/Application/'
+        if (status.returncode == 0 and match and prefix.startswith('/') and installed_apps in prefix
+                and (not arguments or arguments[0].isspace())):
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    processes = retry_simctl('spawn', device, 'launchctl', 'list', budget=75, attempt_timeout=45)
+    return any(parts and parts[0] == pid for parts in (line.split() for line in processes.splitlines()))
+
+
 def validate_png(screenshot):
     with screenshot.open('rb') as image:
         header = image.read(24)
@@ -427,9 +468,12 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     routes = smoke_routes(subscription_id, presentation)
     dark_routes = {'detail', 'appearance'}
     if family == 'iPhone':
-        routes.append(('-settings', ['--settings-smoke'], {'route': 'settings'}))
+        routes.insert(-1, ('-settings', ['--settings-smoke'], {'route': 'settings'}))
     else:
-        routes.sort(key=lambda route: route[2]['route'] in dark_routes)
+        first_routes = {'finance', 'deck'}
+        routes = ([route for route in routes if route[2]['route'] in first_routes]
+                  + [route for route in routes if route[2]['route'] in dark_routes]
+                  + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
     current_appearance = None
     for suffix, arguments, expected in routes:
         if family == 'iPad':
@@ -437,21 +481,11 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             if appearance != current_appearance:
                 retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
                 current_appearance = appearance
-        marker.unlink(missing_ok=True)
         print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
               + (f' in {current_appearance} appearance' if current_appearance else ''))
-        launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
-                              *arguments, *localization_launch_arguments(language),
-                              budget=120 if suffix else 300, attempt_timeout=120).strip()
-        print(launch)
-        pid = launch.rsplit(': ', 1)[-1]
-        if not pid.isdecimal():
-            raise RuntimeError(f'Could not read the launched app PID: {launch}')
-        expected = localized_expectations(expected, language, pid)
-
         screenshot = screenshots / f'{family}{suffix}.png'
         try:
-            wait_for_route(marker, expected)
+            expected = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
         except RuntimeError:
             # Preserve the wrong screen for diagnosis without concealing the failed route check.
             try:
@@ -463,16 +497,13 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         # Let the native presentation animation finish after the destination appeared.
         time.sleep(1)
         capture_simulator_screenshot(device, screenshot, current_appearance)
-        processes = retry_simctl('spawn', device, 'launchctl', 'list', budget=75, attempt_timeout=45)
-        if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
+        if not simulator_process_running(device, app, expected['pid']):
             raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
         if not route_matches(read_marker(marker), expected):
             raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
         print(f'Captured {screenshot.name} on {selected["name"]}')
     if family == 'iPhone':
         record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
-    elif current_appearance == 'dark':
-        retry_simctl('ui', device, 'appearance', 'light', budget=50, attempt_timeout=20)
 
 
 def find_macos_smoke_process(executable, session_argument):
