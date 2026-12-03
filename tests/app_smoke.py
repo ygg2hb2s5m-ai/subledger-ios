@@ -266,7 +266,7 @@ def screenshot_luminance(screenshot, sample):
     return rows
 
 
-def verify_screenshot_content(screenshot, sample, appearance):
+def verify_screenshot_content(screenshot, sample, appearance, *, sample_deck_gutters=False):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
     rows = screenshot_luminance(screenshot, sample)
     shades = [shade for row in rows[7:41] for shade in row[3:45]]
@@ -274,6 +274,10 @@ def verify_screenshot_content(screenshot, sample, appearance):
     variation = sum(abs(value - median) >= 12 for value in shades) / len(shades)
     if variation < 0.02:
         raise RuntimeError(f'Simulator captured a blank or nearly uniform frame ({variation:.1%} content variation)')
+    if sample_deck_gutters:
+        # An opaque card stack can cover most of the center even in light mode.
+        gutter_shades = sorted(row[column] for row in rows[7:41] for column in (0, 1, 46, 47))
+        median = gutter_shades[len(gutter_shades) // 2]
     if (appearance == 'dark' and median >= 150) or (appearance == 'light' and median < 150):
         raise RuntimeError(f'The rendered frame did not match {appearance} appearance (median luminance {median})')
     return median, variation
@@ -292,7 +296,7 @@ def verify_expanded_search(screenshot, collapsed):
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
-def capture_simulator_screenshot(device, screenshot, appearance=None):
+def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_deck_gutters=False):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -306,7 +310,8 @@ def capture_simulator_screenshot(device, screenshot, appearance=None):
                 command_error = error
             try:
                 validate_png(candidate)
-                median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance)
+                median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance,
+                                                              sample_deck_gutters=sample_deck_gutters)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -508,6 +513,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             current_appearance = appearance
         # A light Simulator proves the Settings capture comes from the app's own dark preference.
         captured_appearance = 'dark' if settings_override else appearance
+        sample_deck_gutters = family == 'iPhone' and expected['route'] == 'deck'
         print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'{family}{suffix}.png'
@@ -516,7 +522,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             try:
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
                 time.sleep(1)
-                capture_simulator_screenshot(device, screenshot, captured_appearance)
+                capture_simulator_screenshot(device, screenshot, captured_appearance,
+                                             sample_deck_gutters=sample_deck_gutters)
                 if expected['route'] == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPad-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
