@@ -1453,7 +1453,8 @@ enum LedgerAnalytics {
                                calendar: Calendar = LedgerCalendar.current) -> SubscriptionLifecycleState {
         let today = calendar.startOfDay(for: date)
         let skipped = excludedReviewIDs(in: snapshot)
-        let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped, calendar: calendar)
+        let settled = settledOccurrenceIDs(in: snapshot, for: [subscription], on: today, calendar: calendar)
+        let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped.union(settled), calendar: calendar)
         let reviewSummaries = snapshot.billingReviews.filter { $0.subscriptionID == subscription.id && !$0.state.blocksProjection }
             .compactMap { review -> LedgerBillingSummary? in
                 guard let due = review.dueDay.date(in: calendar), due <= today else { return nil }
@@ -1478,10 +1479,30 @@ enum LedgerAnalytics {
         Set(snapshot.billingReviews.lazy.filter { $0.state.blocksProjection }.map(\.id))
     }
 
-    private static func nextProjectedRenewal(for subscription: Subscription, on date: Date, excluding skipped: Set<String>,
+    private static func settledOccurrenceIDs(in snapshot: LedgerSnapshot, for subscriptions: [Subscription],
+                                             on today: Date, calendar: Calendar) -> Set<String> {
+        guard !snapshot.payments.isEmpty else { return [] }
+        let byID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var linked: [String: [LedgerPayment]] = [:]
+        for payment in snapshot.payments where byID[payment.subscriptionID] != nil {
+            guard let day = payment.billingDay else { continue }
+            linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
+        }
+        guard !linked.isEmpty else { return [] }
+        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(linked.compactMap { id, payments in
+            guard let payment = payments.first, let subscription = byID[payment.subscriptionID],
+                  let due = payment.billingDay?.date(in: calendar) else { return nil }
+            let summary = summarizeBill(for: subscription, on: due, through: today, review: reviews[id],
+                                        linked: payments, calendar: calendar)
+            return summary.state.settled ? id : nil
+        })
+    }
+
+    private static func nextProjectedRenewal(for subscription: Subscription, on date: Date, excluding excluded: Set<String>,
                                              calendar: Calendar) -> Date? {
         var next = subscription.nextRenewal(on: date, calendar: calendar)
-        while let charge = next, skipped.contains(reviewID(for: subscription, on: charge, calendar: calendar)) {
+        while let charge = next, excluded.contains(reviewID(for: subscription, on: charge, calendar: calendar)) {
             guard let dayAfter = calendar.date(byAdding: .day, value: 1, to: charge),
                   let following = subscription.nextRenewal(on: dayAfter, calendar: calendar), following > charge else { return nil }
             next = following
@@ -1490,12 +1511,16 @@ enum LedgerAnalytics {
     }
 
     static func upcoming(
-        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current,
+        includingSettled: Bool = false
     ) -> [UpcomingRenewal] {
         let today = calendar.startOfDay(for: date)
-        let skipped = excludedReviewIDs(in: snapshot)
+        var excluded = excludedReviewIDs(in: snapshot)
+        if !includingSettled {
+            excluded.formUnion(settledOccurrenceIDs(in: snapshot, for: snapshot.subscriptions, on: today, calendar: calendar))
+        }
         return snapshot.subscriptions.compactMap { subscription in
-            guard let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped, calendar: calendar) else { return nil }
+            guard let next = nextProjectedRenewal(for: subscription, on: today, excluding: excluded, calendar: calendar) else { return nil }
             return UpcomingRenewal(subscription: subscription, date: next, isOverdue: next < today)
         }.sorted(by: sortsBefore)
     }
@@ -1601,10 +1626,14 @@ enum LedgerAnalytics {
         }
         let yearForecast = renewals(snapshot, from: today, through: calendar.startOfDay(for: yearEnd).addingTimeInterval(-1), calendar: calendar)
         let activeCount = snapshot.subscriptions.filter { $0.lifecycleState(on: today, calendar: calendar).isActive }.count
+        let settled = settledOccurrenceIDs(in: snapshot, for: snapshot.subscriptions, on: today, calendar: calendar)
+        let upcoming = scheduledEvents(snapshot, from: today, through: weekEnd, calendar: calendar).filter {
+            $0.kind == .trialEnd || !settled.contains(reviewID(for: $0.subscription, on: $0.date, calendar: calendar))
+        }
         return LedgerFinanceOverview(
             currentMonth: current, previousMonth: previous, currentMonthActual: trend.last?.amounts ?? [:],
             nextTwelveMonths: expenses(for: yearForecast), recentMonthlyTrend: trend, activeCount: activeCount,
-            upcomingWeek: scheduledEvents(snapshot, from: today, through: weekEnd, calendar: calendar)
+            upcomingWeek: upcoming
         )
     }
 

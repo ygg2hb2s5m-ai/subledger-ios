@@ -28,9 +28,9 @@
 "%lld 月" = "Mois %lld";
 "%lld 月 %lld 日" = "%lld mois %lld jour";
 "%lld 条账单状态 · %lld 条生命周期记录" = "Statut de la facture %lld · Enregistrements du cycle de vie %lld";
-"%lld 笔支付记录" = "Enregistrements de paiement %lld";
-"%lld 笔计划扣费" = "Déductions du régime %lld";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Prélèvements prévus : %lld · Fins d’essai : %lld";
+"%lld 笔支付记录" = "Paiements et remboursements · %lld";
+"%lld 笔计划扣费" = "Prélèvements prévus · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Prélèvements prévus: %lld · Fins d’essai: %lld";
 "%lld 项" = "Articles %lld";
 "%lld 项订阅 · %lld 项预算" = "Abonnements %lld · Budgets %lld";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "Abonnements %lld, paiements %lld, statuts de facturation %lld, enregistrements de cycle de vie %lld et budgets %lld";
@@ -105,7 +105,7 @@
 "六" = "six";
 "共 %lld 项订阅" = "Total des abonnements %lld";
 "关于" = "À propos";
-"关联订阅" = "Abonnements associés";
+"关联订阅" = "Abonnement associé";
 "关联记录和历史备份检查通过。" = "Les enregistrements associés et les vérifications de sauvegarde historique ont réussi.";
 "关联账单" = "Facture liée";
 "关联预计账单" = "Facture estimée associée";
@@ -681,7 +681,7 @@
 "简洁淡出" = "fondu concis";
 "管理网址" = "Gérer l'URL";
 "管理订阅" = "Gérer les abonnements";
-"类型" = "Tapez";
+"类型" = "Type";
 "粉尘消散" = "Dissolution en poussière";
 "系统" = "Système";
 "系统通知" = "Notification système";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Sélectionnez la carte pour afficher les détails";
 "选择日期并打开所在月份" = "Sélectionnez une date et ouvrez le mois";
 "选择有安排的日期" = "Sélectionnez une date programmée";
-"选择订阅" = "Choisissez de vous abonner";
+"选择订阅" = "Sélectionner un abonnement";
 "选择货币" = "Sélectionnez la devise";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "Les notifications sont programmées par l'appareil. Vous pouvez contrôler les notifications dans les paramètres système ; les fichiers exportés sont enregistrés à l'emplacement de votre choix. Lorsque vous ouvrez un lien Apple ou marchand, la politique de confidentialité de l'autre partie s'applique.";
 "逾期 %lld 天" = "Jours de retard %lld";
@@ -920,7 +920,7 @@
 "预计已到期" = "devrait expirer";
 "预计恢复" = "on s'attend à ce qu'il se rétablisse";
 "预计扣费" = "Déductions estimées";
-"预计扣费 %lld 笔" = "Déduction estimée Stylo %lld";
+"预计扣费 %lld 笔" = "Prélèvements prévus · %lld";
 "预计扣费合计（%@）" = "Déductions totales estimées (%@)";
 "预计扣费日" = "Date de déduction estimée";
 "预计生效" = "Devrait entrer en vigueur";

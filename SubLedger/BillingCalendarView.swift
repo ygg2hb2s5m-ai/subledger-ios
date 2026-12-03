@@ -575,7 +575,7 @@ struct BillingCalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityHint(Text("打开订阅详情"))
+        .accessibilityHint(Text("编辑订阅"))
     }
 
     private func eventTitle(_ kind: LedgerCalendarEvent.Kind) -> String {

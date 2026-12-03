@@ -104,16 +104,23 @@ private struct LedgerRootView: View {
     @State private var showingBackup = false
     @State private var actionError: LedgerActionError?
     #if DEBUG
+    @Environment(\.sizeCategory) private var sizeCategory
     @State private var launchedSheetSmoke = false
+
+    private var verifiesSettings: Bool {
+        let arguments = LedgerSimulatorSmoke.arguments
+        return arguments.contains("--verify-smoke") && arguments.contains("--settings-smoke")
+    }
     #endif
 
     var body: some View {
         VStack(spacing: 0) {
             if store.loadError != nil {
                 Button {
+                    showingBackup = true
                     selectedTab = .settings
                 } label: {
-                    Label("账本暂时无法读取 · 前往设置", systemImage: "exclamationmark.circle")
+                    Label("账本无法读取，可查看恢复选项", systemImage: "exclamationmark.circle")
                         .font(.footnote.weight(.semibold))
                         .padding(12)
                         .frame(maxWidth: .infinity)
@@ -398,16 +405,7 @@ private struct LedgerRootView: View {
         case .subscriptions:
             if showingFilters {
                 VStack(alignment: .leading, spacing: 0) {
-                    Button {
-                        showFilters(false)
-                    } label: {
-                        Label("返回卡片", systemImage: "chevron.left")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
-                            .padding(.horizontal, 20)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .foregroundColor(LedgerPalette.accent)
+                    returnButton("返回卡片") { showFilters(false) }
                     SubscriptionListView(snapshot: store.snapshot, onAdd: add, onEdit: edit)
                 }
                 .transition(.opacity)
@@ -433,6 +431,10 @@ private struct LedgerRootView: View {
             }
         case .settings:
             SettingsView(store: store, onEditBudget: { sheet = .budget($0) }, showBackup: $showingBackup)
+            #if DEBUG
+                .environment(\.sizeCategory, verifiesSettings ? .accessibilityExtraExtraExtraLarge : sizeCategory)
+                .ledgerSmokeVisibility(verifiesSettings) { LedgerSimulatorSmoke.mark("settings") }
+            #endif
         }
     }
 
@@ -490,6 +492,10 @@ private struct LedgerRootView: View {
         configuredLaunch = true
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
+        if verifiesSettings {
+            selectedTab = .settings
+            return
+        }
         if arguments.contains("--actions-smoke") {
             selectedTab = .home
             showingActions = true

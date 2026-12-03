@@ -28,9 +28,9 @@
 "%lld 月" = "Mês %lld";
 "%lld 月 %lld 日" = "%lld mês %lld dia";
 "%lld 条账单状态 · %lld 条生命周期记录" = "Status da fatura %lld · Registros do ciclo de vida %lld";
-"%lld 笔支付记录" = "Registros de pagamento %lld";
-"%lld 笔计划扣费" = "Deduções do plano %lld";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Cobranças previstas: %lld · Testes terminando: %lld";
+"%lld 笔支付记录" = "Pagamentos e reembolsos · %lld";
+"%lld 笔计划扣费" = "Cobranças previstas · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Cobranças previstas: %lld · Fim de períodos de teste: %lld";
 "%lld 项" = "Itens %lld";
 "%lld 项订阅 · %lld 项预算" = "Assinaturas %lld · Orçamentos %lld";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "Assinaturas %lld, pagamentos %lld, status de faturamento %lld, registros de ciclo de vida %lld e orçamentos %lld";
@@ -105,7 +105,7 @@
 "六" = "seis";
 "共 %lld 项订阅" = "Total de assinaturas %lld";
 "关于" = "Sobre";
-"关联订阅" = "Assinaturas associadas";
+"关联订阅" = "Assinatura vinculada";
 "关联记录和历史备份检查通过。" = "Os registros associados e as verificações de backup histórico foram aprovados.";
 "关联账单" = "Fatura vinculada";
 "关联预计账单" = "Fatura estimada associada";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Selecione o cartão para ver os detalhes";
 "选择日期并打开所在月份" = "Selecione uma data e abra o mês";
 "选择有安排的日期" = "Selecione uma data agendada";
-"选择订阅" = "Escolha se inscrever";
+"选择订阅" = "Selecione uma assinatura";
 "选择货币" = "Selecione a moeda";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "As notificações são agendadas pelo dispositivo. Você pode controlar as notificações nas configurações do sistema; os arquivos exportados são salvos no local de sua escolha. Quando você abre um link da Apple ou de um comerciante, a política de privacidade da outra parte se aplica.";
 "逾期 %lld 天" = "Dias %lld vencidos";
@@ -920,7 +920,7 @@
 "预计已到期" = "espera-se que expire";
 "预计恢复" = "espera-se que se recupere";
 "预计扣费" = "Deduções estimadas";
-"预计扣费 %lld 笔" = "Caneta %lld de dedução estimada";
+"预计扣费 %lld 笔" = "Cobranças previstas · %lld";
 "预计扣费合计（%@）" = "Deduções totais estimadas (%@)";
 "预计扣费日" = "Data estimada de dedução";
 "预计生效" = "Espera-se que entre em vigor";

@@ -5,6 +5,7 @@ import Foundation
         let fixture = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/encrypted-v4.subledger"))
         let password = " 互通 password🔒 "
         let encrypted = try readEncrypted(fixture)
+        _ = try readEncrypted(Data([0xEF, 0xBB, 0xBF]) + fixture)
         let ledger = try encrypted.decrypt(password: password)
         precondition(ledger.version == LedgerSnapshot.formatVersion && ledger.budgets["CNY"] == Decimal(string: "88.125"))
         precondition(ledger.actionCenter?.disabledKinds == ["trialEnding"])

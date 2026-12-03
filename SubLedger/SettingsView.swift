@@ -3,6 +3,7 @@ import UserNotifications
 
 @MainActor struct SettingsView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
     @AppStorage("launchesOnCards") private var launchesOnCards = false
@@ -70,36 +71,17 @@ import UserNotifications
         VStack(alignment: .leading, spacing: 10) {
             settingsHeading("显示")
             settingsCard {
-                HStack {
-                    Text("应用语言")
-                        .font(.body.weight(.medium))
-                    Spacer(minLength: 10)
-                    Picker("应用语言", selection: languageSelection) {
-                        Text("跟随系统").tag("")
-                        ForEach(LedgerLanguage.allCases) { language in
-                            Text(verbatim: language.displayName).tag(language.rawValue)
-                        }
+                displayPicker("应用语言", selection: languageSelection) {
+                    Text("跟随系统").tag("")
+                    ForEach(LedgerLanguage.allCases) { language in
+                        Text(verbatim: language.displayName).tag(language.rawValue)
                     }
-                    .labelsHidden()
-                    .pickerStyle(MenuPickerStyle())
-                    .accessibilityLabel(Text("应用语言"))
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
                 Divider().padding(.leading, 14)
-                HStack {
-                    Text("启动页面")
-                        .font(.body.weight(.medium))
-                    Spacer()
-                    Picker("启动页面", selection: $launchesOnCards) {
-                        Text("财务概览").tag(false)
-                        Text("订阅卡片").tag(true)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(MenuPickerStyle())
+                displayPicker("启动页面", selection: $launchesOnCards) {
+                    Text("财务概览").tag(false)
+                    Text("订阅卡片").tag(true)
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 48)
                 Divider().padding(.leading, 14)
                 Button {
                     showsCardAnimations = true
@@ -112,6 +94,37 @@ import UserNotifications
         }
     }
 
+    private func displayPicker<Selection: Hashable, Choices: View>(
+        _ title: LocalizedStringKey, selection: Binding<Selection>, @ViewBuilder choices: () -> Choices
+    ) -> some View {
+        let label = Text(title).font(.body.weight(.medium)).accessibilityHidden(true)
+        let picker = Picker(selection: selection, content: choices) { Text(title) }
+            .labelsHidden()
+            .pickerStyle(MenuPickerStyle())
+            .accessibilityLabel(Text(title))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+
+        return Group {
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 4) {
+                    label
+                    picker
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+            } else {
+                HStack {
+                    label
+                    Spacer(minLength: 10)
+                    picker
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+    }
+
     private var languageSelection: Binding<String> {
         Binding(get: { LedgerLanguage(rawValue: preferredLanguage)?.rawValue ?? "" },
                 set: { preferredLanguage = $0 })
@@ -121,11 +134,15 @@ import UserNotifications
         VStack(alignment: .leading, spacing: 10) {
             settingsHeading("续费提醒")
             settingsCard {
-                Button(action: manageNotifications) {
-                    SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
+                if notificationsManagedInSystem {
+                    SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell")
+                } else {
+                    Button(action: manageNotifications) {
+                        SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(store.requestingNotifications)
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(store.requestingNotifications || notificationsManagedInSystem)
                 Divider().padding(.leading, 14)
                 Toggle("隐藏通知详情", isOn: $privateReminders)
                     .padding(.horizontal, 14)

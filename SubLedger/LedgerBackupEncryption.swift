@@ -26,9 +26,10 @@ enum LedgerBackupEncryption {
     static func read(_ data: Data) throws -> LedgerBackupInput {
         guard data.count <= LedgerEncryptedEnvelope.fileLimit else { throw LedgerEncryptionIssue.malformed }
         let decoder = JSONDecoder()
-        let kind = try? decoder.decode(BackupFormat.self, from: data)
+        let payload = LedgerStorage.withoutUTF8BOM(data)
+        let kind = try? decoder.decode(BackupFormat.self, from: payload)
         if kind?.format == LedgerEncryptedEnvelope.formatIdentifier {
-            guard let envelope = try? decoder.decode(LedgerEncryptedEnvelope.self, from: data), envelope.isValid else {
+            guard let envelope = try? decoder.decode(LedgerEncryptedEnvelope.self, from: payload), envelope.isValid else {
                 throw LedgerEncryptionIssue.malformed
             }
             return .encrypted(LedgerEncryptedBackup(envelope: envelope))

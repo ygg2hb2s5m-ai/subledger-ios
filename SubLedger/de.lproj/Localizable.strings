@@ -28,9 +28,9 @@
 "%lld 月" = "%lld Monat";
 "%lld 月 %lld 日" = "%lld Monat %lld Tag";
 "%lld 条账单状态 · %lld 条生命周期记录" = "%lld Rechnungsstatus · %lld Lebenszyklusaufzeichnungen";
-"%lld 笔支付记录" = "%lld Zahlungsaufzeichnungen";
-"%lld 笔计划扣费" = "%lld-Planabzüge";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Geplante Abbuchungen: %lld · Endende Testphasen: %lld";
+"%lld 笔支付记录" = "Zahlungen und Erstattungen · %lld";
+"%lld 笔计划扣费" = "Erwartete Abbuchungen · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Erwartete Abbuchungen: %lld · Ende von Testzeiträumen: %lld";
 "%lld 项" = "%lld Artikel";
 "%lld 项订阅 · %lld 项预算" = "%lld-Abonnements · %lld-Budgets";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "%lld-Abonnements, %lld-Zahlungen, %lld-Rechnungsstatus, %lld-Lebenszyklusdatensätze und %lld-Budgets";
@@ -105,7 +105,7 @@
 "六" = "sechs";
 "共 %lld 项订阅" = "Gesamtzahl der %lld-Abonnements";
 "关于" = "Über die App";
-"关联订阅" = "Zugehörige Abonnements";
+"关联订阅" = "Verknüpftes Abo";
 "关联记录和历史备份检查通过。" = "Die zugehörigen Datensätze und historischen Sicherungsprüfungen wurden bestanden.";
 "关联账单" = "Verlinkte Rechnung";
 "关联预计账单" = "Zugehörige geschätzte Rechnung";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Wählen Sie die Karte aus, um Details anzuzeigen";
 "选择日期并打开所在月份" = "Wählen Sie ein Datum aus und öffnen Sie den Monat";
 "选择有安排的日期" = "Wählen Sie ein geplantes Datum aus";
-"选择订阅" = "Wählen Sie ein Abonnement";
+"选择订阅" = "Abo auswählen";
 "选择货币" = "Währung auswählen";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "Benachrichtigungen werden vom Gerät geplant. Sie können Benachrichtigungen in den Systemeinstellungen steuern; Exportierte Dateien werden am Speicherort Ihrer Wahl gespeichert. Wenn Sie einen Apple- oder Händlerlink öffnen, gelten die Datenschutzbestimmungen der anderen Partei.";
 "逾期 %lld 天" = "Überfällige %lld Tage";
@@ -920,7 +920,7 @@
 "预计已到期" = "voraussichtlich ablaufen";
 "预计恢复" = "mit einer Erholung gerechnet";
 "预计扣费" = "Geschätzte Abzüge";
-"预计扣费 %lld 笔" = "Geschätzter Abzug %lld Stift";
+"预计扣费 %lld 笔" = "Erwartete Abbuchungen · %lld";
 "预计扣费合计（%@）" = "Geschätzte Gesamtabzüge (%@)";
 "预计扣费日" = "Voraussichtliches Abzugsdatum";
 "预计生效" = "Wird voraussichtlich wirksam";

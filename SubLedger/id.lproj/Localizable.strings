@@ -28,9 +28,9 @@
 "%lld 月" = "%lld bulan";
 "%lld 月 %lld 日" = "%lld bulan %lld hari";
 "%lld 条账单状态 · %lld 条生命周期记录" = "Status tagihan %lld · Catatan siklus hidup %lld";
-"%lld 笔支付记录" = "Catatan pembayaran %lld";
-"%lld 笔计划扣费" = "Pengurangan paket %lld";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Tagihan estimasi: %lld · Uji coba yang akan berakhir: %lld";
+"%lld 笔支付记录" = "Pembayaran dan pengembalian dana · %lld";
+"%lld 笔计划扣费" = "Perkiraan tagihan · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Perkiraan tagihan: %lld · Uji coba yang berakhir: %lld";
 "%lld 项" = "item %lld";
 "%lld 项订阅 · %lld 项预算" = "Langganan %lld · Anggaran %lld";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "Langganan %lld, pembayaran %lld, status penagihan %lld, catatan siklus hidup %lld, dan anggaran %lld";
@@ -681,7 +681,7 @@
 "简洁淡出" = "ringkas memudar";
 "管理网址" = "Kelola URL";
 "管理订阅" = "Kelola langganan";
-"类型" = "Ketik";
+"类型" = "Jenis";
 "粉尘消散" = "Terurai menjadi debu";
 "系统" = "Sistem";
 "系统通知" = "Pemberitahuan sistem";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Pilih kartu untuk melihat detailnya";
 "选择日期并打开所在月份" = "Pilih tanggal dan buka bulannya";
 "选择有安排的日期" = "Pilih tanggal yang dijadwalkan";
-"选择订阅" = "Pilih untuk berlangganan";
+"选择订阅" = "Pilih langganan";
 "选择货币" = "Pilih mata uang";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "Pemberitahuan dijadwalkan oleh perangkat. Anda dapat mengontrol notifikasi di pengaturan sistem; file yang diekspor disimpan ke lokasi pilihan Anda. Saat Anda membuka tautan Apple atau pedagang, kebijakan privasi pihak lain berlaku.";
 "逾期 %lld 天" = "%lld hari yang sudah lewat waktu";
@@ -920,7 +920,7 @@
 "预计已到期" = "diperkirakan akan habis masa berlakunya";
 "预计恢复" = "diharapkan pulih";
 "预计扣费" = "Perkiraan pengurangan";
-"预计扣费 %lld 笔" = "Perkiraan pengurangan pena %lld";
+"预计扣费 %lld 笔" = "Perkiraan tagihan · %lld";
 "预计扣费合计（%@）" = "Perkiraan total potongan (%@)";
 "预计扣费日" = "Perkiraan tanggal pemotongan";
 "预计生效" = "Diharapkan mulai berlaku";

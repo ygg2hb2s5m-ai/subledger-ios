@@ -440,12 +440,13 @@ struct CardAppearanceEditor: View {
         importing = false
         switch result {
         case .success(let image):
+            importIssue = nil
+            guard draft.imageData != image else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
                 draft.preset = nil
                 draft.imageData = image
                 resetCrop()
             }
-            importIssue = nil
             LedgerPlatform.selectionFeedback()
         case .failure(let error): showImportError(error)
         }

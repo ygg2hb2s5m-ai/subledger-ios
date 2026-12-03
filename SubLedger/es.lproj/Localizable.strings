@@ -28,9 +28,9 @@
 "%lld 月" = "mes %lld";
 "%lld 月 %lld 日" = "%lld mes %lld día";
 "%lld 条账单状态 · %lld 条生命周期记录" = "Estado de la factura %lld · Registros del ciclo de vida de %lld";
-"%lld 笔支付记录" = "Registros de pago %lld";
-"%lld 笔计划扣费" = "Deducciones del plan %lld";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Cobros previstos: %lld · Pruebas que terminan: %lld";
+"%lld 笔支付记录" = "Pagos y reembolsos · %lld";
+"%lld 笔计划扣费" = "Cargos previstos · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Cargos previstos: %lld · Vencimientos de pruebas: %lld";
 "%lld 项" = "Artículos %lld";
 "%lld 项订阅 · %lld 项预算" = "Suscripciones %lld · Presupuestos %lld";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "Suscripciones %lld, pagos %lld, estados de facturación %lld, registros del ciclo de vida %lld y presupuestos %lld";
@@ -105,7 +105,7 @@
 "六" = "seis";
 "共 %lld 项订阅" = "Suscripciones totales a %lld";
 "关于" = "Acerca de";
-"关联订阅" = "Suscripciones asociadas";
+"关联订阅" = "Suscripción vinculada";
 "关联记录和历史备份检查通过。" = "Se aprobaron los registros asociados y las verificaciones de respaldo histórico.";
 "关联账单" = "factura vinculada";
 "关联预计账单" = "Factura estimada asociada";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Seleccione la tarjeta para ver los detalles";
 "选择日期并打开所在月份" = "Selecciona una fecha y abre el mes.";
 "选择有安排的日期" = "Seleccione una fecha programada";
-"选择订阅" = "Elige suscribirte";
+"选择订阅" = "Selecciona una suscripción";
 "选择货币" = "Seleccionar moneda";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "Las notificaciones están programadas por el dispositivo. Puede controlar las notificaciones en la configuración del sistema; Los archivos exportados se guardan en la ubicación que elija. Cuando abre un enlace de Apple o de un comerciante, se aplica la política de privacidad de la otra parte.";
 "逾期 %lld 天" = "Días de vencimiento %lld";
@@ -920,7 +920,7 @@
 "预计已到期" = "se espera que caduque";
 "预计恢复" = "se espera que se recupere";
 "预计扣费" = "Deducciones estimadas";
-"预计扣费 %lld 笔" = "Pluma de deducción estimada %lld";
+"预计扣费 %lld 笔" = "Cargos previstos · %lld";
 "预计扣费合计（%@）" = "Deducciones totales estimadas (%@)";
 "预计扣费日" = "Fecha estimada de deducción";
 "预计生效" = "Se espera que entre en vigor";

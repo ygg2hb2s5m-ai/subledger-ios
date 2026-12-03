@@ -28,9 +28,9 @@
 "%lld 月" = "%lld month";
 "%lld 月 %lld 日" = "%lld month %lld day";
 "%lld 条账单状态 · %lld 条生命周期记录" = "%lld bill status · %lld life cycle records";
-"%lld 笔支付记录" = "%lld payment records";
-"%lld 笔计划扣费" = "Scheduled charges: %lld";
-"%lld 笔预计扣费 · %lld 项试用结束" = "Expected charges: %lld · Trials ending: %lld";
+"%lld 笔支付记录" = "Payments and refunds · %lld";
+"%lld 笔计划扣费" = "Expected charges · %lld";
+"%lld 笔预计扣费 · %lld 项试用结束" = "Expected charges: %lld · Trial endings: %lld";
 "%lld 项" = "%lld";
 "%lld 项订阅 · %lld 项预算" = "%lld subscriptions · %lld budgets";
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "%lld subscriptions, %lld payments, %lld billing statuses, %lld lifecycle records, and %lld budgets";
@@ -105,7 +105,7 @@
 "六" = "six";
 "共 %lld 项订阅" = "Subscriptions: %lld";
 "关于" = "About";
-"关联订阅" = "Associated subscriptions";
+"关联订阅" = "Linked subscription";
 "关联记录和历史备份检查通过。" = "The associated records and historical backup checks passed.";
 "关联账单" = "Linked bill";
 "关联预计账单" = "Associated estimated bill";
@@ -878,7 +878,7 @@
 "选择卡片查看详情" = "Select card to view details";
 "选择日期并打开所在月份" = "Select a date and open the month";
 "选择有安排的日期" = "Select a scheduled date";
-"选择订阅" = "Select subscription";
+"选择订阅" = "Select a subscription";
 "选择货币" = "Select currency";
 "通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。" = "Notifications are scheduled by the device. You can control notifications in system settings; exported files are saved to the location of your choice. When you open an Apple or merchant link, the other party's privacy policy applies.";
 "逾期 %lld 天" = "Overdue %lld days";
@@ -920,7 +920,7 @@
 "预计已到期" = "expected to expire";
 "预计恢复" = "expected to recover";
 "预计扣费" = "Estimated charges";
-"预计扣费 %lld 笔" = "Estimated charge %lld pen";
+"预计扣费 %lld 笔" = "Expected charges · %lld";
 "预计扣费合计（%@）" = "Estimated total charges (%@)";
 "预计扣费日" = "Estimated charge date";
 "预计生效" = "Expected to take effect";

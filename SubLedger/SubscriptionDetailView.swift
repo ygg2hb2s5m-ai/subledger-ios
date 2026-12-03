@@ -434,7 +434,8 @@ private struct SubscriptionDetailReport {
                 trialActual = nil
             }
             let after = calendar.startOfDay(for: end)
-            afterTrial = LedgerAnalytics.upcoming(scoped, on: after, calendar: calendar).first { $0.date >= after }
+            afterTrial = LedgerAnalytics.upcoming(scoped, on: after, calendar: calendar, includingSettled: true)
+                .first { $0.date >= after }
         } else {
             trialActual = nil
             afterTrial = nil

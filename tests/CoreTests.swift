@@ -22,6 +22,7 @@ struct CoreTests {
         try storageAndExport()
         try archiveAndDeckOrder()
         try paymentsAndFinanceOverview()
+        try pendingRenewalsExcludeSettledCharges()
         try lifecycleProjections()
         try billingEligibility()
         try occurrenceReviewsAndTimeline()
@@ -463,6 +464,34 @@ struct CoreTests {
         try rejects { _ = try LedgerStorage.decodeBackup(Data(invalidDate.utf8)) }
     }
 
+    private static func pendingRenewalsExcludeSettledCharges() throws {
+        let utc = calendar("UTC")
+        let yesterday = day(2026, 12, 2, in: utc)
+        let today = day(2026, 12, 3, in: utc)
+        let nextWeek = day(2026, 12, 10, in: utc)
+        let once = Subscription(name: "一次性", amount: 10, currencyCode: "USD", cycle: .once,
+                                renewalDate: yesterday, calendar: utc)
+        let weekly = Subscription(name: "周付", amount: 20, currencyCode: "USD", cycle: .weekly,
+                                  renewalDate: today, trialEndDate: today, calendar: utc)
+        let payments = [
+            LedgerPayment(subscriptionID: once.id, subscriptionName: once.name, date: yesterday,
+                          amount: 10, currencyCode: "USD", billingDate: yesterday, calendar: utc),
+            LedgerPayment(subscriptionID: weekly.id, subscriptionName: weekly.name, date: yesterday,
+                          amount: 20, currencyCode: "USD", billingDate: today, calendar: utc)
+        ]
+        let snapshot = LedgerSnapshot(subscriptions: [once, weekly], payments: payments)
+        let pending = LedgerAnalytics.upcoming(snapshot, on: today, calendar: utc)
+        let plan = LedgerAnalytics.upcoming(snapshot, on: today, calendar: utc, includingSettled: true)
+        let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: utc)
+        let phase = LedgerAnalytics.lifecycleState(for: weekly, in: snapshot, on: today, calendar: utc)
+        try expect(pending.count == 1 && pending.first?.subscription.id == weekly.id && pending.first?.date == nextWeek &&
+                   phase.nextChargeDate == nextWeek && plan.first(where: { $0.subscription.id == weekly.id })?.date == today,
+                   "Paid one-time obligations leave upcoming and a prepaid recurring obligation advances without erasing the plan")
+        try expect(report?.upcomingWeek.count == 1 && report?.upcomingWeek.first?.kind == .trialEnd &&
+                   report?.currentMonthActual["USD"]?.paid == 30 && report?.currentMonth.totals["USD"] == 110,
+                   "A payment removes only its pending charge, keeping a same-day trial and the planned and actual month totals")
+    }
+
     private static func lifecycleProjections() throws {
         let utc = calendar("UTC")
         let jan3 = day(2025, 1, 3, in: utc)
@@ -828,7 +857,9 @@ struct CoreTests {
             try manager.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("ledger.json-before-import-") }
         }
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(#"{"version":1,"subscriptions":[],"budgets":{"CNY":90}}"#.utf8).write(to: file, options: .atomic)
+        let legacy = Data([0xEF, 0xBB, 0xBF]) + Data(#"{"version":1,"subscriptions":[],"budgets":{"CNY":90}}"#.utf8)
+        try expect(try LedgerStorage.decodeBackup(legacy) == original, "A UTF-8 BOM does not prevent portable restore")
+        try legacy.write(to: file, options: .atomic)
         try expect(try storage.load() == original, "A legacy local ledger opens with a canonical current-format snapshot")
 
         guard let first = try storage.restoreBackup(imported, replacing: original) else {
@@ -843,6 +874,10 @@ struct CoreTests {
             throw Failure(message: "The first import of a legacy local ledger retains a single migration checkpoint")
         }
         try expect(try reopened.checkpointSnapshot(migration) == original, "The migration checkpoint preserves the original ledger")
+        let history = directory.appendingPathComponent("ledger.json-checkpoints", isDirectory: true)
+        let checkpointFiles = try manager.contentsOfDirectory(at: history, includingPropertiesForKeys: nil)
+        try expect(checkpointFiles.count == 1 && Data(contentsOf: checkpointFiles[0]) == legacy,
+                   "The pre-migration checkpoint preserves the exact original BOM and bytes")
         try rejects { _ = try storage.restoreBackup(replacement, replacing: original) }
         try rejects { try storage.save(LedgerSnapshot(budgets: ["CNY": -1]), discardingRecovery: first.id) }
         try expect(try reopened.loadWithRecovery().recovery?.id == first.id,

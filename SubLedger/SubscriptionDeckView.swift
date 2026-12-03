@@ -265,7 +265,7 @@ struct SubscriptionDeckView: View {
     }
 
     private var deckBackdropOpacity: Double {
-        min(0.82, 0.30 + Double(max(dismissalOffset.height, dismissalOffset.width)) / 280)
+        DeckMotion.backdropOpacity(for: dismissalOffset)
     }
 
     private var inspectorPlaceholder: some View {
@@ -426,12 +426,17 @@ struct SubscriptionDeckView: View {
     }
 
     private func reorderControls(_ focused: UUID) -> some View {
-        HStack(spacing: 8) {
+        let visible = cards
+        let index = visible.firstIndex { $0.id == focused }
+        let canMove = canReorder && lift == nil
+        return HStack(spacing: 8) {
             Menu {
                 Button("向上移动") { moveFocused(focused, by: -1) }
                     .keyboardShortcut(.upArrow, modifiers: .option)
+                    .disabled(!canMove || DeckMotion.neighbor(from: index, by: -1, count: visible.count) == nil)
                 Button("向下移动") { moveFocused(focused, by: 1) }
                     .keyboardShortcut(.downArrow, modifiers: .option)
+                    .disabled(!canMove || DeckMotion.neighbor(from: index, by: 1, count: visible.count) == nil)
             } label: {
                 controlIcon("arrow.up.arrow.down", filled: false)
             }
@@ -817,18 +822,19 @@ struct SubscriptionDeckView: View {
             .updating($draggingDetail) { _, active, _ in active = true }
             .onChanged { value in
                 guard expandedID == id else { return }
-                let primary = axis == .vertical ? value.translation.height : value.translation.width
-                let secondary = axis == .vertical ? value.translation.width : value.translation.height
-                guard primary > abs(secondary) else { return }
+                let offset = DeckMotion.dismissalOffset(for: value.translation, axis: axis, direction: layoutDirection)
+                guard offset != .zero else {
+                    if interaction == .interactiveCollapse(id) { dismissalOffset = .zero }
+                    return
+                }
                 interaction = .interactiveCollapse(id)
-                let travel = limitsMotion ? 0 : primary * 0.88
-                dismissalOffset = axis == .vertical ? CGSize(width: 0, height: travel) : CGSize(width: travel, height: 0)
+                dismissalOffset = limitsMotion ? .zero : offset
             }
             .onEnded { value in
                 guard expandedID == id else { return }
-                let primary = axis == .vertical ? value.translation.height : value.translation.width
+                let primary = DeckMotion.dismissalDistance(for: value.translation, axis: axis, direction: layoutDirection)
                 let secondary = axis == .vertical ? value.translation.width : value.translation.height
-                let predicted = axis == .vertical ? value.predictedEndTranslation.height : value.predictedEndTranslation.width
+                let predicted = DeckMotion.dismissalDistance(for: value.predictedEndTranslation, axis: axis, direction: layoutDirection)
                 if primary > abs(secondary), DeckMotion.shouldDismiss(travel: primary, predicted: predicted) { setExpanded(nil) }
                 else { restoreDismissal() }
             }
@@ -1017,9 +1023,9 @@ struct SubscriptionDeckView: View {
 
     private func moveFocused(_ id: UUID, by offset: Int) {
         let visible = cards
-        guard canReorder, lift == nil, let index = visible.firstIndex(where: { $0.id == id }),
-              visible.indices.contains(index + offset) else { return }
-        move(id, to: visible[index + offset].id)
+        let index = visible.firstIndex { $0.id == id }
+        guard canReorder, lift == nil, let neighbor = DeckMotion.neighbor(from: index, by: offset, count: visible.count) else { return }
+        move(id, to: visible[neighbor].id)
     }
 
     private func cancelLift() {
@@ -1338,6 +1344,28 @@ private enum DeckInteraction: Equatable {
 
 private enum DeckMotion {
     static let movePreview = Animation.spring(response: 0.23, dampingFraction: 0.86)
+
+    static func dismissalDistance(for translation: CGSize, axis: Axis, direction: LayoutDirection) -> CGFloat {
+        if axis == .vertical { return translation.height }
+        return direction == .rightToLeft ? -translation.width : translation.width
+    }
+
+    static func dismissalOffset(for translation: CGSize, axis: Axis, direction: LayoutDirection) -> CGSize {
+        let primary = dismissalDistance(for: translation, axis: axis, direction: direction)
+        let secondary = axis == .vertical ? translation.width : translation.height
+        guard primary > abs(secondary) else { return .zero }
+        return axis == .vertical ? CGSize(width: 0, height: translation.height * 0.88)
+            : CGSize(width: translation.width * 0.88, height: 0)
+    }
+
+    static func backdropOpacity(for offset: CGSize) -> Double {
+        min(0.82, 0.30 + Double(max(abs(offset.height), abs(offset.width))) / 280)
+    }
+
+    static func neighbor(from index: Int?, by offset: Int, count: Int) -> Int? {
+        guard let index = index, (0..<count).contains(index + offset) else { return nil }
+        return index + offset
+    }
 
     static func shouldDismiss(travel: CGFloat, predicted: CGFloat) -> Bool {
         travel >= 120 || (travel >= 34 && predicted >= 176)

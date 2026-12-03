@@ -359,7 +359,7 @@ struct LedgerStorage {
         let url = try destination()
         try withCheckpoints { directory in
             guard let source = try diskCheckpointData(at: url) else { return }
-            let onDiskVersion = try JSONDecoder().decode(CheckpointVersion.self, from: source).version
+            let onDiskVersion = try JSONDecoder().decode(CheckpointVersion.self, from: Self.withoutUTF8BOM(source)).version
             let isUpgrade = previousBuild != nil && currentBuild != nil && previousBuild != currentBuild
             let isMigration = onDiskVersion < LedgerSnapshot.formatVersion
             guard automatic || isUpgrade || isMigration else { return }
@@ -464,7 +464,7 @@ struct LedgerStorage {
         } catch where Self.isMissingFile(error) {
             return
         }
-        let version = try JSONDecoder().decode(CheckpointVersion.self, from: data).version
+        let version = try JSONDecoder().decode(CheckpointVersion.self, from: Self.withoutUTF8BOM(data)).version
         if version == LedgerSnapshot.formatVersion { return }
         _ = try Self.decodeStoredLedger(data)
         let tag = migrationTag(version)
@@ -565,7 +565,7 @@ struct LedgerStorage {
     }
 
     private static func decodeStoredLedger(_ data: Data) throws -> StoredLedger {
-        guard let ledger = try? JSONDecoder().decode(StoredLedger.self, from: data) else {
+        guard let ledger = try? JSONDecoder().decode(StoredLedger.self, from: withoutUTF8BOM(data)) else {
             throw LedgerIssue("无法读取账本文件。")
         }
         try Self.validate(ledger.snapshot)
@@ -658,11 +658,16 @@ struct LedgerStorage {
     static func decodeBackup(_ data: Data) throws -> LedgerSnapshot {
         try checkBackupSize(data.count)
         let decoder = JSONDecoder()
-        guard let snapshot = try? decoder.decode(LedgerSnapshot.self, from: data) else {
+        guard let snapshot = try? decoder.decode(LedgerSnapshot.self, from: withoutUTF8BOM(data)) else {
             throw LedgerIssue("无法读取备份。请选择由订阅账本导出的 JSON 文件。")
         }
         try validate(snapshot)
         return snapshot
+    }
+
+    static func withoutUTF8BOM(_ data: Data) -> Data {
+        let marker: [UInt8] = [0xEF, 0xBB, 0xBF]
+        return data.starts(with: marker) ? data.dropFirst(marker.count) : data
     }
 
     static func exportCSV(_ snapshot: LedgerSnapshot) -> Data {

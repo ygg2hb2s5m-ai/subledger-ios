@@ -39,6 +39,7 @@ const apparentBills = localizedLabels({
   partiallyPaid: "部分支付", partiallyRefunded: "部分退款", refunded: "已退款", refundRecorded: "已记录退款",
 });
 const exceptionBills = new Set(["failed", "retrying", "refundPending", "disputed"]);
+const settledChargeStates = new Set(["paid", "skipped", "voided", "refunded", "partiallyRefunded"]);
 const actionKinds = localizedLabels({
   trialEnding: "试用即将结束", billUnconfirmed: "账单待确认", paymentIssue: "扣款异常",
   budgetExceeded: "本月预算超出", missingDetails: "订阅资料待补充", backupIssue: "备份需要检查",
@@ -515,6 +516,7 @@ function startApp() {
   const deckStage = find("deck-stage");
   const deckInspector = find("deck-inspector");
   const deckPreview = find("deck-preview");
+  const undoDeleteToast = find("deck-undo-toast");
   const deckSearch = find("deck-search-field");
   const deckSort = find("deck-sort");
   const deckEntries = new Map();
@@ -1402,7 +1404,7 @@ function startApp() {
     const records = deckGroup().filter(record => matchesSearch(record, terms));
     if (deckSort.value === "name") return records.sort((a, b) => uiCompare(a.name, b.name));
     if (deckSort.value === "renewal") {
-      const dates = new Map(records.map(record => [record.id, nextCharge(record, today, reviewIndex) ?? Infinity]));
+      const dates = new Map(records.map(record => [record.id, nextPendingCharge(record) ?? Infinity]));
       return records.sort((a, b) => dates.get(a.id) - dates.get(b.id) || uiCompare(a.name, b.name));
     }
     return records;
@@ -1567,7 +1569,7 @@ function startApp() {
     entry.reviews = reviewIndex;
     card.dataset.tone = deckTones[record.cardTheme || record.category] || "graphite";
     handle.setAttribute("aria-label", t("调整 {name} 的卡片顺序", { name: record.name }));
-    const next = nextCharge(record, today, reviewIndex);
+    const next = nextPendingCharge(record);
     const lifecycle = resolveLifecycle(record, today, relevantBill(record), next);
     const trial = lifecycle.phase === "免费试用";
     const actual = trial ? recordedTrialCost(record) : null;
@@ -1623,6 +1625,16 @@ function startApp() {
     const planned = billLedgerIndex.get(key);
     const quote = planned ? { ...record, amount: planned.amount, currencyCode: planned.currencyCode } : record;
     return billingSnapshot(quote, date, today, reviewIndex.get(key), linkedPayments.get(key));
+  }
+
+  function nextPendingCharge(record) {
+    let date = nextCharge(record, today, reviewIndex);
+    while (date !== null && settledChargeStates.has(billAt(record, date).state)) {
+      const next = nextCharge(record, date + 1, reviewIndex);
+      if (next === null || next <= date) return null;
+      date = next;
+    }
+    return date;
   }
 
   function relevantBills(record) {
@@ -1982,7 +1994,7 @@ function startApp() {
       deckDetail.replaceChildren();
       return;
     }
-    const date = nextCharge(record, today, reviewIndex);
+    const date = nextPendingCharge(record);
     const bill = relevantBill(record);
     const lifecycle = resolveLifecycle(record, today, bill, date);
     const life = record.lifecycle || {};
@@ -2608,33 +2620,48 @@ function startApp() {
 
   function hideDeleteUndo() {
     window.clearTimeout(undoDeleteTimer);
-    find("deck-undo-toast").hidden = true;
     undoDeletedCard = null;
+    undoDeleteToast.hidden = true;
+  }
+
+  function scheduleDeleteUndoTimeout() {
+    window.clearTimeout(undoDeleteTimer);
+    undoDeleteTimer = window.setTimeout(hideDeleteUndo, 9500);
   }
 
   function showDeleteUndo(record) {
     hideDeleteUndo();
     undoDeletedCard = record;
     find("deck-undo-message").textContent = t("{name} 已移入最近删除。", { name: record.name });
-    find("deck-undo-toast").hidden = false;
-    undoDeleteTimer = window.setTimeout(hideDeleteUndo, 9500);
+    undoDeleteToast.hidden = false;
+    scheduleDeleteUndoTimeout();
   }
 
-  function undoCardDeletion() {
+  async function undoCardDeletion() {
     const record = undoDeletedCard;
     if (!record || !etag || storage !== "ready") return;
+    const cameFromToast = undoDeleteToast.contains(document.activeElement);
     finishDeckEffect();
     const first = deckPositions();
-    operation(async () => {
+    let restored = false;
+    await operation(async () => {
       await acceptLedger(await api("deleted/restore", {
         method: "POST", headers: { "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ id: record.id }),
       }));
+      restored = true;
       hideDeleteUndo();
       animateDeck(first, null, null, 230);
       const card = deckEntries.get(record.id)?.card;
       if (card?.isConnected && !subduedCardMotion()) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
       notify(t("订阅已恢复。"));
     }, error => notify(error, true));
+    const focus = document.activeElement;
+    if (restored && cameFromToast && (focus === document.body || undoDeleteToast.contains(focus))) {
+      const activeView = views.find(view => !find(view).hidden);
+      const face = deckEntries.get(record.id)?.face;
+      const target = activeView === "deck" && face?.isConnected ? face : find(`${activeView}-title`);
+      target?.focus();
+    }
   }
 
   async function archiveDeckCard(record) {
@@ -2712,13 +2739,13 @@ function startApp() {
     return rows;
   }
 
-  async function previewRestore(body, filename, revision, afterPreview) {
+  async function previewRestore(body, filename, revision, { afterPreview, backup } = {}) {
     if (!revision) throw new Error(t("请先重新读取账本。"));
     const preview = await (await api("backup/preview", {
       method: "POST", headers: { "Content-Type": "application/json" }, body,
     })).json();
-    const backup = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-    const rows = restorePreviewRows(preview, filename, backup);
+    const contents = backup ?? JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    const rows = restorePreviewRows(preview, filename, contents);
     pendingBackup = { body, revision };
     find("restore-summary").replaceChildren(...rows);
     formError("restore-error", "");
@@ -2877,7 +2904,7 @@ function startApp() {
       budgetPanel.replaceChildren(node("p", "muted", t("可在设置中按币种添加预算。")));
     }
 
-    const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextCharge(record, today, reviewIndex) }))
+    const upcoming = snapshot.subscriptions.map(record => ({ record, date: nextPendingCharge(record) }))
       .filter(item => item.date !== null).sort(compareDates);
     find("upcoming").replaceChildren(...(upcoming.length ? upcoming.slice(0, 6).map(item => row(item.record, item.date))
       : [emptyPanel(t("没有待续费的订阅"), t("有效订阅的下次扣费会显示在这里。"))]));
@@ -2896,13 +2923,7 @@ function startApp() {
           byDay.set(date, { record, date, kind });
         }
       };
-      const next = nextCharge(record, today, reviewIndex);
-      if (next !== null) {
-        const bill = billAt(record, next);
-        const settled = ["paid", "refunded", "partiallyRefunded"].includes(bill.state)
-          || (bill.paid > 0n && bill.paid >= units(bill.amount));
-        if (!settled) add(next, t("续费"));
-      }
+      add(nextPendingCharge(record), t("续费"));
       add(dayOf(record.lifecycle?.endsOn), t("权益到期"));
       const trial = dayOf(record.trialEndDate);
       if (trial !== null && !billingIsPaused(record, trial)) add(trial, t("试用到期"));
@@ -2943,7 +2964,7 @@ function startApp() {
       && (type !== "once" || record.cycle === "once")
       && (type !== "recurring" || record.cycle !== "once")
       && matchesSearch(record, terms));
-    const sorted = matches.map(record => ({ record, date: nextCharge(record, today, reviewIndex) })).sort((a, b) => {
+    const sorted = matches.map(record => ({ record, date: nextPendingCharge(record) })).sort((a, b) => {
       if (sort === "name") return compareRecords(a.record, b.record);
       if (sort === "price") {
         return a.record.currencyCode.localeCompare(b.record.currencyCode) || b.record.amount - a.record.amount
@@ -3639,21 +3660,23 @@ function startApp() {
     operation(async () => {
       const revision = storage === "unreadable" ? "*" : etag;
       if (!revision) throw new Error(t("请先重新读取账本。"));
-      const encrypted = file.name.toLowerCase().endsWith(".subledger");
-      const limit = encrypted ? 46 : 32;
-      if (file.size > limit * 1024 * 1024) throw new Error(t("备份不能超过 {limit} MB。", { limit: limit }));
+      const encryptedExtension = file.name.toLowerCase().endsWith(".subledger");
+      if (file.size > 46 * 1024 * 1024) {
+        throw new Error(t("备份不能超过 {limit} MB。", { limit: encryptedExtension ? 46 : 32 }));
+      }
       const body = await file.arrayBuffer();
-      if (!encrypted) await previewRestore(body, file.name, revision);
-      else {
-        let envelope;
-        try {
-          envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-        } catch {
-          throw new Error(t("无法读取这个加密备份。"));
-        }
-        if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) throw new Error(t("无法读取这个加密备份。"));
-        lockedBackup = { envelope, revision, name: file.name };
+      let backup;
+      try {
+        backup = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+      } catch {
+        if (encryptedExtension) throw new Error(t("无法读取这个加密备份。"));
+      }
+      if (backup?.format === "subledger-encrypted-backup") {
+        lockedBackup = { envelope: backup, revision, name: file.name };
         openBackupPassword(true);
+      } else {
+        if (file.size > 32 * 1024 * 1024) throw new Error(t("备份不能超过 {limit} MB。", { limit: 32 }));
+        await previewRestore(body, file.name, revision, { backup });
       }
     }, message => notify(message, true));
   });
@@ -3677,7 +3700,7 @@ function startApp() {
       const response = await api(importing ? "backup/unlock" : "backup/encrypted", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
-      if (importing) await previewRestore(await response.arrayBuffer(), importing.name, importing.revision, () => backupPasswordDialog.close());
+      if (importing) await previewRestore(await response.arrayBuffer(), importing.name, importing.revision, { afterPreview: () => backupPasswordDialog.close() });
       else {
         saveBlob(await response.blob(), "SubLedger-encrypted-backup.subledger");
         backupPasswordDialog.close();
@@ -3896,6 +3919,7 @@ function startApp() {
   });
   appearanceForm.addEventListener("submit", saveAppearance);
   appearanceDialog.addEventListener("close", () => {
+    const fromCard = appearanceSession?.scope === "card" && appearanceSession.record.id === selectedDeckCard;
     if (appearancePreviewEntry) {
       artworkVisibility?.unobserve(appearancePreviewEntry.card);
       window.CardAppearance?.dispose(appearancePreviewEntry.card);
@@ -3905,9 +3929,14 @@ function startApp() {
     appearancePreviewEntry = null;
     appearanceImporting = false;
     updateControls();
+    if (fromCard && !find("deck").hidden) find("deck-action-menu")?.querySelector("summary")?.focus();
   });
   find("deck-undo-delete").addEventListener("click", undoCardDeletion);
   find("deck-undo-close").addEventListener("click", hideDeleteUndo);
+  undoDeleteToast.addEventListener("focusin", () => window.clearTimeout(undoDeleteTimer));
+  undoDeleteToast.addEventListener("focusout", () => {
+    if (undoDeletedCard) scheduleDeleteUndoTimeout();
+  });
   find("card-sounds-pref").hidden = !(window.AudioContext || window.webkitAudioContext);
   find("card-haptics-pref").hidden = typeof navigator.vibrate !== "function" || !window.matchMedia("(any-pointer: coarse)").matches;
   navigator.getBattery?.().then(battery => {

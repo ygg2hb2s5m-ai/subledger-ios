@@ -202,7 +202,38 @@ def validate_png(screenshot):
         raise RuntimeError(f'Simulator screenshot has unexpected dimensions: {width} × {height}')
 
 
-def capture_simulator_screenshot(device, screenshot):
+def verify_screenshot_content(screenshot, sample, appearance):
+    # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
+    sample.unlink(missing_ok=True)
+    subprocess.run(['/usr/bin/sips', '--resampleHeightWidth', '48', '48', '-s', 'format', 'bmp',
+                    str(screenshot), '--out', str(sample)], check=True, capture_output=True, text=True, timeout=15)
+    bitmap = sample.read_bytes()
+    if len(bitmap) < 54 or bitmap[:2] != b'BM':
+        raise RuntimeError('Could not sample the captured PNG')
+    offset, = struct.unpack_from('<I', bitmap, 10)
+    width, height, planes, bits, compression = struct.unpack_from('<iiHHI', bitmap, 18)
+    if width != 48 or abs(height) != 48 or planes != 1 or bits not in (24, 32) or compression not in (0, 3):
+        raise RuntimeError('Unexpected format for the screenshot sample')
+    pixel_bytes = bits // 8
+    row_bytes = (width * pixel_bytes + 3) & ~3
+    if offset < 54 or offset + row_bytes * abs(height) > len(bitmap):
+        raise RuntimeError('Incomplete screenshot sample')
+    shades = []
+    for row in range(7, 41):
+        for column in range(3, 45):
+            position = offset + row * row_bytes + column * pixel_bytes
+            blue, green, red = bitmap[position:position + 3]
+            shades.append((red * 21 + green * 72 + blue * 7) // 100)
+    median = sorted(shades)[len(shades) // 2]
+    variation = sum(abs(value - median) >= 12 for value in shades) / len(shades)
+    if variation < 0.02:
+        raise RuntimeError(f'Simulator captured a blank or nearly uniform frame ({variation:.1%} content variation)')
+    if (appearance == 'dark' and median >= 150) or (appearance == 'light' and median < 150):
+        raise RuntimeError(f'The rendered frame did not match {appearance} appearance (median luminance {median})')
+    return median, variation
+
+
+def capture_simulator_screenshot(device, screenshot, appearance=None):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -216,14 +247,21 @@ def capture_simulator_screenshot(device, screenshot):
                 command_error = error
             try:
                 validate_png(candidate)
-            except (OSError, RuntimeError) as image_error:
+                median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
+                    if candidate.is_file():
+                        candidate.replace(screenshot.with_stem(screenshot.stem + '-unusable'))
                     raise RuntimeError(f'Could not capture {screenshot.name}') from (command_error or image_error)
-                print(f'Retrying screenshot: {error_detail(command_error) if command_error else image_error}')
+                print(f'Retrying screenshot after settling: {image_error}')
+                if command_error is not None:
+                    print(error_detail(command_error))
+                time.sleep(3)
                 continue
             if command_error is not None:
                 print(f'Simulator wrote a complete screenshot despite a capture command error: {screenshot.name}')
             candidate.replace(screenshot)
+            print(f'Screenshot luminance {median}, content variation {variation:.1%}')
             return
 
 
@@ -246,10 +284,26 @@ def mp4_boxes(stream, parent_end):
         stream.seek(end)
 
 
+def is_portrait_video_track(stream, track_end):
+    dimensions = (0, 0)
+    is_video = False
+    for kind, end in mp4_boxes(stream, track_end):
+        if kind == b'tkhd' and end - stream.tell() >= 84:
+            stream.seek(end - 8)
+            dimensions = tuple(value >> 16 for value in struct.unpack('>II', stream.read(8)))
+        elif kind == b'mdia':
+            for media_kind, media_end in mp4_boxes(stream, end):
+                if media_kind == b'hdlr' and media_end - stream.tell() >= 12:
+                    is_video = stream.read(12)[8:] == b'vide'
+    width, height = dimensions
+    return is_video and height > width >= 400
+
+
 def validate_simulator_video(path):
     types = set()
     media_bytes = 0
     duration = 0
+    portrait_video = False
     with path.open('rb') as stream:
         for kind, end in mp4_boxes(stream, path.stat().st_size):
             types.add(kind)
@@ -267,8 +321,10 @@ def validate_simulator_video(path):
                         else:
                             raise RuntimeError('Simulator recording contains an invalid movie header')
                         duration = ticks / timescale if timescale > 0 else 0
-    if not {b'ftyp', b'mdat', b'moov', b'mvhd', b'trak'}.issubset(types) or media_bytes < 16 * 1024 or duration < 2:
-        raise RuntimeError(f'Simulator recording did not contain two seconds of finalized media: {duration:.2f}s')
+                    elif movie_kind == b'trak':
+                        portrait_video |= is_portrait_video_track(stream, movie_end)
+    if not {b'ftyp', b'mdat', b'moov', b'mvhd'}.issubset(types) or not portrait_video or media_bytes < 16 * 1024 or duration < 2:
+        raise RuntimeError(f'Simulator recording did not contain two seconds of finalized portrait video: {duration:.2f}s')
     return duration
 
 
@@ -368,9 +424,22 @@ def simulator_smoke(app, bundle_id, family, screenshots):
 
     presentation = 'fullScreen' if family == 'iPhone' else 'inspector'
     language = 'ar' if family == 'iPad' else 'en'
-    for suffix, arguments, expected in smoke_routes(subscription_id, presentation):
+    routes = smoke_routes(subscription_id, presentation)
+    dark_routes = {'detail', 'appearance'}
+    if family == 'iPhone':
+        routes.append(('-settings', ['--settings-smoke'], {'route': 'settings'}))
+    else:
+        routes.sort(key=lambda route: route[2]['route'] in dark_routes)
+    current_appearance = None
+    for suffix, arguments, expected in routes:
+        if family == 'iPad':
+            appearance = 'dark' if expected['route'] in dark_routes else 'light'
+            if appearance != current_appearance:
+                retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
+                current_appearance = appearance
         marker.unlink(missing_ok=True)
-        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}')
+        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
+              + (f' in {current_appearance} appearance' if current_appearance else ''))
         launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
                               *arguments, *localization_launch_arguments(language),
                               budget=120 if suffix else 300, attempt_timeout=120).strip()
@@ -393,7 +462,7 @@ def simulator_smoke(app, bundle_id, family, screenshots):
 
         # Let the native presentation animation finish after the destination appeared.
         time.sleep(1)
-        capture_simulator_screenshot(device, screenshot)
+        capture_simulator_screenshot(device, screenshot, current_appearance)
         processes = retry_simctl('spawn', device, 'launchctl', 'list', budget=75, attempt_timeout=45)
         if not any(line.split() and line.split()[0] == pid for line in processes.splitlines()):
             raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
@@ -402,6 +471,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         print(f'Captured {screenshot.name} on {selected["name"]}')
     if family == 'iPhone':
         record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
+    elif current_appearance == 'dark':
+        retry_simctl('ui', device, 'appearance', 'light', budget=50, attempt_timeout=20)
 
 
 def find_macos_smoke_process(executable, session_argument):
