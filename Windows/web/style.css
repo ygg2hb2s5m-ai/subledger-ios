@@ -319,6 +319,11 @@ label { display: grid; gap: .24rem; }
 .deck-tool-group { display: inline-flex; gap: .1rem; padding: .15rem; border-radius: 999px; }
 .deck-tool-group .deck-capsule { min-inline-size: 2.75rem; white-space: nowrap; }
 .deck-tool-group [aria-pressed="true"], .deck-view-menu[open] > summary { color: var(--accent); background: var(--soft); }
+.deck-tool-label { max-inline-size: 8rem; overflow: hidden; text-overflow: ellipsis; }
+.deck-actions:has(.deck-query[data-open]) .deck-tool-label { max-inline-size: 0; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .deck-tool-label { transition: max-inline-size .27s cubic-bezier(.23,.86,.32,1), opacity .16s ease-out; }
+}
 .deck-symbol { position: relative; display: inline-block; inline-size: 1.05rem; block-size: 1.05rem; flex: none; }
 .deck-symbol::before, .deck-symbol::after { content: ""; position: absolute; }
 .search-symbol::before { width: .68rem; height: .68rem; left: .04rem; top: .03rem; border: 1.7px solid currentColor; border-radius: 50%; }
@@ -358,6 +363,7 @@ label { display: grid; gap: .24rem; }
   position: relative;
   display: flex;
   align-items: center;
+  container: deck-query / inline-size;
   min-inline-size: 0;
   block-size: 2.95rem;
   inline-size: min(85%, 11rem);
@@ -386,6 +392,11 @@ label { display: grid; gap: .24rem; }
 .deck-query:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .deck-search-row .deck-capsule { flex: none; min-block-size: 2.65rem; padding-inline: .43rem; color: var(--accent); }
 #deck-search-clear { min-inline-size: 2.65rem; }
+@container deck-query (max-width: 14rem) {
+  #deck-search-close { min-inline-size: 2.65rem; font-size: 0; }
+  #deck-search-close::before { content: ""; inline-size: .48rem; block-size: .48rem; border-top: 1.7px solid; border-left: 1.7px solid; rotate: -45deg; }
+  :dir(rtl) #deck-search-close::before { rotate: 135deg; }
+}
 @container deck-toolbar (max-width: 31rem) {
   .deck-tool-group .deck-capsule { padding-inline: .5rem; }
   .deck-tool-label { display: none; }
