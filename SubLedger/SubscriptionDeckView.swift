@@ -104,7 +104,7 @@ struct SubscriptionDeckView: View {
         GeometryReader { proxy in
             content(width: proxy.size.width)
         }
-        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .background(LedgerCanvas(surface: .deck).ignoresSafeArea())
         .modifier(DeckAnimationObserver(value: transitionNumber, complete: finishTransition))
         .onAppear {
             today = Date()
@@ -226,6 +226,7 @@ struct SubscriptionDeckView: View {
                         .accessibilityHidden(true)
                     inspectorPlaceholder.opacity(expanded == nil ? 1 : 0)
                         .accessibilityHidden(expanded != nil)
+                        .background(LedgerCanvas(surface: .inspector))
                 }
             }
             .allowsHitTesting(!focusedDeletion)
@@ -864,7 +865,11 @@ struct SubscriptionDeckView: View {
             .allowsHitTesting(showsChrome)
             .accessibilityHidden(!showsChrome)
         }
-        .background(LedgerPalette.canvas.opacity(showsChrome ? 1 : 0))
+        .background(Group {
+            if allowsPullToClose {
+                LedgerCanvas(surface: .deck).opacity(showsChrome ? 1 : 0)
+            }
+        })
         .overlay(edgeBackGesture(enabled: allowsPullToClose && presented), alignment: .leading)
         .accessibilityAction(.escape) { setExpanded(nil) }
         .accessibilityIdentifier("subscription-detail")

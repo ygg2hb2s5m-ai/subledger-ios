@@ -30,7 +30,7 @@ struct BillingCalendarView: View {
         GeometryReader { geometry in
             content(width: geometry.size.width)
         }
-        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .background(LedgerCanvas().ignoresSafeArea())
         .onAppear { today = Date() }
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()

@@ -20,7 +20,7 @@ struct FinanceOverviewView: View {
         GeometryReader { geometry in
             content(wide: geometry.size.width >= 740 && !sizeCategory.isAccessibilityCategory)
         }
-        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .background(LedgerCanvas().ignoresSafeArea())
         .onAppear { today = Date() }
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()

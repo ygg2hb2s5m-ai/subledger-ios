@@ -7,15 +7,14 @@ import UIKit
 #endif
 
 enum LedgerPalette {
+    static let canvas = adaptive(0xF1EFE9, 0x181B1A)
     #if os(macOS)
-    static let canvas = Color(nsColor: .windowBackgroundColor)
     static let panel = Color(nsColor: .controlBackgroundColor)
     static let ink = Color(nsColor: .labelColor)
     static let muted = Color(nsColor: .secondaryLabelColor)
     static let accent = Color.accentColor
     static let divider = Color(nsColor: .separatorColor).opacity(0.65)
     #else
-    static let canvas = Color(UIColor.systemGroupedBackground)
     static let panel = Color(UIColor.secondarySystemGroupedBackground)
     static let ink = Color(UIColor.label)
     static let muted = Color(UIColor.secondaryLabel)
@@ -78,7 +77,7 @@ struct DashboardView: View {
         GeometryReader { geometry in
             dashboard(wide: geometry.size.width >= 760 && !sizeCategory.isAccessibilityCategory)
         }
-        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .background(LedgerCanvas().ignoresSafeArea())
         .onAppear { today = Date() }
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
@@ -505,7 +504,7 @@ struct SubscriptionListView: View {
             .padding(.bottom, 32)
             .frame(maxWidth: .infinity)
         }
-        .background(LedgerPalette.canvas.ignoresSafeArea())
+        .background(LedgerCanvas().ignoresSafeArea())
         .onAppear { today = Date() }
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()

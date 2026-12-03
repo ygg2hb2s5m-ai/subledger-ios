@@ -486,6 +486,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
         payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
         routes.insert(1, ('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
                           {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}))
+        cards = next(route for route in routes if route[2]['route'] == 'deck')
+        routes.insert(routes.index(cards) + 1, ('-cards-dark', cards[1], cards[2]))
         routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
     else:
         first_routes = {'finance', 'deck'}
@@ -499,17 +501,15 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     for suffix, arguments, expected in routes:
         payment_fixture = ledger.read_bytes() if expected['route'] == 'calendar-payment' else None
         settings_override = family == 'iPhone' and expected['route'] == 'settings'
-        if settings_override:
-            # A light Simulator proves the dark capture comes from the app's own preference.
-            retry_simctl('ui', device, 'appearance', 'light', budget=50, attempt_timeout=20)
-        if family == 'iPad':
-            appearance = 'dark' if expected['route'] in dark_routes else 'light'
-            if appearance != current_appearance:
-                retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
-                current_appearance = appearance
-        captured_appearance = 'dark' if settings_override else current_appearance
+        uses_dark_system = suffix == '-cards-dark' or (family == 'iPad' and expected['route'] in dark_routes)
+        appearance = 'dark' if uses_dark_system else 'light'
+        if appearance != current_appearance:
+            retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
+            current_appearance = appearance
+        # A light Simulator proves the Settings capture comes from the app's own dark preference.
+        captured_appearance = 'dark' if settings_override else appearance
         print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
-              + (f' in {captured_appearance} appearance' if captured_appearance else ''))
+              f' in {captured_appearance} appearance')
         screenshot = screenshots / f'{family}{suffix}.png'
         for attempt in range(2):
             screenshot.unlink(missing_ok=True)

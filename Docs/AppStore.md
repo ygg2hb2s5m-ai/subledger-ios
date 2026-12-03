@@ -11,7 +11,7 @@ The repository provides source, build validation, and an unsigned iOS and iPadOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.10.6 |
+| Version | 1.10.7 |
 
 Keep App Store, website, and other subscriptions in one ledger. See recorded spending and expected charges by currency. Open a subscription card to check its price, plan, and renewal date.
 
