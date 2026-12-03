@@ -53,27 +53,31 @@ struct SubscriptionDetailView: View {
         Button(action: onEdit) {
             actionLabel("编辑订阅", symbol: "square.and.pencil", prominent: true)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(LedgerCapsulePressStyle())
         .keyboardShortcut("e", modifiers: [.command])
 
         if let url = LedgerValidation.parseManagementURL(subscription.managementURL) {
             Link(destination: url) {
                 actionLabel("管理订阅", symbol: "arrow.up.right.square", prominent: false)
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(LedgerCapsulePressStyle())
             .accessibilityHint(Text("打开服务商的网站"))
         }
     }
 
-    private func actionLabel(_ title: LocalizedStringKey, symbol: String, prominent: Bool) -> some View {
-        Label(title, systemImage: symbol)
+    @ViewBuilder private func actionLabel(_ title: LocalizedStringKey, symbol: String, prominent: Bool) -> some View {
+        let label = Label(title, systemImage: symbol)
             .font(.subheadline.weight(.semibold))
-            .foregroundColor(prominent ? LedgerPalette.accent : LedgerPalette.ink)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
+            .foregroundColor(prominent ? LedgerPalette.heroForeground : LedgerPalette.ink)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
             .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12).fill(prominent ? LedgerPalette.accentFill : LedgerPalette.panel))
             .contentShape(Rectangle())
+        if prominent {
+            label.background(Capsule().fill(LedgerPalette.heroBackground))
+        } else {
+            label.ledgerCapsuleSurface(interactive: true)
+        }
     }
 
     private var moreActions: some View {
@@ -101,10 +105,11 @@ struct SubscriptionDetailView: View {
                 Button(action: onDelete) { Label("删除订阅", systemImage: "trash").foregroundColor(.red) }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.title3)
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
                 .foregroundColor(LedgerPalette.accent)
                 .frame(width: 44, height: 44)
+                .ledgerCapsuleSurface(interactive: true)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(Text("更多订阅操作"))

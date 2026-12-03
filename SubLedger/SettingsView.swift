@@ -146,30 +146,35 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     ) -> some View {
         let label = Text(title).font(.body.weight(.medium)).accessibilityHidden(true)
         let picker = Picker(selection: selection, content: choices) { Text(title) }
+        let menu = Menu {
+            picker.labelsHidden().pickerStyle(InlinePickerStyle())
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                value
+                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if sizeCategory.isAccessibilityCategory { Spacer(minLength: 0) }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundColor(LedgerPalette.accent)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
+            .frame(minHeight: 44, alignment: .leading)
+            .ledgerCapsuleSurface(interactive: true)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(value)
 
         return Group {
             if sizeCategory.isAccessibilityCategory {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     label
-                    Menu {
-                        picker.labelsHidden().pickerStyle(InlinePickerStyle())
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            value
-                                .lineLimit(nil)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .accessibilityHidden(true)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(Text(title))
-                    .accessibilityValue(value)
+                    menu
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)
@@ -177,16 +182,12 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 HStack {
                     label
                     Spacer(minLength: 10)
-                    picker
-                        .labelsHidden()
-                        .pickerStyle(MenuPickerStyle())
-                        .accessibilityLabel(Text(title))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                    menu
                 }
             }
         }
         .padding(.horizontal, 14)
+        .padding(.vertical, 4)
         .frame(minHeight: 48)
     }
 

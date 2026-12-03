@@ -83,7 +83,162 @@ struct LedgerSheetNavigation<Content: View>: View {
     }
 }
 
+struct LedgerCapsulePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        let label = configuration.label
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+            .opacity(isEnabled ? (pressed ? 0.83 : 1) : 0.48)
+        let release: Animation? = reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.90)
+        if #available(iOS 15, macOS 12, *) {
+            label.animation(release, value: pressed)
+        } else {
+            label.animation(release)
+        }
+    }
+}
+
+private struct LedgerCapsuleSurface: ViewModifier {
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        if reduceTransparency || contrast == .increased {
+            content.background(Capsule().fill(LedgerPalette.panel))
+                .overlay(Capsule().strokeBorder(LedgerPalette.divider).allowsHitTesting(false))
+        } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26, macOS 26, *) {
+                content.glassEffect(.regular.interactive(interactive && !reduceMotion))
+            } else {
+                materialSurface(content)
+            }
+            #else
+            materialSurface(content)
+            #endif
+        }
+    }
+
+    private func materialSurface(_ content: Content) -> some View {
+        content
+            .background(material.allowsHitTesting(false).accessibilityHidden(true))
+            .overlay(Capsule().strokeBorder(LedgerPalette.divider.opacity(0.55)).allowsHitTesting(false))
+    }
+
+    @ViewBuilder private var material: some View {
+        if #available(iOS 15, macOS 12, *) {
+            Capsule().fill(.regularMaterial)
+        } else {
+            #if os(macOS)
+            Capsule().fill(LedgerPalette.panel)
+            #else
+            LedgerCompatibilityBlur().clipShape(Capsule())
+            #endif
+        }
+    }
+}
+
+#if !os(macOS)
+private struct LedgerCompatibilityBlur: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    }
+
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {}
+}
+#endif
+
+struct LedgerCapsuleSearchEntry: View {
+    @Binding var text: String
+    let placeholder: String
+
+    var body: some View {
+        #if os(macOS)
+        LedgerFocusedSearchEntry(text: $text, placeholder: placeholder)
+        #else
+        if #available(iOS 15, *) {
+            LedgerFocusedSearchEntry(text: $text, placeholder: placeholder)
+        } else {
+            LedgerCompatibleSearchEntry(text: $text, placeholder: placeholder)
+        }
+        #endif
+    }
+}
+
+@available(iOS 15, macOS 12, *)
+private struct LedgerFocusedSearchEntry: View {
+    @Binding var text: String
+    let placeholder: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(PlainTextFieldStyle())
+            .disableAutocorrection(true)
+            .focused($focused)
+            .accessibilityLabel(Text(verbatim: placeholder))
+            .onAppear { DispatchQueue.main.async { focused = true } }
+    }
+}
+
+#if !os(macOS)
+private struct LedgerCompatibleSearchEntry: UIViewRepresentable {
+    @Binding var text: String
+    let placeholder: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = SearchField()
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.autocorrectionType = .no
+        field.returnKeyType = .search
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.addTarget(context.coordinator, action: #selector(Coordinator.updateText), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.text = $text
+        field.placeholder = placeholder
+        field.accessibilityLabel = placeholder
+        if field.text != text { field.text = text }
+    }
+
+    final class Coordinator: NSObject {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        @objc func updateText(_ field: UITextField) { text.wrappedValue = field.text ?? "" }
+    }
+
+    private final class SearchField: UITextField {
+        private var requestedFocus = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !requestedFocus else { return }
+            requestedFocus = true
+            DispatchQueue.main.async { [weak self] in
+                if let self = self, self.window != nil { self.becomeFirstResponder() }
+            }
+        }
+    }
+}
+#endif
+
 extension View {
+    func ledgerCapsuleSurface(interactive: Bool = false) -> some View {
+        modifier(LedgerCapsuleSurface(interactive: interactive))
+    }
+
     @ViewBuilder
     func ledgerProtectedEditor(_ protects: Bool, onClose: @escaping () -> Void) -> some View {
         #if os(macOS)
@@ -154,6 +309,9 @@ enum LedgerSimulatorSmoke {
     static var verifiesAppearance: Bool {
         arguments.contains("--verify-smoke") && arguments.contains("--appearance-smoke")
     }
+    static var verifiesCalendarPayment: Bool {
+        arguments.contains("--verify-smoke") && arguments.contains("--calendar-payment-smoke")
+    }
     static var verifiesDeletion: Bool {
         #if targetEnvironment(simulator)
         return arguments.contains("--verify-smoke") && arguments.contains("--delete-effect-smoke")
@@ -172,7 +330,7 @@ enum LedgerSimulatorSmoke {
         return LedgerStorage()
     }
 
-    static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil) {
+    static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil, date: String? = nil) {
         guard arguments.contains("--verify-smoke") else { return }
         FileHandle.standardError.write(Data("SubLedger smoke presenting \(route)\n".utf8))
         let fileURL: URL
@@ -193,6 +351,7 @@ enum LedgerSimulatorSmoke {
         ]
         value["presentation"] = presentation
         value["subscriptionID"] = subscriptionID?.uuidString
+        value["date"] = date
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(value).write(to: fileURL, options: .atomic)

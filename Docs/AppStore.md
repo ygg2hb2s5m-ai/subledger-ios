@@ -8,11 +8,11 @@
 | 副标题 | 续费提醒与订阅支出管理 |
 | 类别 | 财务 |
 | 关键词 | 续费提醒,账单管理,试用到期,扣费周期,每月预算,会员管理,支出统计 |
-| 版本 | 1.10.5 |
+| 版本 | 1.10.6 |
 
 把 App Store、网站和其他渠道的订阅放进一本账。首页按币种展示已记录的实际支出与预计扣费。打开订阅卡片可查看价格、套餐和续费日期。
 
-- 手动记录付款和退款，按日期和原币种查看历史。删除一张订阅卡片后，该订阅的付款和退款记录仍保留。
+- 在日历按实际发生日期记录付款和退款，并查看按原币种保存的历史。删除一张订阅卡片后，该订阅的付款和退款记录仍保留。
 - 添加、搜索和编辑卡片，拖动调整顺序，或把卡片移到归档。归档后的订阅仍按自身状态参与预算、日历和提醒。
 - 分开管理订阅阶段、续费方式、账单状态和服务权益。区分用户确认的权益与日期推算，单独暂停追踪时可停发相关提醒。
 - 按预计扣费日期核对单笔账单，记录扣款失败、重试、跳过或作废。可查看生命周期历史中的状态、价格和套餐变更。
@@ -27,7 +27,7 @@
 
 ## App Review 备注
 
-> SubLedger is an offline ledger for user-entered subscriptions. The home screen shows recorded spending and estimated charges by currency. Open the cards screen (订阅卡片), choose Add Subscription (添加订阅), enter a name and price, and select a billing date. Open its card to record a payment or refund, or choose Lifecycle Management (生命周期管理) to check the service stage, renewal mode, access and billing review. Payment totals are based on transactions entered by the user. Status and access estimates come from ledger dates and user entries. Purchases and cancellations are handled by the provider. The archive (归档) lets you restore archived cards. Settings (设置) provides device-only notifications, per-currency budgets, JSON backup and restore, and a link to Apple's subscription management interface.
+> SubLedger is an offline ledger for user-entered subscriptions. The home screen shows recorded spending and estimated charges by currency. Open the cards screen (订阅卡片), choose Add Subscription (添加订阅), enter a name and price, and select a billing date. Open Calendar (日历) and choose a date to record a payment or refund, or open the card and choose Lifecycle Management (生命周期管理) to check the service stage, renewal mode, access and billing review. Payment totals are based on transactions entered by the user. Status and access estimates come from ledger dates and user entries. Purchases and cancellations are handled by the provider. The archive (归档) lets you restore archived cards. Settings (设置) provides device-only notifications, per-currency budgets, JSON backup and restore, and a link to Apple's subscription management interface.
 
 ## 部署目标与上架要求
 

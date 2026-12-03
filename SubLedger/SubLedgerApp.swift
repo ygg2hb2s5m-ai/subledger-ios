@@ -106,9 +106,11 @@ enum LedgerTab: String, CaseIterable, Identifiable {
 private struct LedgerRootView: View {
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Namespace private var compactNavigationSelection
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
     let language: LedgerLanguage
     @State private var selectedTab: LedgerTab
@@ -122,7 +124,6 @@ private struct LedgerRootView: View {
     @State private var showingBackup = false
     @State private var actionError: LedgerActionError?
     #if DEBUG
-    @Environment(\.sizeCategory) private var sizeCategory
     @State private var configuredLaunch = false
     @State private var launchedSheetSmoke = false
 
@@ -184,6 +185,14 @@ private struct LedgerRootView: View {
                         snapshot: store.snapshot, selected: selected,
                         onSave: store.savePayment, onDelete: store.deletePayment
                     )
+                case .paymentEntry(let payment, let date):
+                    LedgerSheetNavigation {
+                        PaymentEntryView(
+                            payment: payment, selected: nil, subscriptions: store.snapshot.subscriptions,
+                            initialDate: date, showsCancel: true,
+                            onSave: store.savePayment, onDelete: store.deletePayment
+                        )
+                    }
                 case .lifecycle(let subscription, let billingDate):
                     LifecycleManagementView(
                         snapshot: store.snapshot, subscription: subscription,
@@ -230,8 +239,6 @@ private struct LedgerRootView: View {
                 Section("财务") {
                     Label(LedgerTab.calendar.title(in: language), systemImage: LedgerTab.calendar.symbol).tag(LedgerTab.calendar)
                     Label(LedgerTab.overview.title(in: language), systemImage: LedgerTab.overview.symbol).tag(LedgerTab.overview)
-                    Button { showPayments() } label: { Label("支付记录", systemImage: "list.bullet.rectangle") }
-                        .buttonStyle(PlainButtonStyle())
                 }
                 Section("系统") {
                     Label(LedgerTab.settings.title(in: language), systemImage: LedgerTab.settings.symbol).tag(LedgerTab.settings)
@@ -267,7 +274,8 @@ private struct LedgerRootView: View {
                                     .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(PlainButtonStyle())
+                            .buttonStyle(LedgerCapsulePressStyle())
+                            .ledgerCapsuleSurface(interactive: true)
                             .foregroundColor(LedgerPalette.accent)
                             .accessibilityLabel(Text(LocalizedStringKey(sidebarOpen ? "隐藏侧边栏" : "显示侧边栏")))
                             .padding(.leading, 14)
@@ -292,23 +300,45 @@ private struct LedgerRootView: View {
 
     #if !os(macOS)
     private var tabletTabBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(LedgerTab.allCases) { tab in
-                Button { selectedTab = tab } label: {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.27, dampingFraction: 0.90)) {
+                        selectedTab = tab
+                    }
+                } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.symbol).font(.body)
-                        Text(tab.title(in: language)).font(.caption2.weight(.medium))
+                        if !sizeCategory.isAccessibilityCategory {
+                            Text(tab.title(in: language))
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                        }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 49)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .padding(.horizontal, 2)
+                    .background(Group {
+                        if selectedTab == tab {
+                            Capsule().fill(LedgerPalette.accentFill)
+                                .matchedGeometryEffect(id: "selected-compact-tab", in: compactNavigationSelection)
+                                .transition(.identity)
+                        }
+                    })
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PlainButtonStyle())
+                .buttonStyle(LedgerCapsulePressStyle())
                 .foregroundColor(selectedTab == tab ? LedgerPalette.accent : LedgerPalette.muted)
+                .accessibilityLabel(Text(tab.title(in: language)))
                 .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
             }
         }
-        .background(LedgerPalette.panel.ignoresSafeArea(edges: .bottom))
-        .overlay(Divider(), alignment: .top)
+        .padding(4)
+        .frame(maxWidth: 540)
+        .ledgerCapsuleSurface()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity)
     }
 
     private var sidebar: some View {
@@ -325,11 +355,6 @@ private struct LedgerRootView: View {
                 sidebarGroup("财务") {
                     sidebarItem(.calendar)
                     sidebarItem(.overview)
-                    Button { sheet = .payments(nil) } label: {
-                        sidebarLabel("支付记录", symbol: "list.bullet.rectangle", selected: false)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .disabled(store.loadError != nil)
                 }
                 sidebarGroup("系统") { sidebarItem(.settings) }
             }
@@ -401,7 +426,7 @@ private struct LedgerRootView: View {
                     snapshot: store.snapshot,
                     onTimeline: { selectedTab = .calendar },
                     onAdd: add,
-                    onPayments: { showPayments() },
+                    onPayments: showCalendarPaymentHistory,
                     onActions: { showingActions = true },
                     actionBackupIssue: store.backupIssue
                 )
@@ -429,6 +454,9 @@ private struct LedgerRootView: View {
             } else {
                 BillingCalendarView(
                     snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
+                    onRecordPayment: { openCalendarPayment(on: $0) },
+                    onEditPayment: { openCalendarPayment($0, on: $0.date) },
+                    onPaymentHistory: { showPayments() },
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
                     onBills: { showingBills = true }
                 )
@@ -451,6 +479,10 @@ private struct LedgerRootView: View {
                     onMove: store.moveCard,
                     onArchive: store.setArchived,
                     onDelete: store.delete,
+                    onSettings: {
+                        showingBackup = false
+                        selectedTab = .settings
+                    },
                     onFilters: { showFilters(true) },
                     onPayments: { showPayments(for: $0) },
                     onLifecycle: { showLifecycle(for: $0) },
@@ -508,6 +540,17 @@ private struct LedgerRootView: View {
         else { selectedTab = .settings }
     }
 
+    private func showCalendarPaymentHistory() {
+        showingBills = false
+        selectedTab = .calendar
+        showPayments()
+    }
+
+    private func openCalendarPayment(_ payment: LedgerPayment? = nil, on date: Date) {
+        if store.loadError == nil { sheet = .paymentEntry(payment, date: date) }
+        else { selectedTab = .settings }
+    }
+
     private func showLifecycle(for subscription: Subscription, billingDate: Date? = nil) {
         if store.loadError == nil { sheet = .lifecycle(subscription, billingDate: billingDate) }
         else { selectedTab = .settings }
@@ -537,6 +580,10 @@ private struct LedgerRootView: View {
         }
         if arguments.contains("--bills-smoke") {
             showingBills = true
+            selectedTab = .calendar
+            return
+        }
+        if LedgerSimulatorSmoke.verifiesCalendarPayment {
             selectedTab = .calendar
             return
         }
@@ -628,6 +675,7 @@ private enum LedgerSheet: Identifiable {
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
     case payments(Subscription?)
+    case paymentEntry(LedgerPayment?, date: Date)
     case lifecycle(Subscription, billingDate: Date?)
     case theme(Subscription)
 
@@ -637,6 +685,7 @@ private enum LedgerSheet: Identifiable {
             return "\(copy ? "copy" : "subscription")-\(subscription?.id.uuidString ?? "new")"
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
+        case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"
         case .lifecycle(let subscription, _): return "lifecycle-\(subscription.id.uuidString)"
         case .theme(let subscription): return "theme-\(subscription.id.uuidString)"
         }

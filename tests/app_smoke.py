@@ -468,6 +468,9 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     routes = smoke_routes(subscription_id, presentation)
     dark_routes = {'detail', 'appearance'}
     if family == 'iPhone':
+        payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
+        routes.append(('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
+                       {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}))
         routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
     else:
         first_routes = {'finance', 'deck'}
@@ -475,8 +478,11 @@ def simulator_smoke(app, bundle_id, family, screenshots):
                   + [route for route in routes if route[2]['route'] in dark_routes]
                   + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
         routes.append(('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'}))
+        routes.append(('-deck-search', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
+                       {'route': 'deck-search'}))
     current_appearance = None
     for suffix, arguments, expected in routes:
+        payment_fixture = ledger.read_bytes() if expected['route'] == 'calendar-payment' else None
         settings_override = family == 'iPhone' and expected['route'] == 'settings'
         if settings_override:
             # A light Simulator proves the dark capture comes from the app's own preference.
@@ -507,6 +513,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
         if not route_matches(read_marker(marker), expected):
             raise RuntimeError(f'SubLedger left {expected} during screenshot capture')
+        if payment_fixture is not None and ledger.read_bytes() != payment_fixture:
+            raise RuntimeError('Opening the calendar payment editor changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
     if family == 'iPhone':
         record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)

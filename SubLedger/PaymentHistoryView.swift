@@ -30,13 +30,6 @@ struct PaymentHistoryView: View {
             }
     }
 
-    private var subscriptions: [Subscription] {
-        snapshot.subscriptions.sorted { lhs, rhs in
-            let comparison = lhs.name.localizedStandardCompare(rhs.name)
-            return comparison == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : comparison == .orderedAscending
-        }
-    }
-
     var body: some View {
         LedgerSheetNavigation {
             List {
@@ -82,7 +75,7 @@ struct PaymentHistoryView: View {
         PaymentEntryView(
             payment: payment,
             selected: selected,
-            subscriptions: subscriptions,
+            subscriptions: snapshot.subscriptions,
             onSave: savePayment,
             onDelete: deletePayment
         )
@@ -103,8 +96,9 @@ struct PaymentHistoryView: View {
     }
 }
 
-private struct PaymentHistoryRow: View {
+struct PaymentHistoryRow: View {
     let payment: LedgerPayment
+    var showsDate = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -114,9 +108,11 @@ private struct PaymentHistoryRow: View {
             Text("\(payment.kind.title) · \(payment.currencyCode) \(LedgerFormatting.amount(payment.amount, currencyCode: payment.currencyCode))")
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundColor(payment.kind == .refund ? LedgerPalette.accent : .primary)
-            Text(payment.date, style: .date)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+            if showsDate {
+                Text(payment.date, style: .date)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
             if let billingDate = payment.billingDate {
                 HStack(spacing: 5) {
                     Text("关联账单")
@@ -136,12 +132,13 @@ private struct PaymentHistoryRow: View {
     }
 }
 
-private struct PaymentEntryView: View {
+struct PaymentEntryView: View {
     let payment: LedgerPayment?
     let selected: Subscription?
     let subscriptions: [Subscription]
     let onSave: (LedgerPayment) throws -> Void
     let onDelete: (UUID) throws -> Void
+    private let showsCancel: Bool
     private let defaultCurrency: String
 
     @Environment(\.presentationMode) private var presentationMode
@@ -157,13 +154,18 @@ private struct PaymentEntryView: View {
 
     init(
         payment: LedgerPayment?, selected: Subscription?, subscriptions: [Subscription],
+        initialDate: Date = Date(), showsCancel: Bool = false,
         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void
     ) {
         self.payment = payment
         self.selected = selected
-        self.subscriptions = subscriptions
+        self.subscriptions = subscriptions.sorted { lhs, rhs in
+            let comparison = lhs.name.localizedStandardCompare(rhs.name)
+            return comparison == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : comparison == .orderedAscending
+        }
         self.onSave = onSave
         self.onDelete = onDelete
+        self.showsCancel = showsCancel
 
         let defaultCurrency = Locale.current.currencyCode.flatMap { code in
             LedgerValidation.currencyCodes.contains(code) ? code : nil
@@ -172,7 +174,7 @@ private struct PaymentEntryView: View {
         _subscriptionID = State(initialValue: payment?.subscriptionID ?? selected?.id)
         _suggestedSubscriptionID = State(initialValue: selected?.id)
         _kind = State(initialValue: payment?.kind ?? .paid)
-        _date = State(initialValue: payment?.date ?? Date())
+        _date = State(initialValue: payment?.date ?? initialDate)
         _billingDate = State(initialValue: payment?.billingDate)
         _amount = State(initialValue: payment.map { LedgerAmountInput.format($0.amount) } ?? "")
         _currencyCode = State(initialValue: payment?.currencyCode ?? selected?.currencyCode ?? defaultCurrency)
@@ -220,11 +222,22 @@ private struct PaymentEntryView: View {
         .navigationTitle(payment == nil ? LedgerLocalization.text("新增支付记录") : LedgerLocalization.text("编辑支付记录"))
         .ledgerInlineTitle()
         .toolbar {
+            if showsCancel {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", action: save)
             }
         }
         .alert(item: $alert, content: makeAlert)
+        #if DEBUG
+        .ledgerSmokeVisibility(showsCancel && LedgerSimulatorSmoke.verifiesCalendarPayment) {
+            LedgerSimulatorSmoke.mark("calendar-payment", presentation: "editor",
+                                      date: BillingDay(date, calendar: LedgerCalendar.current).isoString)
+        }
+        #endif
     }
 
     @ViewBuilder
