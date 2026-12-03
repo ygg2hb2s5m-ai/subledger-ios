@@ -222,8 +222,8 @@ struct PaymentEntryView: View {
         .navigationTitle(payment == nil ? LedgerLocalization.text("新增支付记录") : LedgerLocalization.text("编辑支付记录"))
         .ledgerInlineTitle()
         .toolbar {
-            if showsCancel {
-                ToolbarItem(placement: .cancellationAction) {
+            ToolbarItem(placement: .cancellationAction) {
+                if showsCancel {
                     Button("取消") { presentationMode.wrappedValue.dismiss() }
                 }
             }
