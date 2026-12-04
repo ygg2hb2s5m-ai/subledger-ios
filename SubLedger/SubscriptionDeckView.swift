@@ -72,6 +72,7 @@ struct SubscriptionDeckView: View {
     #if DEBUG
     @State private var selectedSmokeDetail = false
     @State private var startedSmokeDeletion = false
+    @State private var smokeDeletionToken: UUID?
     #endif
 
     private static let deckSpace = "subscription-deck-canvas"
@@ -101,8 +102,10 @@ struct SubscriptionDeckView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            content(width: proxy.size.width)
+        let base = cards
+        let order = base.map(\.id)
+        return GeometryReader { proxy in
+            content(width: proxy.size.width, base: base, order: order)
         }
         .background(LedgerCanvas(surface: .deck).ignoresSafeArea())
         .modifier(DeckAnimationObserver(value: transitionNumber, complete: finishTransition))
@@ -123,6 +126,9 @@ struct SubscriptionDeckView: View {
                 startSmokeDeletionIfReady()
                 #endif
             } else {
+                #if DEBUG
+                smokeDeletionToken = nil
+                #endif
                 restoreTransientGestures()
                 lift = nil
                 clearDeletionEffect()
@@ -138,7 +144,7 @@ struct SubscriptionDeckView: View {
             }
         }
         .onChange(of: insertedCardID) { id in highlightInsertion(id) }
-        .onChange(of: cards.map(\.id)) { ids in
+        .onChange(of: order) { ids in
             if let expandedID = expandedID, !ids.contains(expandedID) { setExpanded(nil) }
             if let lift = lift, !lift.acceptsOrder(ids) { self.lift = nil }
             if let focused = reorderFocus, !ids.contains(focused) { exitReordering() }
@@ -160,6 +166,9 @@ struct SubscriptionDeckView: View {
             if !active { restoreDismissal() }
         }
         .onDisappear {
+            #if DEBUG
+            smokeDeletionToken = nil
+            #endif
             cancelSelectionWork()
             lift = nil
             interaction = expandedID.map(DeckInteraction.expanded) ?? .stacked
@@ -196,9 +205,8 @@ struct SubscriptionDeckView: View {
         expandedID == nil && searchTokens.isEmpty
     }
 
-    private func content(width: CGFloat) -> some View {
-        let base = cards
-        let visible = cardsHoldingDeletionSlot(previewCards(base))
+    private func content(width: CGFloat, base: [Subscription], order: [UUID]) -> some View {
+        let visible = cardsHoldingDeletionSlot(previewCards(base, order: order))
         let expanded = base.first { $0.id == expandedID }
         let hasInspector = canShowInspector(width)
         let deckWidth = hasInspector ? min(600, width * 0.48) : width
@@ -213,7 +221,7 @@ struct SubscriptionDeckView: View {
 
         return ZStack(alignment: .top) {
             HStack(spacing: 0) {
-                deckPage(visible, base: base, metrics: deckMetrics)
+                deckPage(visible, base: base, order: order, metrics: deckMetrics)
                     .frame(width: hasInspector ? deckWidth : nil)
                     .opacity(hasInspector || expanded == nil ? (deletion?.holdsSeat == true && !focusedDeletion && !limitsMotion ? 0.89 : 1) : deckBackdropOpacity)
                     .allowsHitTesting(hasInspector || expanded == nil)
@@ -305,7 +313,7 @@ struct SubscriptionDeckView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func deckPage(_ visible: [Subscription], base: [Subscription], metrics: DeckMetrics) -> some View {
+    private func deckPage(_ visible: [Subscription], base: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(count: base.count, metrics: metrics)
@@ -317,11 +325,11 @@ struct SubscriptionDeckView: View {
                     emptyState
                 } else if metrics.columns > 1 {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: metrics.columns), spacing: 12) {
-                        deckRows(visible, base: base, metrics: metrics)
+                        deckRows(visible, order: order, metrics: metrics)
                     }
                 } else {
                     LazyVStack(spacing: metrics.rowSpacing) {
-                        deckRows(visible, base: base, metrics: metrics)
+                        deckRows(visible, order: order, metrics: metrics)
                     }
                 }
             }
@@ -336,24 +344,24 @@ struct SubscriptionDeckView: View {
         })
     }
 
-    private func deckRows(_ visible: [Subscription], base: [Subscription], metrics: DeckMetrics) -> some View {
+    private func deckRows(_ visible: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
         ForEach(Array(visible.enumerated()), id: \.element.id) { index, record in
-            deckRow(record, index: index, in: visible, base: base, metrics: metrics)
+            deckRow(record, index: index, in: visible, order: order, metrics: metrics)
                 .zIndex(Double(index))
                 .transition(cardTransition)
         }
     }
 
     @ViewBuilder private func deckRow(_ record: Subscription, index: Int, in visible: [Subscription],
-                                      base: [Subscription], metrics: DeckMetrics) -> some View {
-        if deletion?.record.id == record.id && deletion?.holdsSeat == true && !base.contains(where: { $0.id == record.id }) {
+                                      order: [UUID], metrics: DeckMetrics) -> some View {
+        if deletion?.record.id == record.id && deletion?.holdsSeat == true && !order.contains(record.id) {
             if metrics.usesProportionalFace {
                 Color.clear.frame(height: metrics.clipsCard(at: index, count: visible.count) ? metrics.stripHeight : metrics.faceHeight)
             } else {
                 cardFace(record, display: presentation(for: record), metrics: metrics).hidden()
             }
         } else {
-            deckCard(record, index: index, in: visible, base: base, metrics: metrics)
+            deckCard(record, index: index, in: visible, order: order, metrics: metrics)
         }
     }
 
@@ -651,15 +659,15 @@ struct SubscriptionDeckView: View {
     }
 
     private func deckCard(_ record: Subscription, index: Int, in visible: [Subscription],
-                          base: [Subscription], metrics: DeckMetrics) -> some View {
+                          order: [UUID], metrics: DeckMetrics) -> some View {
         let clipped = metrics.clipsCard(at: index, count: visible.count)
         let display = presentation(for: record)
         let selected = expandedID == record.id
         let lifted = lift?.source == record.id
         let focused = reorderFocus == record.id
-        let orderIndex = canReorder && lift == nil ? base.firstIndex { $0.id == record.id } : nil
-        let moveUp = orderIndex.flatMap { $0 > 0 ? base[$0 - 1].id : nil }
-        let moveDown = orderIndex.flatMap { $0 + 1 < base.count ? base[$0 + 1].id : nil }
+        let orderIndex = canReorder && lift == nil ? order.firstIndex(of: record.id) : nil
+        let moveUp = orderIndex.flatMap { $0 > 0 ? order[$0 - 1] : nil }
+        let moveDown = orderIndex.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
         let accessParts: [String?] = [display.status, display.priceAccessibilityDescription(for: record), display.summary]
         let accessValue = accessParts.compactMap { $0 }.joined(separator: "，")
 
@@ -684,7 +692,7 @@ struct SubscriptionDeckView: View {
         })
         .modifier(DeckPointerTracking(enabled: allowsMotion && !clipped && !selected && reorderFocus == nil,
                                       changed: { point in updateHover(record.id, point: point, metrics: metrics) }))
-        .overlay(reorderHandle(record, base: base), alignment: .topTrailing)
+        .overlay(reorderHandle(record, order: order), alignment: .topTrailing)
         .background(snapshotLocator(record.id, faceHeight: clipped ? metrics.faceHeight : nil, foreground: false))
         .background(Group {
             if reorderFocus != nil || selected {
@@ -708,7 +716,7 @@ struct SubscriptionDeckView: View {
             if let onCopy = onCopy {
                 Button { onCopy(record) } label: { Label("复制卡片", systemImage: "plus.square.on.square") }
             }
-            if canReorder && base.count > 1 {
+            if canReorder && order.count > 1 {
                 Button { enterReordering(record.id) } label: { Label("调整顺序", systemImage: "arrow.up.arrow.down") }
             }
             Button { toggleArchive(record) } label: {
@@ -751,15 +759,15 @@ struct SubscriptionDeckView: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func reorderHandle(_ record: Subscription, base: [Subscription]) -> some View {
-        if reorderFocus != nil && canReorder && base.count > 1 {
+    @ViewBuilder private func reorderHandle(_ record: Subscription, order: [UUID]) -> some View {
+        if reorderFocus != nil && canReorder && order.count > 1 {
             Image(systemName: "line.3.horizontal")
                 .font(.body.weight(.semibold))
                 .foregroundColor(LedgerPalette.accent)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(LedgerPalette.panel))
                 .contentShape(Rectangle())
-                .gesture(reorderGesture(record.id, order: base.map(\.id)))
+                .gesture(reorderGesture(record.id, order: order))
                 .padding(.trailing, 5)
                 .padding(.top, 5)
                 .accessibilityHidden(true)
@@ -949,11 +957,12 @@ struct SubscriptionDeckView: View {
                 let offset = DeckMotion.dismissalOffset(for: value.translation, axis: axis, direction: layoutDirection,
                                                          axisLocked: locked)
                 guard offset != .zero else {
-                    if interaction == .interactiveCollapse(id) { dismissalOffset = .zero }
+                    if locked && dismissalOffset != .zero { dismissalOffset = .zero }
                     return
                 }
-                interaction = .interactiveCollapse(id)
-                dismissalOffset = limitsMotion ? .zero : offset
+                if !locked { interaction = .interactiveCollapse(id) }
+                let nextOffset = limitsMotion ? .zero : offset
+                if dismissalOffset != nextOffset { dismissalOffset = nextOffset }
             }
             .onEnded { value in
                 guard expandedID == id else { return }
@@ -1085,6 +1094,7 @@ struct SubscriptionDeckView: View {
                   let fixture = visible.first(where: { $0.id == Self.smokeDeletionFixture && $0.lifecycle != nil }) else { return }
             selectedSmokeDetail = true
             DispatchQueue.main.async {
+                LedgerSimulatorSmoke.mark("delete-queued", subscriptionID: fixture.id)
                 pendingDelete = fixture.id
                 setExpanded(fixture.id)
             }
@@ -1102,15 +1112,24 @@ struct SubscriptionDeckView: View {
     #if DEBUG
     private static let smokeDeletionFixture = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
 
+    private var readySmokeDeletion: Subscription? {
+        guard scenePhase == .active, !interaction.transitionsSelection,
+              pendingDelete == Self.smokeDeletionFixture, expandedID == Self.smokeDeletionFixture,
+              let position = snapshotFrame, position.foreground, position.id == Self.smokeDeletionFixture,
+              position.canCapture else { return nil }
+        return snapshot.subscriptions.first { $0.id == Self.smokeDeletionFixture }
+    }
+
     private func startSmokeDeletionIfReady() {
         guard LedgerSimulatorSmoke.verifiesDeletion, !startedSmokeDeletion,
-              scenePhase == .active, !interaction.transitionsSelection,
-              pendingDelete == Self.smokeDeletionFixture, expandedID == Self.smokeDeletionFixture,
-              snapshotFrame?.foreground == true, snapshotFrame?.id == Self.smokeDeletionFixture,
-              let fixture = snapshot.subscriptions.first(where: { $0.id == Self.smokeDeletionFixture }) else { return }
-        startedSmokeDeletion = true
+              smokeDeletionToken == nil, readySmokeDeletion != nil else { return }
+        let token = UUID()
+        smokeDeletionToken = token
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-            guard pendingDelete == fixture.id, expandedID == fixture.id else { return }
+            guard smokeDeletionToken == token else { return }
+            smokeDeletionToken = nil
+            guard !startedSmokeDeletion, let fixture = readySmokeDeletion else { return }
+            startedSmokeDeletion = true
             delete(fixture)
         }
     }
@@ -1124,8 +1143,8 @@ struct SubscriptionDeckView: View {
         #endif
     }
 
-    private func previewCards(_ base: [Subscription]) -> [Subscription] {
-        guard let lift = lift, lift.baseOrder == base.map(\.id) else { return base }
+    private func previewCards(_ base: [Subscription], order: [UUID]) -> [Subscription] {
+        guard let lift = lift, lift.baseOrder == order else { return base }
         return lift.preview(base)
     }
 
@@ -1153,15 +1172,15 @@ struct SubscriptionDeckView: View {
         DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.deckSpace))
             .updating($draggingCard) { _, active, _ in active = true }
             .onChanged { value in
-                guard canReorder, reorderFocus != nil, order == cards.map(\.id) else { return }
+                guard canReorder, reorderFocus != nil else { return }
                 if lift == nil, let frame = cardFrames[id], let index = order.firstIndex(of: id) {
                     lift = DeckLift(source: id, baseOrder: order, sourceIndex: index, originFrame: frame,
-                                    slotFrames: cardFrames, targetIndex: index)
+                                    slotFrames: order.map { cardFrames[$0] }, targetIndex: index)
                     reorderFocus = id
                     selectionFeedback()
                 }
-                guard let lift = lift, lift.source == id, lift.landingFrame == nil else { return }
-                self.lift?.translation = value.translation
+                guard let lift = lift, lift.source == id, lift.landingFrame == nil, lift.baseOrder == order else { return }
+                lift.motion.move(to: value.translation)
                 guard deckViewport.contains(value.location), let target = lift.slot(near: value.location), target != lift.targetIndex else { return }
                 withAnimation(limitsMotion ? nil : DeckMotion.movePreview) { self.lift?.targetIndex = target }
                 selectionFeedback()
@@ -1173,7 +1192,7 @@ struct SubscriptionDeckView: View {
                     cancelLift()
                     return
                 }
-                self.lift?.translation = value.translation
+                lift.motion.move(to: value.translation)
                 move(id, to: lift.baseOrder[index], landingIndex: index)
             }
     }
@@ -1188,8 +1207,8 @@ struct SubscriptionDeckView: View {
             .clipped()
             .shadow(color: .black.opacity(landing == nil && !limitsMotion ? 0.17 : 0), radius: 10, x: 0, y: 5)
             .scaleEffect(landing == nil && !limitsMotion ? 1.02 : 1, anchor: .top)
-            .position(x: landing?.midX ?? lift.originFrame.midX + lift.translation.width,
-                      y: (landing?.minY ?? lift.originFrame.minY + lift.translation.height) + visibleHeight / 2)
+            .modifier(DeckFloatingPosition(motion: lift.motion, origin: lift.originFrame, landing: landing,
+                                           height: visibleHeight))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -1212,7 +1231,7 @@ struct SubscriptionDeckView: View {
             return
         }
         let frame = index == lift.targetIndex ? cardFrames[lift.source] : nil
-        guard let destination = frame ?? lift.slotFrames[lift.baseOrder[index]], !destination.isEmpty else {
+        guard let destination = frame ?? lift.slotFrames[index], !destination.isEmpty else {
             self.lift = nil
             return
         }
@@ -1270,8 +1289,7 @@ struct SubscriptionDeckView: View {
 
     @MainActor private func makeDeletion(_ record: Subscription, style: LedgerCardShredStyle) -> DeckDeletion? {
         guard style != .none, scenePhase == .active, let position = snapshotFrame, position.id == record.id,
-              position.frame.width.isFinite, position.frame.height.isFinite,
-              position.frame.width >= 48, position.frame.height >= 40,
+              position.canCapture,
               let index = cards.firstIndex(where: { $0.id == record.id }) else { return nil }
         let face = SubscriptionCardFace(subscription: record, presentation: presentation(for: record), allowsMotion: false)
             .environment(\.colorScheme, colorScheme)
@@ -1303,6 +1321,13 @@ struct SubscriptionDeckView: View {
         let record = snapshot.subscriptions.first { $0.id == requested.id } ?? requested
         let style = deletionStyle
         let artifact = makeDeletion(record, style: style)
+        #if DEBUG
+        let verifiesFixture = LedgerSimulatorSmoke.verifiesDeletion && record.id == Self.smokeDeletionFixture
+        let artifactStyle = artifact?.style.rawValue ?? "no-artifact"
+        if verifiesFixture {
+            LedgerSimulatorSmoke.mark("delete-prepared", presentation: artifactStyle, subscriptionID: record.id)
+        }
+        #endif
         let layoutAnimation: Animation? = style == .none ? nil : (style == .fade ? .easeOut(duration: 0.18) : transitionAnimation)
         do {
             try withAnimation(layoutAnimation) {
@@ -1310,6 +1335,11 @@ struct SubscriptionDeckView: View {
                 if expandedID == record.id { updateSelection(nil) }
                 deletion = artifact
             }
+            #if DEBUG
+            if verifiesFixture {
+                LedgerSimulatorSmoke.mark("delete-persisted", presentation: artifactStyle, subscriptionID: record.id)
+            }
+            #endif
             exitReordering()
             endHover()
             offerUndo(record.id)
@@ -1579,10 +1609,10 @@ private struct DeckLift {
     let baseOrder: [UUID]
     let sourceIndex: Int
     let originFrame: CGRect
-    let slotFrames: [UUID: CGRect]
+    let slotFrames: [CGRect?]
     var targetIndex: Int
-    var translation: CGSize = .zero
     var landingFrame: CGRect?
+    let motion = DeckLiftMotion()
     let token = UUID()
 
     func preview(_ cards: [Subscription]) -> [Subscription] {
@@ -1602,18 +1632,48 @@ private struct DeckLift {
     }
 
     func slot(near point: CGPoint) -> Int? {
-        if let current = slotFrames[baseOrder[targetIndex]], current.insetBy(dx: -6, dy: -6).contains(point) {
+        if let current = slotFrames[targetIndex], current.insetBy(dx: -6, dy: -6).contains(point) {
             return targetIndex
         }
-        let slots = baseOrder.enumerated().compactMap { index, id in slotFrames[id].map { (index, $0) } }
-        if let hit = slots.first(where: { $0.1.contains(point) }) { return hit.0 }
-        return slots.min { left, right in distance(from: point, to: left.1) < distance(from: point, to: right.1) }?.0
+        var closest: Int?
+        var closestDistance = CGFloat.infinity
+        for (index, frame) in slotFrames.enumerated() {
+            guard let frame = frame else { continue }
+            if frame.contains(point) { return index }
+            let candidate = distance(from: point, to: frame)
+            if closest == nil || candidate < closestDistance {
+                closest = index
+                closestDistance = candidate
+            }
+        }
+        return closest
     }
 
     private func distance(from point: CGPoint, to rect: CGRect) -> CGFloat {
         let x = point.x - rect.midX
         let y = point.y - rect.midY
         return x * x + y * y
+    }
+}
+
+private final class DeckLiftMotion: ObservableObject {
+    // Only the floating card observes the pointer, so the deck's rows stay still between slots.
+    @Published private(set) var translation = CGSize.zero
+
+    func move(to value: CGSize) {
+        if translation != value { translation = value }
+    }
+}
+
+private struct DeckFloatingPosition: ViewModifier {
+    @ObservedObject var motion: DeckLiftMotion
+    let origin: CGRect
+    let landing: CGRect?
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        content.position(x: landing?.midX ?? origin.midX + motion.translation.width,
+                         y: (landing?.minY ?? origin.minY + motion.translation.height) + height / 2)
     }
 }
 
@@ -1638,6 +1698,10 @@ private struct DeckSnapshotFrame: Equatable {
     let id: UUID
     let frame: CGRect
     let foreground: Bool
+
+    var canCapture: Bool {
+        frame.width.isFinite && frame.height.isFinite && frame.width >= 48 && frame.height >= 40
+    }
 }
 
 private struct DeckSnapshotLocation: PreferenceKey {

@@ -1,7 +1,9 @@
 import Combine
+import QuartzCore
 import SwiftUI
 #if os(macOS)
 import AppKit
+import CoreVideo
 #else
 import UIKit
 #endif
@@ -62,6 +64,132 @@ enum LedgerPlatform {
             UIAccessibility.post(notification: .screenChanged, argument: nil)
             #endif
         }
+    }
+}
+
+#if os(macOS)
+typealias LedgerDisplayHost = NSView
+private typealias LedgerDisplayWindow = NSWindow
+#else
+typealias LedgerDisplayHost = UIView
+private typealias LedgerDisplayWindow = UIWindow
+#endif
+
+@MainActor
+final class LedgerDisplayClock {
+    private weak var host: LedgerDisplayHost?
+    private weak var window: LedgerDisplayWindow?
+    private var cancelDriver: (() -> Void)?
+    private var onFrame: ((TimeInterval) -> Void)?
+    #if os(macOS)
+    private var screenChanges: AnyCancellable?
+    #endif
+
+    func start(for host: LedgerDisplayHost, onFrame: @escaping (TimeInterval) -> Void) {
+        guard let window = host.window else { stop(); return }
+        if self.host === host, self.window === window, cancelDriver != nil {
+            self.onFrame = onFrame
+            return
+        }
+        stop()
+        self.host = host
+        self.window = window
+        self.onFrame = onFrame
+
+        #if os(macOS)
+        if #available(macOS 14, *) {
+            let target = makeTarget()
+            let link = host.displayLink(target: target, selector: #selector(LedgerDisplayTarget.advance(_:)))
+            configure(link, peak: 120)
+        } else {
+            startLegacyLink(for: window)
+            screenChanges = NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification, object: window)
+                .sink { [weak self, weak window] _ in
+                    if let window = window { self?.startLegacyLink(for: window) }
+                }
+        }
+        #else
+        let screen = window.windowScene?.screen ?? window.screen
+        let target = makeTarget()
+        let selector = #selector(LedgerDisplayTarget.advance(_:))
+        let link = screen.displayLink(withTarget: target, selector: selector)
+            ?? CADisplayLink(target: target, selector: selector)
+        let maximum = screen.maximumFramesPerSecond
+        configure(link, peak: maximum > 0 ? min(120, maximum) : 60)
+        #endif
+    }
+
+    func stop() {
+        #if os(macOS)
+        screenChanges = nil
+        #endif
+        cancelDriver?()
+        cancelDriver = nil
+        onFrame = nil
+        host = nil
+        window = nil
+    }
+
+    deinit { cancelDriver?() }
+
+    @available(macOS 14, *)
+    private func makeTarget() -> LedgerDisplayTarget {
+        LedgerDisplayTarget { [weak self] timestamp in self?.onFrame?(timestamp) }
+    }
+
+    @available(macOS 14, *)
+    private func configure(_ link: CADisplayLink, peak: Int) {
+        if #available(iOS 15, macOS 14, *) {
+            let maximum = Float(peak)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, maximum), maximum: maximum, preferred: maximum)
+        } else {
+            #if !os(macOS)
+            link.preferredFramesPerSecond = peak
+            #endif
+        }
+        link.add(to: .main, forMode: .common)
+        cancelDriver = { link.invalidate() }
+    }
+
+    #if os(macOS)
+    private func startLegacyLink(for window: NSWindow) {
+        cancelDriver?()
+        cancelDriver = nil
+        let screenNumber = NSDeviceDescriptionKey("NSScreenNumber")
+        let screen = window.screen ?? NSScreen.main
+        guard let number = screen?.deviceDescription[screenNumber] as? NSNumber else { return }
+        var displayLink: CVDisplayLink?
+        guard CVDisplayLinkCreateWithCGDisplay(number.uint32Value, &displayLink) == kCVReturnSuccess,
+              let displayLink = displayLink else { return }
+
+        // Coalesce callbacks when the main thread is busy instead of queuing one redraw per missed frame.
+        let frames = DispatchSource.makeUserDataAddSource(queue: .main)
+        frames.setEventHandler { [weak self] in self?.onFrame?(CACurrentMediaTime()) }
+        frames.resume()
+        guard CVDisplayLinkSetOutputHandler(displayLink, { _, _, _, _, _ in
+            frames.add(data: 1)
+            return kCVReturnSuccess
+        }) == kCVReturnSuccess, CVDisplayLinkStart(displayLink) == kCVReturnSuccess else {
+            frames.cancel()
+            return
+        }
+        cancelDriver = {
+            CVDisplayLinkStop(displayLink)
+            frames.cancel()
+        }
+    }
+    #endif
+}
+
+@available(macOS 14, *)
+@MainActor
+private final class LedgerDisplayTarget: NSObject {
+    let onFrame: (TimeInterval) -> Void
+
+    init(onFrame: @escaping (TimeInterval) -> Void) { self.onFrame = onFrame }
+
+    @objc func advance(_ link: CADisplayLink) {
+        onFrame(link.targetTimestamp)
     }
 }
 

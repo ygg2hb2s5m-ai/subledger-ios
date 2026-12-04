@@ -407,8 +407,9 @@ def assert_fixture_deletion(before, after, subscription_id):
 def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
     before = json.loads(ledger.read_text(encoding='utf-8'))
     marker.unlink(missing_ok=True)
+    video = screenshots / 'iPhone-delete-effect-failure.mp4'
+    video.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=screenshots) as directory:
-        video = Path(directory) / 'deletion.mp4'
         recording_log = Path(directory) / 'record.log'
         with recording_log.open('w+', encoding='utf-8') as log:
             recording = subprocess.Popen(
@@ -439,6 +440,14 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                 assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
                 if recording.poll() is not None:
                     raise RuntimeError('Simulator video recording stopped before the end of the deletion')
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                try:
+                    assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
+                except (OSError, RuntimeError, ValueError) as error:
+                    print(f'Deletion fixture at failure: {error}')
+                else:
+                    print('Deletion fixture was stored correctly before the smoke failure.')
+                raise
             finally:
                 if recording.poll() is None:
                     try:
@@ -455,9 +464,9 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                 output = log.read()[-2500:].strip()
                 if output:
                     print(output)
-        duration = validate_simulator_video(video)
-        video.replace(screenshots / 'iPhone-delete-effect.mp4')
-        print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
+    duration = validate_simulator_video(video)
+    video.replace(screenshots / 'iPhone-delete-effect.mp4')
+    print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
 
 
 def simulator_smoke(app, bundle_id, family, screenshots):

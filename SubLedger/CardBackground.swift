@@ -204,7 +204,6 @@ struct CardBackgroundView: View {
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
     @State private var visible = false
     @State private var lowPower = false
-    @State private var liveFrame: CardMotionClock.Frame?
 
     private var motionKey: String { preset.id + ":" + identitySeed }
 
@@ -230,7 +229,6 @@ struct CardBackgroundView: View {
 
     var body: some View {
         artwork
-            .background(animationClock)
             .background(powerObserver)
             .onAppear {
                 lowPower = Self.currentLowPowerMode
@@ -246,14 +244,6 @@ struct CardBackgroundView: View {
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var animationClock: some View {
-        if isLive {
-            Color.clear.onReceive(Timer.publish(every: 1.0 / 15, on: .main, in: .common).autoconnect()) { _ in
-                liveFrame = CardMotionClock.advance(key: motionKey, seed: seed)
-            }
-        }
-    }
-
     @ViewBuilder private var powerObserver: some View {
         if protectsText, #available(macOS 12, *) {
             Color.clear.onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
@@ -267,14 +257,16 @@ struct CardBackgroundView: View {
         return false
     }
 
-    private var phase: Double {
-        guard preset.isAnimated else { return 0 }
-        if isLive, let frame = liveFrame, frame.key == motionKey { return frame.phase }
-        return CardMotionClock.stillPhase(key: motionKey, seed: seed)
+    @ViewBuilder private var presetArtwork: some View {
+        if preset.isAnimated {
+            AnimatedCardPresetArtwork(preset: preset, key: motionKey, seed: seed, isLive: isLive)
+                .id(motionKey)
+        } else {
+            CardPresetArtwork(preset: preset, seed: seed, phase: 0)
+        }
     }
 
     private var artwork: some View {
-        let artworkPhase = phase
         let ink = CardBackgroundInk(preset: preset, appearance: appearance)
         let cover = appearance?.imageData.flatMap(CardCoverCache.cover)
         return GeometryReader { proxy in
@@ -283,7 +275,7 @@ struct CardBackgroundView: View {
                     if let cover = cover {
                         photo(cover.image, in: proxy.size)
                     } else {
-                        CardPresetArtwork(preset: preset, seed: seed, phase: artworkPhase)
+                        presetArtwork
                             .frame(width: proxy.size.width + parallaxMargin * 2, height: proxy.size.height + parallaxMargin * 2)
                             .offset(x: pointer.width * parallaxMargin, y: pointer.height * parallaxMargin)
                     }
@@ -360,14 +352,95 @@ struct CardBackgroundView: View {
     }
 }
 
+private struct AnimatedCardPresetArtwork: View {
+    let preset: CardBackgroundPreset
+    let key: String
+    let seed: UInt64
+    let isLive: Bool
+    @State private var livePhase: Double?
+
+    private var phase: Double {
+        if isLive, let livePhase = livePhase { return livePhase }
+        return CardMotionClock.stillPhase(key: key, seed: seed)
+    }
+
+    var body: some View {
+        CardPresetArtwork(preset: preset, seed: seed, phase: phase)
+            .background(Group {
+                if isLive {
+                    CardMotionFrames { timestamp in
+                        livePhase = CardMotionClock.advance(key: key, seed: seed, now: timestamp)
+                    }
+                }
+            })
+    }
+}
+
+@MainActor
+private final class CardMotionHost: LedgerDisplayHost {
+    private let clock = LedgerDisplayClock()
+    var onFrame: ((TimeInterval) -> Void)? {
+        didSet { updateClock() }
+    }
+
+    private func updateClock() {
+        if let onFrame = onFrame {
+            clock.start(for: self, onFrame: onFrame)
+        } else {
+            clock.stop()
+        }
+    }
+
+    #if os(macOS)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateClock()
+    }
+    #else
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateClock()
+    }
+    #endif
+}
+
+#if os(macOS)
+private struct CardMotionFrames: NSViewRepresentable {
+    let onFrame: (TimeInterval) -> Void
+
+    func makeNSView(context: Context) -> CardMotionHost {
+        let host = CardMotionHost(frame: .zero)
+        host.onFrame = onFrame
+        return host
+    }
+
+    // The artwork is identified by its motion key, so the callback uses the same State storage while mounted.
+    func updateNSView(_ host: CardMotionHost, context: Context) {}
+    static func dismantleNSView(_ host: CardMotionHost, coordinator: ()) { host.onFrame = nil }
+}
+#else
+private struct CardMotionFrames: UIViewRepresentable {
+    let onFrame: (TimeInterval) -> Void
+
+    func makeUIView(context: Context) -> CardMotionHost {
+        let host = CardMotionHost(frame: .zero)
+        host.isOpaque = false
+        host.isUserInteractionEnabled = false
+        host.onFrame = onFrame
+        return host
+    }
+
+    func updateUIView(_ host: CardMotionHost, context: Context) {}
+    static func dismantleUIView(_ host: CardMotionHost, coordinator: ()) { host.onFrame = nil }
+}
+#endif
+
 private enum CardMotionClock {
     final class Frame: NSObject {
-        let key: String
-        let elapsed: TimeInterval
-        let sampledAt: TimeInterval
+        var elapsed: TimeInterval
+        var sampledAt: TimeInterval
 
-        init(key: String, elapsed: TimeInterval, sampledAt: TimeInterval) {
-            self.key = key
+        init(elapsed: TimeInterval, sampledAt: TimeInterval) {
             self.elapsed = elapsed
             self.sampledAt = sampledAt
         }
@@ -390,16 +463,19 @@ private enum CardMotionClock {
         frames.object(forKey: key as NSString)?.phase ?? phase(at: initialElapsed(seed: seed))
     }
 
-    static func advance(key: String, seed: UInt64, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Frame {
+    static func advance(key: String, seed: UInt64, now: TimeInterval) -> Double {
         let cacheKey = key as NSString
-        let last = frames.object(forKey: cacheKey)
-        let gap = now - (last?.sampledAt ?? now)
-        // Static peeks, a detail transition and a captured card all share the last painted frame.
-        let delta = (0...0.18).contains(gap) ? gap : 0
-        let elapsed = (last?.elapsed ?? initialElapsed(seed: seed)) + delta
-        let frame = Frame(key: key, elapsed: elapsed.truncatingRemainder(dividingBy: period), sampledAt: now)
+        if let frame = frames.object(forKey: cacheKey) {
+            let gap = now - frame.sampledAt
+            guard gap > 0 else { return frame.phase }
+            // Static peeks and a detail transition share the last painted frame.
+            if gap <= 0.18 { frame.elapsed = (frame.elapsed + gap).truncatingRemainder(dividingBy: period) }
+            frame.sampledAt = now
+            return frame.phase
+        }
+        let frame = Frame(elapsed: initialElapsed(seed: seed), sampledAt: now)
         frames.setObject(frame, forKey: cacheKey)
-        return frame
+        return frame.phase
     }
 }
 

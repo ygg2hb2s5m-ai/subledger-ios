@@ -75,6 +75,7 @@ jobs:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert sorted(info['UIDeviceFamily']) == [1, 2], info['UIDeviceFamily']
+          assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'
           required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
           localized_languages = {resource.parent.stem for resource in info_path.parent.glob('*.lproj/Localizable.strings')}
           assert required_languages == localized_languages, (required_languages, localized_languages)

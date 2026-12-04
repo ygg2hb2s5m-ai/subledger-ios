@@ -8,7 +8,7 @@
 
 ## What you can do
 
-- **Organize subscriptions.** Stack, search, reorder, and archive cards for subscriptions from the App Store, websites, and other providers. Give each card its own artwork and open it to see payment history, renewal details, and service access.
+- **Organize subscriptions.** Stack, search, reorder, and archive cards for subscriptions from the App Store, websites, and other providers. Give each card its own artwork and open it to see payment history, renewal details, and service access. Animation adapts to the display automatically, up to 120 Hz on supported devices.
 - **Plan renewals and track payments.** Browse upcoming charges and trial expirations in the calendar. Pick a date to record a payment or refund, then reconcile it with an expected bill. Payment history stays available after you delete a subscription.
 - **Understand your spending.** Compare recorded spending, projected charges, and recurring costs in each original currency. Set per-currency budgets and get local notifications before renewals and trial expirations.
 - **Keep your ledger on your device.** Back up to JSON or a password-protected file and restore from local snapshots. Export payment history as CSV and upcoming events as CSV or iCalendar.
