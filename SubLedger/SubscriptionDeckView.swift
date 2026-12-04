@@ -122,9 +122,6 @@ struct SubscriptionDeckView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 today = Date()
-                #if DEBUG
-                startSmokeDeletionIfReady()
-                #endif
             } else {
                 #if DEBUG
                 smokeDeletionToken = nil
@@ -143,6 +140,12 @@ struct SubscriptionDeckView: View {
                 finishTransition(transitionNumber)
             }
         }
+        #if DEBUG
+        .onChange(of: armedSmokeDeletionID) { id in
+            if id != nil { startSmokeDeletionIfReady() }
+            else { smokeDeletionToken = nil }
+        }
+        #endif
         .onChange(of: insertedCardID) { id in highlightInsertion(id) }
         .onChange(of: order) { ids in
             if let expandedID = expandedID, !ids.contains(expandedID) { setExpanded(nil) }
@@ -272,12 +275,7 @@ struct SubscriptionDeckView: View {
         .coordinateSpace(name: Self.deckSpace)
         .onPreferenceChange(DeckCardFrames.self) { cardFrames = $0 }
         .onPreferenceChange(DeckVisibleSelection.self) { visibleSelectionSlot = $0 }
-        .onPreferenceChange(DeckSnapshotLocation.self) {
-            snapshotFrame = $0
-            #if DEBUG
-            startSmokeDeletionIfReady()
-            #endif
-        }
+        .onPreferenceChange(DeckSnapshotLocation.self) { snapshotFrame = $0 }
         .onPreferenceChange(DeckViewportFrame.self) { deckViewport = $0 }
         .onChange(of: hasInspector) { _ in
             restoreTransientGestures()
@@ -1036,9 +1034,6 @@ struct SubscriptionDeckView: View {
             withAnimation(limitsMotion ? nil : .easeOut(duration: 0.18)) { detailChromeVisible = true }
         }
         LedgerPlatform.moveAccessibilityFocus()
-        #if DEBUG
-        startSmokeDeletionIfReady()
-        #endif
     }
 
     private func reconcileSelection(_ id: UUID?) {
@@ -1112,8 +1107,13 @@ struct SubscriptionDeckView: View {
     #if DEBUG
     private static let smokeDeletionFixture = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
 
+    private var armedSmokeDeletionID: UUID? {
+        guard LedgerSimulatorSmoke.verifiesDeletion, !startedSmokeDeletion else { return nil }
+        return readySmokeDeletion?.id
+    }
+
     private var readySmokeDeletion: Subscription? {
-        guard scenePhase == .active, !interaction.transitionsSelection,
+        guard scenePhase == .active, detailChromeVisible,
               pendingDelete == Self.smokeDeletionFixture, expandedID == Self.smokeDeletionFixture,
               let position = snapshotFrame, position.foreground, position.id == Self.smokeDeletionFixture,
               position.canCapture else { return nil }
