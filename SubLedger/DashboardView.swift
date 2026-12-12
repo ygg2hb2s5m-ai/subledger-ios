@@ -671,7 +671,8 @@ private struct LedgerSavingsPreview: View {
                            pinnedViews: geometry.size.height > 530 && !sizeCategory.isAccessibilityCategory ? [.sectionHeaders] : []) {
                     Section(header: savingsHeader(savings, currency: currency, currencies: currencies)) {
                         if let report = report {
-                            monthImpact(report, reduction: thisMonth, currency: currency)
+                            monthImpact(report, reduction: thisMonth,
+                                        forecast: report.monthlyPlan(in: currency, excluding: selected), currency: currency)
                         }
                         Text("选择要停用的定期订阅，看看能省多少。不会更改订阅或取消续费。")
                             .font(.subheadline)
@@ -755,10 +756,9 @@ private struct LedgerSavingsPreview: View {
         }
     }
 
-    private func monthImpact(_ report: LedgerFinanceOverview, reduction: Decimal, currency: String) -> some View {
+    private func monthImpact(_ report: LedgerFinanceOverview, reduction: Decimal, forecast: Decimal, currency: String) -> some View {
         let before = report.remainingMonth[currency, default: 0]
         let after = max(0, before - reduction)
-        let netPaid = report.currentMonthActual[currency]?.net ?? 0
 
         return VStack(alignment: .leading, spacing: 10) {
             LedgerMetric(label: LedgerLocalization.text("本月从今天起预计扣费"),
@@ -771,7 +771,7 @@ private struct LedgerSavingsPreview: View {
                 Text("本月预计扣费 / 预算")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
-                LedgerBudgetRow(currencyCode: currency, forecast: netPaid + after, limit: limit)
+                LedgerBudgetRow(currencyCode: currency, forecast: forecast, limit: limit)
             }
         }
         .ledgerPanel()

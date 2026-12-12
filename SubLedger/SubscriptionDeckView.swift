@@ -66,7 +66,6 @@ struct SubscriptionDeckView: View {
     #if DEBUG
     @State private var selectedSmokeDetail = false
     @State private var startedSmokeDeletion = false
-    @State private var smokeDeletionToken: UUID?
     #endif
 
     private static let deckSpace = "subscription-deck-canvas"
@@ -113,9 +112,6 @@ struct SubscriptionDeckView: View {
             if phase == .active {
                 today = Date()
             } else {
-                #if DEBUG
-                smokeDeletionToken = nil
-                #endif
                 restoreTransientGestures()
                 lift = nil
                 clearDeletionEffect()
@@ -129,12 +125,6 @@ struct SubscriptionDeckView: View {
                 finishTransition(transitionNumber)
             }
         }
-        #if DEBUG
-        .onChange(of: armedSmokeDeletionID) { id in
-            if id != nil { startSmokeDeletionIfReady() }
-            else { smokeDeletionToken = nil }
-        }
-        #endif
         .onChange(of: insertedCardID) { id in highlightInsertion(id) }
         .onChange(of: order) { ids in
             if let expandedID = expandedID, !ids.contains(expandedID) { setExpanded(nil) }
@@ -157,9 +147,6 @@ struct SubscriptionDeckView: View {
             if !active { restoreDismissal() }
         }
         .onDisappear {
-            #if DEBUG
-            smokeDeletionToken = nil
-            #endif
             cancelSelectionWork()
             lift = nil
             interaction = expandedID.map(DeckInteraction.expanded) ?? .stacked
@@ -633,7 +620,8 @@ struct SubscriptionDeckView: View {
         .buttonStyle(DeckCardPressStyle(enabled: allowsMotion && !selected && reorderFocus == nil) { pressed in
             updatePress(record.id, pressed: pressed)
         })
-        .background(snapshotLocator(record.id, faceHeight: clipped ? metrics.faceHeight : nil, foreground: false))
+        .background(snapshotLocator(record.id, faceHeight: clipped ? metrics.faceHeight : nil,
+                                    foreground: false, enabled: !selected))
         .background(Group {
             if reorderFocus != nil || selected {
                 GeometryReader { geometry in
@@ -842,6 +830,18 @@ struct SubscriptionDeckView: View {
         .overlay(edgeBackGesture(enabled: presented), alignment: .leading)
         .accessibilityAction(.escape) { setExpanded(nil) }
         .accessibilityIdentifier("subscription-detail")
+        #if DEBUG && targetEnvironment(simulator)
+        .background(Group {
+            // Arm the fixture from the visible detail page, after the matched
+            // transition. A busy simulator can coalesce selection and layout.
+            if LedgerSimulatorSmoke.verifiesDeletion && record.id == Self.smokeDeletionFixture &&
+                showsChrome && scenePhase == .active && !startedSmokeDeletion {
+                Color.clear.onReceive(Timer.publish(every: 0.65, on: .main, in: .common).autoconnect()) { _ in
+                    advanceSmokeDeletion()
+                }
+            }
+        })
+        #endif
         .onAppear { markDetail(record.id) }
         .onChange(of: record.id) { markDetail($0) }
     }
@@ -1064,7 +1064,6 @@ struct SubscriptionDeckView: View {
             selectedSmokeDetail = true
             DispatchQueue.main.async {
                 LedgerSimulatorSmoke.mark("delete-queued", subscriptionID: fixture.id)
-                pendingDelete = fixture.id
                 setExpanded(fixture.id)
             }
             return
@@ -1081,31 +1080,20 @@ struct SubscriptionDeckView: View {
     #if DEBUG
     private static let smokeDeletionFixture = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
 
-    private var armedSmokeDeletionID: UUID? {
-        guard LedgerSimulatorSmoke.verifiesDeletion, !startedSmokeDeletion else { return nil }
-        return readySmokeDeletion?.id
-    }
-
-    private var readySmokeDeletion: Subscription? {
-        guard scenePhase == .active, detailChromeVisible,
-              pendingDelete == Self.smokeDeletionFixture, expandedID == Self.smokeDeletionFixture,
-              let position = snapshotFrame, position.foreground, position.id == Self.smokeDeletionFixture,
-              position.canCapture else { return nil }
-        return snapshot.subscriptions.first { $0.id == Self.smokeDeletionFixture }
-    }
-
-    private func startSmokeDeletionIfReady() {
+    private func advanceSmokeDeletion() {
+        let id = Self.smokeDeletionFixture
         guard LedgerSimulatorSmoke.verifiesDeletion, !startedSmokeDeletion,
-              smokeDeletionToken == nil, readySmokeDeletion != nil else { return }
-        let token = UUID()
-        smokeDeletionToken = token
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-            guard smokeDeletionToken == token else { return }
-            smokeDeletionToken = nil
-            guard !startedSmokeDeletion, let fixture = readySmokeDeletion else { return }
-            startedSmokeDeletion = true
-            delete(fixture)
+              scenePhase == .active, detailChromeVisible, expandedID == id,
+              let fixture = snapshot.subscriptions.first(where: { $0.id == id && $0.lifecycle != nil }) else { return }
+        if pendingDelete == nil {
+            LedgerSimulatorSmoke.mark("delete-detail", subscriptionID: id)
+            pendingDelete = id
+            return
         }
+        guard pendingDelete == id, let position = snapshotFrame, position.foreground,
+              position.id == id, position.canCapture else { return }
+        startedSmokeDeletion = true
+        delete(fixture)
     }
     #endif
 

@@ -1,6 +1,6 @@
 # SubLedger App Store handoff
 
-SubLedger 1.12.0 (build 24) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+SubLedger 1.12.0 (build 25) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 

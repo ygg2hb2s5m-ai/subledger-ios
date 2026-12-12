@@ -643,6 +643,27 @@ struct CoreTests {
         let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: local)
         try expect(report?.remainingMonth == ["USD": annual.remainingMonth, "EUR": euros.remainingMonth, "CNY": 19],
                    "The budget baseline also includes nonrecurring obligations that remain after the preview")
+        try expect(report?.monthlyPlan(in: "USD", excluding: []) == 60 &&
+                   report?.monthlyPlan(in: "USD", excluding: items) == 10 &&
+                   report?.monthlyPlan(in: "EUR", excluding: items) == 0,
+                   "Removing one currency's reviewed bills never subtracts from a different currency's budget")
+        var refunded = LedgerSnapshot(subscriptions: [monthly, yearly], payments: [
+            payment(3, "USD", today, on: today),
+            LedgerPayment(subscriptionID: yearly.id, subscriptionName: yearly.name, date: today,
+                          amount: 4, currencyCode: "USD", kind: .refund, calendar: local)
+        ])
+        let partial = LedgerAnalytics.savingsOptions(refunded, on: today, calendar: local).filter { $0.subscription.id == monthly.id }
+        let budget = LedgerAnalytics.financeOverview(refunded, on: today, calendar: local)
+        try expect(budget?.monthlyPlan(in: "USD", excluding: []) == 60 &&
+                   budget?.monthlyPlan(in: "USD", excluding: partial) == 53,
+                   "Reset uses the Overview plan despite refunds, and only the unpaid balance reduces the plan")
+        refunded.billingReviews = [
+            LedgerBillingReview(subscriptionID: monthly.id, date: today, amount: 90, currencyCode: "USD", calendar: local)
+        ]
+        let higher = LedgerAnalytics.savingsOptions(refunded, on: today, calendar: local).filter { $0.subscription.id == monthly.id }
+        let revised = LedgerAnalytics.financeOverview(refunded, on: today, calendar: local)
+        try expect(higher.first?.remainingMonth == 87 && revised?.monthlyPlan(in: "USD", excluding: higher) == 50,
+                   "A higher quote cannot consume another subscription's share of the monthly plan")
 
         let weekly = Subscription(name: "Weekly", amount: 2, cycle: .weekly, renewalDate: today, calendar: local)
         var trial = weekly

@@ -1111,6 +1111,13 @@ struct LedgerFinanceOverview {
     let activeCount: Int
     let upcomingWeek: [LedgerCalendarEvent]
     let upcomingBalances: [String: (currencyCode: String, amount: Decimal)]
+
+    func monthlyPlan(in currency: String, excluding selection: [LedgerSavingsOption]) -> Decimal {
+        let forecast = currentMonth.totals[currency, default: 0]
+        let reduction = selection.lazy.filter { $0.currencyCode == currency }
+            .reduce(Decimal.zero) { $0 + $1.planReduction }
+        return max(0, forecast - reduction)
+    }
 }
 
 struct LedgerSavingsOption: Identifiable {
@@ -1121,6 +1128,7 @@ struct LedgerSavingsOption: Identifiable {
     let chargeCount: Int
     let nextTwelveMonths: Decimal
     let remainingMonth: Decimal
+    let planReduction: Decimal
     // Sparse local month starts. A rolling year may include two partial months.
     let monthlyAmounts: [Date: Decimal]
 }
@@ -1682,6 +1690,7 @@ enum LedgerAnalytics {
         struct Projection {
             let first: Date
             var count = 0
+            var planReduction = Decimal.zero
             var months: [Date: Decimal] = [:]
         }
 
@@ -1697,13 +1706,20 @@ enum LedgerAnalytics {
                       charge.amount > 0, let month = calendar.dateInterval(of: .month, for: due)?.start else { continue }
                 projections[charge.currencyCode, default: Projection(first: due)].count += 1
                 projections[charge.currencyCode, default: Projection(first: due)].months[month, default: 0] += charge.amount
+                // Overview budgets use scheduled prices. A bill's reviewed price
+                // can be higher or denominated in another currency. Never remove
+                // another plan's cost, or the part of this bill already prepaid.
+                if month == currentMonth && charge.currencyCode == subscription.currencyCode {
+                    projections[charge.currencyCode, default: Projection(first: due)].planReduction += min(subscription.amount, charge.amount)
+                }
             }
             for code in projections.keys.sorted() {
                 guard let projection = projections[code] else { continue }
                 options.append(LedgerSavingsOption(
                     subscription: subscription, currencyCode: code, firstChargeDate: projection.first,
                     chargeCount: projection.count, nextTwelveMonths: projection.months.values.reduce(0, +),
-                    remainingMonth: projection.months[currentMonth, default: 0], monthlyAmounts: projection.months
+                    remainingMonth: projection.months[currentMonth, default: 0],
+                    planReduction: projection.planReduction, monthlyAmounts: projection.months
                 ))
             }
         }
