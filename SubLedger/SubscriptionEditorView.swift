@@ -198,6 +198,13 @@ struct SubscriptionEditorView: View {
             }
             .id(EditorField.amount)
             fieldIssueRow(.amount)
+            if subscriptionID != nil, let price = LedgerValidation.parseAmount(amountText),
+               price != initialDraft.amount || currencyCode != initialDraft.currencyCode {
+                Text("修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                 HStack {

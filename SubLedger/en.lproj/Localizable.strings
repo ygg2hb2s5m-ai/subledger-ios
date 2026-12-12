@@ -774,7 +774,7 @@
 "试用结束" = "Trial ends";
 "试用结束 %@" = "Trial ends %@";
 "试用结束前可核对续费安排。" = "Check your renewal settings before the trial ends.";
-"试用结束前提醒" = "Alert before trial ends";
+"提前显示试用到期待办" = "Show trial tasks in advance";
 "试用结束日" = "Trial end date";
 "试用结束日期" = "Trial end date";
 "试用费 · %@ · %@" = "Trial fee · %@ · %@";
@@ -942,3 +942,5 @@
 "记录支付" = "Log payment";
 "账单已变化，请重新核对。" = "This bill has changed. Review it again.";
 "金额必须大于零且不能超过账单未付余额。" = "Enter an amount above zero and no more than the unpaid balance.";
+"这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "This only changes your task list. Set a due date reminder on the subscription to get notifications.";
+"修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Changing the amount or currency recalculates past forecasts. Recorded payments and refunds stay the same.";

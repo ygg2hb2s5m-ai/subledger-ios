@@ -18,6 +18,7 @@ struct SubscriptionDeckView: View {
     var selection: Binding<UUID?>? = nil
     var onRestore: ((UUID) throws -> Void)? = nil
     var insertedCardID: UUID? = nil
+    var canReceiveReminders: Bool? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -797,7 +798,8 @@ struct SubscriptionDeckView: View {
                     presentation: display,
                     onEdit: { onEdit(record) },
                     onPayments: onPayments.map { action in { action(record) } },
-                    onLifecycle: onLifecycle.map { action in { action(record) } }
+                    onLifecycle: onLifecycle.map { action in { action(record) } },
+                    canReceiveReminders: canReceiveReminders
                 )
                 .opacity(showsChrome ? 1 : 0)
                 .offset(y: showsChrome || limitsMotion ? 0 : 8)

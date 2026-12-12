@@ -1,6 +1,6 @@
 # SubLedger App Store handoff
 
-SubLedger 1.12.0 (build 25) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+SubLedger 1.12.1 (build 26) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ SubLedger 1.12.0 (build 25) targets iPhone. The project sets the minimum OS to i
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.12.0 |
+| Version | 1.12.1 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. SubLedger works offline and keeps your ledger on your iPhone.
 
@@ -25,11 +25,11 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. SubLedger never initiates payments or cancels a service.
 
-## What's new in 1.12.0
+## What's new in 1.12.1
 
-- Select subscriptions in **Analytics → Savings preview** to estimate possible savings by currency.
-- Use **Log payment** on eligible bills in Calendar. Check the suggested balance, adjust the payment date or amount, and save.
-- Choose **Reminder time** in Settings. Tap a notification to open **Subscription settings** or choose **Remind me in an hour**.
+- See the next expected balance and charge date on a stacked trial card when the bill is known.
+- Check whether notification permission is missing in card details. Trial task settings now explain which reminders they control.
+- Review the effect of price edits before saving. Common activity labels follow the selected app language.
 
 ## App Review notes
 

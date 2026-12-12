@@ -726,7 +726,7 @@
 "计划扣费日期" = "Data de dedução planejada";
 "计费周期" = "ciclo de faturamento";
 "订阅" = "Assinaturas";
-"订阅中" = "Assinando";
+"订阅中" = "Ativa";
 "订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "As assinaturas serão movidas para \"Excluídas recentemente\" e poderão ser restauradas em 30 dias. Pagamentos registrados e reembolsos são retidos. Cancele a assinatura real na página do comerciante.";
 "订阅信息" = "Informações de assinatura";
 "订阅卡片" = "Cartões de assinatura";
@@ -774,7 +774,7 @@
 "试用结束" = "Fim do teste";
 "试用结束 %@" = "O teste terminou %@";
 "试用结束前可核对续费安排。" = "Os acordos de renovação podem ser verificados antes do término do teste.";
-"试用结束前提醒" = "Lembrete antes do término do teste";
+"提前显示试用到期待办" = "Exibir tarefas de fim do teste";
 "试用结束日" = "Data de término do teste";
 "试用结束日期" = "Data de término do teste";
 "试用费 · %@ · %@" = "Taxa de teste · %@ · %@";
@@ -942,3 +942,5 @@
 "记录支付" = "Registrar pagamento";
 "账单已变化，请重新核对。" = "A fatura mudou. Confira novamente.";
 "金额必须大于零且不能超过账单未付余额。" = "O valor deve ser maior que zero e não pode exceder o saldo em aberto.";
+"这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Isso só altera a lista de tarefas. Para receber notificações, configure um lembrete de vencimento na assinatura.";
+"修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Alterar o valor ou a moeda recalcula as previsões anteriores. Pagamentos e reembolsos registrados não mudam.";

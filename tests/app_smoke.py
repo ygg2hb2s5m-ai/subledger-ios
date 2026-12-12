@@ -54,6 +54,8 @@ def seed_ledger(ledger):
         'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
     }
     subscriptions[1]['lifecycle'] = {'trackingPaused': True}
+    # A clipped card with distinct trial-end and first billing dates.
+    subscriptions[2]['trialEndDate'] = civil_day(today + datetime.timedelta(days=3))
     reviewed = subscriptions[0]
     reviewed_day = civil_day(month_start)
     billing_reviews = [{

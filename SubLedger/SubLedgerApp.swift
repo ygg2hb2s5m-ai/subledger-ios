@@ -1,6 +1,7 @@
 import Combine
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct SubLedgerApp: App {
@@ -339,7 +340,8 @@ private struct LedgerRootView: View {
                     onTracking: setTrackingPaused,
                     selection: $selectedCard,
                     onRestore: store.restoreDeletedSubscription,
-                    insertedCardID: insertedCardID
+                    insertedCardID: insertedCardID,
+                    canReceiveReminders: store.authorizationStatus.map(RenewalNotifications.canDeliver)
                 )
                 .transition(.opacity)
             }

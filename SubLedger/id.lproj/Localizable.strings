@@ -726,7 +726,7 @@
 "计划扣费日期" = "Tanggal pemotongan yang direncanakan";
 "计费周期" = "siklus penagihan";
 "订阅" = "Langganan";
-"订阅中" = "Berlangganan";
+"订阅中" = "Aktif";
 "订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "Langganan akan dipindahkan ke \"Baru Dihapus\" dan dapat dipulihkan dalam waktu 30 hari. Pembayaran dan pengembalian dana yang tercatat disimpan. Harap batalkan langganan sebenarnya di halaman pedagang.";
 "订阅信息" = "Informasi berlangganan";
 "订阅卡片" = "Kartu langganan";
@@ -774,7 +774,7 @@
 "试用结束" = "Uji coba berakhir";
 "试用结束 %@" = "Uji coba berakhir %@";
 "试用结束前可核对续费安排。" = "Pengaturan pembaruan dapat diperiksa sebelum uji coba berakhir.";
-"试用结束前提醒" = "Pengingat sebelum sidang berakhir";
+"提前显示试用到期待办" = "Tampilkan tugas akhir uji coba";
 "试用结束日" = "Tanggal akhir uji coba";
 "试用结束日期" = "Tanggal akhir uji coba";
 "试用费 · %@ · %@" = "Biaya percobaan · %@ · %@";
@@ -942,3 +942,5 @@
 "记录支付" = "Catat pembayaran";
 "账单已变化，请重新核对。" = "Tagihan telah berubah. Periksa kembali.";
 "金额必须大于零且不能超过账单未付余额。" = "Jumlah harus lebih besar dari nol dan tidak boleh melebihi sisa tagihan.";
+"这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Pengaturan ini hanya mengubah daftar tugas. Untuk menerima notifikasi, atur pengingat jatuh tempo pada langganan.";
+"修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Perubahan jumlah atau mata uang akan menghitung ulang perkiraan sebelumnya. Catatan pembayaran dan pengembalian dana tidak berubah.";

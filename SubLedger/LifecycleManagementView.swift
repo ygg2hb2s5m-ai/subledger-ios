@@ -212,8 +212,8 @@ struct LifecycleManagementView: View {
                             infoField("生效日期") { Text(effective, style: .date) }
                         }
                         infoField("来源") { Text(event.source.title) }
-                        if let before = event.before { infoField("原记录") { Text(before) } }
-                        if let after = event.after { infoField("更新后") { Text(after) } }
+                        if let before = event.before { infoField("原记录") { Text(event.kind.displayValue(before)) } }
+                        if let after = event.after { infoField("更新后") { Text(event.kind.displayValue(after)) } }
                         if let note = event.note {
                             Text(note).font(.subheadline)
                         }

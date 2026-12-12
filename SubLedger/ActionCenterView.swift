@@ -341,7 +341,7 @@ private struct ActionRuleSettingsView: View {
                         ))
                     }
                 }
-                Section(header: Text("时间范围")) {
+                Section(header: Text("时间范围"), footer: Text("这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。")) {
                     trialPicker
                     billPicker
                 }
@@ -371,7 +371,7 @@ private struct ActionRuleSettingsView: View {
 
     private var trialPicker: some View {
         let choices = Set([3, 7, 14, 30, draft.trialWindow]).sorted()
-        return Picker("试用结束前提醒", selection: Binding(
+        return Picker("提前显示试用到期待办", selection: Binding(
             get: { draft.trialWindow },
             set: { draft.trialLeadDays = $0 == LedgerActionSettings.defaultTrialLeadDays ? nil : $0 }
         )) {

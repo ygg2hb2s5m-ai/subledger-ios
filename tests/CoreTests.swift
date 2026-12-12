@@ -10,6 +10,7 @@ struct CoreTests {
     static func main() throws {
         try appLanguageResolution()
         try localReminderTiming()
+        try trialCardAndHistory()
         try recurrences()
         try extendedBillingCycles()
         try weeklyRecurrenceYearLimit()
@@ -37,6 +38,36 @@ struct CoreTests {
         try ordinarySavePreservesExternalLedgerChanges()
         try checkpointRetentionPreservesHealthyFallback()
         print("Core tests passed")
+    }
+
+    private static func trialCardAndHistory() throws {
+        let cal = calendar("America/Los_Angeles")
+        let now = day(2026, 3, 6, in: cal)
+        let end = day(2026, 3, 8, in: cal)
+        let due = day(2026, 3, 12, in: cal)
+        var plan = Subscription(name: "Trial", amount: 24, currencyCode: "USD", cycle: .quarterly,
+                                renewalDate: due, trialEndDate: end, autoRenew: true, calendar: cal)
+        let quote = LedgerBillingReview(subscriptionID: plan.id, date: due, amount: 16, currencyCode: "EUR", calendar: cal)
+        let paid = LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: now, amount: 3,
+                                 currencyCode: "EUR", billingDate: due, calendar: cal)
+        let snapshot = LedgerSnapshot(subscriptions: [plan], payments: [paid], billingReviews: [quote])
+        let state = LedgerAnalytics.lifecycleState(for: plan, in: snapshot, on: now, calendar: cal)
+        try expect(state.focusDate == end && state.trialBalancePreview?.date == due &&
+                   state.trialBalancePreview?.amount == 13 && state.trialBalancePreview?.currencyCode == "EUR",
+                   "Trial card distinguishes trial end from the next outstanding bill and respects prepayments")
+        for mode in [SubscriptionLifecycle.RenewalMode.disabled, .manual, .notApplicable] {
+            plan.lifecycle = SubscriptionLifecycle(renewalMode: mode)
+            let off = LedgerAnalytics.lifecycleState(for: plan, in: snapshot, on: now, calendar: cal)
+            try expect(off.trialBalancePreview == nil, "A final bill must not look like an automatic renewal")
+        }
+        let entry = "已归档 · 订阅中 · 每月 · 已开启 · 2026-03-12 · USD 24 · 未设置提醒 · 退款 · 提前 3 天提醒 · 有效"
+        let display = LedgerLifecycleEvent.Kind.edited.displayValue(entry)
+        try expect(display.hasPrefix("已归档 · ") && display.contains(" · 未设置提醒 · 退款 · ") &&
+                   display.contains(LedgerLocalization.format("提前 %lld 天提醒", 3)) &&
+                   LedgerLifecycleEvent.Kind.reviewed.displayValue("refundPending") == LedgerBillingReview.State.refundPending.title &&
+                   LedgerLifecycleEvent.Kind.archived.displayValue("未归档") == LedgerLocalization.text("未归档") &&
+                   LedgerLifecycleEvent.Kind.edited.displayValue("Custom · 已归档") == "Custom · 已归档",
+                   "Localize system details without translating user labels or unknown legacy content")
     }
 
     private static func localReminderTiming() throws {
@@ -696,7 +727,8 @@ struct CoreTests {
         try expect(events.map(\.kind) == [.trialEnd] && events.map(\.date) == [jan10],
                    "Disabling repeats removes an ineligible charge but preserves the trial reminder on the rights end")
         let expired = record.lifecycleState(on: jan10, calendar: utc)
-        try expect(expired.primary == .expired && expired.primaryTitle == "预计已到期" && expired.verification == .dateEstimate,
+        try expect(expired.primary == .expired && expired.primaryTitle == LedgerLocalization.text("预计已到期") &&
+                   expired.verification == .dateEstimate,
                    "Passing a rights estimate cannot silently confirm provider termination")
 
         record.trialEndDate = nil

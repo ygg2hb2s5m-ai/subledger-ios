@@ -7,6 +7,7 @@ struct SubscriptionDetailView: View {
     let onEdit: () -> Void
     var onPayments: (() -> Void)? = nil
     var onLifecycle: (() -> Void)? = nil
+    var canReceiveReminders: Bool? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
 
@@ -147,6 +148,9 @@ struct SubscriptionDetailView: View {
     private var reminderDescription: String {
         if presentation.state.trackingPaused { return LedgerLocalization.text("已暂停提醒") }
         guard let lead = subscription.reminderDays else { return LedgerLocalization.text("未开启") }
+        if canReceiveReminders == false {
+            return LedgerLocalization.text("系统通知") + " · " + LedgerLocalization.text("未授权")
+        }
         let timing = lead == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天提醒", lead)
         return timing + " · " + RenewalNotifications.timeLabel
     }

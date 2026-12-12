@@ -1272,6 +1272,17 @@ struct SubscriptionLifecycleState {
     let billing: LedgerBillingSummary?
 
     var isActive: Bool { phase == .active || phase == .trial }
+
+    // A retained final bill is not evidence of an automatic trial conversion.
+    // Only show a balance when the quoted bill belongs to the next charge.
+    var trialBalancePreview: (date: Date, amount: Decimal, currencyCode: String)? {
+        guard phase == .trial, focusKind == .trialEnd, !renewalMode.stopsRepeating,
+              let end = focusDate, let date = nextChargeDate, date >= end,
+              let bill = billing, bill.dueDate == date, !bill.isSettled,
+              !bill.state.isIssue, bill.quotedAmount > bill.paid else { return nil }
+        return (date, bill.quotedAmount - bill.paid, bill.currencyCode)
+    }
+
     var primaryTitle: String {
         if primary == .paymentIssue { return billing?.state.title ?? primary.title }
         if primary == .expired && verification != .userConfirmed { return LedgerLocalization.text("预计已到期") }

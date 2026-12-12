@@ -726,7 +726,7 @@
 "计划扣费日期" = "Geplantes Abzugsdatum";
 "计费周期" = "Abrechnungszyklus";
 "订阅" = "Abos";
-"订阅中" = "Abonnieren";
+"订阅中" = "Aktiv";
 "订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "Abonnements werden in „Zuletzt gelöscht“ verschoben und können innerhalb von 30 Tagen wiederhergestellt werden. Verbuchte Zahlungen und Rückerstattungen werden einbehalten. Bitte kündigen Sie das eigentliche Abonnement auf der Händlerseite.";
 "订阅信息" = "Abonnementinformationen";
 "订阅卡片" = "Abo-Karten";
@@ -763,7 +763,7 @@
 "试用" = "Testphase";
 "试用即将结束" = "Der Prozess steht kurz vor dem Ende";
 "试用后 · " = "Nach dem Prozess · ";
-"试用后 · %@" = "Nach der Testphase · %@";
+"试用后 · %@" = "Nach Testende · %@";
 "试用后预计费用" = "Geschätzte Kosten nach Testversion";
 "试用后预计首笔扣费" = "Geschätzte erste Zahlung nach dem Test";
 "试用开始" = "Der Prozess beginnt";
@@ -774,7 +774,7 @@
 "试用结束" = "Testphase endet";
 "试用结束 %@" = "Testversion beendet %@";
 "试用结束前可核对续费安排。" = "Die Verlängerungsvereinbarungen können vor Ablauf des Prozesses überprüft werden.";
-"试用结束前提醒" = "Erinnerung vor Testende";
+"提前显示试用到期待办" = "Aufgaben zum Testende anzeigen";
 "试用结束日" = "Enddatum der Testversion";
 "试用结束日期" = "Enddatum der Testversion";
 "试用费 · %@ · %@" = "Testgebühr · %@ · %@";
@@ -942,3 +942,5 @@
 "记录支付" = "Zahlung erfassen";
 "账单已变化，请重新核对。" = "Die Rechnung hat sich geändert. Prüfe sie erneut.";
 "金额必须大于零且不能超过账单未付余额。" = "Der Betrag muss größer als null sein und darf den offenen Rechnungsbetrag nicht übersteigen.";
+"这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Hier änderst du nur die Aufgabenliste. Für Mitteilungen richte im Abo eine Erinnerung an die Fälligkeit ein.";
+"修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Ein neuer Betrag oder eine neue Währung ändert auch frühere Prognosen. Erfasste Zahlungen und Erstattungen bleiben unverändert.";

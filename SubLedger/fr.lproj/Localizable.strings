@@ -726,7 +726,7 @@
 "计划扣费日期" = "Date de déduction prévue";
 "计费周期" = "cycle de facturation";
 "订阅" = "Abonnements";
-"订阅中" = "Abonnement";
+"订阅中" = "Actif";
 "订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "Les abonnements seront déplacés vers « Récemment supprimés » et pourront être restaurés dans les 30 jours. Les paiements et remboursements enregistrés sont conservés. Veuillez annuler l'abonnement lui-même sur la page du marchand.";
 "订阅信息" = "Informations sur l'abonnement";
 "订阅卡片" = "Cartes d’abonnement";
@@ -774,7 +774,7 @@
 "试用结束" = "Fin de l’essai";
 "试用结束 %@" = "Essai terminé %@";
 "试用结束前可核对续费安排。" = "Les modalités de renouvellement peuvent être vérifiées avant la fin de l’essai.";
-"试用结束前提醒" = "Rappel avant la fin de l'essai";
+"提前显示试用到期待办" = "Afficher les tâches de fin d’essai";
 "试用结束日" = "Date de fin d'essai";
 "试用结束日期" = "Date de fin d'essai";
 "试用费 · %@ · %@" = "Frais d'essai · %@ · %@";
@@ -942,3 +942,5 @@
 "记录支付" = "Enregistrer un paiement";
 "账单已变化，请重新核对。" = "La facture a changé. Vérifiez-la de nouveau.";
 "金额必须大于零且不能超过账单未付余额。" = "Le montant doit être supérieur à zéro et ne pas dépasser le solde restant à payer.";
+"这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Seule la liste des tâches change ici. Pour recevoir des notifications, activez le rappel d’échéance dans l’abonnement.";
+"修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Modifier le montant ou la devise recalcule les prévisions passées. Les paiements et remboursements enregistrés restent inchangés.";

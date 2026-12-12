@@ -125,14 +125,13 @@ private struct SubscriptionPassLabel: View {
     }
 
     private func price(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 1) {
-            Text(presentation.cardPrice(for: subscription))
+        let label = presentation.priceLabel(for: subscription, compact: exposedHeight != nil)
+        return VStack(alignment: alignment, spacing: 1) {
+            Text(label.amount)
                 .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(stacksText ? nil : 1)
                 .minimumScaleFactor(0.55)
-            Text(presentation.isFreeTrial
-                ? LedgerLocalization.format("试用费 · %@ · %@", subscription.currencyCode, subscription.cycle.title)
-                : "\(subscription.cycle.title) · \(subscription.currencyCode)")
+            Text(label.caption)
                 .font(.caption.weight(.medium))
                 .foregroundColor(ink.secondary)
                 .lineLimit(stacksText ? nil : 1)
@@ -216,8 +215,18 @@ struct SubscriptionPresentation {
 
     var isFreeTrial: Bool { state.phase == .trial }
 
-    func cardPrice(for subscription: Subscription) -> String {
-        LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
+    func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
+        // In a stack the footer with the paid plan is hidden. Use the existing
+        // price slot for the next bill, leaving the trial countdown on the left.
+        if compact, let preview = state.trialBalancePreview {
+            return (LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode),
+                    LedgerLocalization.format("试用后 · %@", shortDate(preview.date)))
+        }
+        let amount = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
+        let caption = isFreeTrial
+            ? LedgerLocalization.format("试用费 · %@ · %@", subscription.currencyCode, subscription.cycle.title)
+            : "\(subscription.cycle.title) · \(subscription.currencyCode)"
+        return (amount, caption)
     }
 
     func trialPriceDescription(for subscription: Subscription) -> String? {
@@ -232,7 +241,12 @@ struct SubscriptionPresentation {
     }
 
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
-        let amount = "\(subscription.currencyCode) \(cardPrice(for: subscription))"
+        let amount = "\(subscription.currencyCode) \(priceLabel(for: subscription, compact: false).amount)"
+        if let preview = state.trialBalancePreview {
+            let label = priceLabel(for: subscription, compact: true)
+            let next = [label.caption, preview.currencyCode, label.amount, subscription.cycle.title].joined(separator: " · ")
+            return LedgerLocalization.format("试用费用，%@，%@", amount, next)
+        }
         if let trial = trialPriceDescription(for: subscription) {
             return LedgerLocalization.format("试用费用，%@，%@", amount, trial)
         }
