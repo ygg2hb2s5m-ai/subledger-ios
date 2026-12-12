@@ -814,7 +814,7 @@ struct SubscriptionDeckView: View {
         } compact: { pinned in
             HStack(spacing: 8) {
                 closeButton(compact: true)
-                SubscriptionDetailCompactHeader(subscription: record, isTrialing: display.state.phase == .trial)
+                SubscriptionDetailCompactHeader(subscription: record, price: display.compactDetailPrice(for: record))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 detailMenu(record, display: display)
             }
@@ -1071,8 +1071,9 @@ struct SubscriptionDeckView: View {
             return
         }
         LedgerSimulatorSmoke.mark("deck", presentation: "fullScreen")
-        if arguments.contains("--detail-smoke"), !selectedSmokeDetail,
-           let first = visible.first(where: { $0.lifecycle != nil }) ?? visible.first {
+        if arguments.contains("--detail-smoke"), !selectedSmokeDetail {
+            let trial = arguments.contains("--trial-smoke")
+            guard let first = visible.first(where: { trial ? $0.trialEndDate != nil : $0.lifecycle != nil }) ?? visible.first else { return }
             selectedSmokeDetail = true
             setExpanded(first.id)
         }

@@ -1,6 +1,6 @@
 # SubLedger roadmap
 
-SubLedger 1.12.1 (build 26) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+SubLedger 1.12.2 (build 27) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 

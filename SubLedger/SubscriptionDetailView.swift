@@ -134,9 +134,9 @@ struct SubscriptionDetailView: View {
         }
         if let billing = state.billing {
             if billing.state.title != state.warningTitle { facts.append(.init("账单状态", billing.state.title)) }
-            if let retry = billing.review?.retryOn { facts.append(.init("预计重试", detailDate(retry))) }
+            if let retry = state.retryDate { facts.append(.init("预计重试", detailDate(retry))) }
         }
-        if let grace = state.billing?.review?.graceEndsOn ?? subscription.lifecycle?.graceEndsOn {
+        if let grace = state.graceEndDate {
             facts.append(.init("宽限期截止", detailDate(grace)))
         }
         facts.append(.init("续费方式", state.renewalMode.title))
@@ -212,11 +212,13 @@ struct SubscriptionDetailView: View {
         } else {
             DetailFactRow(title: LedgerLocalization.text("试用期间已记录净额"), value: LedgerLocalization.text("未登记试用开始日期"))
         }
-        if let charge = report.afterTrial {
-            DetailFactRow(title: LedgerLocalization.text("试用后预计首笔扣费"), value: detailMoney(charge.subscription.amount, currency: charge.subscription.currencyCode))
+        if let charge = presentation.state.trialBalancePreview {
+            DetailFactRow(title: LedgerLocalization.text("试用后下笔待付"), value: detailMoney(charge.amount, currency: charge.currencyCode))
             DetailFactRow(title: LedgerLocalization.text("预计扣费日"), value: detailDate(charge.date))
+        } else if presentation.state.nextChargeDate == nil {
+            DetailFactRow(title: LedgerLocalization.text("试用后下笔待付"), value: LedgerLocalization.text("暂无计划"))
         } else {
-            DetailFactRow(title: LedgerLocalization.text("试用后预计首笔扣费"), value: LedgerLocalization.text("暂无计划"))
+            DetailFactRow(title: LedgerLocalization.text("付费套餐参考价"), value: detailMoney(subscription.amount, currency: subscription.currencyCode))
         }
     }
 
@@ -363,7 +365,7 @@ struct SubscriptionDetailMenu: View {
 
 struct SubscriptionDetailCompactHeader: View {
     let subscription: Subscription
-    var isTrialing = false
+    let price: String
 
     @Environment(\.sizeCategory) private var sizeCategory
 
@@ -372,9 +374,7 @@ struct SubscriptionDetailCompactHeader: View {
             .font(.subheadline.weight(.semibold))
             .foregroundColor(LedgerPalette.ink)
             .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-        let currency = subscription.currencyCode
-        let quoted = detailMoney(subscription.amount, currency: currency)
-        let amount = Text(isTrialing ? LedgerLocalization.format("试用后 · %@", quoted) : quoted)
+        let amount = Text(price)
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundColor(LedgerPalette.muted)
 
@@ -450,7 +450,6 @@ private struct SubscriptionDetailReport {
     let forecastYear: Decimal
     let actual: [String: LedgerActualAmounts]
     let trialActual: [String: LedgerActualAmounts]?
-    let afterTrial: UpcomingRenewal?
     let payments: [LedgerPayment]
     let activities: [SubscriptionDetailActivity]
 
@@ -486,12 +485,8 @@ private struct SubscriptionDetailReport {
             } else {
                 trialActual = nil
             }
-            let after = calendar.startOfDay(for: end)
-            afterTrial = LedgerAnalytics.upcoming(scoped, on: after, calendar: calendar, includingSettled: true)
-                .first { $0.date >= after }
         } else {
             trialActual = nil
-            afterTrial = nil
         }
 
         let formatter = ISO8601DateFormatter()

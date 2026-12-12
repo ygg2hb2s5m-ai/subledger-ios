@@ -765,7 +765,7 @@
 "试用后 · " = "Nach dem Prozess · ";
 "试用后 · %@" = "Nach Testende · %@";
 "试用后预计费用" = "Geschätzte Kosten nach Testversion";
-"试用后预计首笔扣费" = "Geschätzte erste Zahlung nach dem Test";
+"试用后下笔待付" = "Nächster fälliger Betrag nach der Testphase";
 "试用开始" = "Der Prozess beginnt";
 "试用开始日" = "Startdatum der Testversion";
 "试用截止" = "Ablauf der Testversion";

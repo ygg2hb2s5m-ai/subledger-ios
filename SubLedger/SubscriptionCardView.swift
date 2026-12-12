@@ -231,20 +231,27 @@ struct SubscriptionPresentation {
 
     func trialPriceDescription(for subscription: Subscription) -> String? {
         guard isFreeTrial else { return nil }
-        let willChargeAfterTrial = state.nextChargeDate.map { charge in
-            guard let trialEnd = subscription.trialEndDate else { return false }
-            return charge >= trialEnd
-        } ?? false
-        let label = willChargeAfterTrial ? LedgerLocalization.text("试用后预计费用") : LedgerLocalization.text("付费套餐参考价")
+        if state.trialBalancePreview != nil {
+            let next = priceLabel(for: subscription, compact: true)
+            return "\(next.caption) · \(next.amount)"
+        }
+        let label = LedgerLocalization.text("付费套餐参考价")
         let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
         return "\(label) \(amount) · \(subscription.cycle.title)"
+    }
+
+    func compactDetailPrice(for subscription: Subscription) -> String {
+        guard isFreeTrial else { return LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode) }
+        guard let preview = state.trialBalancePreview else { return state.phase.title }
+        let amount = LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode)
+        return LedgerLocalization.format("试用后 · %@", amount)
     }
 
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
         let amount = "\(subscription.currencyCode) \(priceLabel(for: subscription, compact: false).amount)"
         if let preview = state.trialBalancePreview {
             let label = priceLabel(for: subscription, compact: true)
-            let next = [label.caption, preview.currencyCode, label.amount, subscription.cycle.title].joined(separator: " · ")
+            let next = [label.caption, preview.currencyCode, label.amount].joined(separator: " · ")
             return LedgerLocalization.format("试用费用，%@，%@", amount, next)
         }
         if let trial = trialPriceDescription(for: subscription) {

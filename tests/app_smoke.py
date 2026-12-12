@@ -54,13 +54,18 @@ def seed_ledger(ledger):
         'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
     }
     subscriptions[1]['lifecycle'] = {'trackingPaused': True}
-    # A clipped card with distinct trial-end and first billing dates.
-    subscriptions[2]['trialEndDate'] = civil_day(today + datetime.timedelta(days=3))
+    # A USD plan with a EUR 16 quote and EUR 3 prepaid. Both card views
+    # should show EUR 13 due, three days after the trial ends.
+    trial = subscriptions[2]
+    trial['trialEndDate'] = civil_day(today + datetime.timedelta(days=3))
     reviewed = subscriptions[0]
     reviewed_day = civil_day(month_start)
     billing_reviews = [{
         'subscriptionID': reviewed['id'], 'date': reviewed_day,
         'amount': reviewed['amount'], 'currencyCode': reviewed['currencyCode'], 'state': 'refundPending',
+    }, {
+        'subscriptionID': trial['id'], 'date': trial['renewalDate'],
+        'amount': 16, 'currencyCode': 'EUR', 'state': 'pending',
     }]
     lifecycle_events = [{
         'id': '00000000-0000-4000-8000-000000000201',
@@ -85,12 +90,17 @@ def seed_ledger(ledger):
             'kind': kind, 'paymentMethod': subscription['paymentMethod'],
         })
     payments[0]['billingDate'] = reviewed_day
+    payments.append({
+        'id': '00000000-0000-4000-8000-000000000112',
+        'subscriptionID': trial['id'], 'subscriptionName': trial['name'], 'kind': 'paid',
+        'date': civil_day(today), 'billingDate': trial['renewalDate'], 'amount': 3, 'currencyCode': 'EUR',
+    })
     # Only seed a fresh simulator container.
     with ledger.open('x', encoding='utf-8') as fixture:
         json.dump({'version': 5, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
                    'budgets': {'CNY': 360, 'USD': 120}}, fixture, ensure_ascii=False)
-    return reviewed['id']
+    return reviewed['id'], trial['id']
 
 
 def simctl(*arguments, timeout, env=None):
@@ -160,7 +170,7 @@ def wait_for_route(marker, expected, *, timeout=60):
     raise RuntimeError(f'Expected view {expected}, received {read_marker(marker)}')
 
 
-def smoke_routes(subscription_id):
+def smoke_routes(subscription_id, trial_id):
     payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
     overview = ([], {'route': 'finance'})
     calendar = (['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'})
@@ -186,6 +196,8 @@ def smoke_routes(subscription_id):
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
         ('-zh-cards', 'zh-Hans', *cards),
         ('-zh-detail', 'zh-Hans', *detail),
+        ('-zh-trial', 'zh-Hans', ['--detail-smoke', '--trial-smoke'],
+         {'route': 'detail', 'presentation': 'fullScreen', 'subscriptionID': trial_id}),
         ('-ar-cards', 'ar', *cards),
         ('-ar-search', 'ar', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
          {'route': 'deck-search', 'presentation': 'expanded'}),
@@ -543,14 +555,14 @@ def simulator_smoke(app, bundle_id, screenshots):
     if not container.is_absolute() or not container.is_dir():
         raise RuntimeError('Simulator did not return an app data container')
     ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
-    subscription_id = seed_ledger(ledger)
+    subscription_id, trial_id = seed_ledger(ledger)
     marker = container / 'Library' / 'Caches' / MARKER_NAME
     screenshots.mkdir(parents=True, exist_ok=True)
 
     # The deletion recording is the only launch that may change this ledger.
     original_fixture = ledger.read_bytes()
     current_appearance = None
-    for suffix, capture_language, arguments, expected in smoke_routes(subscription_id):
+    for suffix, capture_language, arguments, expected in smoke_routes(subscription_id, trial_id):
         route = expected['route']
         appearance = 'dark' if suffix == '-cards-dark' else 'light'
         if appearance != current_appearance:

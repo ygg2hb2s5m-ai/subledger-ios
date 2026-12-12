@@ -765,7 +765,7 @@
 "试用后 · " = "Après le procès · ";
 "试用后 · %@" = "Après l’essai · %@";
 "试用后预计费用" = "Coût estimé après essai";
-"试用后预计首笔扣费" = "Estimation du premier paiement après l'essai";
+"试用后下笔待付" = "Prochain montant dû après l’essai";
 "试用开始" = "L'essai commence";
 "试用开始日" = "Date de début de l'essai";
 "试用截止" = "Expiration de l'essai";

@@ -55,6 +55,30 @@ struct CoreTests {
         try expect(state.focusDate == end && state.trialBalancePreview?.date == due &&
                    state.trialBalancePreview?.amount == 13 && state.trialBalancePreview?.currencyCode == "EUR",
                    "Trial card distinguishes trial end from the next outstanding bill and respects prepayments")
+        var prepaid = snapshot
+        prepaid.payments.append(LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: now,
+                                               amount: 13, currencyCode: "EUR", billingDate: due, calendar: cal))
+        let next = day(2026, 6, 12, in: cal)
+        let rolled = LedgerAnalytics.lifecycleState(for: plan, in: prepaid, on: now, calendar: cal)
+        try expect(rolled.trialBalancePreview?.date == next && rolled.trialBalancePreview?.amount == 24 &&
+                   rolled.trialBalancePreview?.currencyCode == "USD", "A prepaid first bill is never due a second time")
+        var skipped = snapshot
+        skipped.billingReviews[0].state = .skipped
+        try expect(LedgerAnalytics.lifecycleState(for: plan, in: skipped, on: now, calendar: cal).trialBalancePreview?.date == next,
+                   "A skipped first bill advances the trial estimate to the next scheduled renewal")
+        var endsToday = plan
+        endsToday.trialEndDate = day(2026, 3, 12, in: LedgerCalendar.current)
+        prepaid.subscriptions = [endsToday]
+        prepaid.billingReviews.append(LedgerBillingReview(subscriptionID: plan.id, date: next, amount: 19,
+                                                           currencyCode: "GBP", calendar: cal))
+        let sameDay = LedgerAnalytics.lifecycleState(for: endsToday, in: prepaid, on: due, calendar: cal)
+        try expect(sameDay.billing?.state == .paid && sameDay.trialBalancePreview?.date == next &&
+                   sameDay.trialBalancePreview?.currencyCode == "GBP" && sameDay.trialBalancePreview?.amount == 19,
+                   "Keep today's paid status and show the next bill's own quote on the last day of the trial")
+        var disputed = snapshot
+        disputed.billingReviews[0].state = .disputed
+        try expect(LedgerAnalytics.lifecycleState(for: plan, in: disputed, on: now, calendar: cal).trialBalancePreview == nil,
+                   "A disputed quote cannot promise a trial conversion amount")
         for mode in [SubscriptionLifecycle.RenewalMode.disabled, .manual, .notApplicable] {
             plan.lifecycle = SubscriptionLifecycle(renewalMode: mode)
             let off = LedgerAnalytics.lifecycleState(for: plan, in: snapshot, on: now, calendar: cal)
@@ -805,8 +829,9 @@ struct CoreTests {
         let retry = day(2025, 2, 8, in: utc)
         let next = day(2025, 2, 14, in: utc)
         let record = Subscription(name: "周订阅", amount: 20, currencyCode: "USD", cycle: .weekly, renewalDate: due, calendar: utc)
+        let grace = day(2025, 2, 10, in: utc)
         let review = LedgerBillingReview(subscriptionID: record.id, date: due, amount: 20, currencyCode: "USD", state: .failed,
-                                        retryOn: retry, note: "测试失败原因", calendar: utc)
+                                        retryOn: retry, graceEndsOn: grace, note: "测试失败原因", calendar: utc)
         let partial = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: retry, amount: 10,
                                     currencyCode: "USD", billingDate: due, calendar: utc)
         let refund = LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: retry, amount: 10,
@@ -823,6 +848,16 @@ struct CoreTests {
         let issue = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: due, calendar: utc)
         try expect(issue.primary == .paymentIssue && issue.focusKind == .retry && issue.focusDate == retry && issue.entitlement == .unknown,
                    "A confirmed billing issue takes focus without assuming service rights")
+        var disputed = snapshot
+        disputed.billingReviews[0].state = .disputed
+        let dispute = LedgerAnalytics.lifecycleState(for: record, in: disputed, on: due, calendar: utc)
+        try expect(dispute.focusDate == due && dispute.retryDate == nil && dispute.graceEndDate == nil,
+                   "Switching an unpaid bill to a dispute supersedes its retry schedule")
+        let outstanding = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: retry, calendar: utc)
+        try expect(outstanding.retryDate == retry && outstanding.graceEndDate == grace,
+                   "The unpaid part of a failed charge can still be retried today")
+        let elapsed = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: day(2025, 2, 11, in: utc), calendar: utc)
+        try expect(elapsed.retryDate == nil && elapsed.graceEndDate == nil, "Past dates do not appear as upcoming retries")
         try expect(summary(on: retry).state == .partiallyPaid, "A linked confirmed partial payment supersedes a stale failed review")
         snapshot.billingReviews[0].state = .refundPending
         try expect(summary(on: retry).state == .refundPending, "A requested refund does not count as a confirmed refund")
@@ -833,6 +868,18 @@ struct CoreTests {
         ))
         try expect(LedgerAnalytics.isOccurrenceSettled(fullyPaid, subscription: record, date: due, asOf: retry, calendar: utc),
                    "A pending refund does not reopen the charge reminder for a fully paid bill")
+        let pending = LedgerAnalytics.lifecycleState(for: record, in: fullyPaid, on: retry, calendar: utc)
+        try expect(pending.primary == .paymentIssue && pending.focusKind == .charge && pending.focusDate == due &&
+                   pending.retryDate == nil && pending.graceEndDate == nil, "Refunds point to the bill, not a stale retry")
+        fullyPaid.billingReviews[0].state = .retrying
+        let resolved = LedgerAnalytics.lifecycleState(for: record, in: fullyPaid, on: retry, calendar: utc)
+        try expect(resolved.billing?.state == .paid && resolved.retryDate == nil && resolved.graceEndDate == nil &&
+                   resolved.billing?.review?.dateText == review.dateText && resolved.billing?.review?.retryOn != nil,
+                   "Settlement hides retry dates while keeping the original review intact")
+        var service = record
+        service.lifecycle = SubscriptionLifecycle(graceEndsOn: next, entitlement: .grace, calendar: utc)
+        let independent = LedgerAnalytics.lifecycleState(for: service, in: fullyPaid, on: retry, calendar: utc)
+        try expect(independent.graceEndDate == next, "Settling a bill preserves a separate subscription grace period")
         snapshot.payments.append(refund)
         try expect(summary(on: retry).state == .refunded && summary(on: retry).refunded == 10,
                    "Full refund compares to actual paid, not the larger quoted amount")

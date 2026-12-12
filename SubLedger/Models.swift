@@ -667,6 +667,7 @@ struct LedgerBillingReview: Codable, Equatable, Identifiable {
             }
         }
         var blocksProjection: Bool { self == .skipped || self == .voided }
+        var allowsRetry: Bool { self == .failed || self == .retrying }
     }
 
     let subscriptionID: UUID
@@ -1181,6 +1182,13 @@ struct LedgerBillingSummary {
     fileprivate var isSettled: Bool {
         state.settled || (paid > 0 && paid >= quotedAmount)
     }
+
+    // A review keeps its original dates for history, even after a payment
+    // settles the bill or the review changes to a dispute or refund.
+    fileprivate var pendingRetry: LedgerBillingReview? {
+        guard !isSettled, let review = review, review.state.allowsRetry else { return nil }
+        return review
+    }
 }
 
 struct LedgerExpectedBill: Identifiable {
@@ -1270,18 +1278,11 @@ struct SubscriptionLifecycleState {
     let daysRemaining: Int?
     let trackingPaused: Bool
     let billing: LedgerBillingSummary?
+    let retryDate: Date?
+    let graceEndDate: Date?
+    let trialBalancePreview: (date: Date, amount: Decimal, currencyCode: String)?
 
     var isActive: Bool { phase == .active || phase == .trial }
-
-    // A retained final bill is not evidence of an automatic trial conversion.
-    // Only show a balance when the quoted bill belongs to the next charge.
-    var trialBalancePreview: (date: Date, amount: Decimal, currencyCode: String)? {
-        guard phase == .trial, focusKind == .trialEnd, !renewalMode.stopsRepeating,
-              let end = focusDate, let date = nextChargeDate, date >= end,
-              let bill = billing, bill.dueDate == date, !bill.isSettled,
-              !bill.state.isIssue, bill.quotedAmount > bill.paid else { return nil }
-        return (date, bill.quotedAmount - bill.paid, bill.currencyCode)
-    }
 
     var primaryTitle: String {
         if primary == .paymentIssue { return billing?.state.title ?? primary.title }
@@ -1312,8 +1313,8 @@ extension Subscription {
         resolveLifecycle(on: date, calendar: calendar, billing: billing, nextCharge: nextRenewal(on: date, calendar: calendar))
     }
 
-    fileprivate func resolveLifecycle(on date: Date, calendar: Calendar, billing: LedgerBillingSummary?,
-                                      nextCharge: Date?) -> SubscriptionLifecycleState {
+    fileprivate func resolveLifecycle(on date: Date, calendar: Calendar, billing: LedgerBillingSummary?, nextCharge: Date?,
+                                      lookupBill: (Date) -> LedgerBillingSummary? = { _ in nil }) -> SubscriptionLifecycleState {
         typealias Phase = SubscriptionLifecycleState.Phase
         typealias Primary = SubscriptionLifecycleState.Primary
         typealias FocusKind = SubscriptionLifecycleState.FocusKind
@@ -1325,8 +1326,15 @@ extension Subscription {
         let trialEnd = trialEnding(in: calendar)
         let start = self.start?.date(in: calendar)
         let trialStart = life?.trialStart?.date(in: calendar) ?? start
-        let retryDate = billing?.review?.retry?.date(in: calendar)
-        let grace = billing?.review?.graceEnd?.date(in: calendar) ?? life?.graceEnd?.date(in: calendar)
+        func upcoming(_ date: Date?) -> Date? {
+            date.flatMap { $0 >= today ? $0 : nil }
+        }
+        let pendingRetry = billing?.pendingRetry
+        let retryDate = upcoming(pendingRetry?.retry?.date(in: calendar))
+        let reviewGrace = pendingRetry?.graceEnd?.date(in: calendar)
+        // A past date can still expire an entitlement, but must not obscure
+        // an upcoming grace period recorded separately for the subscription.
+        let grace = upcoming(reviewGrace) ?? life?.graceEnd?.date(in: calendar) ?? reviewGrace
         let possibleTrial = trialEnd.map { today <= $0 && (trialStart.map { $0 <= today } ?? true) } ?? false
         let rightsEnded = end.map { $0 <= today } ?? false
         let paused = isServicePaused(on: today, calendar: calendar)
@@ -1396,10 +1404,21 @@ extension Subscription {
         }
 
         let (primary, focusKind, focusDate) = presentation()
+        func trialBalance() -> (date: Date, amount: Decimal, currencyCode: String)? {
+            guard phase == .trial, focusKind == .trialEnd, !mode.stopsRepeating,
+                  let end = trialEnd, let due = nextCharge, due >= end else { return nil }
+            // Today's settled bill can still be the status shown on the card.
+            // Only look up another quote if the next unpaid bill is different.
+            let quote = billing?.dueDate == due ? billing : lookupBill(due)
+            guard let bill = quote, !bill.isSettled, !bill.state.isIssue, bill.quotedAmount > bill.paid else { return nil }
+            return (due, bill.quotedAmount - bill.paid, bill.currencyCode)
+        }
         return SubscriptionLifecycleState(phase: phase, primary: primary, renewalMode: mode,
                                           entitlement: entitlement, verification: verification, nextChargeDate: nextCharge,
                                           focusDate: focusDate, focusKind: focusDate == nil ? nil : focusKind,
-                                          daysRemaining: days(to: focusDate), trackingPaused: isTrackingPaused, billing: billing)
+                                          daysRemaining: days(to: focusDate), trackingPaused: isTrackingPaused, billing: billing,
+                                          retryDate: retryDate, graceEndDate: upcoming(grace),
+                                          trialBalancePreview: trialBalance())
     }
 }
 
@@ -1548,8 +1567,11 @@ enum LedgerAnalytics {
         }
         let lastReview = reviewSummaries.max { $0.dueDate < $1.dueDate }?.dueDate
         let focusDue = [recentDue, lastReview].compactMap { $0 }.max() ?? next
-        let billing = issue ?? focusDue.map { billingSummary(for: subscription, dueOn: $0, in: snapshot, on: today, calendar: calendar) }
-        return subscription.resolveLifecycle(on: today, calendar: calendar, billing: billing, nextCharge: next)
+        func bill(on date: Date) -> LedgerBillingSummary {
+            billingSummary(for: subscription, dueOn: date, in: snapshot, on: today, calendar: calendar)
+        }
+        let billing = issue ?? focusDue.map(bill)
+        return subscription.resolveLifecycle(on: today, calendar: calendar, billing: billing, nextCharge: next, lookupBill: bill)
     }
 
     private static func reviewID(for subscription: Subscription, on date: Date, calendar: Calendar) -> String {

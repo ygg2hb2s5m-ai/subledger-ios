@@ -250,7 +250,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             add(.entitlementEnd, for: subscription, on: subscription.lifecycle?.endsOn)
             add(.graceEnd, for: subscription, on: subscription.lifecycle?.graceEndsOn)
         }
-        for review in snapshot.billingReviews where review.state == .failed || review.state == .retrying {
+        for review in snapshot.billingReviews where review.state.allowsRetry {
             guard let subscription = subscriptions[review.subscriptionID],
                   !settled(subscription, on: review.date)
             else { continue }

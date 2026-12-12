@@ -765,7 +765,7 @@
 "试用后 · " = "Después del prueba · ";
 "试用后 · %@" = "Tras la prueba · %@";
 "试用后预计费用" = "Costo estimado después de la prueba";
-"试用后预计首笔扣费" = "Primer pago estimado después de la prueba";
+"试用后下笔待付" = "Próximo importe pendiente tras la prueba";
 "试用开始" = "Comienza la prueba";
 "试用开始日" = "Fecha de inicio del prueba";
 "试用截止" = "Vencimiento de la prueba";

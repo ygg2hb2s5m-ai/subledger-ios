@@ -765,7 +765,7 @@
 "试用后 · " = "After trial · ";
 "试用后 · %@" = "After trial · %@";
 "试用后预计费用" = "After trial";
-"试用后预计首笔扣费" = "First expected charge after trial";
+"试用后下笔待付" = "Next balance due after trial";
 "试用开始" = "Trial starts";
 "试用开始日" = "Trial start date";
 "试用截止" = "Trial ends";
