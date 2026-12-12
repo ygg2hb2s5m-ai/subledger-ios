@@ -402,13 +402,13 @@ struct FinanceOverviewView: View {
                 if sizeCategory.isAccessibilityCategory {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 0)], spacing: 8) {
                         ForEach(dates, id: \.self) { date in
-                            dateLink(date, today: date == start, events: byDay[date] ?? [])
+                            dateLink(date, today: date == start, events: byDay[date] ?? [], calendar: calendar)
                         }
                     }
                 } else {
                     HStack(spacing: 0) {
                         ForEach(dates, id: \.self) { date in
-                            dateLink(date, today: date == start, events: byDay[date] ?? [])
+                            dateLink(date, today: date == start, events: byDay[date] ?? [], calendar: calendar)
                         }
                     }
                 }
@@ -444,17 +444,19 @@ struct FinanceOverviewView: View {
         }
     }
 
-    private func dateLink(_ date: Date, today: Bool, events: [LedgerCalendarEvent]) -> some View {
+    private func dateLink(_ date: Date, today: Bool, events: [LedgerCalendarEvent], calendar: Calendar) -> some View {
         let charges = events.filter { $0.kind == .charge }.count
         let trials = events.count - charges
+        let weekday = calendar.component(.weekday, from: date)
+        let day = calendar.component(.day, from: date)
         return Button { onTimeline(date) } label: {
             VStack(spacing: 5) {
-                Text(LedgerLocalization.date(date, template: "EEEEE"))
+                Text(calendar.veryShortStandaloneWeekdaySymbols[weekday - 1])
                     .font(.caption.weight(.medium))
                     .foregroundColor(LedgerPalette.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                Text(LedgerLocalization.date(date, template: "d"))
+                Text("\(day)")
                     .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
                     .foregroundColor(today ? LedgerPalette.heroForeground : LedgerPalette.ink)
                     .frame(minWidth: 33, minHeight: 33)

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+import zipfile
 
 
 MARKER_NAME = 'SubLedger-smoke.json'
@@ -454,7 +455,7 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                 if not pid.isdecimal():
                     raise RuntimeError(f'Could not read the deletion smoke app PID: {launch}')
                 route = {'route': 'delete-effect', 'subscriptionID': subscription_id}
-                wait_for_route(marker, localized_expectations(route, 'en', pid), timeout=45)
+                wait_for_route(marker, localized_expectations(route, 'en', pid), timeout=90)
                 time.sleep(0.75)
                 assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
                 if recording.poll() is not None:
@@ -485,6 +486,16 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                     print(output)
     duration = validate_simulator_video(video)
     video.replace(screenshots / 'iPhone-delete-effect.mp4')
+    # These frames are rendered directly from the seeded card in the simulator.
+    # Keep them distinct from the real-time simctl recording.
+    samples = marker.parent / 'SubLedger-dissolve'
+    with zipfile.ZipFile(screenshots / 'iPhone-dissolve-frames.zip', 'w') as archive:
+        for index in range(79):
+            frame = samples / f'{index:03d}.jpg'
+            data = frame.read_bytes()
+            if not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'):
+                raise RuntimeError(f'Invalid dissolve sample {frame.name}')
+            archive.writestr(frame.name, data)
     print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
 
 

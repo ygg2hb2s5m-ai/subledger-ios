@@ -379,6 +379,7 @@ private struct LedgerForecastCard: View {
     @State private var forecastDays = 30
     @State private var selectedCurrency: String?
     @State private var visibleCount = 6
+    @State private var showsCharges = false
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 42
 
     var body: some View {
@@ -537,50 +538,73 @@ private struct LedgerForecastCard: View {
     }
 
     private func chargeDetails(_ charges: [UpcomingRenewal]) -> some View {
-        DisclosureGroup {
-            LazyVStack(spacing: 0) {
-                ForEach(charges.prefix(visibleCount)) { charge in
-                    let subscription = charge.subscription
-                    Button {
-                        onEdit(subscription)
-                    } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                LedgerMetric(label: subscription.name,
-                                             value: LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode),
-                                             muted: LedgerPalette.heroForeground)
-                                Text(LedgerLocalization.date(charge.date, template: "EEEMMMd"))
-                                    .font(.caption)
-                                    .foregroundColor(LedgerPalette.heroForeground.opacity(0.82))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: layoutDirection.ledgerForwardChevron)
-                                .font(.caption.weight(.semibold))
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .accessibilityHint(Text("编辑订阅"))
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    showsCharges.toggle()
                 }
-                if charges.count > visibleCount {
-                    Button {
-                        visibleCount += 6
-                    } label: {
-                        Text(LedgerLocalization.format("显示更多 · 还有 %lld 项", charges.count - visibleCount))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(LedgerPalette.heroForeground)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(PlainButtonStyle())
+            } label: {
+                HStack(spacing: 8) {
+                    Text(LedgerLocalization.format("预计扣费 %lld 笔", charges.count))
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Image(systemName: showsCharges ? "chevron.down" : layoutDirection.ledgerForwardChevron)
+                        .font(.footnote.weight(.semibold))
+                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .accessibilityHidden(true)
                 }
+                .foregroundColor(LedgerPalette.heroForeground)
+                .contentShape(Rectangle())
             }
-        } label: {
-            Text(LedgerLocalization.format("预计扣费 %lld 笔", charges.count))
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: 44)
+            .buttonStyle(PlainButtonStyle())
+            .accessibilityAddTraits(showsCharges ? .isSelected : [])
+            .accessibilityHint(showsCharges ? Text("关闭详情") : Text("查看全部"))
+
+            if showsCharges {
+                chargeRows(charges)
+            }
+        }
+    }
+
+    private func chargeRows(_ charges: [UpcomingRenewal]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(charges.prefix(visibleCount)) { charge in
+                let subscription = charge.subscription
+                Button {
+                    onEdit(subscription)
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            LedgerMetric(label: subscription.name,
+                                         value: LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode),
+                                         muted: LedgerPalette.heroForeground)
+                            Text(LedgerLocalization.date(charge.date, template: "EEEMMMd"))
+                                .font(.caption)
+                                .foregroundColor(LedgerPalette.heroForeground.opacity(0.82))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: layoutDirection.ledgerForwardChevron)
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityHint(Text("编辑订阅"))
+            }
+            if charges.count > visibleCount {
+                Button {
+                    visibleCount += 6
+                } label: {
+                    Text(LedgerLocalization.format("显示更多 · 还有 %lld 项", charges.count - visibleCount))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(LedgerPalette.heroForeground)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
         }
     }
 }

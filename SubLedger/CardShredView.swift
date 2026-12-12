@@ -118,7 +118,9 @@ private final class ShredPlayback {
     private let clock = LedgerDisplayClock()
     private var player: AVAudioPlayer?
     private var redraw: (() -> Void)?
-    private var started: TimeInterval?
+    private var lastTick: TimeInterval?
+    private var elapsed: TimeInterval = 0
+    private var recoveredDelay: TimeInterval = 0
     private var sentCut = false
     private var playedSound = false
     private var progress: CGFloat = 0
@@ -147,7 +149,6 @@ private final class ShredPlayback {
             return
         }
         let needsInitialDraw = self.redraw == nil
-        started = started ?? CACurrentMediaTime()
         self.redraw = redraw
         if needsInitialDraw { redraw() }
         clock.start(for: surface) { [weak self] timestamp in self?.advance(to: timestamp) }
@@ -155,6 +156,7 @@ private final class ShredPlayback {
 
     func stop() {
         clock.stop()
+        lastTick = nil
         player?.stop()
         player = nil
         redraw = nil
@@ -165,8 +167,15 @@ private final class ShredPlayback {
     }
 
     private func advance(to timestamp: TimeInterval) {
-        guard redraw != nil, let started = started else { return }
-        progress = min(1, max(0, CGFloat((timestamp - started) / duration)))
+        guard redraw != nil else { return }
+        // Start with the first display tick. A long layout or snapshot stall must
+        // not consume the entire dissolve before the user sees the moving edge.
+        let delta = max(0, timestamp - (lastTick ?? timestamp))
+        lastTick = timestamp
+        let recovery = style == .shred ? min(max(0, delta - 0.08), max(0, duration - recoveredDelay)) : 0
+        recoveredDelay += recovery
+        elapsed += delta - recovery
+        progress = min(1, CGFloat(elapsed / duration))
         let soundStart = style == .shred ? ShredDissolveTiming.eraseStart : 0.15
         if sound && !playedSound && style != .fade && style != .none && progress >= soundStart {
             playedSound = true
@@ -179,9 +188,44 @@ private final class ShredPlayback {
         redraw?()
         if progress >= 1 {
             stop()
+            #if DEBUG && targetEnvironment(simulator)
+            if style == .shred && LedgerSimulatorSmoke.verifiesDeletion {
+                do { try captureDissolveSamples() }
+                catch { NSLog("Dissolve sampling failed: %@", error.localizedDescription) }
+            }
+            #endif
             onComplete()
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    // A busy hosted simulator can skip the entire dissolve in its screen recording.
+    // Sample the same scene at fixed times, independently of the screen recorder.
+    private func captureDissolveSamples() throws {
+        let directory = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: true)
+            .appendingPathComponent("SubLedger-dissolve", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bounds = CGRect(x: 0, y: 0, width: 440, height: 280)
+        let height = 360 * CGFloat(scene.image.height) / CGFloat(scene.image.width)
+        let card = CGRect(x: 40, y: bounds.midY - height / 2, width: 360, height: height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        format.preferredRange = .standard
+        let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
+        for index in 0...78 {
+            try autoreleasepool {
+                let data = renderer.jpegData(withCompressionQuality: 0.94) { output in
+                    output.cgContext.setFillColor(red: 0.021, green: 0.024, blue: 0.035, alpha: 1)
+                    output.cgContext.fill(bounds)
+                    scene.draw(in: output.cgContext, bounds: bounds, card: card, progress: CGFloat(index) / 78)
+                }
+                try data.write(to: directory.appendingPathComponent(String(format: "%03d.jpg", index)))
+            }
+        }
+    }
+    #endif
 }
 
 #if os(macOS)
