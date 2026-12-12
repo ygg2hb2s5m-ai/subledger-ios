@@ -6,10 +6,16 @@
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
+<p align="center">
+  <img src="Docs/images/overview.jpg" width="31%" alt="Overview with this month’s budget and the next seven days">
+  <img src="Docs/images/subscriptions.jpg" width="31%" alt="Subscription cards showing prices, plans and renewal dates">
+  <img src="Docs/images/calendar.jpg" width="31%" alt="Calendar with the selected day’s payments and refunds">
+</p>
+
 ## Make a renewal decision
 
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
-- **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. The preview leaves your ledger and real subscriptions untouched.
+- **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. See how the unpaid portion would affect this month’s budget. The preview leaves your ledger and real subscriptions untouched.
 - **Act on a reminder.** Choose your preferred local time. Open the relevant subscription directly from its notification or defer the reminder for an hour.
 - **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. SubLedger checks the outstanding balance again before recording it.
 
@@ -20,6 +26,10 @@ Choose from seven illustrated category designs, select a theme or use a photo. R
 No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
 Subscriptions are entered manually or imported from a backup. Apple and each provider handle billing and cancellation. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
+
+[Dark appearance](Docs/images/dark-cards.jpg) · [Analytics](Docs/images/analytics.jpg) · [Savings preview in Chinese](Docs/images/savings.jpg) · [Payment entry](Docs/images/calendar-payment.jpg) · [Right-to-left card stack](Docs/images/cards-ar.jpg)
+
+These screenshots show sample data from [SubLedger 1.12.0 (25) in the iPhone simulator](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/runs/48982955872).
 
 ## Run on iPhone
 
