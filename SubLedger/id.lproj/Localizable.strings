@@ -11,7 +11,7 @@
 "%@ · 预计今天结束" = "%@ · Diperkirakan berakhir hari ini";
 "%@ · 预计剩余 %lld 天" = "%@ · Perkiraan sisa hari: %lld";
 "%@ 预算预计超支" = "Anggaran %@ diperkirakan akan dibanjiri";
-"%@提醒" = "Pengingat %@";
+"%@提醒" = "Pengingat · %@";
 "%@月%lld日，周%@" = "%@ bulan %lld hari, minggu %@";
 "%@的待办操作" = "Operasi agenda untuk %@";
 "%@至%@" = "%@ hingga %@";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Buka situs web penyedia layanan";
 "打开管理页面" = "Buka halaman manajemen";
 "打开订阅详情" = "Buka detail langganan";
-"打开订阅账本查看提醒详情。" = "Buka buku besar langganan untuk melihat detail pengingat.";
+"打开订阅账本查看提醒详情。" = "Buka SubLedger untuk melihat detailnya.";
 "打开账单核对" = "Buka verifikasi tagihan";
 "扣款失败" = "Pengurangan gagal";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Jika tagihan gagal atau masa tenggang berakhir, periksa akses Anda dengan penyedia layanan.";
@@ -736,7 +736,7 @@
 "订阅将回到账本，并按自己的设置参与扣费预测和提醒。" = "Langganan akan dikembalikan ke buku besar dan berpartisipasi dalam prediksi pengurangan dan pengingat sesuai dengan pengaturan Anda sendiri.";
 "订阅已恢复。" = "Langganan telah dipulihkan.";
 "订阅开始日" = "Tanggal mulai berlangganan";
-"订阅提醒" = "Berlangganan pengingat";
+"订阅提醒" = "Pengingat langganan";
 "订阅生命周期" = "Siklus hidup berlangganan";
 "订阅记录" = "Catatan berlangganan";
 "订阅账本" = "SubLedger";
@@ -918,7 +918,7 @@
 "预计生效" = "Diharapkan mulai berlaku";
 "预计账单" = "tagihan yang diharapkan";
 "预计超预算 %@" = "Diperkirakan melebihi anggaran sebesar %@";
-"预计重新扣款" = "Pengurangan ulang yang diantisipasi";
+"预计重新扣款" = "Percobaan pembayaran ulang";
 "预计重试" = "Coba lagi diharapkan";
 "预计重试日" = "Tanggal percobaan ulang yang diharapkan";
 "饱和度" = "saturasi";
@@ -944,3 +944,14 @@
 "金额必须大于零且不能超过账单未付余额。" = "Jumlah harus lebih besar dari nol dan tidak boleh melebihi sisa tagihan.";
 "这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Pengaturan ini hanya mengubah daftar tugas. Untuk menerima notifikasi, atur pengingat jatuh tempo pada langganan.";
 "修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Perubahan jumlah atau mata uang akan menghitung ulang perkiraan sebelumnya. Catatan pembayaran dan pengembalian dana tidak berubah.";
+"发送测试通知" = "Kirim notifikasi uji coba";
+"测试通知" = "Notifikasi uji coba";
+"这是一条测试通知。你的订阅提醒时间没有改变。" = "Ini hanya uji coba. Jadwal pengingat langganan Anda tidak berubah.";
+"测试通知已安排，约 5 秒后发送。" = "Notifikasi uji coba dijadwalkan untuk dikirim dalam sekitar 5 detik.";
+"通知未能安排，请检查系统通知设置后重试。" = "Notifikasi tidak dapat dijadwalkan. Periksa pengaturan notifikasi dan coba lagi.";
+"下次提醒 · %@" = "Pengingat berikutnya · %@";
+"暂无已安排的提醒" = "Belum ada pengingat terjadwal";
+"静默送达" = "Dikirim tanpa suara";
+"要接收提醒，请在 iPhone 设置中允许通知。" = "Untuk menerima pengingat, izinkan notifikasi di Pengaturan iPhone.";
+"正在安排测试通知" = "Menjadwalkan notifikasi uji coba";
+"轻点“系统通知”以允许提醒。" = "Ketuk “Pemberitahuan sistem” untuk mengizinkan pengingat.";

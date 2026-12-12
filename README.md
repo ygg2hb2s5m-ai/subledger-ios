@@ -16,7 +16,7 @@
 
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
 - **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. See how the unpaid portion would affect this month’s budget. The preview leaves your ledger and real subscriptions untouched.
-- **Act on a reminder.** Choose your preferred local time. Open the relevant subscription directly from its notification or defer the reminder for an hour.
+- **Check your reminders.** See when iOS has scheduled the next alert and send a test notification. Open a subscription from its reminder or snooze that event for an hour.
 - **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. SubLedger checks the outstanding balance again before recording it.
 
 ## Keep your ledger personal

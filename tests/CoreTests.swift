@@ -10,6 +10,7 @@ struct CoreTests {
     static func main() throws {
         try appLanguageResolution()
         try localReminderTiming()
+        try reminderEventsAndSnoozes()
         try trialCardAndHistory()
         try recurrences()
         try extendedBillingCycles()
@@ -121,6 +122,79 @@ struct CoreTests {
         plan.lifecycle = nil
         plan.reminderDays = nil
         try expect(!LedgerReminderClock.canDefer(plan), "Disabling reminders blocks old snooze actions")
+    }
+
+    private static func reminderEventsAndSnoozes() throws {
+        let zone = calendar("America/Los_Angeles")
+        let today = day(2026, 3, 7, in: zone)
+        let tomorrow = day(2026, 3, 8, in: zone)
+        let later = day(2026, 3, 9, in: zone)
+        let plan = Subscription(name: "Reminder", amount: 24, currencyCode: "USD", cycle: .once,
+                                renewalDate: later, reminderDays: 1, calendar: zone)
+        var ledger = LedgerSnapshot(subscriptions: [plan])
+        func events() -> [LedgerReminderEvent] {
+            LedgerAnalytics.reminderEvents(ledger, from: today, through: later, asOf: today, calendar: zone)
+        }
+        func canDefer(_ event: LedgerReminderEvent) -> Bool {
+            LedgerReminderClock.isCurrent(event.id, in: ledger, snoozing: true, now: today, calendar: zone)
+        }
+        guard let original = events().first else { throw Failure(message: "Missing charge reminder") }
+        try expect(original.date == later && original.lead == 1 && canDefer(original), "A pending charge supports deferral")
+        let tokyo = calendar("Asia/Tokyo")
+        try expect(LedgerReminderClock.isCurrent(original.id, in: ledger, snoozing: true,
+                                                 now: day(2026, 3, 9, in: tokyo), calendar: tokyo),
+                   "A snooze remains tied to the same civil day after travel and after its original lead time")
+        let afterMidnight = day(2026, 3, 10, in: zone).addingTimeInterval(1800)
+        try expect(!LedgerReminderClock.isCurrent(original.id, in: ledger, snoozing: true, now: afterMidnight, calendar: zone)
+                   && LedgerReminderClock.isCurrent(original.id, in: ledger, snoozing: true, allowOvernight: true,
+                                                    now: afterMidnight, calendar: zone),
+                   "Honor an existing one-hour snooze across midnight without reviving yesterday's banner")
+        ledger.subscriptions[0].renewalDate = day(2026, 3, 10, in: LedgerCalendar.current)
+        try expect(!canDefer(original), "An old banner cannot snooze a rescheduled charge")
+        ledger.subscriptions = [plan]
+        var review = LedgerBillingReview(subscriptionID: plan.id, date: later, amount: 16, currencyCode: "EUR", calendar: zone)
+        ledger.billingReviews = [review]
+        func payment(_ value: Decimal, _ currency: String, _ bill: Date) -> LedgerPayment {
+            LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: today, amount: value,
+                          currencyCode: currency, billingDate: bill, calendar: zone)
+        }
+        ledger.payments = [payment(24, "USD", later), payment(3, "EUR", later)]
+        try expect(canDefer(original), "Partial payment and unrelated currency do not settle a bill")
+        ledger.payments.append(payment(13, "EUR", later))
+        try expect(!canDefer(original) && events().isEmpty, "The last payment retires both reminders and snoozes")
+        ledger.subscriptions[0].trialEndDate = day(2026, 3, 9, in: LedgerCalendar.current)
+        guard let trial = events().first else { throw Failure(message: "Expected independent trial reminder") }
+        ledger.payments = []
+        try expect(events().count == 1 && trial.kind == .trial && canDefer(trial) && !canDefer(original),
+                   "Same-day trial takes priority and cannot be mistaken for a charge")
+        ledger.subscriptions = [plan]
+        for status in [LedgerBillingReview.State.skipped, .voided, .disputed, .refundPending] {
+            review.state = status
+            ledger.billingReviews = [review]
+            try expect(events().isEmpty && !canDefer(original), "An inactive bill must not generate a charge reminder")
+        }
+
+        ledger.subscriptions = [Subscription(id: plan.id, name: plan.name, amount: 24, currencyCode: "USD",
+                                               cycle: .once, renewalDate: today, reminderDays: 3, calendar: zone)]
+        let failed = LedgerBillingReview(subscriptionID: plan.id, date: today, amount: 16, currencyCode: "EUR",
+                                         state: .failed, retryOn: tomorrow, graceEndsOn: later, calendar: zone)
+        ledger.billingReviews = [failed]
+        guard let retry = events().first(where: { $0.kind == .retry }),
+              let grace = events().first(where: { $0.kind == .graceEnd }) else {
+            throw Failure(message: "Missing short-notice retry or grace reminder")
+        }
+        try expect(events().count == 2 && retry.lead == 0 && grace.lead == 0 && canDefer(retry) && canDefer(grace),
+                   "Short-notice retries use the event day without repeating the failed charge")
+        ledger.billingReviews[0].retryOn = nil
+        try expect(!canDefer(retry) && canDefer(grace), "Changing one event leaves the other snooze intact")
+        ledger.billingReviews = [failed]
+        ledger.payments = [payment(16, "EUR", today)]
+        try expect(events().isEmpty && !canDefer(retry) && !canDefer(grace), "Payment clears both review reminders")
+        ledger.subscriptions[0].lifecycle = SubscriptionLifecycle(graceEndsOn: later, calendar: zone)
+        try expect(events().count == 1 && events().first?.kind == .graceEnd && !canDefer(grace),
+                   "Service grace is independent of an old bill's grace period")
+        ledger.subscriptions[0].lifecycle?.trackingPaused = true
+        try expect(events().isEmpty, "Paused tracking suppresses every reminder kind")
     }
 
     private static func appLanguageResolution() throws {

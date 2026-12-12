@@ -1,6 +1,6 @@
 # SubLedger App Store handoff
 
-SubLedger 1.12.2 (build 27) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+SubLedger 1.12.3 (build 28) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ SubLedger 1.12.2 (build 27) targets iPhone. The project sets the minimum OS to i
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.12.2 |
+| Version | 1.12.3 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. SubLedger works offline and keeps your ledger on your iPhone.
 
@@ -25,17 +25,17 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. SubLedger never initiates payments or cancels a service.
 
-## What's new in 1.12.2
+## What's new in 1.12.3
 
-- Opening a trial card now shows the same next balance as the stack, including prepayments and any change in the bill currency.
-- A prepaid first bill gives way to the next unpaid renewal. The trial fee and the next payment each have their own label.
-- Card details hide outdated retry dates after a payment, refund request, or dispute. The original review stays in the ledger.
+- Check your next scheduled reminder and send a private test notification from Settings.
+- Snoozed alerts now follow the specific bill. Paying it in full, skipping it, or moving it to a different day clears the old alert.
+- Short-notice retry and grace reminders use the event day when the usual lead time would fall on or before the original bill date.
 
 ## App Review notes
 
 No account or purchase is required. Tap the plus button in **Overview** and add a monthly subscription with a positive price and today's charge date. Open **Analytics → Savings preview** and select it. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
 
-For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Enable notifications and set **Settings → Renewal reminders → Reminder time**. Notifications are scheduled locally. The app links to Apple and provider pages for actual subscription management.
+For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 
 ## Build and device compatibility
 

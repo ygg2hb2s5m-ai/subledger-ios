@@ -11,7 +11,7 @@
 "%@ · 预计今天结束" = "%@ · Fin prévue aujourd’hui";
 "%@ · 预计剩余 %lld 天" = "%@ · Jours restants estimés : %lld";
 "%@ 预算预计超支" = "%@ Le budget devrait être dépassé";
-"%@提醒" = "Rappel %@";
+"%@提醒" = "Rappel · %@";
 "%@月%lld日，周%@" = "%@ mois %lld jour, semaine %@";
 "%@的待办操作" = "Opérations à faire pour %@";
 "%@至%@" = "%@ à %@";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Ouvrez le site Web du fournisseur de services";
 "打开管理页面" = "Ouvrir la page de gestion";
 "打开订阅详情" = "Ouvrir les détails de l'abonnement";
-"打开订阅账本查看提醒详情。" = "Ouvrez le registre des abonnements pour afficher les détails du rappel.";
+"打开订阅账本查看提醒详情。" = "Ouvrez SubLedger pour voir les détails.";
 "打开账单核对" = "Vérification des factures ouvertes";
 "扣款失败" = "Échec de la déduction";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Si un prélèvement échoue ou si le délai de grâce prend fin, vérifiez votre accès auprès du fournisseur.";
@@ -736,7 +736,7 @@
 "订阅将回到账本，并按自己的设置参与扣费预测和提醒。" = "Les abonnements seront reversés dans le grand livre et participeront aux prédictions et rappels de déduction selon vos propres paramètres.";
 "订阅已恢复。" = "L'abonnement a été rétabli.";
 "订阅开始日" = "Date de début d'abonnement";
-"订阅提醒" = "Abonnez-vous aux rappels";
+"订阅提醒" = "Rappel d’abonnement";
 "订阅生命周期" = "Cycle de vie de l'abonnement";
 "订阅记录" = "Dossier d'abonnement";
 "订阅账本" = "SubLedger";
@@ -918,7 +918,7 @@
 "预计生效" = "Devrait entrer en vigueur";
 "预计账单" = "facture attendue";
 "预计超预算 %@" = "Dépassement prévu de %@";
-"预计重新扣款" = "Redéduction anticipée";
+"预计重新扣款" = "Nouvelle tentative de paiement";
 "预计重试" = "Nouvelle tentative attendue";
 "预计重试日" = "Date prévue de nouvelle tentative";
 "饱和度" = "saturation";
@@ -944,3 +944,14 @@
 "金额必须大于零且不能超过账单未付余额。" = "Le montant doit être supérieur à zéro et ne pas dépasser le solde restant à payer.";
 "这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Seule la liste des tâches change ici. Pour recevoir des notifications, activez le rappel d’échéance dans l’abonnement.";
 "修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Modifier le montant ou la devise recalcule les prévisions passées. Les paiements et remboursements enregistrés restent inchangés.";
+"发送测试通知" = "Envoyer une notification de test";
+"测试通知" = "Notification de test";
+"这是一条测试通知。你的订阅提醒时间没有改变。" = "Ceci est un test. Les horaires de vos rappels d’abonnement restent inchangés.";
+"测试通知已安排，约 5 秒后发送。" = "Envoi de la notification de test prévu dans environ 5 secondes.";
+"通知未能安排，请检查系统通知设置后重试。" = "Impossible de programmer les notifications. Vérifiez les réglages des notifications et réessayez.";
+"下次提醒 · %@" = "Prochain rappel · %@";
+"暂无已安排的提醒" = "Aucun rappel programmé";
+"静默送达" = "Distribution silencieuse";
+"要接收提醒，请在 iPhone 设置中允许通知。" = "Pour recevoir des rappels, autorisez les notifications dans les réglages de l’iPhone.";
+"正在安排测试通知" = "Programmation de la notification de test";
+"轻点“系统通知”以允许提醒。" = "Touchez « Notification système » pour autoriser les rappels.";

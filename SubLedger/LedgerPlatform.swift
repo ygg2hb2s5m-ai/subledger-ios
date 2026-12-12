@@ -5,7 +5,10 @@ import UIKit
 
 enum LedgerPlatform {
     static let dayChanged = UIApplication.significantTimeChangeNotification
-    static let notificationsSettings = URL(string: UIApplication.openSettingsURLString)
+    static var notificationsSettings: URL? {
+        if #available(iOS 16.0, *) { return URL(string: UIApplication.openNotificationSettingsURLString) }
+        return URL(string: UIApplication.openSettingsURLString)
+    }
 
     static var dateChanges: AnyPublisher<Notification, Never> {
         return NotificationCenter.default.publisher(for: dayChanged).eraseToAnyPublisher()

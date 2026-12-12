@@ -119,6 +119,11 @@ private struct LedgerRootView: View {
         let arguments = LedgerSimulatorSmoke.arguments
         return arguments.contains("--verify-smoke") && arguments.contains("--settings-smoke")
     }
+
+    private var verifiesReminders: Bool {
+        let arguments = LedgerSimulatorSmoke.arguments
+        return arguments.contains("--verify-smoke") && arguments.contains("--reminders-smoke")
+    }
     #endif
 
     init(store: LedgerStore, language: LedgerLanguage) {
@@ -350,6 +355,7 @@ private struct LedgerRootView: View {
             #if DEBUG
                 .environment(\.sizeCategory, verifiesSettings ? .accessibilityExtraExtraExtraLarge : sizeCategory)
                 .ledgerSmokeVisibility(verifiesSettings) { LedgerSimulatorSmoke.mark("settings") }
+                .ledgerSmokeVisibility(verifiesReminders) { LedgerSimulatorSmoke.mark("reminders") }
             #endif
         }
     }
@@ -441,7 +447,7 @@ private struct LedgerRootView: View {
             selectedTab = .overview
             return
         }
-        if verifiesSettings {
+        if verifiesSettings || verifiesReminders {
             selectedTab = .settings
             return
         }

@@ -198,6 +198,7 @@ def smoke_routes(subscription_id, trial_id):
         ('-zh-detail', 'zh-Hans', *detail),
         ('-zh-trial', 'zh-Hans', ['--detail-smoke', '--trial-smoke'],
          {'route': 'detail', 'presentation': 'fullScreen', 'subscriptionID': trial_id}),
+        ('-zh-reminders', 'zh-Hans', ['--reminders-smoke'], {'route': 'reminders'}),
         ('-ar-cards', 'ar', *cards),
         ('-ar-search', 'ar', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
          {'route': 'deck-search', 'presentation': 'expanded'}),

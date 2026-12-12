@@ -944,3 +944,14 @@
 "金额必须大于零且不能超过账单未付余额。" = "Enter an amount above zero and no more than the unpaid balance.";
 "这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "This only changes your task list. Set a due date reminder on the subscription to get notifications.";
 "修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Changing the amount or currency recalculates past forecasts. Recorded payments and refunds stay the same.";
+"发送测试通知" = "Send test notification";
+"测试通知" = "Test notification";
+"这是一条测试通知。你的订阅提醒时间没有改变。" = "This is a test. Your subscription reminder schedule hasn’t changed.";
+"测试通知已安排，约 5 秒后发送。" = "Test notification scheduled for about 5 seconds from now.";
+"通知未能安排，请检查系统通知设置后重试。" = "Couldn’t schedule notifications. Check your notification settings and try again.";
+"下次提醒 · %@" = "Next reminder · %@";
+"暂无已安排的提醒" = "No upcoming reminders scheduled";
+"静默送达" = "Delivered quietly";
+"要接收提醒，请在 iPhone 设置中允许通知。" = "To receive reminders, allow notifications in iPhone Settings.";
+"正在安排测试通知" = "Scheduling test notification";
+"轻点“系统通知”以允许提醒。" = "Tap “System notifications” to allow reminders.";

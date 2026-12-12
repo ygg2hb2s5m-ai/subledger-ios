@@ -19,6 +19,23 @@ struct LedgerReminderClock {
         subscription.status == .active && subscription.reminderDays != nil && !subscription.isTrackingPaused
     }
 
+    // Resolve an action against today's ledger, even on a cold launch from
+    // an old banner. Recheck just its subscription and original event day.
+    static func isCurrent(_ key: String, in snapshot: LedgerSnapshot, snoozing: Bool,
+                          allowOvernight: Bool = false, now: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
+        let parts = key.split(separator: ".")
+        let earliest = allowOvernight ? now.addingTimeInterval(-3600) : now
+        guard parts.count >= 3, let id = UUID(uuidString: String(parts[0])),
+              let day = BillingDay(isoString: String(parts[1]))?.date(in: calendar),
+              day >= calendar.startOfDay(for: earliest),
+              let plan = snapshot.subscriptions.first(where: { $0.id == id }),
+              !snoozing || canDefer(plan) else { return false }
+        let scoped = LedgerSnapshot(subscriptions: [plan], payments: snapshot.payments.filter { $0.subscriptionID == id },
+                                    billingReviews: snapshot.billingReviews.filter { $0.subscriptionID == id })
+        return LedgerAnalytics.reminderEvents(scoped, from: day, through: day, asOf: now, calendar: calendar)
+            .contains { $0.id == key }
+    }
+
     func date(for event: Date, lead: Int, calendar: Calendar) -> Date? {
         guard lead >= 0, let day = calendar.date(byAdding: .day, value: -lead, to: event) else { return nil }
         return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day,
@@ -1081,6 +1098,30 @@ struct LedgerCalendarEvent: Identifiable {
     }
 }
 
+// A deferred reminder belongs to a specific event, not just the card. Its
+// identity survives time-zone and language changes without storing any names.
+struct LedgerReminderEvent {
+    enum Kind: Int {
+        case charge = 0, entitlementEnd = 1, trial = 2, retry = 3, graceEnd = 4
+
+        var title: String {
+            switch self {
+            case .charge: return LedgerLocalization.text("预计扣费")
+            case .entitlementEnd: return LedgerLocalization.text("本期权益结束")
+            case .trial: return LedgerLocalization.text("试用结束")
+            case .retry: return LedgerLocalization.text("预计重新扣款")
+            case .graceEnd: return LedgerLocalization.text("宽限期结束")
+            }
+        }
+    }
+
+    let id: String
+    let name: String
+    let date: Date
+    let kind: Kind
+    let lead: Int
+}
+
 struct LedgerMonth {
     let interval: DateInterval
     let events: [LedgerCalendarEvent]
@@ -1474,6 +1515,71 @@ enum LedgerAnalytics {
                                     asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
         let bill = billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar)
         return bill.isSettled
+    }
+
+    // Include events even after the chosen reminder hour. An existing snooze
+    // can still be valid when the original alert has already fired.
+    static func reminderEvents(_ snapshot: LedgerSnapshot, from start: Date, through end: Date,
+                               asOf now: Date, calendar: Calendar) -> [LedgerReminderEvent] {
+        typealias Kind = LedgerReminderEvent.Kind
+        let today = calendar.startOfDay(for: now)
+        let first = calendar.startOfDay(for: start)
+        let last = calendar.startOfDay(for: end)
+        guard first <= last else { return [] }
+        var ledger = snapshot
+        ledger.subscriptions = snapshot.subscriptions.filter {
+            !$0.isTrackingPaused && $0.reminderDays != nil && $0.status != .cancelled && $0.status != .completed
+        }
+        guard !ledger.subscriptions.isEmpty else { return [] }
+        let subscriptions = Dictionary(uniqueKeysWithValues: ledger.subscriptions.map { ($0.id, $0) })
+        let index = billingIndex(ledger)
+        var events: [String: LedgerReminderEvent] = [:]
+
+        func add(_ kind: Kind, _ plan: Subscription, _ date: Date?, review: LedgerBillingReview? = nil) {
+            guard let date = date, (first...last).contains(date), var lead = plan.reminderDays else { return }
+            if let termination = plan.lifecycle?.termination?.date(in: calendar), date >= termination { return }
+            if kind != .charge && kind != .trial && plan.lifecycle?.entitlement == .expired,
+               (plan.lifecycle?.end?.date(in: calendar) ?? .distantPast) <= today { return }
+            let day = plan.id.uuidString + "." + BillingDay(date, calendar: calendar).isoString
+            let id = day + "." + String(kind.rawValue) + (review.map { "." + $0.dateText } ?? "")
+            // Prefer one warning per service and day, with a stable tie-break
+            // when several failed bills have the same retry date.
+            if let existing = events[day] {
+                if existing.kind == kind {
+                    guard id > existing.id else { return }
+                } else if existing.kind.rawValue > kind.rawValue { return }
+            }
+            if let due = review?.dueDay.date(in: calendar),
+               let advance = calendar.date(byAdding: .day, value: -lead, to: date), advance <= due {
+                // Never schedule retry warnings before the bill can fail.
+                // This rule stays stable when the app refreshes after delivery.
+                lead = 0
+            }
+            events[day] = LedgerReminderEvent(id: id, name: plan.name, date: date, kind: kind, lead: lead)
+        }
+
+        for event in scheduledEvents(ledger, from: first, through: last, calendar: calendar) {
+            if event.kind == .trialEnd {
+                add(.trial, event.subscription, event.date)
+            } else {
+                let id = reviewID(for: event.subscription, on: event.date, calendar: calendar)
+                guard (index.reviews[id]?.state ?? .pending) == .pending,
+                      outstandingCharge(for: event.subscription, dueOn: event.date, asOf: today,
+                                        index: index, calendar: calendar) != nil else { continue }
+                add(.charge, event.subscription, event.date)
+            }
+        }
+        for plan in ledger.subscriptions {
+            add(.entitlementEnd, plan, plan.lifecycle?.end?.date(in: calendar))
+            add(.graceEnd, plan, plan.lifecycle?.graceEnd?.date(in: calendar))
+        }
+        for review in ledger.billingReviews where review.state.allowsRetry {
+            guard let plan = subscriptions[review.subscriptionID], let due = review.dueDay.date(in: calendar),
+                  outstandingCharge(for: plan, dueOn: due, asOf: today, index: index, calendar: calendar) != nil else { continue }
+            add(.retry, plan, review.retry?.date(in: calendar), review: review)
+            add(.graceEnd, plan, review.graceEnd?.date(in: calendar), review: review)
+        }
+        return Array(events.values)
     }
 
     // Derived bills can be rebuilt from the same civil dates without adding payment or review records.

@@ -35,6 +35,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
     @AppStorage("privateReminders") private var privateReminders = false
     @AppStorage(LedgerReminderClock.preferenceKey) private var reminderMinutes = LedgerReminderClock.defaultMinutes
+    @State private var testNotification: TestNotification?
     @State private var showPrivacy = false
     var showBackup: Binding<Bool>? = nil
     @State private var showsLocalBackup = false
@@ -61,7 +62,19 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
         } else if showsCardAnimations {
             CardAnimationSettings { showsCardAnimations = false }
         } else {
+            #if DEBUG && targetEnvironment(simulator)
+            if LedgerSimulatorSmoke.arguments.contains("--reminders-smoke") {
+                ScrollViewReader { reader in
+                    settingsPage.onAppear {
+                        DispatchQueue.main.async { reader.scrollTo("reminder-settings", anchor: .center) }
+                    }
+                }
+            } else {
+                settingsPage
+            }
+            #else
             settingsPage
+            #endif
         }
     }
 
@@ -79,6 +92,9 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 }
                 launchSection
                 notificationSection
+                    #if DEBUG && targetEnvironment(simulator)
+                    .id("reminder-settings")
+                    #endif
                 budgetSection
                 accountSection
                 backupEntrySection
@@ -230,8 +246,16 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
                     .onChange(of: privateReminders) { _ in store.refreshNotifications() }
+                Divider().padding(.leading, 14)
+                Button(action: sendTestNotification) {
+                    SettingsRow(title: "发送测试通知", detail: canReceiveNotifications ? testNotification?.rawValue : nil,
+                                symbol: "paperplane")
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(!canSendTest)
+                .opacity(canReceiveNotifications ? 1 : 0.55)
             }
-            settingsFootnote("轻点提醒即可查看对应的订阅。")
+            settingsFootnote(notificationSummary)
             settingsFootnote("提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。")
         }
     }
@@ -324,8 +348,46 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     private var notificationStatus: String {
         if store.requestingNotifications { return "正在请求" }
         guard let status = store.authorizationStatus else { return "正在检查" }
+        if status == .provisional { return "静默送达" }
         if RenewalNotifications.canDeliver(status) { return "已启用" }
         return status == .denied ? "已关闭" : "未授权"
+    }
+
+    private var canReceiveNotifications: Bool {
+        store.authorizationStatus.map(RenewalNotifications.canDeliver) == true
+    }
+
+    private var notificationSummary: String {
+        if store.authorizationStatus == .denied { return "要接收提醒，请在 iPhone 设置中允许通知。" }
+        if store.authorizationStatus == .notDetermined { return "轻点“系统通知”以允许提醒。" }
+        guard canReceiveNotifications, let plan = store.notificationPlan else { return "轻点提醒即可查看对应的订阅。" }
+        if plan.failed { return TestNotification.failed.rawValue }
+        guard let next = plan.next else { return "暂无已安排的提醒" }
+        let date = LedgerLocalization.date(next, dateStyle: .medium, timeStyle: .short)
+        return LedgerLocalization.format("下次提醒 · %@", date)
+    }
+
+    private enum TestNotification: String {
+        case scheduling = "正在安排测试通知"
+        case scheduled = "测试通知已安排，约 5 秒后发送。"
+        case failed = "通知未能安排，请检查系统通知设置后重试。"
+    }
+
+    private var canSendTest: Bool {
+        canReceiveNotifications && !store.requestingNotifications && testNotification != .scheduling && testNotification != .scheduled
+    }
+
+    private func sendTestNotification() {
+        guard canSendTest else { return }
+        testNotification = .scheduling
+        store.sendTestNotification { scheduled in
+            let result: TestNotification = scheduled ? .scheduled : .failed
+            testNotification = result
+            LedgerPlatform.announce(LedgerLocalization.text(result.rawValue))
+            if scheduled {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { testNotification = nil }
+            }
+        }
     }
 
     private func manageNotifications() {

@@ -8,6 +8,7 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var damagedOriginal: LedgerDamagedOriginal?
     @Published private(set) var importRecovery: LedgerImportRecovery?
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
+    @Published private(set) var notificationPlan: RenewalNotifications.PlanStatus?
     @Published private(set) var requestingNotifications = false
     @Published private(set) var backupIssue: String?
     @Published var reminderSubscription: UUID?
@@ -34,11 +35,11 @@ final class LedgerStore: ObservableObject {
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
         reminders.openSubscription = { [weak self] id in self?.reminderSubscription = id }
-        reminders.canDefer = { [weak self] id in
-            self?.readableSnapshot?.subscriptions.contains {
-                $0.id == id && LedgerReminderClock.canDefer($0)
-            } == true
+        reminders.snapshot = { [weak self] in self?.readableSnapshot }
+        reminders.onPlan = { [weak self] plan in
+            if self?.notificationPlan != plan { self?.notificationPlan = plan }
         }
+        reminders.onDelivery = { [weak self] in self?.refreshNotifications() }
         reload()
     }
 
@@ -298,6 +299,13 @@ final class LedgerStore: ObservableObject {
         reminders.requestAccess { [weak self] in
             self?.requestingNotifications = false
             self?.refreshNotifications()
+        }
+    }
+
+    func sendTestNotification(completion: @escaping (Bool) -> Void) {
+        reminders.sendTestNotification { [weak self] scheduled in
+            if !scheduled { self?.refreshNotifications() }
+            completion(scheduled)
         }
     }
 

@@ -11,7 +11,7 @@
 "%@ · 预计今天结束" = "%@ · Endet voraussichtlich heute";
 "%@ · 预计剩余 %lld 天" = "%@ · Voraussichtlich noch %lld Tage";
 "%@ 预算预计超支" = "%@ Das Budget wird voraussichtlich überschritten";
-"%@提醒" = "%@ Erinnerung";
+"%@提醒" = "Erinnerung · %@";
 "%@月%lld日，周%@" = "%@ Monat %lld Tag, Woche %@";
 "%@的待办操作" = "Zu erledigende Vorgänge für %@";
 "%@至%@" = "%@ bis %@";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Öffnen Sie die Website des Dienstanbieters";
 "打开管理页面" = "Öffnen Sie die Verwaltungsseite";
 "打开订阅详情" = "Abonnementdetails öffnen";
-"打开订阅账本查看提醒详情。" = "Öffnen Sie das Abonnementbuch, um die Erinnerungsdetails anzuzeigen.";
+"打开订阅账本查看提醒详情。" = "Öffne SubLedger für weitere Details.";
 "打开账单核对" = "Offene Rechnungsprüfung";
 "扣款失败" = "Der Abzug ist fehlgeschlagen";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Prüfe nach einer fehlgeschlagenen Abbuchung oder nach Ablauf der Frist deinen Zugang beim Anbieter.";
@@ -736,7 +736,7 @@
 "订阅将回到账本，并按自己的设置参与扣费预测和提醒。" = "Abonnements werden an das Hauptbuch zurückgegeben und nehmen gemäß Ihren eigenen Einstellungen an Abzugsvorhersagen und Erinnerungen teil.";
 "订阅已恢复。" = "Das Abonnement wurde wiederhergestellt.";
 "订阅开始日" = "Startdatum des Abonnements";
-"订阅提醒" = "Abonnieren Sie Erinnerungen";
+"订阅提醒" = "Abo-Erinnerung";
 "订阅生命周期" = "Abonnement-Lebenszyklus";
 "订阅记录" = "Abonnementdatensatz";
 "订阅账本" = "SubLedger";
@@ -918,7 +918,7 @@
 "预计生效" = "Wird voraussichtlich wirksam";
 "预计账单" = "erwartete Rechnung";
 "预计超预算 %@" = "Voraussichtlich %@ über Budget";
-"预计重新扣款" = "Voraussichtlicher erneuter Abzug";
+"预计重新扣款" = "Erneuter Zahlungsversuch";
 "预计重试" = "Wiederholung erwartet";
 "预计重试日" = "Voraussichtliches Wiederholungsdatum";
 "饱和度" = "Sättigung";
@@ -944,3 +944,14 @@
 "金额必须大于零且不能超过账单未付余额。" = "Der Betrag muss größer als null sein und darf den offenen Rechnungsbetrag nicht übersteigen.";
 "这里只调整待办列表。要接收系统通知，请在订阅中设置到期提醒。" = "Hier änderst du nur die Aufgabenliste. Für Mitteilungen richte im Abo eine Erinnerung an die Fälligkeit ein.";
 "修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。" = "Ein neuer Betrag oder eine neue Währung ändert auch frühere Prognosen. Erfasste Zahlungen und Erstattungen bleiben unverändert.";
+"发送测试通知" = "Testmitteilung senden";
+"测试通知" = "Testmitteilung";
+"这是一条测试通知。你的订阅提醒时间没有改变。" = "Dies ist ein Test. Die Zeiten deiner Abo-Erinnerungen bleiben unverändert.";
+"测试通知已安排，约 5 秒后发送。" = "Die Testmitteilung wird in etwa 5 Sekunden gesendet.";
+"通知未能安排，请检查系统通知设置后重试。" = "Mitteilungen konnten nicht geplant werden. Prüfe die Mitteilungseinstellungen und versuche es erneut.";
+"下次提醒 · %@" = "Nächste Erinnerung · %@";
+"暂无已安排的提醒" = "Keine Erinnerungen geplant";
+"静默送达" = "Leise zugestellt";
+"要接收提醒，请在 iPhone 设置中允许通知。" = "Erlaube Mitteilungen in den iPhone-Einstellungen, um Erinnerungen zu erhalten.";
+"正在安排测试通知" = "Testmitteilung wird geplant";
+"轻点“系统通知”以允许提醒。" = "Tippe auf „Systembenachrichtigung“, um Erinnerungen zu erlauben.";
