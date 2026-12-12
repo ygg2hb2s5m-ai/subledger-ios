@@ -423,6 +423,29 @@ def assert_fixture_deletion(before, after, subscription_id):
         raise RuntimeError('Deletion smoke changed the fixture payment history')
 
 
+def verify_dissolve_samples(samples):
+    # The debug scene centers a 360-point card on a dark 440 × 280 surface.
+    # Its first frame should cover both ends of the card, even on a phone with
+    # a large top inset. The middle frame should only retain the left half.
+    with tempfile.TemporaryDirectory(dir=samples.parent) as directory:
+        sample = Path(directory) / 'sample.bmp'
+        start, middle, last = [screenshot_luminance(samples / name, sample)
+                               for name in ('000.jpg', '037.jpg', '078.jpg')]
+
+    def mean(rows, center_x, center_y):
+        return sum(rows[y][x] for x in range(center_x - 2, center_x + 3)
+                   for y in range(center_y - 1, center_y + 2)) / 15
+
+    for y in (7, 24, 40):
+        if mean(start, 24, y) - mean(last, 24, y) < 22:
+            raise RuntimeError(f'Card missing or clipped in the first dissolve frame at row {y}')
+    if mean(middle, 17, 24) < mean(last, 17, 24) + 22 or mean(middle, 30, 24) > mean(last, 30, 24) + 14:
+        raise RuntimeError('Card did not dissolve from right to left')
+    if max(mean(last, x, 24) for x in (17, 24, 30)) > 18:
+        raise RuntimeError('Card still visible in the final dissolve frame')
+    print('Verified full card bounds, right-to-left dissolve and clear final frame.')
+
+
 def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
     before = json.loads(ledger.read_text(encoding='utf-8'))
     marker.unlink(missing_ok=True)
@@ -488,6 +511,7 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
     # These frames are rendered directly from the seeded card in the simulator.
     # Keep them distinct from the real-time simctl recording.
     samples = marker.parent / 'SubLedger-dissolve'
+    verify_dissolve_samples(samples)
     with zipfile.ZipFile(screenshots / 'iPhone-dissolve-frames.zip', 'w') as archive:
         for index in range(79):
             frame = samples / f'{index:03d}.jpg'

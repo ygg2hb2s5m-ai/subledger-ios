@@ -24,7 +24,13 @@ struct LedgerCardShredSnapshot {
         let bounds = CGRect(origin: .zero, size: size)
         let content = face.frame(width: width, height: height).clipped()
 
-        let controller = UIHostingController(rootView: content)
+        // The face is already laid out in card coordinates. An offscreen host can
+        // inherit the phone's top inset and shift the bottom line out of the image.
+        if #available(iOS 16, *), let image = swiftUIImage(content, size: size, scale: backingScale) {
+            return Self(image: image)
+        }
+        let controller = UIHostingController(rootView: content.ignoresSafeArea())
+        if #available(iOS 16.4, *) { controller.safeAreaRegions = [] }
         let host = controller.view!
         host.frame = bounds
         host.backgroundColor = .clear
@@ -43,16 +49,15 @@ struct LedgerCardShredSnapshot {
         let hierarchy = layered == nil ? renderer.image { _ in
             host.drawHierarchy(in: bounds, afterScreenUpdates: true)
         }.cgImage : nil
-        var image = layered ?? hierarchy.flatMap { hasPixels($0) ? $0 : nil }
-        if #available(iOS 16, *), image == nil { image = swiftUIImage(content, scale: backingScale) }
-        guard let image = image else { return nil }
+        guard let image = layered ?? hierarchy.flatMap({ hasPixels($0) ? $0 : nil }) else { return nil }
         return Self(image: image)
     }
 
     @available(iOS 16, *)
     @MainActor
-    private static func swiftUIImage<Face: View>(_ face: Face, scale: CGFloat) -> CGImage? {
+    private static func swiftUIImage<Face: View>(_ face: Face, size: CGSize, scale: CGFloat) -> CGImage? {
         let renderer = ImageRenderer(content: face)
+        renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
         renderer.scale = scale
         return renderer.cgImage.flatMap { hasPixels($0) ? $0 : nil }
     }
@@ -60,13 +65,19 @@ struct LedgerCardShredSnapshot {
     private static func hasPixels(_ image: CGImage) -> Bool {
         var pixel: [UInt8] = [0, 0, 0, 0]
         return pixel.withUnsafeMutableBytes { bytes in
-            guard let sample = image.cropping(to: CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1)),
-                  let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
                                           bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                                               | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
-            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return bytes[3] > 16
+            let pixelRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            context.setBlendMode(.copy)
+            // All faces are opaque on their center line, including photo cards.
+            for y in [image.height / 12, image.height / 2, image.height * 11 / 12] {
+                guard let sample = image.cropping(to: CGRect(x: image.width / 2, y: y, width: 1, height: 1)) else { return false }
+                context.draw(sample, in: pixelRect)
+                guard bytes[3] > 16 else { return false }
+            }
+            return true
         }
     }
 }
