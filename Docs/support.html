@@ -10,40 +10,48 @@
   <main>
     <p class="brand">SubLedger</p>
     <h1>Help</h1>
-    <p>For iPhone, iPad, and Mac.</p>
+    <p>SubLedger 1.12.0 (build 23) for iPhone · iOS 14.0 or later</p>
 
     <h2>Add a subscription</h2>
-    <p>Open <strong>Subscription cards</strong> and choose <strong>Add subscription</strong>. A template can fill in the service name, category, and monthly billing cycle. Enter the amount, currency, and next charge date from your bill. You can also add the provider's subscription management URL.</p>
+    <p>Choose the plus button in <strong>Overview</strong> or <strong>Subscriptions</strong>. A template can fill in the service name, category, and monthly billing cycle. Enter the amount, currency, and next charge date from your bill. You can also add the provider's subscription management URL.</p>
 
     <h2>Find, arrange, and archive cards</h2>
     <p>Search by name, notes, or category. Open a card to see its details, edit the subscription, or visit the provider's management page.</p>
-    <p>Choose manual ordering and clear the search field. Drag cards to rearrange them, or use <strong>Move card up</strong> and <strong>Move card down</strong>.</p>
-    <p>Choose <strong>Archive card</strong> to move a record to <strong>Archive</strong>. Use <strong>Restore card</strong> to bring it back. An archived subscription still contributes to budgets, calendar entries, and reminders according to its status. You can pause tracking for an individual subscription to stop its reminders and keep its forecast and history. To stop a real renewal, use Apple or the provider's subscription settings.</p>
+    <p>Choose manual ordering and clear the search field. Drag cards to rearrange them, or use <strong>Move up</strong> and <strong>Move down</strong>. A new card gets a pattern based on its category. Choose <strong>Card appearance</strong> to change the pattern or use a photo.</p>
+    <p>Choose <strong>Archive card</strong> to move a record to <strong>Archive</strong>. Use <strong>Unarchive card</strong> to bring it back. An archived subscription still contributes to budgets, calendar entries, and reminders according to its status. You can pause tracking for an individual subscription to stop its reminders and keep its forecast and history. To stop a real renewal, use Apple or the provider's subscription settings.</p>
 
     <h2>Manage renewal status and service access</h2>
-    <p>Open a card to review the subscription stage, renewal method, bill status, service access, upcoming dates, and tracking settings. Choose <strong>View and manage</strong> in the lifecycle section to enter known trial, access end, pause, or grace period dates. The app uses those dates to estimate events and indicates whether you have confirmed them with the provider.</p>
+    <p>Open a card to review its renewal method, bill status, service access, and upcoming dates. Tap <strong>View and manage</strong> to open <strong>Subscription settings</strong>. Enter known trial, access end, pause, or grace period dates. The app uses those dates to estimate events and indicates whether you have confirmed them with the provider.</p>
     <p>Current access and its end date remain visible when you turn off auto-renewal in the ledger. If the service is paused, you can record whether the provider will continue charging. The lifecycle history keeps these changes for future reference.</p>
 
     <h2>Review spending and upcoming charges</h2>
-    <p>The overview shows recorded payments, refunds, and estimated charges. Refunds reduce recorded spending in the same currency. The forecast uses the charge date, billing cycle, renewal method, subscription stage, and bill review entries.</p>
+    <p>In <strong>Overview</strong>, select a currency, then choose the budget line to set a monthly limit. The monthly forecast includes the full plan for the month. <strong>Net paid this month</strong> shows payments less refunds through today. Select it to review payment history.</p>
+    <p><strong>Due through month-end</strong> covers charges scheduled from today through the last day of this month. Link a payment to the relevant bill date to reduce the amount still due. For example, a $12 renewal with a linked $5 prepayment adds $7 to the outstanding balance. The monthly forecast still includes the original $12.</p>
+    <p>Choose any of the next seven dates or a specific charge to open that day in Calendar. The bell opens <strong>Tasks</strong>. In <strong>Analytics</strong>, pick a currency and forecast charges for the next 7, 14, 30, or 90 days. Expand the charges below the chart to review dates or edit a subscription.</p>
     <p>In Settings, choose whether the app opens to the overview, subscription cards, or calendar.</p>
 
+    <h2>Preview potential savings</h2>
+    <p>Open <strong>Analytics → Savings preview</strong> and select one or more recurring subscriptions. Choose a currency to see the total you could save over the next 12 months. The estimate uses scheduled dates and outstanding balances. It excludes one-time charges, settled bills, and skipped or voided charges.</p>
+    <p><strong>Due this month after changes</strong> shows the balance that would remain this month. If you set a budget, the comparison adds your net payments through today to that balance. Tap <strong>Reset</strong> to clear the selection for this currency. Closing the preview leaves your ledger and subscriptions unchanged.</p>
+
     <h2>Record payments and refunds</h2>
-    <p>In <strong>Calendar</strong>, choose today or an earlier date and record a payment or refund. The form uses the selected date and lets you enter the amount, original currency, and a short payment method label. Review or correct the day's entries in the calendar, or open the full payment history. Records stay available after you delete a subscription card and can be exported to CSV from Settings.</p>
-    <p>Open <strong>Bill review</strong> in the subscription's lifecycle view to mark an expected charge as failed, awaiting a retry, skipped, or void. Once you confirm a payment with the provider, you can link it to the corresponding charge date. The ledger waits for your confirmation after the expected date passes.</p>
+    <p>In <strong>Calendar</strong>, choose a bill due today or earlier. If <strong>Log payment</strong> appears, tap it to prefill the subscription, bill date, currency, and outstanding balance. Check the actual payment date and amount, then tap <strong>Save</strong>. For a partial payment, enter the smaller amount you paid. Saving records a payment in your ledger. It never charges you.</p>
+    <p>For a refund or a payment without the shortcut, choose the actual transaction date and tap <strong>Record a payment or refund</strong>. Check <strong>Payment history</strong> first to avoid entering a duplicate. You can link the original bill date even if it differs from the payment date. Payment history survives card deletion and can be exported to CSV from Settings.</p>
+    <p>Open <strong>Bill review</strong> in <strong>Subscription settings</strong> to mark an expected charge as failed, awaiting a retry, skipped, or void. SubLedger waits for your confirmation after the expected date passes.</p>
 
     <h2>Use the renewal calendar</h2>
     <p>Jump to a month, filter by currency or event type, and review the full month's schedule. Select an event to open the associated subscription. In Settings, export the next 90 days as a calendar file or spreadsheet. Export again after ledger changes to get the updated schedule.</p>
 
     <h2>Check a bill or cancel a subscription</h2>
-    <p>For subscriptions purchased through the App Store, choose <strong>Open Apple Subscription Management</strong> in Settings. For subscriptions purchased through other channels, contact the provider. Status and price in SubLedger come from your records. <a href="https://support.apple.com/en-us/118428">Apple subscription help</a></p>
+    <p>For subscriptions purchased through the App Store, choose <strong>Manage Apple subscriptions</strong> in Settings. For subscriptions purchased through other channels, contact the provider. Editing a card, previewing savings, or deleting a record in SubLedger never cancels a subscription. <a href="https://support.apple.com/en-us/118428">Apple subscription help</a></p>
 
     <h2>Set renewal and trial reminders</h2>
-    <p>When editing a subscription, use <strong>Due date reminder</strong> to choose how many days ahead to receive a notification. SubLedger schedules reminders for 9 a.m. local time. You can choose <strong>Hide notification details</strong> in app settings or manage notification permissions in system settings.</p>
-    <p>The app schedules the next 60 reminders. Opening the ledger or saving changes updates the schedule. Open the app periodically to schedule later reminders as they come into range.</p>
+    <p>When editing a subscription, use <strong>Due date reminder</strong> to choose how many days ahead to receive a notification. In <strong>Settings → Renewal reminders</strong>, choose <strong>Reminder time</strong>. The default is 9 a.m. local time. Turn on <strong>Hide notification details</strong> to keep subscription names and dates out of upcoming notifications.</p>
+    <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged.</p>
+    <p>If reminders are missing, check <strong>System notifications</strong> in Settings. SubLedger schedules up to 60 upcoming reminders and refreshes the schedule when you open the ledger or save changes.</p>
 
     <h2>Back up your ledger and move to a new device</h2>
-    <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscription list (CSV)</strong> to open subscription records in a spreadsheet.</p>
+    <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
     <p>You can import v1 through v5 ledgers. Exported v5 backups include any card images saved in the ledger. In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, export password-protected backups, and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>
 

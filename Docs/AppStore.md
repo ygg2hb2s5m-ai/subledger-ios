@@ -1,72 +1,56 @@
 # SubLedger App Store handoff
 
-The repository provides source, build validation, and an unsigned iOS and iPadOS archive. The publishing team handles distribution signing, TestFlight, and App Store submission.
+SubLedger 1.12.0 (build 23) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
 | Field | Copy |
 | --- | --- |
 | Name | SubLedger |
-| Platforms | iPhone, iPad, and Mac |
+| Platform | iPhone |
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.11.0 |
+| Version | 1.12.0 |
 
-Keep App Store, website, and other subscriptions in one ledger. See recorded spending and expected charges by currency. Open a subscription card to check its price, plan, and renewal date.
+Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. SubLedger works offline and keeps your ledger on your iPhone.
 
-- Record payments and refunds on the date they happened. View the history in its original currencies, even after deleting a subscription card.
-- Add, search, edit, reorder, and archive cards. Archived subscriptions continue to appear in budgets, calendars, and reminders according to their status.
-- Track the subscription stage, renewal method, bill status, and service access. The app labels estimates separately from confirmed dates. Pause tracking to stop reminders for an individual subscription.
-- Check a bill by its expected charge date. Record failures, retries, skipped charges, or voided bills. Review changes to status, price, and plan in the lifecycle history.
-- Start from a service template or an existing record. Set the plan, payment method label, start date, currency, and renewal preferences. Find subscriptions by category or status.
-- Browse the renewal calendar by month and filter by currency, expected charges, or trial expirations.
-- Set reminders for upcoming renewals and expiring trials.
-- Review this month's category spending and remaining budgets by currency. See expected charges over the next 7, 14, 30, or 90 days.
-- Open Apple or the provider's subscription settings to make changes to your subscription.
-- Export the next 90 days of expected charges and trial expirations to a calendar file or spreadsheet. Review a JSON backup before restoring it. You can undo the restore until you make another ledger change.
+- **Plan the week.** See upcoming charges and trial endings. Tap a day in Overview to open its calendar entries.
+- **Check your budget.** Compare payments, refunds, and upcoming bills in each currency. Link prepayments to the correct bill to see the balance still due.
+- **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
+- **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
+- **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
+- **Organize your cards.** Search, reorder, archive, and customize cards. Choose from 13 languages and light or dark appearance.
+- **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
 
-SubLedger stores your ledger on your device and works offline.
+You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. SubLedger never initiates payments or cancels a service.
+
+## What's new in 1.12.0
+
+- Select subscriptions in **Analytics → Savings preview** to estimate possible savings by currency.
+- Use **Log payment** on eligible bills in Calendar. Check the suggested balance, adjust the payment date or amount, and save.
+- Choose **Reminder time** in Settings. Tap a notification to open **Subscription settings** or choose **Remind me in an hour**.
 
 ## App Review notes
 
-> SubLedger is an offline ledger for user-entered subscriptions. The overview shows recorded spending and estimated charges by currency. Open Subscription cards, choose Add subscription, enter a name and price, and select a billing date. From Calendar, choose a date to record a payment or refund. To review the subscription stage, renewal method, access, and bills, open a card and choose View and manage in its lifecycle section. Payment totals come from user-entered transactions. Status and access estimates rely on ledger dates and user entries. Apple or the service provider handles purchases and cancellations. Archive lets you restore archived cards. Settings includes local notification controls, budgets by currency, JSON backup and restore, and a link to Apple subscription management. The native Mac app provides these workflows in an interface designed for desktop windows.
+No account or purchase is required. Tap the plus button in **Overview** and add a monthly subscription with a positive price and today's charge date. Open **Analytics → Savings preview** and select it. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
 
-## Build targets and compatibility
+For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Enable notifications and set **Settings → Renewal reminders → Reminder time**. Notifications are scheduled locally. The app links to Apple and provider pages for actual subscription management.
 
-| Target | Project deployment target | Devices |
-| --- | --- | --- |
-| `SubLedger` | iOS and iPadOS 14.0 | iPhone and iPad |
-| `SubLedgerMac` | macOS 13.0 | Apple silicon and Intel Macs |
+## Build and device compatibility
 
-The project deployment target is a build setting. Confirm support on actual iOS and iPadOS 14.0 hardware with the build intended for distribution.
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encryption tests, builds the simulator app, and checks the unsigned archive. It verifies the version, deployment target, iPhone device family, and 13 localizations. Download `SubLedger-unsigned-archive` for release handoff and `SubLedger-iPhone-screenshot` for simulator captures.
 
-App Store Connect currently requires Xcode 26 or later and the iOS and iPadOS 26 SDK or later for new iOS and iPadOS uploads. Apple's current upload floor is iOS 13. The published deployment support range for Xcode 26 and 27 starts at iOS and iPadOS 15. Apple has announced an iOS and iPadOS 27 SDK minimum and an iOS and iPadOS 15 deployment minimum for new uploads starting in April 2027. [SDK requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [Deployment requirements](https://developer.apple.com/news/upcoming-requirements/?id=0992026a) · [Xcode support](https://developer.apple.com/xcode/system-requirements/) · [App Store submission](https://developer.apple.com/app-store/submitting/)
+- **Device family.** The `SubLedger` scheme sets `TARGETED_DEVICE_FAMILY = 1`. An iPhone app can still run on iPad in compatibility mode. Test that experience before submission. [App Review Guidelines §2.4.1](https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility)
+- **Existing listing.** Check the device families of the last published build in App Store Connect. If it supported iPad natively, Apple may reject an update that removes that family. Resolve this with the publisher before uploading. [Apple's archived QA1623](https://developer.apple.com/library/archive/qa/qa1623/_index.html) · [View build metadata](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata/)
+- **Deployment target.** Confirm iOS 14.0 on actual hardware. Apple's published Xcode 26 deployment range starts at iOS 15. An archive reporting 14.0 alone cannot establish runtime compatibility. [Xcode support](https://developer.apple.com/xcode/system-requirements/)
+- **Upload requirements.** Apple currently requires Xcode 26 or later and the iOS 26 SDK or later. Apple says uploads starting in April 2027 will require the iOS 27 SDK or later and a deployment target of iOS 15 or later. Recheck before submission and resolve any minimum OS conflict with the publisher. [Current requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [App Store submission](https://developer.apple.com/app-store/submitting/)
 
-## Repository deliverables
+## Publisher checklist
 
-- The iOS and iPadOS workflow builds and uploads the unsigned archive under `SubLedger-unsigned-archive`. It checks the minimum OS and iPhone and iPad device families and runs simulator checks. The archive is for verification and publisher handoff. [iOS and iPadOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml)
-- The Mac workflow checks native builds, architectures, deployment metadata, and launch. It applies a temporary ad hoc signature for the launch test. [Native macOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
-
-To create an unsigned Mac archive for handoff, run this from the repository root on a Mac with Xcode installed.
-
-```sh
-xcodebuild archive \
-  -project SubLedger.xcodeproj \
-  -scheme SubLedgerMac \
-  -configuration Release \
-  -destination 'generic/platform=macOS' \
-  -archivePath "$PWD/build/SubLedgerMac.xcarchive" \
-  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64'
-```
-
-## Publisher release checklist
-
-1. Use the publishing team's Apple Developer account and registered bundle identifier for both targets. Create the iOS app record in App Store Connect and add the macOS platform to the same record. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app) · [Add a platform](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/)
-2. Validate first launch, card creation and editing, reordering, archiving, pausing tracking, access after turning off renewal, bill review, calendar payments and refunds, budgets, and older backup imports on iPhone and iPad. Check that payment history survives card deletion and that iPad layouts work in both orientations and Split View. Xcode 15.4 can be used for development verification on iOS and iPadOS 14 devices. To test the exact 14.0 simulator runtime, use Xcode 14.3.1 on macOS Ventura with the matching runtime installed. [Xcode support](https://developer.apple.com/xcode/system-requirements/)
-3. Validate the Mac app on macOS 13 and newer versions, ideally on both Apple silicon and Intel. Check narrow and wide windows, keyboard navigation, notification permissions, calendar entries, and JSON import and export.
-4. Build and sign the iOS and macOS release archives using Xcode and the SDKs required for submission. Upload the resulting builds in Organizer, verify minimum OS versions and supported devices after processing, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [View build metadata](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata)
-5. Complete the App Privacy details, age rating, export compliance, and review contact information. SubLedger processes ledger data on the device without telemetry. Verify the behavior of the final build before selecting the Data Not Collected privacy label. [App Privacy details](https://developer.apple.com/app-store/app-privacy-details/)
-6. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's real support email or contact form to the support page. Enter the public Privacy Policy URL and Support URL in App Store Connect. [Review guidelines](https://developer.apple.com/app-store/review/guidelines/) · [App Store platform fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/)
-7. Capture real app screenshots on iPhone, iPad, and Mac with sample subscriptions. Show the spending overview, subscription cards, lifecycle details, and renewal calendar. Use the required iPhone and 13-inch iPad sizes listed by Apple. Mac screenshots use a 16:10 aspect ratio, such as 2560 × 1600 pixels. [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-8. Select the verified build for each platform and submit it for App Review. Use the release option chosen for that version once review is complete. [Submit for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)
+1. Confirm the registered bundle identifier, app record, supported devices, and available build number. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
+2. Verify on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
+3. Build and sign the distribution archive with the required toolchain. Upload it, review the processed metadata, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
+4. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's support and privacy contact details. Set the Privacy Policy and Support URLs in App Store Connect.
+5. Complete the age rating, export compliance, privacy details, and review contact fields. Verify the final build before selecting **Data Not Collected**. [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+6. Capture iPhone screenshots with sample data. Select the verified build and submit it for review. [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) · [Submit for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)

@@ -1,26 +1,23 @@
 # SubLedger roadmap
 
-Development, testing, and releases focus on iPhone, iPad, and native Mac.
+SubLedger 1.12.0 (build 23) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
-## Core experience
+## In this version
 
-SubLedger includes a spending overview, subscription cards, a renewal calendar, reminders, and JSON backups. Record payments and refunds by date in the calendar. Choose from three card stack densities, apply themes to individual cards, and preview the order while dragging. On wider windows, view details beside the cards. Payment history remains available after you delete a subscription card.
+- **Savings preview.** Compare the unpaid portions of recurring bills over the next 12 months, one currency at a time. See how the selected subscriptions affect this month's projected spending and budget. The preview leaves subscriptions and billing unchanged.
+- **Calendar payments.** Start a payment from an eligible bill due today or earlier. Check the linked bill date, currency, and unpaid balance before saving a full or partial payment.
+- **Local reminders.** Choose the reminder time in Settings. The default is 9 a.m. local time. Open a reminder to review the subscription or snooze it for one hour.
 
-The ledger tracks the subscription stage, renewal method, individual bills, service access, upcoming milestones, and tracking settings. The lifecycle history records changes to the service and the ledger. The overview shows recorded spending, projected charges, and the average monthly subscription cost in the original currencies. Version 1.9.0 introduced v5 backups for imported card images, to-do items, rules, and recently deleted records, with support for importing v1 through v5 ledgers.
+## Next priorities
 
-Version 1.8.0 added local integrity checks, daily and manual snapshots, password-protected backups, historical billing review, and local to-do entries. Next, add payment accounts that users can create, edit, deactivate, and link to subscriptions. Add account filters and make historical records easier to find. Continue improving compact iPhone layouts, iPad Split View, wide Mac windows, card density, and accessible interactions.
+- Improve compact layouts, VoiceOver navigation, large text, right-to-left reading order, and reduced-motion transitions.
+- Test the complete payment flow across currencies, trial periods, prepayments, refunds, and month-end renewals.
+- Check notification delivery across time-zone and daylight saving changes. Verify backup recovery and imports from ledger formats v1 through v5.
 
-## Release preparation
+## Under consideration
 
-- Model separate subscription periods, promotional pricing, and scheduled plan changes. Forecast distinct periods using effective dates, returns to regular pricing, custom billing cycles, and resumed subscriptions. Extend price and plan history, spending trends, category budgets, and expected charges by payment account.
-- Add custom categories, tags, and multiple ledgers. Provide optional exchange rate sources and conversion dates while retaining the original currency on each bill.
-- Improve offline migration, encrypted credentials, backup recovery, and device authentication.
-- Expand native Mac support for multiple windows and keyboard controls. Improve sorting, filtering, display options, and the upcoming renewal timeline.
+- Support promotional prices, scheduled plan changes, custom billing cycles, and separate subscription periods.
+- Add payment accounts, category budgets, tags, and filters for historical transactions.
+- Explore widgets and Shortcuts for reviewing upcoming renewals.
 
-## Platform integration and analysis
-
-- Add widgets, Siri and Shortcuts support, and a macOS menu bar entry.
-- Extend the lifecycle timeline to cover separate subscription periods, promotional pricing, and planned changes.
-- Help users spot upcoming renewals, model costs, review the subscriptions they keep, and forecast available funds across payment accounts.
-
-At each stage, test older ledger imports, amount and currency calculations, offline saving, backup recovery, and layouts and accessibility across the supported devices.
+SubLedger records the dates and prices the user supplies. Apple or the service provider handles real plan changes and cancellations.

@@ -1,41 +1,37 @@
 <div align="center">
-  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="88" height="88" alt="SubLedger app icon">
-  <h1>SubLedger</h1>
-  <p><strong>An offline subscription tracker for iPhone, iPad, and Mac.</strong></p>
-  <p>See when subscriptions renew, record what you paid, and plan for upcoming charges.</p>
-  <p><a href="#run-from-source">Run from source</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
+  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="SubLedger icon">
+  <h1>SubLedger for iPhone</h1>
+  <p><strong>Know what renews next and what you could save.</strong></p>
+  <p>An offline subscription tracker with a card stack, a billing calendar and a private savings preview.</p>
+  <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
-## What you can do
+## Make a renewal decision
 
-- **Organize subscriptions.** Stack, search, reorder, and archive cards for subscriptions from the App Store, websites, and other providers. Give each card its own artwork and open it to see payment history, renewal details, and service access. Animation adapts to the display automatically, up to 120 Hz on supported devices.
-- **Plan renewals and track payments.** Browse upcoming charges and trial expirations in the calendar. Pick a date to record a payment or refund, then reconcile it with an expected bill. Payment history stays available after you delete a subscription.
-- **Understand your spending.** Compare recorded spending, projected charges, and recurring costs in each original currency. Set per-currency budgets and get local notifications before renewals and trial expirations.
-- **Keep your ledger on your device.** Back up to JSON or a password-protected file and restore from local snapshots. Export payment history as CSV and upcoming events as CSV or iCalendar.
-- **Set up each device your way.** Choose light or dark mode, adjust card density, and switch among 13 languages, including right-to-left Arabic. The native Mac app uses a sidebar and a detail inspector in wider windows.
+- **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
+- **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. The preview leaves your ledger and real subscriptions untouched.
+- **Act on a reminder.** Choose your preferred local time. Open the relevant subscription directly from its notification or defer the reminder for an hour.
+- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. SubLedger checks the outstanding balance again before recording it.
 
-You enter subscriptions manually or import them from a ledger backup. Apple and each service provider handle billing, plan changes, and cancellations. SubLedger links to their management pages. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
+## Keep your ledger personal
 
-<p align="center">
-  <img src="Docs/images/calendar-payment.jpg" width="250" alt="The SubLedger payment form on iPhone, opened from the calendar with a transaction date already selected">
-</p>
+Choose from seven illustrated category designs, select a theme or use a photo. Reorder, search and archive cards. Motion adapts automatically to the display, up to 120 Hz on supported iPhones. The interface supports light and dark appearances, Dynamic Type, Reduce Motion and 13 languages including Arabic.
 
-## Run from source
+No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
-Open `SubLedger.xcodeproj` in Xcode, select a scheme and destination, then press **⌘R**.
+Subscriptions are entered manually or imported from a backup. Apple and each provider handle billing and cancellation. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
 
-| Device | Configured minimum OS | Xcode scheme | Run destination |
-| --- | --- | --- | --- |
-| iPhone | iOS 14.0 | `SubLedger` | iPhone Simulator |
-| iPad | iPadOS 14.0 | `SubLedger` | iPad Simulator |
-| Mac | macOS 13.0 | `SubLedgerMac` | My Mac (Apple silicon or Intel) |
+## Run on iPhone
 
-These versions are the deployment targets configured in the project. See the release guide for the supported Xcode toolchains and older-device validation. [Release handoff](Docs/AppStore.md)
+1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
+2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
+3. Add a subscription, open **Calendar** and select its renewal date.
+
+The app targets iOS 14.0 and uses iPhone device family 1. See the [release handoff](Docs/AppStore.md) for SDK and hardware verification notes.
 
 ## Builds and checks
 
-- **iOS and iPadOS.** GitHub Actions builds the simulator app, runs launch checks on both device types, and publishes the unsigned `SubLedger-unsigned-archive` artifact for release handoff. The release team handles signing and distribution. [iOS and iPadOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml)
-- **macOS.** GitHub Actions builds the native app for Apple silicon and Intel, checks its deployment target, and runs a launch check. [macOS workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/macos.yml)
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures simulator screenshots. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
 
 Run the core ledger tests locally with Swift.
 
@@ -46,10 +42,4 @@ swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swif
 /tmp/subledger-core-tests
 ```
 
-## Move an existing ledger
-
-SubLedger imports ledger formats v1 through v5 and exports v5. To move an existing Windows 1.10.6 ledger, export its JSON backup and open **Settings → Data and backups → Import backup from file** on your iPhone, iPad, or Mac.
-
-## Project resources
-
-[User guide](Docs/support.html) · [Privacy policy](Docs/privacy.html) · [Roadmap](Docs/Roadmap.md) · [Release handoff](Docs/AppStore.md)
+[Roadmap](Docs/Roadmap.md) · [Privacy policy](Docs/privacy.html) · [Support](Docs/support.html)
