@@ -15,6 +15,10 @@ struct LedgerReminderClock {
         Self(minutes: UserDefaults.standard.object(forKey: preferenceKey) as? Int)
     }
 
+    static func canDefer(_ subscription: Subscription) -> Bool {
+        subscription.status == .active && subscription.reminderDays != nil && !subscription.isTrackingPaused
+    }
+
     func date(for event: Date, lead: Int, calendar: Calendar) -> Date? {
         guard lead >= 0, let day = calendar.date(byAdding: .day, value: -lead, to: event) else { return nil }
         return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day,

@@ -56,6 +56,16 @@ struct CoreTests {
                    "A missing 02:30 advances to a valid instant on that day")
         try expect(LedgerReminderClock(minutes: 0).date(for: event, lead: 0, calendar: zone) == zone.startOfDay(for: event),
                    "Midnight is a valid user preference")
+        var plan = Subscription(name: "Reminder", amount: 1, renewalDate: event)
+        try expect(LedgerReminderClock.canDefer(plan), "An active reminder can be deferred")
+        plan.status = .cancelled
+        try expect(!LedgerReminderClock.canDefer(plan), "An old notification cannot restart a cancelled reminder")
+        plan.status = .active
+        plan.lifecycle = SubscriptionLifecycle(trackingPaused: true)
+        try expect(!LedgerReminderClock.canDefer(plan), "Pausing reminders blocks old snooze actions")
+        plan.lifecycle = nil
+        plan.reminderDays = nil
+        try expect(!LedgerReminderClock.canDefer(plan), "Disabling reminders blocks old snooze actions")
     }
 
     private static func appLanguageResolution() throws {

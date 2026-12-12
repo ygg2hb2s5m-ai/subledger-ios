@@ -10,6 +10,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let snoozeAction = "subledger.snooze"
     private var registeredLanguage: LedgerLanguage?
     var openSubscription: ((UUID) -> Void)?
+    var canDefer: ((UUID) -> Bool)?
     private let planningQueue = DispatchQueue(label: "SubLedger.reminder-planning", qos: .utility)
     private var planning: DispatchWorkItem?
     private var revision = 0
@@ -65,7 +66,25 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             content.sound = .default
             let request = UNNotificationRequest(identifier: snoozePrefix + id.uuidString, content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
-            center.add(request) { _ in completionHandler() }
+            center.getPendingNotificationRequests { [weak self] pending in
+                DispatchQueue.main.async {
+                    // A banner may outlive a deleted or paused subscription.
+                    guard let self = self, self.canDefer?(id) == true else { completionHandler(); return }
+                    if pending.count >= 64, !pending.contains(where: { $0.identifier == request.identifier }) {
+                        // Make room by dropping the farthest regular reminder.
+                        // It can be regenerated at the next schedule refresh.
+                        let scheduled = pending.filter { $0.identifier.hasPrefix(self.prefix) }
+                        let latest = scheduled.max { first, second in
+                            let a = (first.trigger as? UNCalendarNotificationTrigger)?.dateComponents.date
+                            let b = (second.trigger as? UNCalendarNotificationTrigger)?.dateComponents.date
+                            return (a ?? .distantPast) < (b ?? .distantPast)
+                        }
+                        guard let latest = latest else { completionHandler(); return }
+                        center.removePendingNotificationRequests(withIdentifiers: [latest.identifier])
+                    }
+                    center.add(request) { _ in completionHandler() }
+                }
+            }
         default:
             completionHandler()
         }
@@ -98,9 +117,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                     guard let self = self else { return }
                     let desired = authorized ? snapshot.map { self.requests(for: $0, privateReminders: privateReminders) } : []
                     let eligible = snapshot.map { ledger in
-                        Set(ledger.subscriptions.lazy.filter {
-                            !$0.isTrackingPaused && $0.reminderDays != nil && $0.status == .active
-                        }.map(\.id))
+                        Set(ledger.subscriptions.lazy.filter(LedgerReminderClock.canDefer).map(\.id))
                     }
                     self.center.getPendingNotificationRequests { pending in
                         DispatchQueue.main.async {
@@ -116,7 +133,8 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                             if !obsolete.isEmpty {
                                 self.center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier))
                             }
-                            let slots = max(0, 64 - (later.count - obsolete.count))
+                            let reserved = pending.filter { !$0.identifier.hasPrefix(self.prefix) }.count - obsolete.count
+                            let slots = max(0, 64 - reserved)
                             self.updatePending(pending, to: Array((desired ?? self.redactedRequests(pending)).prefix(slots)))
                         }
                     }

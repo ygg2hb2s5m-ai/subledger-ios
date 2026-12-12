@@ -34,6 +34,11 @@ final class LedgerStore: ObservableObject {
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
         reminders.openSubscription = { [weak self] id in self?.reminderSubscription = id }
+        reminders.canDefer = { [weak self] id in
+            self?.readableSnapshot?.subscriptions.contains {
+                $0.id == id && LedgerReminderClock.canDefer($0)
+            } == true
+        }
         reload()
     }
 
