@@ -311,7 +311,8 @@ struct FinanceOverviewView: View {
                     HStack(spacing: 6) {
                         Text(LedgerLocalization.format(isOver ? "预计超预算 %@" : "预计剩余 %@", difference))
                         Spacer(minLength: 0)
-                        Text(money(limit, currency: currency)).monospacedDigit()
+                        Text(money(limit, currency: currency))
+                            .font(.footnote.weight(.semibold).monospacedDigit())
                         Image(systemName: layoutDirection.ledgerForwardChevron).accessibilityHidden(true)
                     }
                 } else {
