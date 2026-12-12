@@ -1,79 +1,39 @@
 import Combine
 import QuartzCore
 import SwiftUI
-#if os(macOS)
-import AppKit
-import CoreVideo
-#else
 import UIKit
-#endif
 
 enum LedgerPlatform {
-    #if os(macOS)
-    static let dayChanged = Notification.Name.NSCalendarDayChanged
-    static let notificationsSettings: URL? = nil
-    #else
     static let dayChanged = UIApplication.significantTimeChangeNotification
     static let notificationsSettings = URL(string: UIApplication.openSettingsURLString)
-    #endif
 
     static var dateChanges: AnyPublisher<Notification, Never> {
-        #if os(macOS)
-        return NotificationCenter.default.publisher(for: dayChanged)
-            .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
-            .receive(on: RunLoop.main)
-            .eraseToAnyPublisher()
-        #else
         return NotificationCenter.default.publisher(for: dayChanged).eraseToAnyPublisher()
-        #endif
     }
 
     static func selectionFeedback() {
         DispatchQueue.main.async {
-            #if os(macOS)
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-            #else
             UISelectionFeedbackGenerator().selectionChanged()
-            #endif
         }
     }
 
     static func announce(_ message: String) {
         DispatchQueue.main.async {
-            #if os(macOS)
-            guard NSWorkspace.shared.isVoiceOverEnabled else { return }
-            NSAccessibility.post(
-                element: NSApplication.shared,
-                notification: .announcementRequested,
-                userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue]
-            )
-            #else
             guard UIAccessibility.isVoiceOverRunning else { return }
             UIAccessibility.post(notification: .announcement, argument: message)
-            #endif
         }
     }
 
     static func moveAccessibilityFocus() {
         DispatchQueue.main.async {
-            #if os(macOS)
-            guard NSWorkspace.shared.isVoiceOverEnabled, let window = NSApp.keyWindow else { return }
-            NSAccessibility.post(element: window, notification: .layoutChanged)
-            #else
             guard UIAccessibility.isVoiceOverRunning else { return }
             UIAccessibility.post(notification: .screenChanged, argument: nil)
-            #endif
         }
     }
 }
 
-#if os(macOS)
-typealias LedgerDisplayHost = NSView
-private typealias LedgerDisplayWindow = NSWindow
-#else
 typealias LedgerDisplayHost = UIView
 private typealias LedgerDisplayWindow = UIWindow
-#endif
 
 @MainActor
 final class LedgerDisplayClock {
@@ -81,9 +41,6 @@ final class LedgerDisplayClock {
     private weak var window: LedgerDisplayWindow?
     private var cancelDriver: (() -> Void)?
     private var onFrame: ((TimeInterval) -> Void)?
-    #if os(macOS)
-    private var screenChanges: AnyCancellable?
-    #endif
 
     func start(for host: LedgerDisplayHost, onFrame: @escaping (TimeInterval) -> Void) {
         guard let window = host.window else { stop(); return }
@@ -96,19 +53,6 @@ final class LedgerDisplayClock {
         self.window = window
         self.onFrame = onFrame
 
-        #if os(macOS)
-        if #available(macOS 14, *) {
-            let target = makeTarget()
-            let link = host.displayLink(target: target, selector: #selector(LedgerDisplayTarget.advance(_:)))
-            configure(link, peak: 120)
-        } else {
-            startLegacyLink(for: window)
-            screenChanges = NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification, object: window)
-                .sink { [weak self, weak window] _ in
-                    if let window = window { self?.startLegacyLink(for: window) }
-                }
-        }
-        #else
         let screen = window.windowScene?.screen ?? window.screen
         let target = makeTarget()
         let selector = #selector(LedgerDisplayTarget.advance(_:))
@@ -116,13 +60,9 @@ final class LedgerDisplayClock {
             ?? CADisplayLink(target: target, selector: selector)
         let maximum = screen.maximumFramesPerSecond
         configure(link, peak: maximum > 0 ? min(120, maximum) : 60)
-        #endif
     }
 
     func stop() {
-        #if os(macOS)
-        screenChanges = nil
-        #endif
         cancelDriver?()
         cancelDriver = nil
         onFrame = nil
@@ -132,56 +72,23 @@ final class LedgerDisplayClock {
 
     deinit { cancelDriver?() }
 
-    @available(macOS 14, *)
     private func makeTarget() -> LedgerDisplayTarget {
         LedgerDisplayTarget { [weak self] timestamp in self?.onFrame?(timestamp) }
     }
 
-    @available(macOS 14, *)
     private func configure(_ link: CADisplayLink, peak: Int) {
-        if #available(iOS 15, macOS 14, *) {
+        if #available(iOS 15, *) {
             let maximum = Float(peak)
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, maximum), maximum: maximum, preferred: maximum)
         } else {
-            #if !os(macOS)
             link.preferredFramesPerSecond = peak
-            #endif
         }
         link.add(to: .main, forMode: .common)
         cancelDriver = { link.invalidate() }
     }
 
-    #if os(macOS)
-    private func startLegacyLink(for window: NSWindow) {
-        cancelDriver?()
-        cancelDriver = nil
-        let screenNumber = NSDeviceDescriptionKey("NSScreenNumber")
-        let screen = window.screen ?? NSScreen.main
-        guard let number = screen?.deviceDescription[screenNumber] as? NSNumber else { return }
-        var displayLink: CVDisplayLink?
-        guard CVDisplayLinkCreateWithCGDisplay(number.uint32Value, &displayLink) == kCVReturnSuccess,
-              let displayLink = displayLink else { return }
-
-        // Coalesce callbacks when the main thread is busy instead of queuing one redraw per missed frame.
-        let frames = DispatchSource.makeUserDataAddSource(queue: .main)
-        frames.setEventHandler { [weak self] in self?.onFrame?(CACurrentMediaTime()) }
-        frames.resume()
-        guard CVDisplayLinkSetOutputHandler(displayLink, { _, _, _, _, _ in
-            frames.add(data: 1)
-            return kCVReturnSuccess
-        }) == kCVReturnSuccess, CVDisplayLinkStart(displayLink) == kCVReturnSuccess else {
-            frames.cancel()
-            return
-        }
-        cancelDriver = {
-            CVDisplayLinkStop(displayLink)
-            frames.cancel()
-        }
-    }
-    #endif
 }
 
-@available(macOS 14, *)
 @MainActor
 private final class LedgerDisplayTarget: NSObject {
     let onFrame: (TimeInterval) -> Void
@@ -201,13 +108,8 @@ struct LedgerSheetNavigation<Content: View>: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        NavigationStack { content }
-            .frame(minWidth: 500, minHeight: 500)
-        #else
         NavigationView { content }
             .navigationViewStyle(StackNavigationViewStyle())
-        #endif
     }
 }
 
@@ -221,7 +123,7 @@ struct LedgerCapsulePressStyle: ButtonStyle {
             .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
             .opacity(isEnabled ? (pressed ? 0.83 : 1) : 0.48)
         let release: Animation? = reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.90)
-        if #available(iOS 15, macOS 12, *) {
+        if #available(iOS 15, *) {
             label.animation(release, value: pressed)
         } else {
             label.animation(release)
@@ -241,7 +143,7 @@ private struct LedgerCapsuleSurface: ViewModifier {
                 .overlay(Capsule().strokeBorder(LedgerPalette.divider).allowsHitTesting(false))
         } else {
             #if compiler(>=6.2)
-            if #available(iOS 26, macOS 26, *) {
+            if #available(iOS 26, *) {
                 content.glassEffect(.regular.interactive(interactive && !reduceMotion))
             } else {
                 materialSurface(content)
@@ -259,19 +161,14 @@ private struct LedgerCapsuleSurface: ViewModifier {
     }
 
     @ViewBuilder private var material: some View {
-        if #available(iOS 15, macOS 12, *) {
+        if #available(iOS 15, *) {
             Capsule().fill(.regularMaterial)
         } else {
-            #if os(macOS)
-            Capsule().fill(LedgerPalette.panel)
-            #else
             LedgerCompatibilityBlur().clipShape(Capsule())
-            #endif
         }
     }
 }
 
-#if !os(macOS)
 private struct LedgerCompatibilityBlur: UIViewRepresentable {
     func makeUIView(context: Context) -> UIVisualEffectView {
         UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
@@ -279,26 +176,21 @@ private struct LedgerCompatibilityBlur: UIViewRepresentable {
 
     func updateUIView(_ view: UIVisualEffectView, context: Context) {}
 }
-#endif
 
 struct LedgerCapsuleSearchEntry: View {
     @Binding var text: String
     let placeholder: String
 
     var body: some View {
-        #if os(macOS)
-        LedgerFocusedSearchEntry(text: $text, placeholder: placeholder)
-        #else
         if #available(iOS 15, *) {
             LedgerFocusedSearchEntry(text: $text, placeholder: placeholder)
         } else {
             LedgerCompatibleSearchEntry(text: $text, placeholder: placeholder)
         }
-        #endif
     }
 }
 
-@available(iOS 15, macOS 12, *)
+@available(iOS 15, *)
 private struct LedgerFocusedSearchEntry: View {
     @Binding var text: String
     let placeholder: String
@@ -318,7 +210,6 @@ private struct LedgerFocusedSearchEntry: View {
     }
 }
 
-#if !os(macOS)
 private struct LedgerCompatibleSearchEntry: UIViewRepresentable {
     @Binding var text: String
     let placeholder: String
@@ -367,7 +258,6 @@ private struct LedgerCompatibleSearchEntry: UIViewRepresentable {
         }
     }
 }
-#endif
 
 extension View {
     func ledgerCapsuleSurface(interactive: Bool = false) -> some View {
@@ -376,62 +266,37 @@ extension View {
 
     @ViewBuilder
     func ledgerProtectedEditor(_ protects: Bool, onClose: @escaping () -> Void) -> some View {
-        #if os(macOS)
-        interactiveDismissDisabled(protects)
-            .onExitCommand(perform: onClose)
-        #else
         background(
             EditorSwipeGuard(protected: protects)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         )
-        #endif
     }
 
     @ViewBuilder
     func ledgerInlineTitle() -> some View {
-        #if os(macOS)
-        self
-        #else
         navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 
     @ViewBuilder
     func ledgerGroupedList() -> some View {
-        #if os(macOS)
-        listStyle(InsetListStyle())
-        #else
         listStyle(InsetGroupedListStyle())
-        #endif
     }
 
     @ViewBuilder
     func ledgerDecimalInput() -> some View {
-        #if os(macOS)
-        self
-        #else
         keyboardType(.decimalPad)
-        #endif
     }
 
     @ViewBuilder
     func ledgerURLInput() -> some View {
-        #if os(macOS)
-        self
-        #else
         keyboardType(.URL)
-        #endif
     }
 
     @ViewBuilder
     func ledgerNoCapitalization() -> some View {
-        #if os(macOS)
-        self
-        #else
         autocapitalization(.none)
-        #endif
     }
 }
 
@@ -500,23 +365,18 @@ extension View {
     @ViewBuilder
     func ledgerSmokeVisibility(_ enabled: Bool, perform action: @escaping () -> Void) -> some View {
         if enabled {
-            #if os(macOS)
-            onAppear(perform: action)
-            #else
             background(
                 LedgerSmokeVisibilityProbe(action: action)
                     .frame(width: 1, height: 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             )
-            #endif
         } else {
             self
         }
     }
 }
 
-#if !os(macOS)
 private struct LedgerSmokeVisibilityProbe: UIViewControllerRepresentable {
     let action: () -> Void
 
@@ -540,5 +400,4 @@ private struct LedgerSmokeVisibilityProbe: UIViewControllerRepresentable {
         }
     }
 }
-#endif
 #endif

@@ -7,8 +7,6 @@ struct SubscriptionCardFace: View {
     let subscription: Subscription
     let presentation: SubscriptionPresentation
     var allowsMotion = false
-    var allowsLighting = true
-    var lightOffset: CGSize = .zero
     var exposedHeight: CGFloat? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
@@ -28,8 +26,8 @@ struct SubscriptionCardFace: View {
         let ink = CardBackgroundInk(preset: preset, appearance: subscription.appearance)
         let outline = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let surface = CardBackgroundView(preset: preset, appearance: subscription.appearance,
-                                         allowsMotion: allowsMotion, allowsLighting: allowsLighting,
-                                         lightOffset: lightOffset, identitySeed: subscription.id.uuidString,
+                                         allowsMotion: allowsMotion,
+                                         identitySeed: subscription.id.uuidString,
                                          protectsText: true, softensPrint: stacksText || presentation.isFreeTrial)
             .clipShape(outline)
             .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.21),
@@ -170,7 +168,7 @@ private struct SubscriptionPassLabel: View {
     @ViewBuilder private var focusDate: some View {
         if let date = presentation.state.focusDate, let kind = presentation.state.focusKind {
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind.title)
+                Text(presentation.focusTitle(for: kind, on: date))
                     .font(.caption)
                     .foregroundColor(ink.secondary)
                     .lineLimit(stacksText ? nil : 1)
@@ -279,9 +277,24 @@ struct SubscriptionPresentation {
         tone == .critical ? .red : LedgerPalette.warning
     }
 
+    // The bill under review can be months older than the next projected charge.
+    var reviewedBillDate: Date? {
+        switch state.primary {
+        case .paymentIssue, .renewalUnconfirmed: return state.billing?.dueDate
+        default: return nil
+        }
+    }
+
+    func focusTitle(for kind: SubscriptionLifecycleState.FocusKind, on date: Date) -> String {
+        if kind == .charge && (date == reviewedBillDate || date < calendar.startOfDay(for: today)) {
+            return LedgerLocalization.text("账单日期")
+        }
+        return kind.title
+    }
+
     var summary: String? {
         guard let date = state.focusDate, let kind = state.focusKind else { return nil }
-        let title = kind.title
+        let title = focusTitle(for: kind, on: date)
         let days = state.daysRemaining ?? 0
         switch days {
         case 0: return LedgerLocalization.format("今天 · %@", title)
@@ -307,7 +320,7 @@ struct SubscriptionPresentation {
         switch kind {
         case .start: shortTitle = LedgerLocalization.text("生效")
         case .terminated: shortTitle = LedgerLocalization.text("终止")
-        default: shortTitle = kind.title
+        default: shortTitle = focusTitle(for: kind, on: date)
         }
         switch days {
         case 0: return LedgerLocalization.format("今日%@", shortTitle)

@@ -201,8 +201,6 @@ struct CardBackgroundView: View {
     let preset: CardBackgroundPreset
     var appearance: CardAppearance? = nil
     var allowsMotion = false
-    var allowsLighting = false
-    var lightOffset: CGSize = .zero
     var identitySeed = ""
     var protectsText = false
     var softensPrint = false
@@ -212,9 +210,6 @@ struct CardBackgroundView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardGloss") private var gloss = true
-    #if os(macOS)
-    @AppStorage("cardParallax") private var parallax = true
-    #endif
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
     @State private var visible = false
     @State private var lowPower = false
@@ -230,15 +225,6 @@ struct CardBackgroundView: View {
     private var isLive: Bool {
         allowsMotion && preset.isAnimated && appearance?.imageData == nil && dynamicBackgrounds
             && visible && scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
-    }
-
-    private var pointer: CGSize {
-        #if os(macOS)
-        guard allowsLighting, parallax, !reduceMotion, !(reduceOnLowPower && lowPower) else { return .zero }
-        return CGSize(width: min(1, max(-1, lightOffset.width)), height: min(1, max(-1, lightOffset.height)))
-        #else
-        return .zero
-        #endif
     }
 
     var body: some View {
@@ -259,7 +245,7 @@ struct CardBackgroundView: View {
     }
 
     @ViewBuilder private var powerObserver: some View {
-        if protectsText, #available(macOS 12, *) {
+        if protectsText {
             Color.clear.onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = Self.currentLowPowerMode
             }
@@ -267,8 +253,7 @@ struct CardBackgroundView: View {
     }
 
     private static var currentLowPowerMode: Bool {
-        if #available(macOS 12, *) { return ProcessInfo.processInfo.isLowPowerModeEnabled }
-        return false
+        ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     @ViewBuilder private var presetArtwork: some View {
@@ -291,8 +276,7 @@ struct CardBackgroundView: View {
                         photo(cover.image, in: proxy.size)
                     } else {
                         presetArtwork
-                            .frame(width: proxy.size.width + parallaxMargin * 2, height: proxy.size.height + parallaxMargin * 2)
-                            .offset(x: pointer.width * parallaxMargin, y: pointer.height * parallaxMargin)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
                     }
                 }
                 .saturation(control(appearance?.saturation, 0...1.6, fallback: 1))
@@ -315,35 +299,23 @@ struct CardBackgroundView: View {
         }
     }
 
-    private var parallaxMargin: CGFloat {
-        #if os(macOS)
-        // Keep the cover crop unchanged when pointer motion is turned off.
-        return protectsText ? 6 : 0
-        #else
-        return 0
-        #endif
-    }
-
     private var shine: some View {
-        let x = pointer.width
-        let y = pointer.height
-        return LinearGradient(
+        LinearGradient(
             gradient: Gradient(stops: [
                 .init(color: .white.opacity(0.14), location: 0),
                 .init(color: .white.opacity(0), location: 0.30),
                 .init(color: .white.opacity(0), location: 0.64),
                 .init(color: .black.opacity(0.12), location: 1)
             ]),
-            startPoint: UnitPoint(x: 0.05 + x * 0.15, y: y * 0.15),
-            endPoint: UnitPoint(x: 0.95 + x * 0.15, y: 1 + y * 0.15)
+            startPoint: UnitPoint(x: 0.05, y: 0),
+            endPoint: UnitPoint(x: 0.95, y: 1)
         )
     }
 
     private func photo(_ image: CGImage, in size: CGSize) -> some View {
         let rotation = control(appearance?.rotation, -180...180, fallback: 0)
-        let viewport = CGSize(width: size.width + parallaxMargin * 2, height: size.height + parallaxMargin * 2)
         let crop = CardCoverCrop(
-            image: CGSize(width: CGFloat(image.width), height: CGFloat(image.height)), viewport: viewport,
+            image: CGSize(width: CGFloat(image.width), height: CGFloat(image.height)), viewport: size,
             zoom: control(appearance?.zoom, 1...3, fallback: 1), rotation: rotation,
             pan: CGSize(
                 width: control(appearance?.panX, -1...1, fallback: 0),
@@ -356,7 +328,6 @@ struct CardBackgroundView: View {
             .frame(width: crop.size.width, height: crop.size.height)
             .offset(crop.offset)
             .rotationEffect(.degrees(rotation))
-            .offset(x: pointer.width * parallaxMargin, y: pointer.height * parallaxMargin)
             .frame(width: size.width, height: size.height)
             .clipped()
     }
@@ -406,34 +377,12 @@ private final class CardMotionHost: LedgerDisplayHost {
         }
     }
 
-    #if os(macOS)
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateClock()
-    }
-    #else
     override func didMoveToWindow() {
         super.didMoveToWindow()
         updateClock()
     }
-    #endif
 }
 
-#if os(macOS)
-private struct CardMotionFrames: NSViewRepresentable {
-    let onFrame: (TimeInterval) -> Void
-
-    func makeNSView(context: Context) -> CardMotionHost {
-        let host = CardMotionHost(frame: .zero)
-        host.onFrame = onFrame
-        return host
-    }
-
-    // The artwork is identified by its motion key, so the callback uses the same State storage while mounted.
-    func updateNSView(_ host: CardMotionHost, context: Context) {}
-    static func dismantleNSView(_ host: CardMotionHost, coordinator: ()) { host.onFrame = nil }
-}
-#else
 private struct CardMotionFrames: UIViewRepresentable {
     let onFrame: (TimeInterval) -> Void
 
@@ -448,7 +397,6 @@ private struct CardMotionFrames: UIViewRepresentable {
     func updateUIView(_ host: CardMotionHost, context: Context) {}
     static func dismantleUIView(_ host: CardMotionHost, coordinator: ()) { host.onFrame = nil }
 }
-#endif
 
 private enum CardMotionClock {
     final class Frame: NSObject {

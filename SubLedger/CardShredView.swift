@@ -1,11 +1,7 @@
 import AVFoundation
 import QuartzCore
 import SwiftUI
-#if os(macOS)
-import AppKit
-#else
 import UIKit
-#endif
 
 enum LedgerCardShredStyle: String {
     case shred
@@ -28,21 +24,6 @@ struct LedgerCardShredSnapshot {
         let bounds = CGRect(origin: .zero, size: size)
         let content = face.frame(width: width, height: height).clipped()
 
-        #if os(macOS)
-        let host = NSHostingView(rootView: content)
-        host.frame = bounds
-        host.layoutSubtreeIfNeeded()
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: max(1, Int(ceil(width * backingScale))),
-            pixelsHigh: max(1, Int(ceil(height * backingScale))), bitsPerSample: 8,
-            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0
-        ) else { return nil }
-        bitmap.size = size
-        host.cacheDisplay(in: bounds, to: bitmap)
-        let image = bitmap.cgImage.flatMap { hasPixels($0) ? $0 : nil } ?? swiftUIImage(content, scale: backingScale)
-        guard let image = image else { return nil }
-        #else
         let controller = UIHostingController(rootView: content)
         let host = controller.view!
         host.frame = bounds
@@ -65,11 +46,10 @@ struct LedgerCardShredSnapshot {
         var image = layered ?? hierarchy.flatMap { hasPixels($0) ? $0 : nil }
         if #available(iOS 16, *), image == nil { image = swiftUIImage(content, scale: backingScale) }
         guard let image = image else { return nil }
-        #endif
         return Self(image: image)
     }
 
-    @available(iOS 16, macOS 13, *)
+    @available(iOS 16, *)
     @MainActor
     private static func swiftUIImage<Face: View>(_ face: Face, scale: CGFloat) -> CGImage? {
         let renderer = ImageRenderer(content: face)
@@ -228,42 +208,6 @@ private final class ShredPlayback {
     #endif
 }
 
-#if os(macOS)
-private struct ShredRepresentable: NSViewRepresentable {
-    let effect: LedgerCardShredView
-
-    func makeNSView(context: Context) -> ShredSurface { ShredSurface(playback: ShredPlayback(effect)) }
-    func updateNSView(_ surface: ShredSurface, context: Context) { surface.playback.cardFrame = effect.cardFrame }
-    static func dismantleNSView(_ surface: ShredSurface, coordinator: ()) { surface.playback.stop() }
-}
-
-private final class ShredSurface: NSView {
-    let playback: ShredPlayback
-    override var isFlipped: Bool { true }
-
-    init(playback: ShredPlayback) {
-        self.playback = playback
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-
-    required init?(coder: NSCoder) { return nil }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { playback.stop() }
-        else { playback.start(for: self) { [weak self] in self?.needsDisplay = true } }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.clear(dirtyRect)
-        playback.draw(in: context, bounds: bounds)
-    }
-}
-#else
 private struct ShredRepresentable: UIViewRepresentable {
     let effect: LedgerCardShredView
 
@@ -297,7 +241,6 @@ private final class ShredSurface: UIView {
         playback.draw(in: context, bounds: bounds)
     }
 }
-#endif
 
 private struct ShredScene {
     let image: CGImage
@@ -704,9 +647,7 @@ private enum ShredPaperSound {
     private static let waveform = makeWaveform()
 
     static func play() -> AVAudioPlayer? {
-        #if !os(macOS)
         guard !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return nil }
-        #endif
         guard let audio = try? AVAudioPlayer(data: waveform) else { return nil }
         audio.volume = 0.48
         audio.play()

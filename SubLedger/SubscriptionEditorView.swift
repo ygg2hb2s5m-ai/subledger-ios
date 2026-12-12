@@ -1,7 +1,5 @@
 import SwiftUI
-#if !os(macOS)
 import UIKit
-#endif
 
 struct SubscriptionEditorView: View {
     @Environment(\.presentationMode) private var presentationMode
@@ -313,6 +311,9 @@ struct SubscriptionEditorView: View {
 
     private var scheduleFooter: some View {
         VStack(alignment: .leading, spacing: 5) {
+            if reminderDays != nil {
+                Text(LedgerLocalization.text("提醒时间") + " · " + RenewalNotifications.timeLabel)
+            }
             Text(cycle == .once
                 ? LedgerLocalization.text("一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。")
                 : LedgerLocalization.text("提醒时间为当地时间上午 9:00。"))
@@ -585,7 +586,6 @@ struct SubscriptionEditorView: View {
     }
 }
 
-#if !os(macOS)
 struct EditorSwipeGuard: UIViewControllerRepresentable {
     let protected: Bool
 
@@ -638,7 +638,6 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
         }
     }
 }
-#endif
 
 private enum SubscriptionPreset: String, CaseIterable, Identifiable {
     case tencentVideo = "腾讯视频"

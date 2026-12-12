@@ -1,5 +1,27 @@
 import Foundation
 
+// Store local clock minutes, independent of the day or time zone in which
+// the person picked them. Preserve the original 9 AM default for older ledgers.
+struct LedgerReminderClock {
+    static let preferenceKey = "renewalReminderMinutes"
+    static let defaultMinutes = 9 * 60
+    let minutes: Int
+
+    init(minutes: Int?) {
+        self.minutes = minutes.flatMap { (0..<1440).contains($0) ? $0 : nil } ?? Self.defaultMinutes
+    }
+
+    static var preferred: Self {
+        Self(minutes: UserDefaults.standard.object(forKey: preferenceKey) as? Int)
+    }
+
+    func date(for event: Date, lead: Int, calendar: Calendar) -> Date? {
+        guard lead >= 0, let day = calendar.date(byAdding: .day, value: -lead, to: event) else { return nil }
+        return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day,
+                             matchingPolicy: .nextTime, repeatedTimePolicy: .first, direction: .forward)
+    }
+}
+
 enum SubscriptionCategory: String, Codable, CaseIterable, Identifiable {
     case entertainment, productivity, storage, education, health, utilities, other
 
@@ -1087,6 +1109,18 @@ struct LedgerFinanceOverview {
     let upcomingBalances: [String: (currencyCode: String, amount: Decimal)]
 }
 
+struct LedgerSavingsOption: Identifiable {
+    var id: String { "\(subscription.id.uuidString)-\(currencyCode)" }
+    let subscription: Subscription
+    let currencyCode: String
+    let firstChargeDate: Date
+    let chargeCount: Int
+    let nextTwelveMonths: Decimal
+    let remainingMonth: Decimal
+    // Sparse local month starts. A rolling year may include two partial months.
+    let monthlyAmounts: [Date: Decimal]
+}
+
 struct LedgerBillingSummary {
     enum State: String {
         case notDue, unconfirmed, paid, partiallyPaid, failed, retrying, skipped, voided
@@ -1414,7 +1448,9 @@ enum LedgerAnalytics {
         return buildExpectedBills(snapshot, from: start, through: today, asOf: today, includeEarlierOpenReviews: true, calendar: calendar)
     }
 
-    private static func billingIndex(_ snapshot: LedgerSnapshot) -> (reviews: [String: LedgerBillingReview], linked: [String: [LedgerPayment]]) {
+    private typealias BillingIndex = (reviews: [String: LedgerBillingReview], linked: [String: [LedgerPayment]])
+
+    private static func billingIndex(_ snapshot: LedgerSnapshot) -> BillingIndex {
         let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var linked: [String: [LedgerPayment]] = [:]
         for payment in snapshot.payments {
@@ -1422,6 +1458,17 @@ enum LedgerAnalytics {
             linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
         }
         return (reviews, linked)
+    }
+
+    private static func outstandingCharge(
+        for subscription: Subscription, dueOn date: Date, asOf today: Date, index: BillingIndex, calendar: Calendar
+    ) -> (currencyCode: String, amount: Decimal)? {
+        if index.reviews.isEmpty && index.linked.isEmpty { return (subscription.currencyCode, subscription.amount) }
+        let id = reviewID(for: subscription, on: date, calendar: calendar)
+        let bill = summarizeBill(for: subscription, on: date, through: today, review: index.reviews[id],
+                                 linked: index.linked[id] ?? [], calendar: calendar)
+        guard !bill.isSettled else { return nil }
+        return (bill.currencyCode, max(0, bill.quotedAmount - bill.paid))
     }
 
     private static func buildExpectedBills(_ snapshot: LedgerSnapshot, from start: Date, through end: Date, asOf: Date,
@@ -1619,13 +1666,53 @@ enum LedgerAnalytics {
         return LedgerMonth(interval: interval, events: events, totals: totals)
     }
 
+    private static func rollingYearEnd(from today: Date, calendar: Calendar) -> Date? {
+        guard let anniversary = calendar.date(byAdding: .month, value: 12, to: today) else { return nil }
+        return calendar.startOfDay(for: anniversary).addingTimeInterval(-1)
+    }
+
+    // Preview only the unpaid portions of recurring charges already on the ledger's schedule.
+    static func savingsOptions(
+        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> [LedgerSavingsOption] {
+        struct Projection {
+            let first: Date
+            var count = 0
+            var months: [Date: Decimal] = [:]
+        }
+
+        let today = calendar.startOfDay(for: date)
+        guard let currentMonth = calendar.dateInterval(of: .month, for: today)?.start,
+              let end = rollingYearEnd(from: today, calendar: calendar) else { return [] }
+        let index = billingIndex(snapshot)
+        var options: [LedgerSavingsOption] = []
+        for subscription in snapshot.subscriptions where !subscription.renewalMode.stopsRepeating {
+            var projections: [String: Projection] = [:]
+            for due in subscription.renewalDates(from: today, through: end, calendar: calendar) {
+                guard let charge = outstandingCharge(for: subscription, dueOn: due, asOf: today, index: index, calendar: calendar),
+                      charge.amount > 0, let month = calendar.dateInterval(of: .month, for: due)?.start else { continue }
+                projections[charge.currencyCode, default: Projection(first: due)].count += 1
+                projections[charge.currencyCode, default: Projection(first: due)].months[month, default: 0] += charge.amount
+            }
+            for code in projections.keys.sorted() {
+                guard let projection = projections[code] else { continue }
+                options.append(LedgerSavingsOption(
+                    subscription: subscription, currencyCode: code, firstChargeDate: projection.first,
+                    chargeCount: projection.count, nextTwelveMonths: projection.months.values.reduce(0, +),
+                    remainingMonth: projection.months[currentMonth, default: 0], monthlyAmounts: projection.months
+                ))
+            }
+        }
+        return options
+    }
+
     static func financeOverview(
         _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
     ) -> LedgerFinanceOverview? {
         let today = calendar.startOfDay(for: date)
         guard let current = month(snapshot, containing: today, calendar: calendar),
               let previous = month(snapshot, containing: current.interval.start.addingTimeInterval(-1), calendar: calendar),
-              let yearEnd = calendar.date(byAdding: .month, value: 12, to: today),
+              let yearEnd = rollingYearEnd(from: today, calendar: calendar),
               let weekEnd = calendar.date(byAdding: .day, value: 6, to: today) else { return nil }
 
         let trend: [LedgerMonthlyActual] = (-5...0).compactMap { offset in
@@ -1635,28 +1722,25 @@ enum LedgerAnalytics {
             let actual = actualExpenses(snapshot, from: interval.start, through: lastDay, calendar: calendar)
             return LedgerMonthlyActual(interval: interval, amounts: actual)
         }
-        let yearForecast = renewals(snapshot, from: today, through: calendar.startOfDay(for: yearEnd).addingTimeInterval(-1), calendar: calendar)
+        let yearForecast = renewals(snapshot, from: today, through: yearEnd, calendar: calendar)
         let activeCount = snapshot.subscriptions.filter { $0.lifecycleState(on: today, calendar: calendar).isActive }.count
         // Share one pass over scheduled dates for the outstanding balance and the seven-day agenda.
         var events = current.events.filter { $0.date >= today }
         if weekEnd >= current.interval.end {
             events += scheduledEvents(snapshot, from: current.interval.end, through: weekEnd, calendar: calendar)
         }
-        let (reviews, linked) = billingIndex(snapshot)
+        let index = billingIndex(snapshot)
         var remaining: [String: Decimal] = [:]
         var upcoming: [LedgerCalendarEvent] = []
         var balances: [String: (currencyCode: String, amount: Decimal)] = [:]
         for event in events {
             if event.kind == .charge {
-                let id = reviewID(for: event.subscription, on: event.date, calendar: calendar)
-                let bill = summarizeBill(for: event.subscription, on: event.date, through: today, review: reviews[id],
-                                         linked: linked[id] ?? [], calendar: calendar)
-                guard !bill.isSettled else { continue }
-                let balance = max(0, bill.quotedAmount - bill.paid)
-                if event.date < current.interval.end, balance > 0 {
-                    remaining[bill.currencyCode, default: 0] += balance
+                guard let charge = outstandingCharge(for: event.subscription, dueOn: event.date, asOf: today,
+                                                      index: index, calendar: calendar) else { continue }
+                if event.date < current.interval.end, charge.amount > 0 {
+                    remaining[charge.currencyCode, default: 0] += charge.amount
                 }
-                if event.date <= weekEnd { balances[event.id] = (bill.currencyCode, balance) }
+                if event.date <= weekEnd { balances[event.id] = charge }
             }
             if event.date <= weekEnd { upcoming.append(event) }
         }

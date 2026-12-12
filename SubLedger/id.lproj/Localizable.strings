@@ -40,7 +40,7 @@
 "QQ 音乐" = "Musik QQ";
 "一" = "satu";
 "一次性扣费" = "Pengurangan satu kali";
-"一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。" = "Pemotongan satu kali dapat ditandai sebagai selesai setelah pembayaran. Waktu pengingat adalah pukul 09.00 waktu setempat.";
+"一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。" = "Tandai tagihan satu kali sebagai selesai setelah dibayar. Pengingat mengikuti waktu setempat.";
 "三" = "tiga";
 "上个月" = "bulan lalu";
 "上次完整性检查" = "Pemeriksaan integritas terakhir";
@@ -67,7 +67,7 @@
 "今天" = "Hari ini";
 "今天 · %@" = "Hari ini · %@";
 "今天扣费" = "Pengurangan hari ini";
-"今日%@" = "Hari ini%@";
+"今日%@" = "Hari ini · %@";
 "今日扣费" = "Pengurangan hari ini";
 "今日续费" = "Perbarui hari ini";
 "仍然保存" = "Tetap simpan";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Kurangi efek gerakan dalam mode baterai lemah";
 "余波" = "Setelahnya";
 "余烬渐变" = "gradien bara";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Anda dapat menghapus catatan atau menghapus buku besar lokal melalui \"Hapus Aplikasi\" di iOS. Salinan yang diekspor dikelola oleh Anda di mana file disimpan.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Hapus catatan di SubLedger atau pilih Hapus App untuk menghapus data lokal. Kelola salinan hasil ekspor secara terpisah di lokasi penyimpanannya.";
 "使用已有图片" = "Gunakan gambar yang ada";
 "使用当前表单内容新建记录" = "Buat catatan baru menggunakan konten formulir saat ini";
 "例如 Apple 账户或工作用卡" = "Seperti akun Apple atau kartu kerja";
@@ -137,7 +137,6 @@
 "删除这笔记录？" = "Hapus catatan ini?";
 "删除这笔账单核对？" = "Hapus rekonsiliasi tagihan ini?";
 "删除音效" = "Hapus efek suara";
-"到期当天 · 当地时间 09:00" = "Hari kedaluwarsa · 09:00 waktu setempat";
 "到期提醒" = "Pengingat jatuh tempo";
 "刷新历史版本" = "Segarkan versi sejarah";
 "前往" = "Pergi ke";
@@ -154,7 +153,7 @@
 "卡片视图选项" = "Opsi tampilan kartu";
 "卡片顺序已更新" = "Pesanan kartu diperbarui";
 "即将发生" = "akan terjadi";
-"即将扣费" = "Pengurangan akan segera dilakukan";
+"即将扣费" = "Segera jatuh tempo";
 "即将续费" = "Pembaruan yang akan datang";
 "历史已确认净支出" = "Pembelanjaan bersih yang diakui secara historis";
 "历史已确认净支出 · %@" = "Pengeluaran Bersih Terkonfirmasi Secara Historis · %@";
@@ -171,7 +170,6 @@
 "取消" = "Batal";
 "变更原因（选填）" = "Alasan perubahan (opsional)";
 "可以恢复替换前的账本。保存后续修改后，撤销选项将失效。" = "Buku besar sebelum penggantian dapat dipulihkan. Setelah menyimpan perubahan selanjutnya, opsi undo akan dinonaktifkan.";
-"可在 Mac 的「系统设置 > 通知」中管理订阅账本的通知权限。" = "Izin pemberitahuan untuk buku besar langganan dapat dikelola di \"Pengaturan Sistem> Pemberitahuan\" Mac.";
 "可在订阅生命周期中修改续费方式。" = "Metode perpanjangan dapat diubah selama siklus hidup langganan.";
 "可在设置中按币种添加预算。" = "Anggaran dapat ditambahkan berdasarkan mata uang di pengaturan.";
 "可将完整备份保存到其他位置。加密备份恢复时需输入导出时设置的密码。" = "Cadangan penuh dapat disimpan ke lokasi lain. Saat memulihkan cadangan terenkripsi, Anda harus memasukkan kata sandi yang ditetapkan selama ekspor.";
@@ -191,7 +189,6 @@
 "四" = "Empat";
 "回到今天" = "kembali ke hari ini";
 "图库分类" = "Klasifikasi galeri";
-"图片视差" = "Paralaks gambar";
 "在 Apple 的页面可更改或取消由 Apple 扣费的订阅。其他服务请到该商家管理。" = "Langganan yang dibebankan oleh Apple dapat diubah atau dibatalkan di halaman Apple. Untuk layanan lainnya, silakan kunjungi merchant untuk mengelolanya.";
 "在此记录预计账单的状态。已确认的支付或退款可单独在支付记录填写。" = "Catat status proyeksi tagihan Anda di sini. Pembayaran atau pengembalian dana yang dikonfirmasi dapat dimasukkan secara terpisah dalam catatan pembayaran.";
 "在账本中恢复" = "pulihkan dalam buku besar";
@@ -228,7 +225,7 @@
 "存在争议" = "Ada kontroversi";
 "学习教育" = "belajar pendidikan";
 "完成" = "Selesai";
-"定期扣费" = "Pengurangan reguler";
+"定期扣费" = "Tagihan berkala";
 "实时预览" = "Pratinjau langsung";
 "实际交易日与账单原定扣费日分别保存。" = "Tanggal transaksi aktual dan tanggal pemotongan tagihan asli disimpan secara terpisah.";
 "实际发生日期" = "tanggal kejadian sebenarnya";
@@ -264,7 +261,7 @@
 "尚未记录" = "Belum direkam";
 "尚未记录续费方式和商家管理网址。" = "Metode perpanjangan dan URL pengelolaan pedagang belum dicatat.";
 "已作废" = "dibatalkan";
-"已关闭" = "Tertutup";
+"已关闭" = "Nonaktif";
 "已关闭自动续费" = "Perpanjangan otomatis dimatikan";
 "已到期" = "Kedaluwarsa";
 "已取消" = "Dibatalkan";
@@ -274,7 +271,7 @@
 "已完成" = "Selesai";
 "已完成完整性检查" = "Pemeriksaan integritas selesai";
 "已导入 · %@" = "Diimpor · %@";
-"已开启" = "Sudah dihidupkan";
+"已开启" = "Aktif";
 "已归档" = "Diarsipkan";
 "已归档 · 暂停提醒" = "Diarsipkan · Tunda pengingat";
 "已忽略" = "Diabaikan";
@@ -314,8 +311,8 @@
 "当月日程" = "Jadwal untuk bulan ini";
 "当月没有符合筛选条件的安排。" = "Tidak ada pengaturan yang cocok dengan kriteria filter untuk bulan ini.";
 "当月没有计划扣费或试用结束。" = "Tidak ada biaya paket atau akhir uji coba untuk bulan tersebut.";
-"当月计划扣费预计超出 %@。" = "Pengurangan paket bulanan diperkirakan melebihi %@.";
-"当月预计扣费" = "Perkiraan potongan untuk bulan tersebut";
+"当月计划扣费预计超出 %@。" = "Pengeluaran bulan ini diperkirakan melebihi anggaran sebesar %@.";
+"当月预计扣费" = "Perkiraan tagihan bulan ini";
 "录入付款或退款后，可按月查看净支出。" = "Setelah memasukkan pembayaran atau pengembalian dana, Anda dapat melihat pembelanjaan bersih berdasarkan bulan.";
 "影音娱乐" = "Hiburan audiovisual";
 "待关闭" = "Pembatalan tertunda";
@@ -357,7 +354,7 @@
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Jika tagihan gagal atau masa tenggang berakhir, periksa akses Anda dengan penyedia layanan.";
 "扣费与提醒" = "Pengurangan dan pengingat";
 "扣费周期" = "Siklus penagihan";
-"扣费当天" = "Pada hari pemotongan";
+"扣费当天" = "Pada tanggal tagihan";
 "扣费待确认" = "Pengurangan harus dikonfirmasi";
 "扣费日期" = "Tanggal penagihan";
 "找不到该订阅，请返回卡片后重试。" = "Langganan tidak dapat ditemukan, silakan kembali ke kartu dan coba lagi.";
@@ -368,7 +365,6 @@
 "抽象艺术" = "seni abstrak";
 "拉丝钢" = "baja yang disikat";
 "拖动手柄调整顺序" = "Seret pegangan untuk menyesuaikan urutan";
-"指针倾斜" = "Penunjuk miring";
 "按下次扣费排序" = "Urutkan berdasarkan pengurangan berikutnya";
 "按名称排序" = "Urutkan berdasarkan nama";
 "按已确认的账单填写实际金额和日期。" = "Isikan jumlah dan tanggal sebenarnya sesuai tagihan yang telah dikonfirmasi.";
@@ -383,12 +379,11 @@
 "按账本日期推算" = "Dihitung berdasarkan tanggal buku rekening";
 "排序" = "mengurutkan";
 "提前 %lld 天" = "%lld hari sebelumnya";
-"提前 %lld 天 · 当地时间 09:00" = "%lld hari ke depan · 09:00 waktu setempat";
-"提前 %lld 天提醒" = "Pengingat %lld hari sebelumnya";
+"提前 %lld 天提醒" = "%lld hari sebelumnya";
 "提前提醒天数" = "Jumlah hari yang perlu diingatkan sebelumnya";
 "提醒、预算与账本文件" = "Peringatan, anggaran dan dokumen buku besar";
-"提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。" = "Peringatan dikirim pada pukul 09:00 waktu setempat. Menjeda pelacakan akan menonaktifkan pengingat untuk langganan ini, dan perkiraan potongan akan tetap dihitung sesuai aturan penagihan.";
-"提醒时间为当地时间上午 9:00。" = "Waktu pengingat adalah pukul 09.00 waktu setempat.";
+"提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。" = "Pengingat mengikuti waktu setempat. Menjeda pelacakan akan menonaktifkan pengingat. Perkiraan tetap mengikuti jadwal tagihan.";
+"提醒时间为当地时间上午 9:00。" = "Pengingat mengikuti waktu setempat.";
 "搜索卡片" = "Kartu pencarian";
 "搜索服务或分类" = "Layanan pencarian atau kategori";
 "搜索订阅" = "Cari langganan";
@@ -460,11 +455,10 @@
 "明天" = "besok";
 "明天 · %@" = "Besok · %@";
 "明天扣费" = "Pengurangan besok";
-"明日%@" = "Besok%@";
+"明日%@" = "Besok · %@";
 "星尘" = "debu bintang";
 "星尘漂移" = "debu bintang melayang";
 "显示" = "menunjukkan";
-"显示侧边栏" = "Tampilkan bilah sisi";
 "显示方式" = "Modus tampilan";
 "显示更多 · 还有 %lld 项" = "Tampilkan lebih banyak · Ada item %lld";
 "显示最近 6 项。" = "Menampilkan 6 item terakhir.";
@@ -529,7 +523,7 @@
 "服务暂停日" = "Tanggal penangguhan layanan";
 "服务权益" = "Akses layanan";
 "未单独记录" = "Tidak dicatat secara terpisah";
-"未开启" = "Tidak dihidupkan";
+"未开启" = "Nonaktif";
 "未归档" = "Tidak diarsipkan";
 "未找到匹配的服务" = "Tidak ditemukan layanan yang cocok";
 "未找到匹配的货币" = "Tidak ditemukan mata uang yang cocok";
@@ -546,10 +540,10 @@
 "未设置" = "tidak disetel";
 "未设置提醒" = "Tidak ada pengingat yang disetel";
 "本月与上月均按当前订阅计划估算。" = "Bulan ini dan bulan sebelumnya diperkirakan berdasarkan paket berlangganan saat ini.";
-"本月从今天起预计扣费" = "Estimasi potongan untuk bulan ini dimulai dari hari ini";
-"本月分类支出" = "Pengeluaran rahasia bulan ini";
+"本月从今天起预计扣费" = "Tagihan hingga akhir bulan";
+"本月分类支出" = "Pengeluaran bulan ini per kategori";
 "本月已处理" = "Diproses bulan ini";
-"本月已确认净支付" = "Pembayaran bersih dikonfirmasi bulan ini";
+"本月已确认净支付" = "Pembayaran bersih bulan ini";
 "本月没有预计扣费。" = "Tidak ada pemotongan yang diharapkan bulan ini.";
 "本月预计扣费 / 预算" = "Perkiraan biaya/anggaran bulan ini";
 "本月预计支出 · %@" = "Estimasi pengeluaran bulan ini · %@";
@@ -686,7 +680,6 @@
 "管理订阅" = "Kelola langganan";
 "类型" = "Jenis";
 "粉尘消散" = "Terurai menjadi debu";
-"系统" = "Sistem";
 "系统通知" = "Pemberitahuan sistem";
 "紧凑" = "Kompak";
 "紧凑列表" = "daftar kompak";
@@ -729,7 +722,7 @@
 "解密" = "Dekripsi";
 "解密备份" = "Dekripsi cadangan";
 "触觉反馈" = "umpan balik taktil";
-"计划扣费" = "Pengurangan rencana";
+"计划扣费" = "Tagihan terjadwal";
 "计划扣费日期" = "Tanggal pemotongan yang direncanakan";
 "计费周期" = "siklus penagihan";
 "订阅" = "Langganan";
@@ -745,7 +738,6 @@
 "订阅开始日" = "Tanggal mulai berlangganan";
 "订阅提醒" = "Berlangganan pengingat";
 "订阅生命周期" = "Siklus hidup berlangganan";
-"订阅管理" = "Manajemen langganan";
 "订阅记录" = "Catatan berlangganan";
 "订阅账本" = "SubLedger";
 "订阅账本-加密备份" = "Cadangan Terenkripsi Buku Besar Langganan";
@@ -816,7 +808,6 @@
 "调整订阅价格" = "Sesuaikan harga berlangganan";
 "调整顺序" = "Sesuaikan pesanan";
 "象牙白" = "putih gading";
-"财务" = "Keuangan";
 "财务概览" = "Ringkasan keuangan";
 "账单 %@" = "Tagihan %@";
 "账单内容" = "Konten tagihan";
@@ -852,7 +843,7 @@
 "较上月计划减少" = "Kurang dari yang direncanakan bulan lalu";
 "较上月计划增加" = "Meningkat dari rencana bulan lalu";
 "输入导出此文件时设置的密码。" = "Masukkan kata sandi yang Anda tetapkan saat mengekspor file ini.";
-"近 6 个月确认净支出" = "Beban bersih diakui dalam 6 bulan terakhir";
+"近 6 个月确认净支出" = "Pengeluaran bersih · 6 bulan terakhir";
 "近期备份未能通过完整性检查。其余历史版本已保留。" = "Cadangan terbaru gagal dalam pemeriksaan integritas. Versi sejarah lainnya masih dipertahankan.";
 "近期计划" = "Rencana terkini";
 "返回卡片" = "Kartu pengembalian";
@@ -878,7 +869,6 @@
 "退款 %@" = "Pengembalian dana %@";
 "退款处理中" = "Pengembalian dana sedang berlangsung";
 "选中此卡片以调整顺序" = "Periksa kartu ini untuk menyesuaikan pesanan";
-"选择卡片查看详情" = "Pilih kartu untuk melihat detailnya";
 "选择日期并打开所在月份" = "Pilih tanggal dan buka bulannya";
 "选择有安排的日期" = "Pilih tanggal yang dijadwalkan";
 "选择订阅" = "Pilih langganan";
@@ -908,7 +898,6 @@
 "陶土" = "tanah liat";
 "随订阅分类" = "Urutkan berdasarkan langganan";
 "隐私政策" = "Kebijakan privasi";
-"隐藏侧边栏" = "Sembunyikan bilah sisi";
 "隐藏通知详情" = "Sembunyikan detail notifikasi";
 "雪线" = "garis salju";
 "需优先处理" = "Perlu prioritas";
@@ -922,13 +911,13 @@
 "预计剩余 %@" = "Perkiraan sisa %@";
 "预计已到期" = "diperkirakan akan habis masa berlakunya";
 "预计恢复" = "diharapkan pulih";
-"预计扣费" = "Perkiraan pengurangan";
+"预计扣费" = "Jatuh tempo";
 "预计扣费 %lld 笔" = "Perkiraan tagihan · %lld";
-"预计扣费合计（%@）" = "Perkiraan total potongan (%@)";
+"预计扣费合计（%@）" = "Total perkiraan tagihan (%@)";
 "预计扣费日" = "Perkiraan tanggal pemotongan";
 "预计生效" = "Diharapkan mulai berlaku";
 "预计账单" = "tagihan yang diharapkan";
-"预计超预算 %@" = "Diperkirakan melebihi anggaran %@";
+"预计超预算 %@" = "Diperkirakan melebihi anggaran sebesar %@";
 "预计重新扣款" = "Pengurangan ulang yang diantisipasi";
 "预计重试" = "Coba lagi diharapkan";
 "预计重试日" = "Tanggal percobaan ulang yang diharapkan";
@@ -941,3 +930,15 @@
 "默认主题" = "tema bawaan";
 "默认主题、堆叠密度和删除效果" = "Tema default, kepadatan penumpukan, dan efek penghapusan";
 "，今天" = ", hari ini";
+"节省预览" = "Simulasi penghematan";
+"未来 12 个月可节省" = "Potensi penghematan dalam 12 bulan ke depan";
+"选择要停用的定期订阅，看看能省多少。不会更改订阅或取消续费。" = "Pilih langganan berulang untuk memperkirakan penghematan. Simulasi ini tidak akan mengubah atau membatalkan langganan Anda.";
+"重置" = "Atur ulang";
+"调整后本月待付" = "Sisa tagihan bulan ini setelah perubahan";
+"提醒时间" = "Waktu pengingat";
+"一小时后提醒我" = "Ingatkan dalam satu jam";
+"查看订阅" = "Lihat langganan";
+"轻点提醒即可查看对应的订阅。" = "Ketuk pengingat untuk melihat langganan terkait.";
+"记录支付" = "Catat pembayaran";
+"账单已变化，请重新核对。" = "Tagihan telah berubah. Periksa kembali.";
+"金额必须大于零且不能超过账单未付余额。" = "Jumlah harus lebih besar dari nol dan tidak boleh melebihi sisa tagihan.";

@@ -8,6 +8,7 @@ struct BillingCalendarView: View {
     let onRecordPayment: (Date) -> Void
     let onEditPayment: (LedgerPayment) -> Void
     let onPaymentHistory: () -> Void
+    var onRecordCharge: ((CalendarPaymentDraft) -> Void)? = nil
     var onReview: ((Subscription, Date) -> Void)? = nil
     var onBills: (() -> Void)? = nil
     var focusDate: Date? = nil
@@ -749,21 +750,63 @@ struct BillingCalendarView: View {
     }
 
     @ViewBuilder private func eventButton(_ event: LedgerCalendarEvent) -> some View {
-        if event.kind == .charge, let onReview = onReview {
+        let billing = event.kind == .charge
+            ? LedgerAnalytics.billingSummary(for: event.subscription, dueOn: event.date, in: snapshot, on: today)
+            : nil
+        let edit = editEventButton(event, billing: billing)
+        if let billing = billing, let onRecordCharge = onRecordCharge,
+           let draft = CalendarPaymentDraft(subscription: event.subscription, billing: billing, in: snapshot, on: today) {
+            VStack(alignment: .leading, spacing: 0) {
+                edit
+                if sizeCategory.isAccessibilityCategory {
+                    recordButton(draft, action: onRecordCharge)
+                    if let review = onReview { reviewButton(event, action: review) }
+                } else {
+                    HStack(spacing: 10) {
+                        recordButton(draft, action: onRecordCharge)
+                        Spacer(minLength: 0)
+                        if let review = onReview { reviewButton(event, action: review) }
+                    }
+                }
+            }
+            .padding(.bottom, 6)
+        } else if event.kind == .charge, let onReview = onReview {
             if sizeCategory.isAccessibilityCategory {
                 VStack(alignment: .leading, spacing: 0) {
-                    editEventButton(event)
+                    edit
                     reviewButton(event, action: onReview)
                 }
             } else {
                 HStack(spacing: 10) {
-                    editEventButton(event)
+                    edit
                     reviewButton(event, action: onReview)
                 }
             }
         } else {
-            editEventButton(event)
+            edit
         }
+    }
+
+    private func recordButton(_ draft: CalendarPaymentDraft, action: @escaping (CalendarPaymentDraft) -> Void) -> some View {
+        let balance = LedgerFormatting.amount(draft.amount, currencyCode: draft.currencyCode)
+        return Button {
+            guard draft.date <= LedgerCalendar.current.startOfDay(for: Date()) else { return }
+            action(draft)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus.circle.fill").accessibilityHidden(true)
+                Text(LedgerLocalization.text("记录支付") + " · " + balance)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.accent)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text("记录支付"))
+        .accessibilityValue(Text("\(draft.subscription.name) · \(dayTitle(draft.date)) · \(draft.currencyCode) \(balance)"))
+        .accessibilityHint(Text("按已确认的账单填写实际金额和日期。"))
     }
 
     private func reviewButton(_ event: LedgerCalendarEvent, action: @escaping (Subscription, Date) -> Void) -> some View {
@@ -790,13 +833,9 @@ struct BillingCalendarView: View {
         .accessibilityHint(Text("查看并记录这笔账单的支付结果"))
     }
 
-    private func editEventButton(_ event: LedgerCalendarEvent) -> some View {
+    private func editEventButton(_ event: LedgerCalendarEvent, billing: LedgerBillingSummary?) -> some View {
         let status = LedgerAnalytics.lifecycleState(for: event.subscription, in: snapshot, on: today)
         let presentation = SubscriptionPresentation(state: status, today: today)
-        let billing = event.kind == .charge
-            ? LedgerAnalytics.billingSummary(for: event.subscription, dueOn: event.date, in: snapshot, on: today)
-            : nil
-
         return Button {
             onEdit(event.subscription)
         } label: {

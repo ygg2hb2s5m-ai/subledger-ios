@@ -40,7 +40,7 @@
 "QQ 音乐" = "QQ Musique";
 "一" = "un";
 "一次性扣费" = "Déduction unique";
-"一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。" = "Les déductions uniques peuvent être marquées comme terminées après le paiement. L’heure de rappel est 9h00, heure locale.";
+"一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。" = "Une fois le paiement effectué, marquez le prélèvement unique comme terminé. Les rappels suivent l’heure locale.";
 "三" = "trois";
 "上个月" = "le mois dernier";
 "上次完整性检查" = "Dernier contrôle d'intégrité";
@@ -67,7 +67,7 @@
 "今天" = "Aujourd’hui";
 "今天 · %@" = "Aujourd'hui · %@";
 "今天扣费" = "Déduction aujourd'hui";
-"今日%@" = "Aujourd'hui%@";
+"今日%@" = "Aujourd’hui · %@";
 "今日扣费" = "Déduction aujourd'hui";
 "今日续费" = "Renouveler aujourd'hui";
 "仍然保存" = "Enregistrer quand même";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Réduisez les effets de mouvement en mode batterie faible";
 "余波" = "Conséquences";
 "余烬渐变" = "dégradé de braises";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Vous pouvez supprimer des enregistrements ou supprimer le grand livre local via « Supprimer l'application » sur iOS. Les copies exportées sont gérées par vous là où les fichiers sont stockés.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Supprimez des entrées dans SubLedger ou choisissez « Supprimer l’app » pour effacer vos données locales. Gérez les copies exportées séparément à l’endroit où vous les avez enregistrées.";
 "使用已有图片" = "Utiliser l'image existante";
 "使用当前表单内容新建记录" = "Créer un nouvel enregistrement en utilisant le contenu actuel du formulaire";
 "例如 Apple 账户或工作用卡" = "Comme un compte Apple ou une carte de travail";
@@ -137,7 +137,6 @@
 "删除这笔记录？" = "Supprimer cet enregistrement ?";
 "删除这笔账单核对？" = "Supprimer ce rapprochement de facture ?";
 "删除音效" = "Supprimer les effets sonores";
-"到期当天 · 当地时间 09:00" = "Jour d'expiration · 09h00 heure locale";
 "到期提醒" = "Rappel d’échéance";
 "刷新历史版本" = "Actualiser la version historique";
 "前往" = "Aller à";
@@ -154,7 +153,7 @@
 "卡片视图选项" = "Options d'affichage de la carte";
 "卡片顺序已更新" = "Commande de cartes mise à jour";
 "即将发生" = "sur le point d'arriver";
-"即将扣费" = "La déduction sera bientôt effectuée";
+"即将扣费" = "Prélèvement imminent";
 "即将续费" = "Renouvellement à venir";
 "历史已确认净支出" = "Dépenses nettes reconnues historiques";
 "历史已确认净支出 · %@" = "Dépenses nettes confirmées historiques · %@";
@@ -171,7 +170,6 @@
 "取消" = "Annuler";
 "变更原因（选填）" = "Raison du changement (facultatif)";
 "可以恢复替换前的账本。保存后续修改后，撤销选项将失效。" = "Le grand livre avant remplacement peut être restauré. Après avoir enregistré les modifications ultérieures, l'option d'annulation sera désactivée.";
-"可在 Mac 的「系统设置 > 通知」中管理订阅账本的通知权限。" = "Les autorisations de notification pour les registres d'abonnement peuvent être gérées dans « Paramètres système > Notifications » de Mac.";
 "可在订阅生命周期中修改续费方式。" = "La méthode de renouvellement peut être modifiée au cours du cycle de vie de l'abonnement.";
 "可在设置中按币种添加预算。" = "Les budgets peuvent être ajoutés par devise dans les paramètres.";
 "可将完整备份保存到其他位置。加密备份恢复时需输入导出时设置的密码。" = "Les sauvegardes complètes peuvent être enregistrées dans d'autres emplacements. Lors de la restauration d'une sauvegarde cryptée, vous devez saisir le mot de passe défini lors de l'exportation.";
@@ -191,7 +189,6 @@
 "四" = "Quatre";
 "回到今天" = "retour à aujourd'hui";
 "图库分类" = "Classement de la galerie";
-"图片视差" = "Parallaxe d’image";
 "在 Apple 的页面可更改或取消由 Apple 扣费的订阅。其他服务请到该商家管理。" = "Les abonnements facturés par Apple peuvent être modifiés ou annulés sur la page Apple. Pour les autres services, merci de vous rendre chez le commerçant pour les gérer.";
 "在此记录预计账单的状态。已确认的支付或退款可单独在支付记录填写。" = "Enregistrez ici l’état de votre facture projetée. Les paiements ou remboursements confirmés peuvent être saisis séparément dans le relevé de paiement.";
 "在账本中恢复" = "restaurer dans le grand livre";
@@ -228,7 +225,7 @@
 "存在争议" = "Il y a une polémique";
 "学习教育" = "étudier l'éducation";
 "完成" = "OK";
-"定期扣费" = "Déductions régulières";
+"定期扣费" = "Prélèvements récurrents";
 "实时预览" = "Aperçu en direct";
 "实际交易日与账单原定扣费日分别保存。" = "La date réelle de la transaction et la date de déduction de la facture originale sont enregistrées séparément.";
 "实际发生日期" = "date réelle de l'événement";
@@ -264,7 +261,7 @@
 "尚未记录" = "Pas encore enregistré";
 "尚未记录续费方式和商家管理网址。" = "La méthode de renouvellement et l'URL de gestion du commerçant n'ont pas encore été enregistrées.";
 "已作废" = "annulé";
-"已关闭" = "Fermé";
+"已关闭" = "Désactivé";
 "已关闭自动续费" = "Le renouvellement automatique est désactivé";
 "已到期" = "Expiré";
 "已取消" = "Annulé";
@@ -274,7 +271,7 @@
 "已完成" = "Terminé";
 "已完成完整性检查" = "Vérification d'intégrité terminée";
 "已导入 · %@" = "Importé · %@";
-"已开启" = "Déjà allumé";
+"已开启" = "Activé";
 "已归档" = "Archivé";
 "已归档 · 暂停提醒" = "Archivé · Rappel de répétition";
 "已忽略" = "Ignoré";
@@ -314,8 +311,8 @@
 "当月日程" = "Programme du mois";
 "当月没有符合筛选条件的安排。" = "Il n'y a aucun arrangement correspondant aux critères de filtre pour ce mois.";
 "当月没有计划扣费或试用结束。" = "Il n’y a pas de frais de forfait ni de fin d’essai pour le mois.";
-"当月计划扣费预计超出 %@。" = "La déduction mensuelle du plan devrait dépasser %@.";
-"当月预计扣费" = "Déductions estimées pour le mois";
+"当月计划扣费预计超出 %@。" = "Le budget de ce mois risque d’être dépassé de %@.";
+"当月预计扣费" = "Prélèvements prévus ce mois-ci";
 "录入付款或退款后，可按月查看净支出。" = "Après avoir saisi un paiement ou un remboursement, vous pouvez consulter vos dépenses nettes par mois.";
 "影音娱乐" = "Divertissement audiovisuel";
 "待关闭" = "Annulation en attente";
@@ -357,7 +354,7 @@
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Si un prélèvement échoue ou si le délai de grâce prend fin, vérifiez votre accès auprès du fournisseur.";
 "扣费与提醒" = "Déductions et rappels";
 "扣费周期" = "Cycle de facturation";
-"扣费当天" = "Le jour de la déduction";
+"扣费当天" = "Le jour du prélèvement";
 "扣费待确认" = "Déduction à confirmer";
 "扣费日期" = "Date de facturation";
 "找不到该订阅，请返回卡片后重试。" = "L'abonnement est introuvable, veuillez revenir à la carte et réessayer.";
@@ -368,7 +365,6 @@
 "抽象艺术" = "art abstrait";
 "拉丝钢" = "acier brossé";
 "拖动手柄调整顺序" = "Faites glisser la poignée pour ajuster l'ordre";
-"指针倾斜" = "Le pointeur s'incline";
 "按下次扣费排序" = "Trier par prochaine déduction";
 "按名称排序" = "Trier par nom";
 "按已确认的账单填写实际金额和日期。" = "Remplissez le montant réel et la date selon la facture confirmée.";
@@ -382,13 +378,12 @@
 "按系统数字格式输入实际金额，最多四位小数。" = "Entrez le montant réel au format numéro système, jusqu'à quatre décimales.";
 "按账本日期推算" = "Calculé en fonction de la date du livre de comptes";
 "排序" = "trier";
-"提前 %lld 天" = "%lld jours à l’avance";
-"提前 %lld 天 · 当地时间 09:00" = "%lld jours à l'avance · 09h00 heure locale";
-"提前 %lld 天提醒" = "Rappel %lld jours à l'avance";
+"提前 %lld 天" = "Jours avant · %lld";
+"提前 %lld 天提醒" = "Jours avant · %lld";
 "提前提醒天数" = "Nombre de jours à rappeler à l'avance";
 "提醒、预算与账本文件" = "Alertes, budgets et documents comptables";
-"提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。" = "Les alertes sont envoyées à 09h00, heure locale. La suspension du suivi désactivera le rappel pour cet abonnement, et les déductions estimées seront toujours calculées selon les règles de facturation.";
-"提醒时间为当地时间上午 9:00。" = "L’heure de rappel est 9h00, heure locale.";
+"提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。" = "Les rappels suivent l’heure locale. Suspendre le suivi désactive les rappels. Les prévisions restent basées sur le calendrier de facturation.";
+"提醒时间为当地时间上午 9:00。" = "Les rappels suivent l’heure locale.";
 "搜索卡片" = "Carte de recherche";
 "搜索服务或分类" = "Rechercher des services ou des catégories";
 "搜索订阅" = "Rechercher des abonnements";
@@ -460,11 +455,10 @@
 "明天" = "demain";
 "明天 · %@" = "Demain · %@";
 "明天扣费" = "Déduction demain";
-"明日%@" = "Demain%@";
+"明日%@" = "Demain · %@";
 "星尘" = "poussière d'étoile";
 "星尘漂移" = "dérive de poussière d'étoile";
 "显示" = "montrer";
-"显示侧边栏" = "Afficher la barre latérale";
 "显示方式" = "Mode d'affichage";
 "显示更多 · 还有 %lld 项" = "Afficher plus · Il y a des articles %lld";
 "显示最近 6 项。" = "Affichage des 6 derniers éléments.";
@@ -529,7 +523,7 @@
 "服务暂停日" = "Date de suspension du service";
 "服务权益" = "Accès au service";
 "未单独记录" = "Non enregistré séparément";
-"未开启" = "Pas allumé";
+"未开启" = "Désactivé";
 "未归档" = "Non archivé";
 "未找到匹配的服务" = "Aucun service correspondant trouvé";
 "未找到匹配的货币" = "Aucune devise correspondante trouvée";
@@ -546,10 +540,10 @@
 "未设置" = "pas réglé";
 "未设置提醒" = "Aucun rappel défini";
 "本月与上月均按当前订阅计划估算。" = "Ce mois et le mois précédent sont estimés sur la base du plan d'abonnement en cours.";
-"本月从今天起预计扣费" = "Déductions estimées pour ce mois à partir d'aujourd'hui";
-"本月分类支出" = "Dépenses classées ce mois-ci";
+"本月从今天起预计扣费" = "À payer d’ici la fin du mois";
+"本月分类支出" = "Ce mois par catégorie";
 "本月已处理" = "Traité ce mois-ci";
-"本月已确认净支付" = "Paiements nets confirmés ce mois-ci";
+"本月已确认净支付" = "Montant net payé ce mois-ci";
 "本月没有预计扣费。" = "Aucune déduction n’est prévue ce mois-ci.";
 "本月预计扣费 / 预算" = "Frais/budget estimés ce mois-ci";
 "本月预计支出 · %@" = "Dépenses estimées ce mois-ci · %@";
@@ -686,7 +680,6 @@
 "管理订阅" = "Gérer les abonnements";
 "类型" = "Type";
 "粉尘消散" = "Dissolution en poussière";
-"系统" = "Système";
 "系统通知" = "Notification système";
 "紧凑" = "Compacte";
 "紧凑列表" = "liste compacte";
@@ -729,7 +722,7 @@
 "解密" = "Décrypter";
 "解密备份" = "Décrypter la sauvegarde";
 "触觉反馈" = "retour tactile";
-"计划扣费" = "Déductions du régime";
+"计划扣费" = "Prélèvement prévu";
 "计划扣费日期" = "Date de déduction prévue";
 "计费周期" = "cycle de facturation";
 "订阅" = "Abonnements";
@@ -745,7 +738,6 @@
 "订阅开始日" = "Date de début d'abonnement";
 "订阅提醒" = "Abonnez-vous aux rappels";
 "订阅生命周期" = "Cycle de vie de l'abonnement";
-"订阅管理" = "Gestion des abonnements";
 "订阅记录" = "Dossier d'abonnement";
 "订阅账本" = "SubLedger";
 "订阅账本-加密备份" = "Sauvegarde cryptée par grand livre d'abonnement";
@@ -816,7 +808,6 @@
 "调整订阅价格" = "Ajuster le prix de l'abonnement";
 "调整顺序" = "Ajuster la commande";
 "象牙白" = "blanc ivoire";
-"财务" = "Finances";
 "财务概览" = "Aperçu financier";
 "账单 %@" = "Facture %@";
 "账单内容" = "Contenu de la facture";
@@ -852,7 +843,7 @@
 "较上月计划减少" = "Moins que prévu le mois dernier";
 "较上月计划增加" = "Augmentation par rapport au forfait du mois dernier";
 "输入导出此文件时设置的密码。" = "Entrez le mot de passe que vous avez défini lors de l'exportation de ce fichier.";
-"近 6 个月确认净支出" = "Charges nettes comptabilisées au cours des 6 derniers mois";
+"近 6 个月确认净支出" = "Dépenses nettes · 6 derniers mois";
 "近期备份未能通过完整性检查。其余历史版本已保留。" = "Une sauvegarde récente a échoué au contrôle d'intégrité. Les versions historiques restantes ont été conservées.";
 "近期计划" = "Plans récents";
 "返回卡片" = "Carte de retour";
@@ -878,7 +869,6 @@
 "退款 %@" = "Remboursement %@";
 "退款处理中" = "Remboursement en cours";
 "选中此卡片以调整顺序" = "Vérifiez cette carte pour ajuster la commande";
-"选择卡片查看详情" = "Sélectionnez la carte pour afficher les détails";
 "选择日期并打开所在月份" = "Sélectionnez une date et ouvrez le mois";
 "选择有安排的日期" = "Sélectionnez une date programmée";
 "选择订阅" = "Sélectionner un abonnement";
@@ -908,7 +898,6 @@
 "陶土" = "argile";
 "随订阅分类" = "Trier par abonnement";
 "隐私政策" = "Politique de confidentialité";
-"隐藏侧边栏" = "Masquer la barre latérale";
 "隐藏通知详情" = "Masquer les détails des notifications";
 "雪线" = "ligne de neige";
 "需优先处理" = "Besoin de priorité";
@@ -922,13 +911,13 @@
 "预计剩余 %@" = "%@ restant estimé";
 "预计已到期" = "devrait expirer";
 "预计恢复" = "on s'attend à ce qu'il se rétablisse";
-"预计扣费" = "Déductions estimées";
+"预计扣费" = "Prélèvement prévu";
 "预计扣费 %lld 笔" = "Prélèvements prévus · %lld";
-"预计扣费合计（%@）" = "Déductions totales estimées (%@)";
+"预计扣费合计（%@）" = "Total prévu (%@)";
 "预计扣费日" = "Date de déduction estimée";
 "预计生效" = "Devrait entrer en vigueur";
 "预计账单" = "facture attendue";
-"预计超预算 %@" = "Devrait dépasser le budget %@";
+"预计超预算 %@" = "Dépassement prévu de %@";
 "预计重新扣款" = "Redéduction anticipée";
 "预计重试" = "Nouvelle tentative attendue";
 "预计重试日" = "Date prévue de nouvelle tentative";
@@ -941,3 +930,15 @@
 "默认主题" = "thème par défaut";
 "默认主题、堆叠密度和删除效果" = "Thème par défaut, densité d'empilement et effets de suppression";
 "，今天" = ", aujourd'hui";
+"节省预览" = "Estimation des économies";
+"未来 12 个月可节省" = "Économies possibles sur les 12 prochains mois";
+"选择要停用的定期订阅，看看能省多少。不会更改订阅或取消续费。" = "Sélectionnez des abonnements récurrents pour estimer vos économies. Cette simulation ne modifie ni ne résilie vos abonnements.";
+"重置" = "Réinitialiser";
+"调整后本月待付" = "Reste à payer ce mois-ci après ajustement";
+"提醒时间" = "Heure du rappel";
+"一小时后提醒我" = "Me le rappeler dans une heure";
+"查看订阅" = "Voir l’abonnement";
+"轻点提醒即可查看对应的订阅。" = "Touchez un rappel pour consulter l’abonnement associé.";
+"记录支付" = "Enregistrer un paiement";
+"账单已变化，请重新核对。" = "La facture a changé. Vérifiez-la de nouveau.";
+"金额必须大于零且不能超过账单未付余额。" = "Le montant doit être supérieur à zéro et ne pas dépasser le solde restant à payer.";

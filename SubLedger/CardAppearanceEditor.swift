@@ -4,11 +4,7 @@ import ImageIO
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-#if os(macOS)
-import CoreTransferable
-#else
 import UIKit
-#endif
 
 struct CardAppearanceEditor: View {
     let subscription: Subscription
@@ -30,11 +26,7 @@ struct CardAppearanceEditor: View {
     @GestureState private var pan: CGSize = .zero
     @GestureState private var pinch: CGFloat = 1
     @GestureState private var turn: Angle = .zero
-    #if os(macOS)
-    @State private var photo: PhotosPickerItem?
-    #else
     @State private var showsPhotos = false
-    #endif
 
     init(subscription: Subscription, snapshot: LedgerSnapshot? = nil, onSave: @escaping (CardAppearance?) throws -> Void) {
         self.subscription = subscription
@@ -220,17 +212,10 @@ struct CardAppearanceEditor: View {
 
     private var importSection: some View {
         Section(header: Text("自定义图片"), footer: Text("JPEG、PNG 和 HEIC 可导入。图片会生成小尺寸副本并随账本保存。")) {
-            #if os(macOS)
-            PhotosPicker(selection: $photo, matching: .images) {
-                Label("从照片选取", systemImage: "photo")
-            }
-            .disabled(importing)
-            #else
             Button { showsPhotos = true } label: {
                 Label("从照片选取", systemImage: "photo")
             }
             .disabled(importing)
-            #endif
             Button { showsFiles = true } label: {
                 Label("从文件选取", systemImage: "folder")
             }
@@ -468,22 +453,6 @@ struct CardAppearanceEditor: View {
     }
 
     @ViewBuilder private func attachPhotoPicker<Content: View>(to content: Content) -> some View {
-        #if os(macOS)
-        content.onChange(of: photo) { item in
-            guard let item = item else { return }
-            importing = true
-            importIssue = nil
-            Task { @MainActor in
-                do {
-                    guard let imported = try await item.loadTransferable(type: CardTransferredPhoto.self) else {
-                        throw CardPhotoImportIssue.unreadable
-                    }
-                    applyImage(.success(imported.jpeg))
-                } catch { applyImage(.failure(error)) }
-                photo = nil
-            }
-        }
-        #else
         content.sheet(isPresented: $showsPhotos) {
             CardPhotoPicker(didChoose: {
                 importing = true
@@ -491,7 +460,6 @@ struct CardAppearanceEditor: View {
                 showsPhotos = false
             }, cancelled: { showsPhotos = false }, completion: applyImage)
         }
-        #endif
     }
 }
 
@@ -669,17 +637,6 @@ private enum CardPhotoImportIssue: LocalizedError {
     }
 }
 
-#if os(macOS)
-private struct CardTransferredPhoto: Transferable {
-    let jpeg: Data
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(importedContentType: .image) { received in
-            CardTransferredPhoto(jpeg: try CardPhotoImport.jpeg(from: received.file))
-        }
-    }
-}
-#else
 private struct CardPhotoPicker: UIViewControllerRepresentable {
     let didChoose: () -> Void
     let cancelled: () -> Void
@@ -721,4 +678,3 @@ private struct CardPhotoPicker: UIViewControllerRepresentable {
         }
     }
 }
-#endif

@@ -9,6 +9,7 @@ struct CoreTests {
 
     static func main() throws {
         try appLanguageResolution()
+        try localReminderTiming()
         try recurrences()
         try extendedBillingCycles()
         try weeklyRecurrenceYearLimit()
@@ -18,13 +19,14 @@ struct CoreTests {
         try iCalendarExport()
         try forecastCSVExport()
         try forecastBoundariesAndRoundTrip()
-        try crossPlatformForecastFixture()
+        try legacyForecastFixture()
         try inputValidation()
         try storageAndExport()
         try archiveAndDeckOrder()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()
+        try recurringSavingsPreview()
         try lifecycleProjections()
         try billingEligibility()
         try occurrenceReviewsAndTimeline()
@@ -35,6 +37,25 @@ struct CoreTests {
         try ordinarySavePreservesExternalLedgerChanges()
         try checkpointRetentionPreservesHealthyFallback()
         print("Core tests passed")
+    }
+
+    private static func localReminderTiming() throws {
+        let zone = calendar("America/Los_Angeles")
+        let event = day(2026, 3, 9, in: zone)
+        try expect(LedgerReminderClock(minutes: nil).minutes == 540 &&
+                   LedgerReminderClock(minutes: 1440).minutes == 540 &&
+                   LedgerReminderClock(minutes: -1).minutes == 540, "Existing reminder default and invalid inputs")
+        let custom = LedgerReminderClock(minutes: 18 * 60 + 42)
+        guard let evening = custom.date(for: event, lead: 1, calendar: zone),
+              let spring = LedgerReminderClock(minutes: 150).date(for: event, lead: 1, calendar: zone) else {
+            throw Failure(message: "Expected local schedule across the DST boundary")
+        }
+        try expect(zone.component(.day, from: evening) == 8 && zone.component(.hour, from: evening) == 18 &&
+                   zone.component(.minute, from: evening) == 42, "Lead time is measured in local days")
+        try expect(zone.component(.day, from: spring) == 8 && zone.component(.hour, from: spring) == 3,
+                   "A missing 02:30 advances to a valid instant on that day")
+        try expect(LedgerReminderClock(minutes: 0).date(for: event, lead: 0, calendar: zone) == zone.startOfDay(for: event),
+                   "Midnight is a valid user preference")
     }
 
     private static func appLanguageResolution() throws {
@@ -314,8 +335,8 @@ struct CoreTests {
         try expect(finalDates == ["DTSTART;VALUE=DATE:99991231"], "The export stays within four-digit RFC calendar years")
     }
 
-    private static func crossPlatformForecastFixture() throws {
-        // Keep these shared fixture fields and expected bytes in sync with the Windows test.
+    private static func legacyForecastFixture() throws {
+        // Preserve byte compatibility with existing calendar exports.
         let fixture = #"""
         {
           "version": 1, "budgets": {}, "subscriptions": [
@@ -351,8 +372,8 @@ struct CoreTests {
         func fingerprint(_ data: Data) -> UInt64 {
             data.reduce(0xcbf29ce484222325) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
         }
-        try expect(fingerprint(ics) == 0xe84ba3aa367bfe06, "The shared 90-day iCalendar fixture matches Windows bytes")
-        try expect(fingerprint(csv) == 0x0f44b89d117f0e33, "The shared 90-day CSV fixture matches Windows bytes")
+        try expect(fingerprint(ics) == 0xe84ba3aa367bfe06, "The shared 90-day iCalendar fixture matches the archived export")
+        try expect(fingerprint(csv) == 0x0f44b89d117f0e33, "The shared 90-day CSV fixture matches the archived export")
     }
 
     private static func archiveAndDeckOrder() throws {
@@ -564,6 +585,67 @@ struct CoreTests {
             try expect(excluded?.remainingMonth == ["USD": 20] && excluded?.upcomingBalances[item.id] == nil,
                        "Skipped and voided occurrences never contribute a pending balance")
         }
+    }
+
+    private static func recurringSavingsPreview() throws {
+        let local = calendar("America/Los_Angeles")
+        let today = day(2024, 1, 31, in: local)
+        let february = day(2024, 2, 29, in: local)
+        let april = day(2024, 4, 30, in: local)
+        let june = day(2024, 6, 30, in: local)
+        let july = day(2024, 7, 31, in: local)
+        let monthly = Subscription(name: "Monthly", amount: 10, currencyCode: "USD", renewalDate: today, calendar: local)
+        let yearly = Subscription(name: "Yearly", amount: 50, currencyCode: "USD", cycle: .yearly, renewalDate: today, calendar: local)
+        let once = Subscription(name: "One time", amount: 9, cycle: .once, renewalDate: today, calendar: local)
+        let disabled = Subscription(name: "Nonrenewing", amount: 10, renewalDate: today, autoRenew: false, calendar: local)
+        let zero = Subscription(name: "Free", amount: 0, renewalDate: today, calendar: local)
+        let inactive = Subscription(name: "Closed", amount: 20, renewalDate: today, status: .cancelled, calendar: local)
+        let later = Subscription(name: "Beyond horizon", amount: 40, renewalDate: day(2025, 1, 31, in: local), calendar: local)
+        func payment(_ amount: Decimal, _ code: String, _ due: Date?, on date: Date) -> LedgerPayment {
+            LedgerPayment(subscriptionID: monthly.id, subscriptionName: monthly.name, date: date,
+                          amount: amount, currencyCode: code, billingDate: due, calendar: local)
+        }
+        let snapshot = LedgerSnapshot(subscriptions: [monthly, yearly, once, disabled, zero, inactive, later], payments: [
+            payment(3, "EUR", today, on: today), payment(16, "EUR", nil, on: today),
+            payment(16, "USD", today, on: today), payment(11, "USD", april, on: today),
+            payment(2, "USD", july, on: today), payment(6, "EUR", june, on: february)
+        ], billingReviews: [
+            LedgerBillingReview(subscriptionID: monthly.id, date: today, amount: 16, currencyCode: "EUR", calendar: local),
+            LedgerBillingReview(subscriptionID: monthly.id, date: february, amount: 10, currencyCode: "USD", state: .skipped, calendar: local),
+            LedgerBillingReview(subscriptionID: monthly.id, date: day(2024, 3, 31, in: local), amount: 10,
+                                currencyCode: "USD", state: .voided, calendar: local),
+            LedgerBillingReview(subscriptionID: monthly.id, date: june, amount: 6, currencyCode: "EUR", calendar: local)
+        ])
+        let items = LedgerAnalytics.savingsOptions(snapshot, on: today.addingTimeInterval(43_200), calendar: local)
+        guard let euros = items.first(where: { $0.currencyCode == "EUR" }),
+              let dollars = items.first(where: { $0.subscription.id == monthly.id && $0.currencyCode == "USD" }),
+              let annual = items.first(where: { $0.subscription.id == yearly.id }) else {
+            throw Failure(message: "Missing recurring savings option or reviewed currency")
+        }
+        try expect(items.count == 3 && Set(items.map(\.id)).count == 3 && annual.nextTwelveMonths == 50 && annual.chargeCount == 1,
+                   "Only recurring positive balances in the half-open year are options, with distinct identities on the same due day")
+        try expect(euros.remainingMonth == 13 && euros.nextTwelveMonths == 19 && euros.chargeCount == 2 &&
+                   euros.monthlyAmounts[day(2024, 6, 1, in: local)] == 6,
+                   "Use each dated quote and only confirmed, linked payments in its currency")
+        try expect(dollars.firstChargeDate == day(2024, 5, 31, in: local) && dollars.remainingMonth == 0 &&
+                   dollars.nextTwelveMonths == 68 && dollars.chargeCount == 7 && dollars.monthlyAmounts[day(2024, 7, 1, in: local)] == 8,
+                   "Skip suppressed and fully prepaid bills while retaining only the unpaid part of a later renewal")
+        let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: local)
+        try expect(report?.remainingMonth == ["USD": annual.remainingMonth, "EUR": euros.remainingMonth, "CNY": 19],
+                   "The budget baseline also includes nonrecurring obligations that remain after the preview")
+
+        let weekly = Subscription(name: "Weekly", amount: 2, cycle: .weekly, renewalDate: today, calendar: local)
+        var trial = weekly
+        trial.trialEndDate = day(2024, 2, 14, in: LedgerCalendar.current)
+        trial.lifecycle = SubscriptionLifecycle(terminatedOn: day(2024, 3, 1, in: local), calendar: local)
+        let full = LedgerAnalytics.savingsOptions(LedgerSnapshot(subscriptions: [weekly]), on: today, calendar: local).first
+        let limited = LedgerAnalytics.savingsOptions(LedgerSnapshot(subscriptions: [trial]), on: today, calendar: local).first
+        try expect(full?.chargeCount == 53 && full?.nextTwelveMonths == 106 && full?.monthlyAmounts.count == 13 &&
+                   full?.remainingMonth == 2 && full?.monthlyAmounts[day(2025, 1, 1, in: local)] == 10,
+                   "Weekly charges use actual civil occurrences across daylight saving and two partial January periods")
+        try expect(limited?.chargeCount == 3 && limited?.firstChargeDate == day(2024, 2, 14, in: local) &&
+                   limited?.nextTwelveMonths == 6 && limited?.remainingMonth == 0,
+                   "Only eligible charges from the end of the trial until termination count")
     }
 
     private static func lifecycleProjections() throws {

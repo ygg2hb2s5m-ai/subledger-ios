@@ -34,6 +34,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
     @AppStorage("privateReminders") private var privateReminders = false
+    @AppStorage(LedgerReminderClock.preferenceKey) private var reminderMinutes = LedgerReminderClock.defaultMinutes
     @State private var showPrivacy = false
     var showBackup: Binding<Bool>? = nil
     @State private var showsLocalBackup = false
@@ -196,29 +197,42 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 set: { preferredLanguage = $0 })
     }
 
+    private var reminderTime: Binding<Date> {
+        let calendar = LedgerCalendar.current
+        return Binding(
+            get: {
+                let anchor = Date(timeIntervalSinceReferenceDate: 0)
+                return LedgerReminderClock(minutes: reminderMinutes).date(for: anchor, lead: 0, calendar: calendar) ?? anchor
+            },
+            set: { value in
+                reminderMinutes = calendar.component(.hour, from: value) * 60 + calendar.component(.minute, from: value)
+            }
+        )
+    }
+
     private var notificationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             settingsHeading("续费提醒")
             settingsCard {
-                if notificationsManagedInSystem {
-                    SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell")
-                } else {
-                    Button(action: manageNotifications) {
-                        SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .disabled(store.requestingNotifications)
+                Button(action: manageNotifications) {
+                    SettingsRow(title: "系统通知", detail: notificationStatus, symbol: "bell", accessory: "chevron.right")
                 }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(store.requestingNotifications)
+                Divider().padding(.leading, 14)
+                DatePicker("提醒时间", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(CompactDatePickerStyle())
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 48)
+                    .onChange(of: reminderMinutes) { _ in store.refreshNotifications() }
                 Divider().padding(.leading, 14)
                 Toggle("隐藏通知详情", isOn: $privateReminders)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
                     .onChange(of: privateReminders) { _ in store.refreshNotifications() }
             }
+            settingsFootnote("轻点提醒即可查看对应的订阅。")
             settingsFootnote("提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。")
-            if notificationsManagedInSystem {
-                settingsFootnote("可在 Mac 的「系统设置 > 通知」中管理订阅账本的通知权限。")
-            }
         }
     }
 
@@ -314,11 +328,6 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
         return status == .denied ? "已关闭" : "未授权"
     }
 
-    private var notificationsManagedInSystem: Bool {
-        guard let status = store.authorizationStatus else { return false }
-        return status != .notDetermined && LedgerPlatform.notificationsSettings == nil
-    }
-
     private func manageNotifications() {
         if let status = store.authorizationStatus, status != .notDetermined,
            let url = LedgerPlatform.notificationsSettings {
@@ -337,10 +346,6 @@ private struct CardAnimationSettings: View {
     @AppStorage("subscriptionDeckDensity") private var cardDensity = DeckDensity.standard.rawValue
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardGloss") private var gloss = true
-    #if os(macOS)
-    @AppStorage("cardTilt") private var tilt = true
-    @AppStorage("cardParallax") private var parallax = true
-    #endif
     @AppStorage("cardHaptics") private var haptics = true
     @AppStorage("cardSounds") private var sounds = false
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
@@ -369,10 +374,6 @@ private struct CardAnimationSettings: View {
                 Section(header: Text("视觉反馈")) {
                     Toggle("动态背景", isOn: $dynamicBackgrounds)
                     Toggle("材质光泽", isOn: $gloss)
-                    #if os(macOS)
-                    Toggle("指针倾斜", isOn: $tilt)
-                    Toggle("图片视差", isOn: $parallax)
-                    #endif
                     Toggle("触觉反馈", isOn: $haptics)
                     Toggle("低电量模式下降低动效", isOn: $reduceOnLowPower)
                 }

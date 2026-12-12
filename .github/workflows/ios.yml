@@ -1,4 +1,4 @@
-name: iOS and iPadOS
+name: iPhone
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
             SubLedger/LedgerBackupEncryption.swift tests/BackupEncryptionTests.swift -o "$RUNNER_TEMP/subledger-encryption-tests"
           "$RUNNER_TEMP/subledger-encryption-tests"
 
-      - name: Build the universal simulator app
+      - name: Build the iPhone simulator app for both architectures
         run: |
           xcodebuild build \
             -project SubLedger.xcodeproj -scheme SubLedger -configuration Debug \
@@ -74,7 +74,7 @@ jobs:
           with info_path.open('rb') as info_file:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
-          assert sorted(info['UIDeviceFamily']) == [1, 2], info['UIDeviceFamily']
+          assert info['UIDeviceFamily'] == [1], info['UIDeviceFamily']
           assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'
           required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
           localized_languages = {resource.parent.stem for resource in info_path.parent.glob('*.lproj/Localizable.strings')}
@@ -84,7 +84,7 @@ jobs:
                                ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')]:
               expected = set(re.findall(rf'\b{setting}\s*=\s*([\d.]+);', project))
               assert expected == {info[key]}, (key, expected, info[key])
-          print(f"SubLedger {info['CFBundleShortVersionString']} ({info['CFBundleVersion']}) targets iOS 14.0.")
+          print(f"SubLedger {info['CFBundleShortVersionString']} ({info['CFBundleVersion']}) targets iPhone on iOS 14.0.")
           PY
 
           app="$RUNNER_TEMP/SubLedger.xcarchive/Products/Applications/SubLedger.app"
@@ -97,45 +97,39 @@ jobs:
             "$RUNNER_TEMP/SubLedger.xcarchive" "$RUNNER_TEMP/SubLedger-unsigned.zip"
 
       - name: Upload the unsigned archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SubLedger-unsigned-archive
           path: ${{ runner.temp }}/SubLedger-unsigned.zip
           if-no-files-found: error
+          archive: true
+          compression-level: 0
 
       - name: Upload the simulator app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SubLedger-simulator-app
           path: ${{ runner.temp }}/SubLedger-simulator.zip
           if-no-files-found: error
+          archive: true
+          compression-level: 0
 
   smoke:
-    name: Launch on ${{ matrix.device }}
+    name: Launch on iPhone
     needs: build
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - device: iPhone
-            runner: macos-26-intel
-          - device: iPad
-            runner: macos-26-intel
 
     steps:
       - uses: actions/checkout@v6
 
       - name: Download the simulator app
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: SubLedger-simulator-app
           path: ${{ runner.temp }}/subledger-simulator
 
       - name: Launch and capture the app
-        env:
-          DEVICE_FAMILY: ${{ matrix.device }}
         run: |
           simulator_dir="$RUNNER_TEMP/subledger-simulator"
           ditto -x -k "$simulator_dir/SubLedger-simulator.zip" "$simulator_dir"
@@ -143,12 +137,14 @@ jobs:
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
 
-          python3 -u tests/app_smoke.py simulator "$app" "$bundle_id" "$DEVICE_FAMILY" "$screenshots"
+          python3 -u tests/app_smoke.py "$app" "$bundle_id" "$screenshots"
 
       - name: Upload simulator screenshots
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: SubLedger-${{ matrix.device }}-screenshot
+          name: SubLedger-iPhone-screenshot
           path: ${{ runner.temp }}/subledger-screenshots
-          if-no-files-found: warn
+          if-no-files-found: error
+          archive: true
+          compression-level: 0

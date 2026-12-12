@@ -3,21 +3,18 @@ import datetime
 import json
 import os
 from pathlib import Path
-import plistlib
-import re
 import signal
 import struct
 import subprocess
 import tempfile
 import time
-import uuid
 import zipfile
 
 
 MARKER_NAME = 'SubLedger-smoke.json'
 
 
-def seed_ledger(ledger, language='en'):
+def seed_ledger(ledger):
     ledger.parent.mkdir(parents=True, exist_ok=True)
     today = datetime.date.today()
     month_start = today.replace(day=1)
@@ -25,35 +22,27 @@ def seed_ledger(ledger, language='en'):
     for _ in range(5):
         months.append((months[-1] - datetime.timedelta(days=1)).replace(day=1))
 
-    # Exercise the iPhone's locale currency and the Arabic iPad's fallback currency.
-    # Keep two charges in the coming week even when the run crosses a month boundary.
-    primary, secondary = ('CNY', 'USD') if language == 'ar' else ('USD', 'CNY')
-    payment_method = 'حساب Apple' if language == 'ar' else 'Apple Account'
+    # Share the same ledger across languages. Keep two charges in the coming week
+    # even when the run crosses a month boundary.
     examples = [
-        ('entertainment', 'monthly', months[-1], primary, False,
-         ('Vinyl Radio', 10.99, 'Individual'), ('موجة', 28, 'فردي')),
-        ('storage', 'monthly', today + datetime.timedelta(days=2), primary, False,
-         ('Cirrus Drive', 2.99, '200 GB'), ('سحابة', 12, '٢٠٠ غيغابايت')),
-        ('education', 'quarterly', today + datetime.timedelta(days=6), primary, False,
-         ('Field Guide', 24, 'All courses'), ('دروب', 68, 'جميع الدورات')),
-        ('productivity', 'yearly', today + datetime.timedelta(days=16), primary, False,
-         ('North Studio', 48, 'Pro'), ('مرسم', 150, 'احترافي')),
-        ('other', 'monthly', month_start, secondary, True,
-         ('Daybook', 9, 'Standard'), ('مذكرتي', 4.99, 'أساسي')),
+        ('Vinyl Radio', 10.99, 'USD', 'Individual', 'entertainment', 'monthly', months[-1], False),
+        ('Cirrus Drive', 2.99, 'USD', '200 GB', 'storage', 'monthly', today + datetime.timedelta(days=2), False),
+        ('Field Guide', 24, 'USD', 'All courses', 'education', 'quarterly', today + datetime.timedelta(days=6), False),
+        ('North Studio', 48, 'USD', 'Pro', 'productivity', 'yearly', today + datetime.timedelta(days=16), False),
+        ('Daybook', 9, 'CNY', 'Standard', 'other', 'monthly', month_start, True),
     ]
 
     def civil_day(day):
         return {'year': day.year, 'month': day.month, 'day': day.day}
 
     subscriptions = []
-    for index, (category, cycle, renewal, currency, archived, english, arabic) in enumerate(examples, 1):
-        name, amount, plan = arabic if language == 'ar' else english
+    for index, (name, amount, currency, plan, category, cycle, renewal, archived) in enumerate(examples, 1):
         record = {
             'id': f'00000000-0000-4000-8000-{index:012d}',
             'name': name, 'amount': amount, 'currencyCode': currency,
             'category': category, 'cycle': cycle, 'status': 'active',
             'renewalDate': civil_day(renewal), 'startsOn': civil_day(months[-1]),
-            'planName': plan, 'paymentMethod': payment_method, 'autoRenew': True,
+            'planName': plan, 'paymentMethod': 'Apple Account', 'autoRenew': True,
             'managementURL': '', 'notes': '',
         }
         if archived:
@@ -94,7 +83,7 @@ def seed_ledger(ledger, language='en'):
             'kind': kind, 'paymentMethod': subscription['paymentMethod'],
         })
     payments[0]['billingDate'] = reviewed_day
-    # Only seed fresh simulator containers and temporary macOS ledgers.
+    # Only seed a fresh simulator container.
     with ledger.open('x', encoding='utf-8') as fixture:
         json.dump({'version': 5, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
@@ -133,7 +122,7 @@ def retry_simctl(*arguments, budget, attempt_timeout):
     raise RuntimeError(f'{arguments[0]} did not succeed: {detail}') from last_error
 
 
-def select_device(family):
+def select_iphone():
     devices = json.loads(simctl('list', '-j', 'devices', 'available', timeout=180))['devices']
     runtimes = sorted(
         (runtime for runtime in devices if '.iOS-' in runtime),
@@ -141,13 +130,10 @@ def select_device(family):
         reverse=True,
     )
     for runtime in runtimes:
-        candidates = [device for device in devices[runtime] if device['name'].startswith(family)]
-        if family == 'iPhone' and candidates:
-            return next((device for device in candidates if re.search(r' Pro$', device['name'])), candidates[0])
-        wide_ipad = next((device for device in candidates if '13-inch' in device['name']), None)
-        if wide_ipad:
-            return wide_ipad
-    raise RuntimeError(f'No available {"13-inch iPad" if family == "iPad" else family} simulator')
+        candidates = [device for device in devices[runtime] if device['name'].startswith('iPhone ')]
+        if candidates:
+            return next((device for device in candidates if device['name'].endswith(' Pro')), candidates[0])
+    raise RuntimeError('No available iPhone simulator')
 
 
 def read_marker(marker):
@@ -161,35 +147,48 @@ def route_matches(actual, expected):
     return isinstance(actual, dict) and all(actual.get(key) == value for key, value in expected.items())
 
 
-def wait_for_route(marker, expected, *, process=None, timeout=60, reopen=None):
-    started = time.monotonic()
-    deadline = started + timeout
+def wait_for_route(marker, expected, *, timeout=60):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         actual = read_marker(marker)
-        if process is not None and process.poll() is not None:
-            raise RuntimeError(f'SubLedger exited with status {process.returncode} before presenting {expected}')
         if route_matches(actual, expected):
             print(f'Verified view {actual}')
             return actual
-        if reopen is not None and time.monotonic() - started >= 8:
-            reopen()
-            reopen = None
         time.sleep(0.25)
     raise RuntimeError(f'Expected view {expected}, received {read_marker(marker)}')
 
 
-def smoke_routes(subscription_id, detail_presentation):
+def smoke_routes(subscription_id):
+    payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
+    overview = ([], {'route': 'finance'})
+    calendar = (['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'})
+    analytics = (['--analytics-smoke'], {'route': 'analytics'})
+    cards = (['--cards-smoke'], {'route': 'deck', 'presentation': 'fullScreen'})
+    detail = (['--detail-smoke'], {'route': 'detail', 'presentation': 'fullScreen', 'subscriptionID': subscription_id})
     return [
-        ('', [], {'route': 'finance'}),
-        ('-cards', ['--cards-smoke'], {'route': 'deck', 'presentation': detail_presentation}),
-        ('-detail', ['--detail-smoke'], {
-            'route': 'detail', 'presentation': detail_presentation, 'subscriptionID': subscription_id,
-        }),
-        ('-lifecycle', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
-        ('-appearance', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
-        ('-actions', ['--actions-smoke'], {'route': 'actions'}),
-        ('-bills', ['--bills-smoke'], {'route': 'bills'}),
-        ('-backup', ['--backup-smoke'], {'route': 'backup'}),
+        ('', 'en', *overview),
+        ('-calendar-launch', 'en', *calendar),
+        ('-calendar-payment', 'en', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
+         {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
+        ('-analytics', 'en', *analytics),
+        ('-cards', 'en', *cards),
+        ('-cards-dark', 'en', *cards),
+        ('-detail', 'en', *detail),
+        ('-lifecycle', 'en', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
+        ('-appearance', 'en', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
+        ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
+        ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
+        ('-zh-overview', 'zh-Hans', *overview),
+        ('-zh-calendar', 'zh-Hans', *calendar),
+        ('-zh-analytics', 'zh-Hans', *analytics),
+        ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
+        ('-zh-cards', 'zh-Hans', *cards),
+        ('-zh-detail', 'zh-Hans', *detail),
+        ('-ar-cards', 'ar', *cards),
+        ('-ar-search', 'ar', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
+         {'route': 'deck-search', 'presentation': 'expanded'}),
+        ('-settings', 'en', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}),
+        ('-backup', 'en', ['--backup-smoke'], {'route': 'backup'}),
     ]
 
 
@@ -308,11 +307,11 @@ def verify_expanded_search(screenshot, collapsed):
         sample = Path(directory) / 'header.bmp'
         before = screenshot_luminance(collapsed, sample)
         after = screenshot_luminance(screenshot, sample)
-    # These cells cover the wide iPad's toolbar at x=.42–.78, y=.125–.166.
-    # The keyboard and status bar cannot satisfy this assertion.
-    changed = sum(abs(after[y][x] - before[y][x]) >= 8 for y in range(6, 8) for x in range(20, 38))
+    # The RTL toolbar's controls sit on the left, below the title. Neither
+    # the keyboard nor the status bar can satisfy this comparison.
+    changed = sum(abs(after[y][x] - before[y][x]) >= 8 for y in range(8, 12) for x in range(2, 20))
     if changed < 3:
-        raise RuntimeError(f'iPad search toolbar stayed collapsed in the captured image ({changed} changed samples)')
+        raise RuntimeError(f'iPhone search toolbar stayed collapsed in the captured image ({changed} changed samples)')
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
@@ -499,8 +498,8 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
     print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
 
 
-def simulator_smoke(app, bundle_id, family, screenshots):
-    selected = select_device(family)
+def simulator_smoke(app, bundle_id, screenshots):
+    selected = select_iphone()
     device = selected['udid']
     print(f'Preparing {selected["name"]} ({device})')
     if selected['state'] == 'Shutdown':
@@ -518,56 +517,25 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     if not container.is_absolute() or not container.is_dir():
         raise RuntimeError('Simulator did not return an app data container')
     ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
-    language = 'ar' if family == 'iPad' else 'en'
-    subscription_id = seed_ledger(ledger, language)
+    subscription_id = seed_ledger(ledger)
     marker = container / 'Library' / 'Caches' / MARKER_NAME
     screenshots.mkdir(parents=True, exist_ok=True)
 
-    presentation = 'fullScreen' if family == 'iPhone' else 'inspector'
-    routes = smoke_routes(subscription_id, presentation)
-    calendar = ('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'})
-    dark_routes = {'detail', 'appearance'}
-    if family == 'iPhone':
-        payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
-        routes[1:1] = [
-            calendar,
-            ('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
-             {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
-            ('-analytics', ['--analytics-smoke'], {'route': 'analytics'}),
-        ]
-        cards = next(route for route in routes if route[2]['route'] == 'deck')
-        routes.insert(routes.index(cards) + 1, ('-cards-dark', cards[1], cards[2]))
-        # Replay the same five light-mode screens, then switch back before the deletion recording.
-        chinese = {'': 'overview', '-cards': 'cards', '-calendar-launch': 'calendar',
-                   '-analytics': 'analytics', '-detail': 'detail'}
-        routes[-1:-1] = [(f'-zh-{chinese[suffix]}', arguments, expected)
-                         for suffix, arguments, expected in routes if suffix in chinese]
-        routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
-    else:
-        first_routes = {'finance', 'deck'}
-        routes = ([route for route in routes if route[2]['route'] in first_routes]
-                  + [route for route in routes if route[2]['route'] in dark_routes]
-                  + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
-        routes.append(calendar)
-        routes.insert(2, ('-deck-search', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
-                          {'route': 'deck-search', 'presentation': 'expanded'}))
+    # The deletion recording is the only launch that may change this ledger.
+    original_fixture = ledger.read_bytes()
     current_appearance = None
-    for suffix, arguments, expected in routes:
+    for suffix, capture_language, arguments, expected in smoke_routes(subscription_id):
         route = expected['route']
-        capture_language = 'zh-Hans' if suffix.startswith('-zh-') else language
-        original_fixture = ledger.read_bytes() if route in ('calendar', 'calendar-payment', 'analytics') else None
-        settings_override = family == 'iPhone' and route == 'settings'
-        uses_dark_system = suffix == '-cards-dark' or (family == 'iPad' and route in dark_routes)
-        appearance = 'dark' if uses_dark_system else 'light'
+        appearance = 'dark' if suffix == '-cards-dark' else 'light'
         if appearance != current_appearance:
             retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
             current_appearance = appearance
         # A light Simulator proves the Settings capture comes from the app's own dark preference.
-        captured_appearance = 'dark' if settings_override else appearance
-        sample_card_gutters = family == 'iPhone' and route in ('deck', 'finance', 'analytics')
+        captured_appearance = 'dark' if route == 'settings' else appearance
+        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
-        screenshot = screenshots / f'{family}{suffix}.png'
+        screenshot = screenshots / f'iPhone{suffix}.png'
         for attempt in range(2):
             screenshot.unlink(missing_ok=True)
             try:
@@ -576,13 +544,13 @@ def simulator_smoke(app, bundle_id, family, screenshots):
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters)
                 if route == 'deck-search':
-                    verify_expanded_search(screenshot, screenshots / 'iPad-cards.png')
+                    verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
                     raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
                 if not route_matches(read_marker(marker), visible):
                     raise RuntimeError(f'SubLedger left {visible} during screenshot capture')
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                if original_fixture is not None and ledger.read_bytes() != original_fixture:
+                if ledger.read_bytes() != original_fixture:
                     raise RuntimeError(f'Opening {route} changed the fixture ledger') from error
                 if not attempt:
                     print(f'Relaunching {route} once after capture or route failure: {error}')
@@ -599,114 +567,19 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             else:
                 screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
                 break
-        if original_fixture is not None and ledger.read_bytes() != original_fixture:
+        if ledger.read_bytes() != original_fixture:
             raise RuntimeError(f'Opening {route} changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
-    if family == 'iPhone':
-        record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
-
-
-def find_macos_smoke_process(executable, session_argument):
-    listing = subprocess.run(['/bin/ps', '-axww', '-o', 'pid=', '-o', 'command='], check=True,
-                             text=True, capture_output=True, timeout=8).stdout
-    prefix = str(executable) + ' '
-    for line in listing.splitlines():
-        parts = line.strip().split(maxsplit=1)
-        if len(parts) == 2 and parts[1].startswith(prefix) and session_argument in parts[1].split():
-            return int(parts[0])
-    return None
-
-
-def macos_smoke(app):
-    app = app.resolve()
-    with (app / 'Contents' / 'Info.plist').open('rb') as info:
-        metadata = plistlib.load(info)
-    if 'MacOSX' not in metadata.get('CFBundleSupportedPlatforms', []):
-        raise RuntimeError('SubLedger did not build as a native macOS application')
-    expected_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
-    bundled_languages = {path.parent.stem for path in (app / 'Contents' / 'Resources').glob('*.lproj/Localizable.strings')}
-    if bundled_languages != expected_languages:
-        raise RuntimeError(f'Unexpected macOS language resources: {bundled_languages}')
-    executable = app / 'Contents' / 'MacOS' / metadata['CFBundleExecutable']
-
-    with tempfile.TemporaryDirectory(prefix='subledger-macos-smoke-') as temp:
-        scratch = Path(temp)
-        ledger = scratch / 'ledger.json'
-        subscription_id = seed_ledger(ledger)
-        for _, arguments, expected in smoke_routes(subscription_id, 'inspector'):
-            language = 'ar' if expected['route'] in ('deck', 'detail', 'appearance') else 'en'
-            print(f'Launching SubLedger on macOS for {expected["route"]} with {language}')
-            session = uuid.uuid4().hex
-            session_argument = f'--smoke-session={session}'
-            marker = scratch / f'{session}.json'
-            stdout = scratch / f'{session}.out'
-            stderr = scratch / f'{session}.err'
-            command = ['/usr/bin/open', '-n', '-F', '-W', '-a', str(app), '--stdout', str(stdout), '--stderr', str(stderr),
-                       '--env', f'SUBLEDGER_SMOKE_MARKER={marker}', '--env', f'SUBLEDGER_SMOKE_LEDGER={ledger}',
-                       '--args', '--verify-smoke', session_argument, *arguments, '-ledgerLanguage', language]
-            target = None
-            with (scratch / 'launcher.log').open('w+', encoding='utf-8') as log:
-                def reopen_window():
-                    try:
-                        if find_macos_smoke_process(executable, session_argument) is not None:
-                            print('Sending a reopen event to the running macOS app')
-                            subprocess.run(['/usr/bin/open', '-a', str(app)], stdout=log, stderr=subprocess.STDOUT,
-                                           timeout=10, check=False)
-                    except (OSError, subprocess.SubprocessError) as error:
-                        print(f'Could not reopen the running app: {error}')
-
-                with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT) as process:
-                    try:
-                        proof = wait_for_route(marker, localized_expectations(expected, language), process=process,
-                                               reopen=reopen_window)
-                        target = int(proof['pid'])
-                        os.kill(target, 0)
-                    except RuntimeError:
-                        log.seek(0)
-                        print(log.read()[-4000:])
-                        for output in (stdout, stderr):
-                            if output.is_file():
-                                print(output.read_text(encoding='utf-8', errors='replace')[-4000:])
-                        target = find_macos_smoke_process(executable, session_argument)
-                        if target is not None:
-                            report = scratch / 'app-sample.txt'
-                            try:
-                                subprocess.run(['/usr/bin/sample', str(target), '2', '1', '-file', str(report)],
-                                               capture_output=True, check=True, timeout=12)
-                                print(report.read_text(encoding='utf-8', errors='replace')[:10000])
-                            except (OSError, subprocess.SubprocessError) as error:
-                                print(f'Could not sample the stalled process: {error}')
-                        raise
-                    finally:
-                        if target is not None:
-                            try:
-                                os.kill(target, signal.SIGTERM)
-                            except ProcessLookupError:
-                                pass
-                        if process.poll() is None:
-                            try:
-                                process.wait(timeout=10)
-                            except subprocess.TimeoutExpired:
-                                process.kill()
-            # Allow Launch Services to finish unregistering an instance before requesting the next window.
-            time.sleep(2)
+    record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Verify live SubLedger app routes.')
-    platform = parser.add_subparsers(dest='platform', required=True)
-    simulator = platform.add_parser('simulator')
-    simulator.add_argument('app', type=Path)
-    simulator.add_argument('bundle_id')
-    simulator.add_argument('family', choices=('iPhone', 'iPad'))
-    simulator.add_argument('screenshots', type=Path)
-    macos = platform.add_parser('macos')
-    macos.add_argument('app', type=Path)
+    parser = argparse.ArgumentParser(description='Verify live SubLedger routes on an iPhone simulator.')
+    parser.add_argument('app', type=Path)
+    parser.add_argument('bundle_id')
+    parser.add_argument('screenshots', type=Path)
     arguments = parser.parse_args()
-    if arguments.platform == 'simulator':
-        simulator_smoke(arguments.app, arguments.bundle_id, arguments.family, arguments.screenshots)
-    else:
-        macos_smoke(arguments.app)
+    simulator_smoke(arguments.app, arguments.bundle_id, arguments.screenshots)
 
 
 if __name__ == '__main__':

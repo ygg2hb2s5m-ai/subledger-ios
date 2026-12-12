@@ -53,7 +53,7 @@ struct SubscriptionDetailView: View {
     @ViewBuilder private var actions: some View {
         if sizeCategory.isAccessibilityCategory {
             VStack(spacing: 10) { primaryActions }
-        } else if #available(iOS 16, macOS 13, *) {
+        } else if #available(iOS 16, *) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { primaryActions }
                 VStack(spacing: 10) { primaryActions }
@@ -121,7 +121,10 @@ struct SubscriptionDetailView: View {
     private var billing: [SubscriptionDetailFact] {
         let state = presentation.state
         var facts: [SubscriptionDetailFact] = []
-        if let date = state.nextChargeDate {
+        if let reviewed = presentation.reviewedBillDate {
+            facts.append(.init("账单日期", detailDate(reviewed)))
+        }
+        if let date = state.nextChargeDate, date != presentation.reviewedBillDate {
             let overdue = date < presentation.calendar.startOfDay(for: presentation.today)
             facts.append(.init(overdue ? "已逾期扣费" : "下次预计扣费日", detailDate(date)))
         }
@@ -144,7 +147,8 @@ struct SubscriptionDetailView: View {
     private var reminderDescription: String {
         if presentation.state.trackingPaused { return LedgerLocalization.text("已暂停提醒") }
         guard let lead = subscription.reminderDays else { return LedgerLocalization.text("未开启") }
-        return lead == 0 ? LedgerLocalization.text("到期当天 · 当地时间 09:00") : LedgerLocalization.format("提前 %lld 天 · 当地时间 09:00", lead)
+        let timing = lead == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天提醒", lead)
+        return timing + " · " + RenewalNotifications.timeLabel
     }
 
     private var trackingDescription: String {
@@ -336,7 +340,7 @@ struct SubscriptionDetailMenu: View {
             Button(action: onArchive) {
                 Label(subscription.isArchived ? LedgerLocalization.text("恢复卡片") : LedgerLocalization.text("归档卡片"), systemImage: "archivebox")
             }
-            if #available(iOS 15, macOS 12, *) {
+            if #available(iOS 15, *) {
                 Button(role: .destructive, action: onDelete) { Label("删除订阅", systemImage: "trash") }
             } else {
                 Button(action: onDelete) { Label("删除订阅", systemImage: "trash").foregroundColor(.red) }
@@ -349,10 +353,6 @@ struct SubscriptionDetailMenu: View {
                 .ledgerCapsuleSurface(interactive: true)
                 .contentShape(Rectangle())
         }
-        #if os(macOS)
-        .menuStyle(BorderlessButtonMenuStyle())
-        .menuIndicator(.hidden)
-        #endif
         .accessibilityLabel(Text("更多订阅操作"))
     }
 }

@@ -1,8 +1,6 @@
 import Combine
 import SwiftUI
-#if !os(macOS)
 import UIKit
-#endif
 
 @main
 struct SubLedgerApp: App {
@@ -41,13 +39,6 @@ struct SubLedgerApp: App {
                     refreshLocalServices()
                 }
         }
-        #if os(macOS)
-        .defaultSize(width: 1_200, height: 800)
-        .commands {
-            SidebarCommands()
-            LedgerCommands(language: localization.language)
-        }
-        #endif
     }
 
     private func refreshLocalServices() {
@@ -104,10 +95,6 @@ enum LedgerTab: String, CaseIterable, Identifiable {
 }
 
 private struct LedgerRootView: View {
-    #if !os(macOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Namespace private var compactNavigationSelection
-    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.sizeCategory) private var sizeCategory
@@ -116,7 +103,6 @@ private struct LedgerRootView: View {
     @State private var selectedTab: LedgerTab
     @State private var selectedCard: Subscription.ID?
     @State private var insertedCardID: Subscription.ID?
-    @State private var sidebarOpen = true
     @State private var sheet: LedgerSheet?
     @State private var showingFilters = false
     @State private var showingActions = false
@@ -167,10 +153,13 @@ private struct LedgerRootView: View {
         .onChange(of: selectedTab) { tab in
             if tab != .calendar { calendarFocusDate = nil }
         }
+        .onReceive(store.$reminderSubscription.compactMap { $0 }.receive(on: RunLoop.main)) { _ in
+            presentReminderIfPossible()
+        }
         #if DEBUG
         .onAppear(perform: configureLaunch)
         #endif
-        .sheet(item: $sheet) { route in
+        .sheet(item: $sheet, onDismiss: presentReminderIfPossible) { route in
             Group {
                 switch route {
                 case .subscription(let subscription, let renewalDate, let copy):
@@ -195,6 +184,17 @@ private struct LedgerRootView: View {
                             payment: payment, selected: nil, subscriptions: store.snapshot.subscriptions,
                             initialDate: date, showsCancel: true,
                             onSave: store.savePayment, onDelete: store.deletePayment
+                        )
+                    }
+                case .scheduledPayment(let draft):
+                    LedgerSheetNavigation {
+                        PaymentEntryView(
+                            payment: nil, selected: draft.subscription, subscriptions: store.snapshot.subscriptions,
+                            initialDate: draft.date, showsCancel: true, calendarDraft: draft,
+                            onSave: { entry in
+                                try draft.validate(entry, in: store.snapshot)
+                                try store.savePayment(entry)
+                            }, onDelete: store.deletePayment
                         )
                     }
                 case .lifecycle(let subscription, let billingDate):
@@ -228,179 +228,15 @@ private struct LedgerRootView: View {
         }
     }
 
-    @ViewBuilder
     private var workspace: some View {
-        #if os(macOS)
-        NavigationSplitView {
-            List(selection: Binding<LedgerTab?>(
-                get: { selectedTab },
-                set: { if let tab = $0 { selectedTab = tab } }
-            )) {
-                Label(LedgerTab.home.title(in: language), systemImage: LedgerTab.home.symbol).tag(LedgerTab.home)
-                Section("订阅管理") {
-                    Label(LedgerTab.subscriptions.title(in: language), systemImage: LedgerTab.subscriptions.symbol).tag(LedgerTab.subscriptions)
-                }
-                Section("财务") {
-                    Label(LedgerTab.calendar.title(in: language), systemImage: LedgerTab.calendar.symbol).tag(LedgerTab.calendar)
-                    Label(LedgerTab.overview.title(in: language), systemImage: LedgerTab.overview.symbol).tag(LedgerTab.overview)
-                }
-                Section("系统") {
-                    Label(LedgerTab.settings.title(in: language), systemImage: LedgerTab.settings.symbol).tag(LedgerTab.settings)
-                }
-            }
-            .listStyle(SidebarListStyle())
-            .navigationSplitViewColumnWidth(min: 200, ideal: 218, max: 260)
-        } detail: {
-            screen(selectedTab)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(selectedTab.title(in: language))
-        }
-        .focusedSceneValue(\.ledgerActions, LedgerCommandActions(open: { selectedTab = $0 }, add: add))
-        #else
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            GeometryReader { bounds in
-                let canShowSidebar = horizontalSizeClass == .regular && bounds.size.width >= 930
-                let showSidebar = canShowSidebar && sidebarOpen
-                HStack(spacing: 0) {
-                    if showSidebar {
-                        sidebar
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                        Rectangle()
-                            .fill(LedgerPalette.divider)
-                            .frame(width: 1)
-                            .accessibilityHidden(true)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        if canShowSidebar {
-                            Button(action: toggleSidebar) {
-                                Image(systemName: "sidebar.left")
-                                    .font(.body.weight(.semibold))
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(LedgerCapsulePressStyle())
-                            .ledgerCapsuleSurface(interactive: true)
-                            .foregroundColor(LedgerPalette.accent)
-                            .accessibilityLabel(Text(LocalizedStringKey(sidebarOpen ? "隐藏侧边栏" : "显示侧边栏")))
-                            .padding(.leading, 14)
-                        }
-                        screen(selectedTab)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if !canShowSidebar { tabletTabBar }
-                    }
-                }
-            }
-        } else {
-            TabView(selection: $selectedTab) {
-                ForEach(LedgerTab.allCases) { tab in
-                    screen(tab)
-                        .tabItem { Label(tab.title(in: language), systemImage: tab.symbol) }
-                        .tag(tab)
-                }
-            }
-        }
-        #endif
-    }
-
-    #if !os(macOS)
-    private var tabletTabBar: some View {
-        HStack(spacing: 2) {
+        TabView(selection: $selectedTab) {
             ForEach(LedgerTab.allCases) { tab in
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.27, dampingFraction: 0.90)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol).font(.body)
-                        if !sizeCategory.isAccessibilityCategory {
-                            Text(tab.title(in: language))
-                                .font(.caption2.weight(.medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.78)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .padding(.horizontal, 2)
-                    .background(Group {
-                        if selectedTab == tab {
-                            Capsule().fill(LedgerPalette.accentFill)
-                                .matchedGeometryEffect(id: "selected-compact-tab", in: compactNavigationSelection)
-                                .transition(.identity)
-                        }
-                    })
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(LedgerCapsulePressStyle())
-                .foregroundColor(selectedTab == tab ? LedgerPalette.accent : LedgerPalette.muted)
-                .accessibilityLabel(Text(tab.title(in: language)))
-                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+                screen(tab)
+                    .tabItem { Label(tab.title(in: language), systemImage: tab.symbol) }
+                    .tag(tab)
             }
         }
-        .padding(4)
-        .frame(maxWidth: 540)
-        .ledgerCapsuleSurface()
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity)
     }
-
-    private var sidebar: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Label("订阅账本", systemImage: "rectangle.stack.fill")
-                    .font(.title2.weight(.semibold))
-                    .foregroundColor(LedgerPalette.ink)
-                    .padding(.horizontal, 12)
-                    .accessibilityAddTraits(.isHeader)
-
-                sidebarItem(.home)
-                sidebarGroup("订阅管理") { sidebarItem(.subscriptions) }
-                sidebarGroup("财务") {
-                    sidebarItem(.calendar)
-                    sidebarItem(.overview)
-                }
-                sidebarGroup("系统") { sidebarItem(.settings) }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 24)
-        }
-        .frame(width: 208)
-        .background(LedgerPalette.panel.ignoresSafeArea(edges: .leading))
-    }
-
-    private func sidebarGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(LocalizedStringKey(title))
-                .font(.caption.weight(.semibold))
-                .foregroundColor(LedgerPalette.muted)
-                .padding(.horizontal, 12)
-                .accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
-    private func sidebarItem(_ tab: LedgerTab) -> some View {
-        Button { selectedTab = tab } label: {
-            sidebarLabel(tab.titleKey, symbol: tab.symbol, selected: tab == selectedTab)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
-    }
-
-    private func sidebarLabel(_ title: String, symbol: String, selected: Bool) -> some View {
-        Label(LocalizedStringKey(title), systemImage: symbol)
-            .font(.body.weight(selected ? .semibold : .regular))
-            .foregroundColor(selected ? LedgerPalette.accent : LedgerPalette.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(
-                selected ? LedgerPalette.accentFill : Color.clear
-            ))
-            .contentShape(Rectangle())
-    }
-    #endif
 
     @ViewBuilder
     private func screen(_ tab: LedgerTab) -> some View {
@@ -465,6 +301,9 @@ private struct LedgerRootView: View {
                     onRecordPayment: { openCalendarPayment(on: $0) },
                     onEditPayment: { openCalendarPayment($0, on: $0.date) },
                     onPaymentHistory: { showPayments() },
+                    onRecordCharge: { draft in
+                        if store.loadError == nil { sheet = .scheduledPayment(draft) }
+                    },
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
                     onBills: { showingBills = true },
                     focusDate: calendarFocusDate
@@ -570,6 +409,19 @@ private struct LedgerRootView: View {
         else { selectedTab = .settings }
     }
 
+    // Leave any unsaved editor intact. Open a queued reminder only after dismissal.
+    private func presentReminderIfPossible() {
+        guard sheet == nil, let id = store.reminderSubscription else { return }
+        store.reminderSubscription = nil
+        guard store.loadError == nil else { selectedTab = .settings; return }
+        guard let record = store.snapshot.subscriptions.first(where: { $0.id == id }) else {
+            showingActions = true
+            selectedTab = .home
+            return
+        }
+        showLifecycle(for: record)
+    }
+
     private func setTrackingPaused(for subscription: Subscription, paused: Bool) {
         do {
             try store.setTrackingPaused(subscription.id, paused)
@@ -583,7 +435,7 @@ private struct LedgerRootView: View {
         guard !configuredLaunch else { return }
         configuredLaunch = true
         let arguments = LedgerSimulatorSmoke.arguments
-        if arguments.contains("--analytics-smoke") {
+        if arguments.contains("--analytics-smoke") || arguments.contains("--savings-smoke") {
             selectedTab = .overview
             return
         }
@@ -630,10 +482,6 @@ private struct LedgerRootView: View {
     }
     #endif
 
-    private func toggleSidebar() {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { sidebarOpen.toggle() }
-    }
-
     private func showFilters(_ visible: Bool) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
             showingFilters = visible
@@ -646,54 +494,13 @@ private struct LedgerActionError: Identifiable {
     let message: String
 }
 
-#if os(macOS)
-private struct LedgerCommandActions {
-    let open: (LedgerTab) -> Void
-    let add: () -> Void
-}
-
-private struct LedgerCommandKey: FocusedValueKey {
-    typealias Value = LedgerCommandActions
-}
-
-private extension FocusedValues {
-    var ledgerActions: LedgerCommandActions? {
-        get { self[LedgerCommandKey.self] }
-        set { self[LedgerCommandKey.self] = newValue }
-    }
-}
-
-private struct LedgerCommands: Commands {
-    @FocusedValue(\.ledgerActions) private var actions
-    let language: LedgerLanguage
-
-    var body: some Commands {
-        CommandMenu(LedgerLocalization.text("账本", language: language)) {
-            Button(LedgerLocalization.text("新增订阅", language: language)) { actions?.add() }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(actions == nil)
-            Divider()
-            tabCommand(.home, key: "1")
-            tabCommand(.subscriptions, key: "2")
-            tabCommand(.calendar, key: "3")
-            tabCommand(.overview, key: "4")
-            tabCommand(.settings, key: "5")
-        }
-    }
-
-    private func tabCommand(_ tab: LedgerTab, key: KeyEquivalent) -> some View {
-        Button(tab.title(in: language)) { actions?.open(tab) }
-            .keyboardShortcut(key)
-            .disabled(actions == nil)
-    }
-}
-#endif
 
 private enum LedgerSheet: Identifiable {
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
     case payments(Subscription?)
     case paymentEntry(LedgerPayment?, date: Date)
+    case scheduledPayment(CalendarPaymentDraft)
     case lifecycle(Subscription, billingDate: Date?)
     case theme(Subscription)
 
@@ -704,6 +511,7 @@ private enum LedgerSheet: Identifiable {
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
         case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"
+        case .scheduledPayment(let draft): return "scheduled-payment-\(draft.id.uuidString)"
         case .lifecycle(let subscription, _): return "lifecycle-\(subscription.id.uuidString)"
         case .theme(let subscription): return "theme-\(subscription.id.uuidString)"
         }

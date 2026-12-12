@@ -4,6 +4,12 @@ import UserNotifications
 final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private let prefix = "subledger.renewal."
+    private let snoozePrefix = "subledger.later."
+    private let category = "subledger.upcoming"
+    private let reviewAction = "subledger.review"
+    private let snoozeAction = "subledger.snooze"
+    private var registeredLanguage: LedgerLanguage?
+    var openSubscription: ((UUID) -> Void)?
     private let planningQueue = DispatchQueue(label: "SubLedger.reminder-planning", qos: .utility)
     private var planning: DispatchWorkItem?
     private var revision = 0
@@ -11,6 +17,58 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     override init() {
         super.init()
         center.delegate = self
+        registerActions()
+    }
+
+    private func registerActions() {
+        let language = LedgerLocalization.current.language
+        guard registeredLanguage != language else { return }
+        registeredLanguage = language
+        let review = UNNotificationAction(identifier: reviewAction, title: LedgerLocalization.text("查看订阅"),
+                                          options: [.foreground, .authenticationRequired])
+        let later = UNNotificationAction(identifier: snoozeAction, title: LedgerLocalization.text("一小时后提醒我"),
+                                         options: [])
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: category, actions: [review, later], intentIdentifiers: [], options: []
+        )])
+    }
+
+    private func subscriptionID(_ identifier: String) -> UUID? {
+        for key in [prefix, snoozePrefix] where identifier.hasPrefix(key) {
+            guard let raw = identifier.dropFirst(key.count).split(separator: ".").first else { return nil }
+            return UUID(uuidString: String(raw))
+        }
+        return nil
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        guard let id = subscriptionID(response.notification.request.identifier) else {
+            completionHandler()
+            return
+        }
+        switch response.actionIdentifier {
+        case UNNotificationDefaultActionIdentifier, reviewAction:
+            DispatchQueue.main.async { [weak self] in
+                self?.openSubscription?(id)
+                completionHandler()
+            }
+        case snoozeAction:
+            // Always use private wording for a deferred reminder, even if the
+            // original notification predates a change to the privacy setting.
+            let content = UNMutableNotificationContent()
+            hideDetails(in: content)
+            content.categoryIdentifier = category
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: snoozePrefix + id.uuidString, content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
+            center.add(request) { _ in completionHandler() }
+        default:
+            completionHandler()
+        }
     }
 
     func userNotificationCenter(
@@ -23,6 +81,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     // Entry points and asynchronous completions use the main queue.
     func refresh(snapshot: LedgerSnapshot?, privateReminders: Bool, onStatus: @escaping (UNAuthorizationStatus) -> Void) {
+        registerActions()
         revision += 1
         planning?.cancel()
         planning = nil
@@ -37,14 +96,28 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
                 let task = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
-                    let desired = authorized
-                        ? snapshot.map { self.requests(for: $0, privateReminders: privateReminders) }
-                        : []
+                    let desired = authorized ? snapshot.map { self.requests(for: $0, privateReminders: privateReminders) } : []
+                    let eligible = snapshot.map { ledger in
+                        Set(ledger.subscriptions.lazy.filter {
+                            !$0.isTrackingPaused && $0.reminderDays != nil && $0.status == .active
+                        }.map(\.id))
+                    }
                     self.center.getPendingNotificationRequests { pending in
                         DispatchQueue.main.async {
                             guard self.revision == currentRevision else { return }
                             self.planning = nil
-                            self.updatePending(pending, to: desired ?? self.redactedRequests(pending))
+                            let later = pending.filter { $0.identifier.hasPrefix(self.snoozePrefix) }
+                            let obsolete = later.filter { request in
+                                guard authorized else { return true }
+                                guard let eligible = eligible else { return false }
+                                guard let id = self.subscriptionID(request.identifier) else { return true }
+                                return !eligible.contains(id)
+                            }
+                            if !obsolete.isEmpty {
+                                self.center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier))
+                            }
+                            let slots = max(0, 64 - (later.count - obsolete.count))
+                            self.updatePending(pending, to: Array((desired ?? self.redactedRequests(pending)).prefix(slots)))
                         }
                     }
                 }
@@ -67,17 +140,17 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func canDeliver(_ status: UNAuthorizationStatus) -> Bool {
-        #if os(macOS)
-        return status == .authorized || status == .provisional
-        #else
         status == .authorized || status == .provisional || status == .ephemeral
-        #endif
     }
 
     static func preferredReminderDate(for date: Date, lead: Int, calendar: Calendar) -> Date? {
-        calendar.date(byAdding: .day, value: -lead, to: date).flatMap {
-            calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0)
-        }
+        LedgerReminderClock.preferred.date(for: date, lead: lead, calendar: calendar)
+    }
+
+    static var timeLabel: String {
+        let date = preferredReminderDate(for: Date(timeIntervalSinceReferenceDate: 0), lead: 0,
+                                         calendar: LedgerCalendar.current) ?? Date()
+        return LedgerLocalization.date(date, dateStyle: .none, timeStyle: .short)
     }
 
     private func updatePending(_ pending: [UNNotificationRequest], to desired: [UNNotificationRequest]) {
@@ -89,7 +162,8 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
         for request in desired {
             let existing = current[request.identifier]
-            if existing?.content.title != request.content.title || existing?.content.body != request.content.body {
+            if existing?.content.title != request.content.title || existing?.content.body != request.content.body
+                || existing?.content.categoryIdentifier != request.content.categoryIdentifier {
                 center.add(request, withCompletionHandler: nil)
             }
         }
@@ -101,6 +175,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             guard request.identifier.hasPrefix(prefix) else { return nil }
             let content = UNMutableNotificationContent()
             hideDetails(in: content)
+            content.categoryIdentifier = category
             content.sound = request.content.sound
             return UNNotificationRequest(identifier: request.identifier, content: content, trigger: request.trigger)
         }
@@ -117,6 +192,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         var reminderSnapshot = snapshot
         reminderSnapshot.subscriptions = eligible
         let calendar = LedgerCalendar.current
+        let clock = LedgerReminderClock.preferred
         let now = Date()
         let today = calendar.startOfDay(for: now)
         let horizon = calendar.date(byAdding: .month, value: 24, to: now) ?? now
@@ -132,7 +208,8 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         func add(_ kind: EventKind, for subscription: Subscription, on date: Date?) {
             guard let date = date, date >= today, date <= horizon,
                   let lead = subscription.reminderDays,
-                  let next = schedule(for: subscription, eventDate: date, lead: lead, kind: kind, now: now, calendar: calendar)
+                  let next = schedule(for: subscription, eventDate: date, lead: lead, kind: kind, now: now,
+                                      calendar: calendar, clock: clock)
             else { return }
             if let terminated = subscription.lifecycle?.terminatedOn, date >= terminated { return }
             if kind != .charge && kind != .trial {
@@ -172,6 +249,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             return $0.reminderDate < $1.reminderDate
         }.prefix(60).map { scheduled in
             let content = UNMutableNotificationContent()
+            content.categoryIdentifier = category
             if privateReminders {
                 hideDetails(in: content)
             } else {
@@ -187,9 +265,10 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func schedule(
-        for subscription: Subscription, eventDate: Date, lead: Int, kind: EventKind, now: Date, calendar: Calendar
+        for subscription: Subscription, eventDate: Date, lead: Int, kind: EventKind, now: Date, calendar: Calendar,
+        clock: LedgerReminderClock
     ) -> Schedule? {
-        guard let reminderDate = Self.preferredReminderDate(for: eventDate, lead: lead, calendar: calendar),
+        guard let reminderDate = clock.date(for: eventDate, lead: lead, calendar: calendar),
               reminderDate > now else { return nil }
         let timestamp = Int(reminderDate.timeIntervalSince1970)
         let eventDay = Int(calendar.startOfDay(for: eventDate).timeIntervalSince1970)

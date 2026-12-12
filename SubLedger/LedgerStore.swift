@@ -10,6 +10,7 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var authorizationStatus: UNAuthorizationStatus?
     @Published private(set) var requestingNotifications = false
     @Published private(set) var backupIssue: String?
+    @Published var reminderSubscription: UUID?
 
     var backupStorage: LedgerStorage { storage }
 
@@ -32,6 +33,7 @@ final class LedgerStore: ObservableObject {
 
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
+        reminders.openSubscription = { [weak self] id in self?.reminderSubscription = id }
         reload()
     }
 
