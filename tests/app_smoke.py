@@ -298,7 +298,19 @@ def screenshot_luminance(screenshot, sample):
     return rows
 
 
-def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False):
+def verify_detail_actions(rows):
+    # The route marker fires on appear, before the card finishes moving.
+    # In the seeded light-mode details, the filled Edit button sits beside
+    # a light secondary action. A bright trial card over the stack can pass
+    # the overall appearance check before either action is visible.
+    for row in rows[17:29]:
+        primary, secondary = sorted(sum(row[start:start + 14]) / 14 for start in (6, 28))
+        if secondary >= 190 and primary <= 140 and secondary - primary >= 85:
+            return
+    raise RuntimeError('Card detail actions are not yet visible')
+
+
+def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
     rows = screenshot_luminance(screenshot, sample)
     shades = [shade for row in rows[7:41] for shade in row[3:45]]
@@ -313,6 +325,8 @@ def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gut
         median = gutter_shades[len(gutter_shades) // 2]
     if (appearance == 'dark' and median >= 150) or (appearance == 'light' and median < 150):
         raise RuntimeError(f'The rendered frame did not match {appearance} appearance (median luminance {median})')
+    if detail:
+        verify_detail_actions(rows)
     return median, variation
 
 
@@ -329,7 +343,7 @@ def verify_expanded_search(screenshot, collapsed):
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
-def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False):
+def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False, detail=False):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -344,7 +358,7 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
             try:
                 validate_png(candidate)
                 median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance,
-                                                              sample_card_gutters=sample_card_gutters)
+                                                              sample_card_gutters=sample_card_gutters, detail=detail)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -578,9 +592,9 @@ def simulator_smoke(app, bundle_id, screenshots):
             screenshot.unlink(missing_ok=True)
             try:
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
-                time.sleep(1)
+                time.sleep(3 if route == 'detail' else 1)
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
-                                             sample_card_gutters=sample_card_gutters)
+                                             sample_card_gutters=sample_card_gutters, detail=route == 'detail')
                 if route == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
