@@ -89,7 +89,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
             .padding(.bottom, 36)
             .frame(maxWidth: .infinity)
         }
-        .background(LedgerPalette.canvas)
+        .background(LedgerCanvas().ignoresSafeArea())
     }
 
     private var launchSection: some View {
@@ -395,7 +395,7 @@ private struct CardAnimationSettings: View {
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
-        .background(LedgerPalette.canvas)
+        .background(LedgerCanvas().ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("卡片与动画"))
     }

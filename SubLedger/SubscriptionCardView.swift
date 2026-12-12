@@ -9,30 +9,11 @@ struct SubscriptionCardFace: View {
     var allowsMotion = false
     var allowsLighting = true
     var lightOffset: CGSize = .zero
+    var exposedHeight: CGFloat? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage("cardDefaultPreset") private var defaultPreset = ""
-    @ScaledMetric(relativeTo: .title2) private var amountSize: CGFloat = 23
-
-    private var preset: CardBackgroundPreset {
-        CardBackgroundCatalog.resolved(appearance: subscription.appearance, defaultID: defaultPreset,
-                                       category: subscription.cardTheme ?? subscription.category)
-    }
-
-    private var ink: CardBackgroundInk {
-        CardBackgroundInk(preset: preset, appearance: subscription.appearance)
-    }
-
-    private var statusTint: Color {
-        switch presentation.tone {
-        case .neutral: return ink.accent
-        case .muted: return ink.secondary
-        case .information: return ink.information
-        case .warning: return ink.warning
-        case .critical: return ink.critical
-        }
-    }
 
     private var stacksText: Bool {
         switch sizeCategory {
@@ -42,19 +23,60 @@ struct SubscriptionCardFace: View {
     }
 
     var body: some View {
+        let preset = CardBackgroundCatalog.resolved(appearance: subscription.appearance, defaultID: defaultPreset,
+                                                     category: subscription.cardTheme ?? subscription.category)
+        let ink = CardBackgroundInk(preset: preset, appearance: subscription.appearance)
+        let outline = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let surface = CardBackgroundView(preset: preset, appearance: subscription.appearance,
+                                         allowsMotion: allowsMotion, allowsLighting: allowsLighting,
+                                         lightOffset: lightOffset, identitySeed: subscription.id.uuidString,
+                                         protectsText: true, softensPrint: stacksText || presentation.isFreeTrial)
+            .clipShape(outline)
+            .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.21),
+                                          lineWidth: contrast == .increased ? 1.5 : 0.75))
+        return SubscriptionPassLabel(subscription: subscription, presentation: presentation,
+                                     ink: ink, exposedHeight: exposedHeight, stacksText: stacksText)
+            .foregroundColor(ink.primary)
+            .background(surface)
+            .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SubscriptionPassLabel: View {
+    let subscription: Subscription
+    let presentation: SubscriptionPresentation
+    let ink: CardBackgroundInk
+    let exposedHeight: CGFloat?
+    let stacksText: Bool
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .title2) private var amountSize: CGFloat = 22
+
+    private var statusTint: Color {
+        if contrast == .increased { return ink.primary }
+        switch presentation.tone {
+        case .neutral: return ink.accent
+        case .muted: return ink.secondary
+        case .information: return ink.information
+        case .warning: return ink.warning
+        case .critical: return ink.critical
+        }
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            planDetails
             Spacer(minLength: 0)
-            footer
+            if exposedHeight == nil {
+                footer
+            }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 12)
+        // Keep the actual card at full size for the matched transition. Only the
+        // exposed header moves to the optical center of the chosen stack strip.
+        .padding(.top, exposedHeight.map { max(8, ($0 - 44) / 2) } ?? 16)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundColor(ink.primary)
-        .background(cardSurface)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var header: some View {
@@ -64,10 +86,9 @@ struct SubscriptionCardFace: View {
                 price(alignment: .leading)
             }
         } else {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 identity
-                    .frame(minWidth: 108, alignment: .leading)
-                Spacer(minLength: 0)
+                    .frame(minWidth: 98, maxWidth: .infinity, alignment: .leading)
                 price(alignment: .trailing)
                     .layoutPriority(1)
             }
@@ -75,65 +96,47 @@ struct SubscriptionCardFace: View {
     }
 
     private var identity: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: subscription.category.symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(ink.accent)
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 10).fill(ink.accent.opacity(0.14)))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(ink.stamp)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(ink.seal))
+                .overlay(Circle().inset(by: 2.5).stroke(ink.stamp.opacity(0.34), lineWidth: 0.65))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(subscription.name)
                     .font(.headline.weight(.semibold))
                     .lineLimit(stacksText ? nil : 1)
+                    .minimumScaleFactor(0.85)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Image(systemName: presentation.symbol)
-                        .accessibilityHidden(true)
+                    if presentation.needsAttention {
+                        Image(systemName: presentation.symbol)
+                            .accessibilityHidden(true)
+                    }
                     Text(presentation.compactSummary)
                         .lineLimit(stacksText ? nil : 1)
-                        .minimumScaleFactor(0.76)
+                        .minimumScaleFactor(0.8)
                 }
-                .font(.caption2.weight(.medium))
+                .font(.caption.weight(.medium))
                 .foregroundColor(statusTint)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var planDetails: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let trialPrice = presentation.trialPriceDescription(for: subscription) {
-                Text(trialPrice)
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(ink.accent)
-                    .lineLimit(stacksText ? nil : 1)
-                    .minimumScaleFactor(0.76)
-            }
-            if let plan = subscription.planName {
-                Text(plan)
-                    .font(.caption)
-                    .foregroundColor(ink.secondary)
-                    .lineLimit(stacksText ? nil : 1)
-            } else if !presentation.isFreeTrial {
-                Text(subscription.category.title)
-                    .font(.caption)
-                    .foregroundColor(ink.secondary)
-            }
-        }
-    }
-
     private func price(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
+        VStack(alignment: alignment, spacing: 1) {
             Text(presentation.cardPrice(for: subscription))
-                .font(.system(size: amountSize, weight: .semibold).monospacedDigit())
+                .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(stacksText ? nil : 1)
                 .minimumScaleFactor(0.55)
             Text(presentation.isFreeTrial
                 ? LedgerLocalization.format("试用费 · %@ · %@", subscription.currencyCode, subscription.cycle.title)
                 : "\(subscription.cycle.title) · \(subscription.currencyCode)")
-                .font(.caption2.weight(.medium))
-                .foregroundColor(ink.accent)
+                .font(.caption.weight(.medium))
+                .foregroundColor(ink.secondary)
                 .lineLimit(stacksText ? nil : 1)
                 .minimumScaleFactor(0.78)
         }
@@ -143,22 +146,22 @@ struct SubscriptionCardFace: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Rectangle()
-                .fill(ink.primary.opacity(contrast == .increased ? 0.45 : 0.18))
-                .frame(height: 1)
-                .accessibilityHidden(true)
-
+            if let trialPrice = presentation.trialPriceDescription(for: subscription) {
+                Text(trialPrice)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(ink.accent)
+                    .lineLimit(stacksText ? nil : 1)
+                    .minimumScaleFactor(0.76)
+            }
             if stacksText {
-                VStack(alignment: .leading, spacing: 8) {
-                    focusDate
-                    statusBadge
-                }
+                focusDate
+                planDetails(alignment: .leading)
             } else {
                 HStack(alignment: .bottom, spacing: 10) {
                     focusDate
                         .layoutPriority(1)
                     Spacer(minLength: 0)
-                    statusBadge
+                    planDetails(alignment: .trailing)
                 }
             }
         }
@@ -170,8 +173,10 @@ struct SubscriptionCardFace: View {
                 Text(kind.title)
                     .font(.caption)
                     .foregroundColor(ink.secondary)
+                    .lineLimit(stacksText ? nil : 1)
+                    .minimumScaleFactor(0.8)
                 Text(date, style: .date)
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .font(.headline.monospacedDigit())
                     .lineLimit(stacksText ? nil : 1)
                     .minimumScaleFactor(0.7)
             }
@@ -179,32 +184,24 @@ struct SubscriptionCardFace: View {
         }
     }
 
-    private var statusBadge: some View {
-        let tint = statusTint
-        return HStack(spacing: 5) {
-            Image(systemName: presentation.symbol)
-                .accessibilityHidden(true)
-            Text(presentation.status)
+    private func planDetails(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Text(subscription.planName ?? subscription.category.title)
+                .font(.caption)
+                .foregroundColor(ink.secondary)
                 .lineLimit(stacksText ? nil : 1)
-                .minimumScaleFactor(0.76)
+                .minimumScaleFactor(0.8)
+            HStack(spacing: 5) {
+                Image(systemName: presentation.symbol)
+                    .accessibilityHidden(true)
+                Text(presentation.status)
+                    .lineLimit(stacksText ? nil : 1)
+                    .minimumScaleFactor(0.76)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(statusTint)
         }
-        .font(.caption.weight(.semibold))
-        .foregroundColor(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(tint.opacity(contrast == .increased ? 0.05 : 0.08)))
-    }
-
-    private var cardSurface: some View {
-        let outline = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-        return CardBackgroundView(preset: preset, appearance: subscription.appearance,
-                                  allowsMotion: allowsMotion, allowsLighting: allowsLighting,
-                                  lightOffset: lightOffset, identitySeed: subscription.id.uuidString,
-                                  protectsText: true)
-            .clipShape(outline)
-            .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.24), lineWidth: 1))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .accessibilityElement(children: .combine)
     }
 }
 

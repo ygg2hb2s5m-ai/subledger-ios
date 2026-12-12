@@ -16,43 +16,56 @@ import uuid
 MARKER_NAME = 'SubLedger-smoke.json'
 
 
-def seed_ledger(ledger):
+def seed_ledger(ledger, language='en'):
     ledger.parent.mkdir(parents=True, exist_ok=True)
     today = datetime.date.today()
     month_start = today.replace(day=1)
+    months = [month_start]
+    for _ in range(5):
+        months.append((months[-1] - datetime.timedelta(days=1)).replace(day=1))
+
+    # Exercise the iPhone's locale currency and the Arabic iPad's fallback currency.
+    # Keep two charges in the coming week even when the run crosses a month boundary.
+    primary, secondary = ('CNY', 'USD') if language == 'ar' else ('USD', 'CNY')
+    payment_method = 'حساب Apple' if language == 'ar' else 'Apple Account'
     examples = [
-        ('纸飞机音乐', 18, 'CNY', 'entertainment', 'monthly', None, '个人版', False),
-        ('蓝湾云盘', 6.5, 'USD', 'storage', 'monthly', 12, '200 GB', False),
-        ('松间课堂', 58, 'CNY', 'education', 'quarterly', 20, '季度课程', False),
-        ('雾岛工作台', 120, 'CNY', 'productivity', 'yearly', 29, '专业版', False),
-        ('远岸手账', 9, 'CNY', 'other', 'monthly', None, '标准版', True),
+        ('entertainment', 'monthly', months[-1], primary, False,
+         ('Vinyl Radio', 10.99, 'Individual'), ('موجة', 28, 'فردي')),
+        ('storage', 'monthly', today + datetime.timedelta(days=2), primary, False,
+         ('Cirrus Drive', 2.99, '200 GB'), ('سحابة', 12, '٢٠٠ غيغابايت')),
+        ('education', 'quarterly', today + datetime.timedelta(days=6), primary, False,
+         ('Field Guide', 24, 'All courses'), ('دروب', 68, 'جميع الدورات')),
+        ('productivity', 'yearly', today + datetime.timedelta(days=16), primary, False,
+         ('North Studio', 48, 'Pro'), ('مرسم', 150, 'احترافي')),
+        ('other', 'monthly', month_start, secondary, True,
+         ('Daybook', 9, 'Standard'), ('مذكرتي', 4.99, 'أساسي')),
     ]
 
     def civil_day(day):
         return {'year': day.year, 'month': day.month, 'day': day.day}
 
     subscriptions = []
-    for index, (name, amount, currency, category, cycle, days, plan, archived) in enumerate(examples, 1):
+    for index, (category, cycle, renewal, currency, archived, english, arabic) in enumerate(examples, 1):
+        name, amount, plan = arabic if language == 'ar' else english
         record = {
             'id': f'00000000-0000-4000-8000-{index:012d}',
             'name': name, 'amount': amount, 'currencyCode': currency,
             'category': category, 'cycle': cycle, 'status': 'active',
-            'renewalDate': civil_day(month_start if days is None else today + datetime.timedelta(days=days)),
-            'startsOn': civil_day(today - datetime.timedelta(days=180)),
-            'planName': plan, 'paymentMethod': '示例支付方式', 'autoRenew': True,
+            'renewalDate': civil_day(renewal), 'startsOn': civil_day(months[-1]),
+            'planName': plan, 'paymentMethod': payment_method, 'autoRenew': True,
             'managementURL': '', 'notes': '',
         }
         if archived:
             record['archived'] = True
+            record['appearance'] = {'preset': 'aurora-motion'}
         subscriptions.append(record)
 
     subscriptions[0]['lifecycle'] = {
         'renewalMode': 'enabled', 'entitlement': 'valid', 'verification': 'userConfirmed',
     }
-    subscriptions[0]['appearance'] = {'preset': 'aurora-motion'}
     subscriptions[1]['lifecycle'] = {'trackingPaused': True}
     reviewed = subscriptions[0]
-    reviewed_day = reviewed['renewalDate']
+    reviewed_day = civil_day(month_start)
     billing_reviews = [{
         'subscriptionID': reviewed['id'], 'date': reviewed_day,
         'amount': reviewed['amount'], 'currencyCode': reviewed['currencyCode'], 'state': 'refundPending',
@@ -64,13 +77,15 @@ def seed_ledger(ledger):
         'effectiveOn': reviewed_day, 'after': 'refundPending', 'source': 'user',
     }]
 
-    last_month = month_start - datetime.timedelta(days=1)
-    two_months_ago = last_month.replace(day=1) - datetime.timedelta(days=1)
     payments = []
-    payment_examples = [(0, month_start, 18, 'paid'), (0, today, 3, 'refund'), (1, month_start, 6.5, 'paid'),
-                        (2, last_month, 58, 'paid'), (0, two_months_ago, 18, 'paid')]
-    for index, (subscription_index, date, amount, kind) in enumerate(payment_examples, 101):
+    # A quarterly charge, a partial refund and a recent storage plan make the trend legible.
+    payment_examples = [(0, month_start, 'paid'), (0, today, 'refund'), (1, months[1], 'paid'),
+                        (2, months[3], 'paid'), (0, months[2], 'paid'), (0, months[1], 'paid'),
+                        (0, months[3], 'paid'), (0, months[4], 'paid'), (0, months[5], 'paid'),
+                        (1, months[2], 'paid'), (4, month_start, 'paid')]
+    for index, (subscription_index, date, kind) in enumerate(payment_examples, 101):
         subscription = subscriptions[subscription_index]
+        amount = 3 if kind == 'refund' else subscription['amount']
         payments.append({
             'id': f'00000000-0000-4000-8000-{index:012d}',
             'subscriptionID': subscription['id'], 'subscriptionName': subscription['name'],
@@ -82,7 +97,7 @@ def seed_ledger(ledger):
     with ledger.open('x', encoding='utf-8') as fixture:
         json.dump({'version': 5, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
-                   'budgets': {'CNY': 180, 'USD': 25}}, fixture, ensure_ascii=False)
+                   'budgets': {'CNY': 360, 'USD': 120}}, fixture, ensure_ascii=False)
     return reviewed['id']
 
 
@@ -178,12 +193,15 @@ def smoke_routes(subscription_id, detail_presentation):
 
 
 def localization_launch_arguments(language):
+    if language == 'zh-Hans':
+        # Exercise the app's language override with the same US region and ledger as the English run.
+        return ['-AppleLanguages', '(en)', '-AppleLocale', 'en_US', '-ledgerLanguage', language]
     locale = 'ar_SA' if language == 'ar' else 'en_US'
     return ['-AppleLanguages', f'({language})', '-AppleLocale', locale]
 
 
 def localized_expectations(route, language, pid=None):
-    finance_title = 'نظرة مالية عامة' if language == 'ar' else 'Financial overview'
+    finance_title = {'ar': 'نظرة مالية عامة', 'en': 'Financial overview', 'zh-Hans': '财务概览'}[language]
     expected = {**route, 'language': language, 'direction': 'rtl' if language == 'ar' else 'ltr',
                 'financeTitle': finance_title}
     if pid is not None:
@@ -266,7 +284,7 @@ def screenshot_luminance(screenshot, sample):
     return rows
 
 
-def verify_screenshot_content(screenshot, sample, appearance, *, sample_deck_gutters=False):
+def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
     rows = screenshot_luminance(screenshot, sample)
     shades = [shade for row in rows[7:41] for shade in row[3:45]]
@@ -274,8 +292,9 @@ def verify_screenshot_content(screenshot, sample, appearance, *, sample_deck_gut
     variation = sum(abs(value - median) >= 12 for value in shades) / len(shades)
     if variation < 0.02:
         raise RuntimeError(f'Simulator captured a blank or nearly uniform frame ({variation:.1%} content variation)')
-    if sample_deck_gutters:
-        # An opaque card stack can cover most of the center even in light mode.
+    if sample_card_gutters:
+        # A stack or a large summary card can be dark even in light mode.
+        # Only the appearance check uses the exposed canvas. Check the whole center for blank frames.
         gutter_shades = sorted(row[column] for row in rows[7:41] for column in (0, 1, 46, 47))
         median = gutter_shades[len(gutter_shades) // 2]
     if (appearance == 'dark' and median >= 150) or (appearance == 'light' and median < 150):
@@ -296,7 +315,7 @@ def verify_expanded_search(screenshot, collapsed):
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
-def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_deck_gutters=False):
+def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -311,7 +330,7 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
             try:
                 validate_png(candidate)
                 median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance,
-                                                              sample_deck_gutters=sample_deck_gutters)
+                                                              sample_card_gutters=sample_card_gutters)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -488,62 +507,74 @@ def simulator_smoke(app, bundle_id, family, screenshots):
     if not container.is_absolute() or not container.is_dir():
         raise RuntimeError('Simulator did not return an app data container')
     ledger = container / 'Library' / 'Application Support' / 'SubLedger' / 'ledger.json'
-    subscription_id = seed_ledger(ledger)
+    language = 'ar' if family == 'iPad' else 'en'
+    subscription_id = seed_ledger(ledger, language)
     marker = container / 'Library' / 'Caches' / MARKER_NAME
     screenshots.mkdir(parents=True, exist_ok=True)
 
     presentation = 'fullScreen' if family == 'iPhone' else 'inspector'
-    language = 'ar' if family == 'iPad' else 'en'
     routes = smoke_routes(subscription_id, presentation)
+    calendar = ('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'})
     dark_routes = {'detail', 'appearance'}
     if family == 'iPhone':
         payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
-        routes.insert(1, ('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
-                          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}))
+        routes[1:1] = [
+            calendar,
+            ('-calendar-payment', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
+             {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
+            ('-analytics', ['--analytics-smoke'], {'route': 'analytics'}),
+        ]
         cards = next(route for route in routes if route[2]['route'] == 'deck')
         routes.insert(routes.index(cards) + 1, ('-cards-dark', cards[1], cards[2]))
+        # Replay the same five light-mode screens, then switch back before the deletion recording.
+        chinese = {'': 'overview', '-cards': 'cards', '-calendar-launch': 'calendar',
+                   '-analytics': 'analytics', '-detail': 'detail'}
+        routes[-1:-1] = [(f'-zh-{chinese[suffix]}', arguments, expected)
+                         for suffix, arguments, expected in routes if suffix in chinese]
         routes.insert(-1, ('-settings', ['--settings-smoke', '-ledgerAppearance', 'dark'], {'route': 'settings'}))
     else:
         first_routes = {'finance', 'deck'}
         routes = ([route for route in routes if route[2]['route'] in first_routes]
                   + [route for route in routes if route[2]['route'] in dark_routes]
                   + [route for route in routes if route[2]['route'] not in first_routes | dark_routes])
-        routes.append(('-calendar-launch', ['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'}))
+        routes.append(calendar)
         routes.insert(2, ('-deck-search', ['-ledgerLaunchPage', 'subscriptions', '--deck-search-smoke'],
                           {'route': 'deck-search', 'presentation': 'expanded'}))
     current_appearance = None
     for suffix, arguments, expected in routes:
-        payment_fixture = ledger.read_bytes() if expected['route'] == 'calendar-payment' else None
-        settings_override = family == 'iPhone' and expected['route'] == 'settings'
-        uses_dark_system = suffix == '-cards-dark' or (family == 'iPad' and expected['route'] in dark_routes)
+        route = expected['route']
+        capture_language = 'zh-Hans' if suffix.startswith('-zh-') else language
+        original_fixture = ledger.read_bytes() if route in ('calendar', 'calendar-payment', 'analytics') else None
+        settings_override = family == 'iPhone' and route == 'settings'
+        uses_dark_system = suffix == '-cards-dark' or (family == 'iPad' and route in dark_routes)
         appearance = 'dark' if uses_dark_system else 'light'
         if appearance != current_appearance:
             retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
             current_appearance = appearance
         # A light Simulator proves the Settings capture comes from the app's own dark preference.
         captured_appearance = 'dark' if settings_override else appearance
-        sample_deck_gutters = family == 'iPhone' and expected['route'] == 'deck'
-        print(f'Launching SubLedger on {selected["name"]} for {expected["route"]} with {language}'
+        sample_card_gutters = family == 'iPhone' and route in ('deck', 'finance', 'analytics')
+        print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'{family}{suffix}.png'
         for attempt in range(2):
             screenshot.unlink(missing_ok=True)
             try:
-                visible = launch_simulator_route(device, bundle_id, arguments, expected, language, marker)
+                visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
                 time.sleep(1)
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
-                                             sample_deck_gutters=sample_deck_gutters)
-                if expected['route'] == 'deck-search':
+                                             sample_card_gutters=sample_card_gutters)
+                if route == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPad-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
                     raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
                 if not route_matches(read_marker(marker), visible):
                     raise RuntimeError(f'SubLedger left {visible} during screenshot capture')
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                if payment_fixture is not None and ledger.read_bytes() != payment_fixture:
-                    raise RuntimeError('Opening the calendar payment editor changed the fixture ledger') from error
+                if original_fixture is not None and ledger.read_bytes() != original_fixture:
+                    raise RuntimeError(f'Opening {route} changed the fixture ledger') from error
                 if not attempt:
-                    print(f'Relaunching {expected["route"]} once after capture or route failure: {error}')
+                    print(f'Relaunching {route} once after capture or route failure: {error}')
                     continue
                 diagnostic = screenshot.with_stem(screenshot.stem + '-failure')
                 if screenshot.exists():
@@ -557,8 +588,8 @@ def simulator_smoke(app, bundle_id, family, screenshots):
             else:
                 screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
                 break
-        if payment_fixture is not None and ledger.read_bytes() != payment_fixture:
-            raise RuntimeError('Opening the calendar payment editor changed the fixture ledger')
+        if original_fixture is not None and ledger.read_bytes() != original_fixture:
+            raise RuntimeError(f'Opening {route} changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
     if family == 'iPhone':
         record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)

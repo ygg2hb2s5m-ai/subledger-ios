@@ -273,7 +273,7 @@ struct SubscriptionEditorView: View {
                 .accessibilityElement(children: .combine)
             }
             Picker("到期提醒", selection: $reminderDays) {
-                Text("关闭").tag(nil as Int?)
+                Text("已关闭").tag(nil as Int?)
                 ForEach(0...30, id: \.self) { day in
                     Text(day == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天", day)).tag(Optional(day))
                 }
@@ -372,8 +372,8 @@ struct SubscriptionEditorView: View {
             } else {
                 Picker("自动续费", selection: $autoRenew) {
                     Text("未记录").tag(nil as Bool?)
-                    Text("开启").tag(Optional(true))
-                    Text("关闭").tag(Optional(false))
+                    Text("已开启").tag(Optional(true))
+                    Text("已关闭").tag(Optional(false))
                 }
             }
         }

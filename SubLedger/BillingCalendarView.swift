@@ -10,10 +10,14 @@ struct BillingCalendarView: View {
     let onPaymentHistory: () -> Void
     var onReview: ((Subscription, Date) -> Void)? = nil
     var onBills: (() -> Void)? = nil
+    var focusDate: Date? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var daySelection
+    @ScaledMetric(relativeTo: .body) private var dayDiameter: CGFloat = 34
     @State private var selectedDate = Date()
     @State private var today = Date()
     @State private var selectedCurrency: String?
@@ -28,10 +32,16 @@ struct BillingCalendarView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            content(width: geometry.size.width)
+            ScrollViewReader { scroll in
+                content(width: geometry.size.width, scroll: scroll)
+                    .onAppear {
+                        today = Date()
+                        focus(focusDate, scroll: scroll)
+                    }
+                    .onChange(of: focusDate) { focus($0, scroll: scroll) }
+            }
         }
         .background(LedgerCanvas().ignoresSafeArea())
-        .onAppear { today = Date() }
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
@@ -46,41 +56,52 @@ struct BillingCalendarView: View {
         #endif
     }
 
-    private func content(width: CGFloat) -> some View {
+    private func focus(_ date: Date?, scroll: ScrollViewProxy) {
+        guard let date = date else { return }
+        selectedCurrency = nil
+        selectedKind = nil
+        selectedDate = LedgerCalendar.current.startOfDay(for: date)
+        scroll.scrollTo("calendar-start", anchor: .top)
+    }
+
+    private func content(width: CGFloat, scroll: ScrollViewProxy) -> some View {
         let calendar = LedgerCalendar.current
         let month = LedgerAnalytics.month(snapshot, containing: selectedDate, calendar: calendar)
         let activity = monthlyActivity(month, calendar: calendar)
         let totals = (month?.totals ?? [:]).filter { selectedCurrency == nil || $0.key == selectedCurrency }
         let selected = activity[calendar.startOfDay(for: selectedDate)] ?? CalendarDayActivity()
         let wide = width >= 760 && !sizeCategory.isAccessibilityCategory
+        let margin: CGFloat = width < 360 ? 6 : (width < 600 ? 16 : 24)
+        let detailWidth = min(390, width * 0.41)
+        let monthWidth = min(width - 2 * margin, 1040) - (wide ? detailWidth + 20 : 0)
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
-                calendarFilters
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, width < 360 ? 8 : 2)
+                    .padding(.top, 22)
+                    .id("calendar-start")
 
                 if wide {
-                    HStack(alignment: .top, spacing: 18) {
-                        monthPanel(month, activity: activity, calendar: calendar)
+                    HStack(alignment: .top, spacing: 20) {
+                        monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
                             .frame(maxWidth: .infinity)
-                        VStack(spacing: 18) {
+                        VStack(spacing: 16) {
                             dayPanel(selected, calendar: calendar)
                             if selectedKind == nil || selectedKind == .charge { totalPanel(totals) }
                         }
-                        .frame(width: min(366, width * 0.41))
+                        .frame(width: detailWidth)
                     }
                 } else {
-                    monthPanel(month, activity: activity, calendar: calendar)
+                    monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
                     dayPanel(selected, calendar: calendar)
                     if selectedKind == nil || selectedKind == .charge { totalPanel(totals) }
                 }
 
-                agendaPanel(activity, calendar: calendar)
+                agendaPanel(activity, calendar: calendar, scroll: scroll)
             }
             .frame(maxWidth: 1040)
-            .padding(.horizontal, width < 360 ? 6 : 20)
-            .padding(.top, 24)
+            .padding(.horizontal, margin)
             .padding(.bottom, 32)
             .frame(maxWidth: .infinity)
         }
@@ -107,122 +128,173 @@ struct BillingCalendarView: View {
         return result
     }
 
-    private var calendarFilters: some View {
-        Group {
-            if sizeCategory.isAccessibilityCategory {
-                VStack(alignment: .leading, spacing: 8) { filterMenus }
-            } else {
-                HStack(spacing: 8) { filterMenus }
-            }
-        }
+    private var activeFilters: String {
+        [selectedCurrency, selectedKind?.title].compactMap { $0 }.joined(separator: " · ")
     }
 
-    @ViewBuilder private var filterMenus: some View {
-        LedgerFilterMenu(title: LedgerLocalization.text("币种"), values: currencies, selected: $selectedCurrency, titleForValue: { $0 })
-        LedgerFilterMenu(title: LedgerLocalization.text("事项"), values: CalendarItemFilter.allCases, selected: $selectedKind, titleForValue: { $0.title })
-        if let onBills = onBills {
-            Button(action: onBills) {
-                Label("预计账单", systemImage: "doc.plaintext")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
+    private var calendarFilters: some View {
+        Menu {
+            Picker("类型", selection: $selectedKind) {
+                Text("全部").tag(CalendarItemFilter?.none)
+                ForEach(CalendarItemFilter.allCases, id: \.self) { kind in
+                    Text(kind.title).tag(Optional(kind))
+                }
             }
-            .buttonStyle(PlainButtonStyle())
-            .foregroundColor(LedgerPalette.accent)
+            Picker("币种", selection: $selectedCurrency) {
+                Text("全部").tag(String?.none)
+                ForEach(currencies, id: \.self) { code in
+                    Text(code).tag(Optional(code))
+                }
+            }
+        } label: {
+            Image(systemName: activeFilters.isEmpty ? "line.horizontal.3.decrease.circle" : "line.horizontal.3.decrease.circle.fill")
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel(Text("高级筛选"))
+        .accessibilityValue(Text(activeFilters.isEmpty ? LedgerLocalization.text("全部") : activeFilters))
     }
 
     private var header: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 6) {
             if sizeCategory.isAccessibilityCategory {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading
-                    addButton
-                }
+                heading
+                headerActions
             } else {
                 HStack(spacing: 8) {
                     heading
                     Spacer(minLength: 0)
-                    addButton
+                    headerActions
                 }
             }
+            if !activeFilters.isEmpty {
+                Button {
+                    selectedCurrency = nil
+                    selectedKind = nil
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(activeFilters)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "xmark.circle.fill")
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(LedgerPalette.accentFill))
+                }
+                .buttonStyle(LedgerCapsulePressStyle())
+                .accessibilityLabel(Text("清除搜索和筛选"))
+                .accessibilityValue(Text(activeFilters))
+            }
         }
-        .padding(.horizontal, 8)
     }
 
     private var heading: some View {
-        Text("续费日历")
+        Text("日历")
             .font(.largeTitle.weight(.bold))
             .foregroundColor(LedgerPalette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var addButton: some View {
-        Button {
-            onAdd(selectedDate)
-        } label: {
-            Label("添加订阅", systemImage: "plus")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(LedgerPalette.heroForeground)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(LedgerPalette.heroBackground))
+    private var headerActions: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                if let onBills = onBills {
+                    Button(action: onBills) {
+                        Image(systemName: "doc.plaintext")
+                            .font(.body.weight(.medium))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(LedgerCapsulePressStyle())
+                    .accessibilityLabel(Text("预计账单"))
+                }
+                calendarFilters
+            }
+            .foregroundColor(LedgerPalette.accent)
+            .ledgerCapsuleSurface(interactive: true)
+
+            Button { onAdd(selectedDate) } label: {
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(LedgerPalette.heroForeground)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(LedgerPalette.heroBackground))
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text("添加订阅"))
         }
-        .buttonStyle(PlainButtonStyle())
     }
 
     private func monthPanel(
-        _ month: LedgerMonth?, activity: [Date: CalendarDayActivity], calendar: Calendar
+        _ month: LedgerMonth?, activity: [Date: CalendarDayActivity], calendar: Calendar, width: CGFloat
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            monthNavigation(calendar: calendar)
-                .padding(.horizontal, 12)
-            jumpButton
-                .padding(.horizontal, 16)
+        let inset = max(0, min(16, (width - 7 * 44) / 2))
+        let separateControls = width < 336 || sizeCategory.isAccessibilityCategory
+            || sizeCategory == .extraExtraLarge || sizeCategory == .extraExtraExtraLarge
+        return VStack(alignment: .leading, spacing: 8) {
+            monthNavigation(calendar: calendar, separateControls: separateControls)
+                .padding(.leading, 18)
+                .padding(.trailing, 8)
 
             if sizeCategory.isAccessibilityCategory {
                 if !activity.isEmpty {
-                    eventDateMenu(activity, calendar: calendar)
-                        .padding(.horizontal, 16)
+                    eventDateMenu(activity)
+                        .padding(.horizontal, 18)
                 }
             } else if let month = month {
-                monthGrid(month.interval, activity: activity, calendar: calendar)
+                monthGrid(month.interval, activity: activity, calendar: calendar, width: width - 2 * inset)
+                    .padding(.horizontal, inset)
 
-                VStack(alignment: .leading, spacing: 5) {
-                    if selectedKind != .payment {
-                        HStack(spacing: 14) {
-                            if selectedKind == nil || selectedKind == .charge { legend(.charge) }
-                            if selectedKind == nil || selectedKind == .trialEnd { legend(.trialEnd) }
-                        }
-                    }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    if selectedKind == nil || selectedKind == .charge { legend(.charge) }
+                    if selectedKind == nil || selectedKind == .trialEnd { legend(.trialEnd) }
                     if selectedKind == nil || selectedKind == .payment {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             paymentMarker
                             Text("支付记录").font(.caption.weight(.medium)).foregroundColor(LedgerPalette.muted)
                         }
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
+                .padding(.top, 4)
             }
         }
-        .padding(.vertical, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
         .billingCalendarPanel()
     }
 
     private var jumpButton: some View {
-        Button {
+        let title = LedgerLocalization.date(selectedDate, template: "yMMMM")
+        return Button {
             jumpDate = selectedDate
             isChoosingDate = true
         } label: {
-            Label("跳到日期", systemImage: "calendar")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(LedgerPalette.accent)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundColor(LedgerPalette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(Text("跳到日期"))
+        .accessibilityValue(Text(title))
         .accessibilityHint(Text("选择日期并打开所在月份"))
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func dateJumpSheet(calendar: Calendar) -> some View {
@@ -252,11 +324,11 @@ struct BillingCalendarView: View {
         .environment(\.locale, LedgerLocalization.locale)
     }
 
-    private func eventDateMenu(_ activity: [Date: CalendarDayActivity], calendar: Calendar) -> some View {
+    private func eventDateMenu(_ activity: [Date: CalendarDayActivity]) -> some View {
         Menu {
             ForEach(activity.keys.sorted(), id: \.self) { date in
                 let day = activity[date] ?? CalendarDayActivity()
-                Button(dayTitle(date, calendar: calendar) + "，" + daySummary(day)) {
+                Button(dayTitle(date) + " · " + daySummary(day)) {
                     selectedDate = date
                 }
             }
@@ -268,35 +340,34 @@ struct BillingCalendarView: View {
         }
     }
 
-    private func monthNavigation(calendar: Calendar) -> some View {
-        let title = LedgerLocalization.date(selectedDate, template: "yMMMM")
-        let previous = nextMonth(-1, calendar: calendar)
-        let next = nextMonth(1, calendar: calendar)
-
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .foregroundColor(LedgerPalette.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 4)
-
-            HStack(spacing: 6) {
-                monthButton("上个月", symbol: layoutDirection.ledgerBackChevron, date: previous)
-                monthButton("下个月", symbol: layoutDirection.ledgerForwardChevron, date: next)
+    @ViewBuilder private func monthNavigation(calendar: Calendar, separateControls: Bool) -> some View {
+        let controls = HStack(spacing: 0) {
+            monthButton("上个月", symbol: layoutDirection.ledgerBackChevron, date: nextMonth(-1, calendar: calendar))
+            Button {
+                today = Date()
+                selectedDate = calendar.startOfDay(for: today)
+            } label: {
+                Text("今天")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+            .accessibilityLabel(Text("回到今天"))
+            monthButton("下个月", symbol: layoutDirection.ledgerForwardChevron, date: nextMonth(1, calendar: calendar))
+        }
+        if separateControls {
+            VStack(alignment: .leading, spacing: 0) {
+                jumpButton
+                controls
+            }
+        } else {
+            HStack(spacing: 4) {
+                jumpButton
                 Spacer(minLength: 0)
-                Button {
-                    today = Date()
-                    selectedDate = today
-                } label: {
-                    Text("今天")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(LedgerPalette.accent)
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PlainButtonStyle())
-                .accessibilityLabel(Text("回到今天"))
+                controls.fixedSize(horizontal: true, vertical: false)
             }
         }
     }
@@ -309,7 +380,6 @@ struct BillingCalendarView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(date == nil ? LedgerPalette.muted : LedgerPalette.accent)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 12).fill(LedgerPalette.accentFill))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
@@ -326,13 +396,21 @@ struct BillingCalendarView: View {
     }
 
     private func monthGrid(
-        _ interval: DateInterval, activity: [Date: CalendarDayActivity], calendar: Calendar
+        _ interval: DateInterval, activity: [Date: CalendarDayActivity], calendar: Calendar, width: CGFloat
     ) -> some View {
         let slots = gridDays(for: interval, calendar: calendar)
+        let weekdays = calendar.veryShortStandaloneWeekdaySymbols
+        let diameter = min(max(32, dayDiameter), max(28, width / 7 - 4))
+        // All cells share the same locale and calendar for this render.
+        let titles = DateFormatter()
+        titles.locale = calendar.locale
+        titles.calendar = calendar
+        titles.timeZone = calendar.timeZone
+        titles.setLocalizedDateFormatFromTemplate("MMMEd")
 
-        return LazyVGrid(columns: Self.grid, spacing: 3) {
+        return LazyVGrid(columns: Self.grid, spacing: width >= 440 ? 7 : 3) {
             ForEach(0..<7) { index in
-                Text(calendar.veryShortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + index) % 7])
+                Text(weekdays[(calendar.firstWeekday - 1 + index) % 7])
                     .font(.caption.weight(.semibold))
                     .foregroundColor(LedgerPalette.muted)
                     .frame(maxWidth: .infinity, minHeight: 22)
@@ -340,15 +418,15 @@ struct BillingCalendarView: View {
             }
             ForEach(slots.indices, id: \.self) { index in
                 if let date = slots[index] {
-                    dayButton(for: date, activity: activity[date] ?? CalendarDayActivity(), calendar: calendar)
+                    dayButton(for: date, title: titles.string(from: date), activity: activity[date] ?? CalendarDayActivity(),
+                              calendar: calendar, diameter: diameter)
                 } else {
                     Color.clear
-                        .frame(height: 44)
+                        .frame(height: max(44, diameter + 10))
                         .accessibilityHidden(true)
                 }
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
     }
 
     private func gridDays(for interval: DateInterval, calendar: Calendar) -> [Date?] {
@@ -367,20 +445,38 @@ struct BillingCalendarView: View {
         return Array(repeating: nil, count: leading) + days
     }
 
-    private func dayButton(for date: Date, activity: CalendarDayActivity, calendar: Calendar) -> some View {
+    private func dayButton(
+        for date: Date, title: String, activity: CalendarDayActivity, calendar: Calendar, diameter: CGFloat
+    ) -> some View {
         let selected = calendar.isDate(date, inSameDayAs: selectedDate)
         let isToday = calendar.isDate(date, inSameDayAs: today)
         let counts = kindCounts(activity.events)
         let day = calendar.component(.day, from: date)
 
         return Button {
-            selectedDate = date
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.87)) {
+                selectedDate = date
+            }
         } label: {
             VStack(spacing: 3) {
-                Text("\(day)")
-                    .font(.body.weight(selected || isToday ? .semibold : .regular).monospacedDigit())
-                    .foregroundColor(selected || isToday ? LedgerPalette.accent : LedgerPalette.ink)
-                HStack(spacing: 5) {
+                ZStack {
+                    if isToday {
+                        Circle().strokeBorder(LedgerPalette.accent, lineWidth: 1.25)
+                    }
+                    if selected {
+                        Circle()
+                            .fill(LedgerPalette.accent)
+                            .matchedGeometryEffect(id: "selection", in: daySelection)
+                            .transition(.identity)
+                    }
+                    Text("\(day)")
+                        .font(.body.weight(selected || isToday ? .semibold : .regular).monospacedDigit())
+                        .foregroundColor(selected ? LedgerPalette.panel : (isToday ? LedgerPalette.accent : LedgerPalette.ink))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                .frame(width: diameter, height: diameter)
+                HStack(spacing: 4) {
                     if counts.charges > 0 { marker(.charge) }
                     if counts.trials > 0 { marker(.trialEnd) }
                     if !activity.payments.isEmpty { paymentMarker }
@@ -388,12 +484,10 @@ struct BillingCalendarView: View {
                 .frame(height: 7)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 9).fill(selected ? LedgerPalette.accentFill : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(isToday ? LedgerPalette.accent : Color.clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text(dayTitle(date, calendar: calendar) + (isToday ? LedgerLocalization.text("，今天") : "")))
+        .accessibilityLabel(Text(title + (isToday ? LedgerLocalization.text("，今天") : "")))
         .accessibilityValue(Text(daySummary(activity)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -413,10 +507,10 @@ struct BillingCalendarView: View {
         if counts.charges > 0 { descriptions.append(LedgerLocalization.format("%lld 笔计划扣费", counts.charges)) }
         if counts.trials > 0 { descriptions.append(LedgerLocalization.format("%lld 项试用结束", counts.trials)) }
         if !activity.payments.isEmpty { descriptions.append(LedgerLocalization.format("%lld 笔支付记录", activity.payments.count)) }
-        return descriptions.isEmpty ? LedgerLocalization.text("没有安排") : descriptions.joined(separator: "，")
+        return descriptions.isEmpty ? LedgerLocalization.text("没有安排") : descriptions.joined(separator: " · ")
     }
 
-    private func dayTitle(_ date: Date, calendar: Calendar) -> String {
+    private func dayTitle(_ date: Date) -> String {
         LedgerLocalization.date(date, template: "MMMEd")
     }
 
@@ -454,82 +548,77 @@ struct BillingCalendarView: View {
     }
 
     private func dayPanel(_ activity: CalendarDayActivity, calendar: Calendar) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(dayTitle(selectedDate, calendar: calendar))
-                .font(.headline)
-                .foregroundColor(LedgerPalette.ink)
-                .accessibilityAddTraits(.isHeader)
+        let date = dayTitle(selectedDate)
+        let title = calendar.isDate(selectedDate, inSameDayAs: today) ? LedgerLocalization.format("今天 · %@", date) : date
+        let heading = Text(title)
+            .font(.headline)
+            .foregroundColor(LedgerPalette.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
 
-            if selectedKind != .payment {
-                if activity.events.isEmpty {
-                    Text(emptyDayMessage)
-                        .font(.subheadline)
-                        .foregroundColor(LedgerPalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    eventRows(activity.events)
+        return VStack(alignment: .leading, spacing: 8) {
+            if sizeCategory.isAccessibilityCategory {
+                heading
+                paymentHistoryButton
+            } else {
+                HStack(spacing: 8) {
+                    heading
+                    Spacer(minLength: 0)
+                    paymentHistoryButton
                 }
-                Divider().accessibilityHidden(true)
             }
 
-            paymentPanel(activity.payments, calendar: calendar)
-        }
-        .padding(16)
-        .billingCalendarPanel()
-    }
-
-    private func paymentPanel(_ records: [LedgerPayment], calendar: Calendar) -> some View {
-        let future = calendar.startOfDay(for: selectedDate) > calendar.startOfDay(for: today)
-        let canRecord = !snapshot.subscriptions.isEmpty && !future
-
-        return VStack(alignment: .leading, spacing: 7) {
-            Label("支付记录", systemImage: "list.bullet.rectangle")
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(LedgerPalette.ink)
-                .accessibilityAddTraits(.isHeader)
-
-            Button(action: recordSelectedPayment) {
-                Label("记录支付或退款", systemImage: "plus.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(canRecord ? LedgerPalette.heroForeground : LedgerPalette.muted)
+            if activity.events.isEmpty && activity.payments.isEmpty {
+                Text(emptyDayMessage)
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(Capsule().fill(canRecord ? LedgerPalette.heroBackground : LedgerPalette.accentFill))
+            } else {
+                activityRows(activity)
             }
-            .buttonStyle(LedgerCapsulePressStyle())
-            .disabled(!canRecord)
 
             if snapshot.subscriptions.isEmpty {
                 paymentNote("添加订阅后即可记录新支付或退款。")
-            } else if future {
+            } else if calendar.startOfDay(for: selectedDate) > calendar.startOfDay(for: today) {
                 paymentNote("请选择今天或更早的实际发生日期。")
-            }
-
-            if selectedKind == nil || selectedKind == .payment {
-                if records.isEmpty && canRecord {
-                    paymentNote(selectedCurrency == nil ? "还没有支付或退款记录。" : "当天没有符合筛选条件的安排。")
-                } else if !records.isEmpty {
-                    paymentRows(records)
+            } else {
+                Button(action: recordSelectedPayment) {
+                    Label("记录支付或退款", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(LedgerPalette.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LedgerPalette.accentFill))
                 }
+                .buttonStyle(LedgerCapsulePressStyle())
+                .accessibilityValue(Text(date))
+                .padding(.top, 4)
             }
-
-            Button(action: onPaymentHistory) {
-                HStack(spacing: 7) {
-                    Text("查看全部")
-                    Image(systemName: layoutDirection.ledgerForwardChevron)
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(LedgerPalette.accent)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .ledgerCapsuleSurface(interactive: true)
-            }
-            .buttonStyle(LedgerCapsulePressStyle())
-            .accessibilityHint(Text("支付记录"))
         }
+        .padding(.horizontal, 18)
+        .padding(.top, sizeCategory.isAccessibilityCategory ? 18 : 8)
+        .padding(.bottom, 16)
+        .billingCalendarPanel()
+    }
+
+    private var paymentHistoryButton: some View {
+        Button(action: onPaymentHistory) {
+            HStack(spacing: 5) {
+                Text("支付记录")
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: layoutDirection.ledgerForwardChevron)
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.accent)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityHint(Text("查看全部"))
     }
 
     private func paymentNote(_ key: LocalizedStringKey) -> some View {
@@ -559,15 +648,17 @@ struct BillingCalendarView: View {
 
     private var emptyDayMessage: String {
         if snapshot.subscriptions.isEmpty { return LedgerLocalization.text("添加订阅后，日历会显示扣费和试用结束日期。") }
+        if selectedKind == .payment && selectedCurrency == nil { return LedgerLocalization.text("还没有支付或退款记录。") }
         if selectedCurrency != nil || selectedKind != nil { return LedgerLocalization.text("当天没有符合筛选条件的安排。") }
         return LedgerLocalization.text("当天没有计划扣费或试用结束。")
     }
 
-    private func agendaPanel(_ activity: [Date: CalendarDayActivity], calendar: Calendar) -> some View {
+    private func agendaPanel(_ activity: [Date: CalendarDayActivity], calendar: Calendar, scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("当月日程", systemImage: "list.bullet")
-                .font(.headline)
+            Text("当月日程")
+                .font(.title3.weight(.bold))
                 .foregroundColor(LedgerPalette.ink)
+                .padding(.horizontal, 4)
                 .accessibilityAddTraits(.isHeader)
 
             if activity.isEmpty {
@@ -577,25 +668,52 @@ struct BillingCalendarView: View {
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
             } else {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(activity.keys.sorted(), id: \.self) { date in
-                        let day = activity[date] ?? CalendarDayActivity()
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(dayTitle(date, calendar: calendar))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(LedgerPalette.accent)
-                                .accessibilityAddTraits(.isHeader)
-                            if !day.events.isEmpty { eventRows(day.events) }
-                            if !day.events.isEmpty && !day.payments.isEmpty { Divider().accessibilityHidden(true) }
-                            if !day.payments.isEmpty { paymentRows(day.payments) }
+                        let selected = calendar.isDate(date, inSameDayAs: selectedDate)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                selectedDate = date
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                                    scroll.scrollTo("calendar-start", anchor: .top)
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(dayTitle(date))
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "arrow.up")
+                                        .font(.caption.weight(.semibold))
+                                        .accessibilityHidden(true)
+                                }
+                                .foregroundColor(selected ? LedgerPalette.accent : LedgerPalette.muted)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityHint(Text("选择日期并打开所在月份"))
+                            activityRows(activity[date] ?? CalendarDayActivity())
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 6)
+                        .billingCalendarPanel()
                     }
                 }
             }
         }
-        .padding(16)
-        .billingCalendarPanel()
+        .padding(.top, 6)
+    }
+
+    private func activityRows(_ day: CalendarDayActivity) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !day.events.isEmpty { eventRows(day.events) }
+            if !day.events.isEmpty && !day.payments.isEmpty { Divider().accessibilityHidden(true) }
+            if !day.payments.isEmpty { paymentRows(day.payments) }
+        }
     }
 
     private func paymentRows(_ payments: [LedgerPayment]) -> some View {
@@ -624,7 +742,7 @@ struct BillingCalendarView: View {
     private func eventRows(_ events: [LedgerCalendarEvent]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(events) { event in
-                if event.id != events.first?.id { Divider() }
+                if event.id != events.first?.id { Divider().accessibilityHidden(true) }
                 eventButton(event)
             }
         }
@@ -638,7 +756,7 @@ struct BillingCalendarView: View {
                     reviewButton(event, action: onReview)
                 }
             } else {
-                HStack(spacing: 4) {
+                HStack(spacing: 10) {
                     editEventButton(event)
                     reviewButton(event, action: onReview)
                 }
@@ -661,11 +779,14 @@ struct BillingCalendarView: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundColor(LedgerPalette.accent)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LedgerPalette.accentFill))
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(Text(LedgerLocalization.format("核对%@账单，%@", event.subscription.name, dayTitle(event.date, calendar: LedgerCalendar.current))))
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(LedgerLocalization.format("核对%@账单，%@", event.subscription.name, dayTitle(event.date))))
         .accessibilityHint(Text("查看并记录这笔账单的支付结果"))
     }
 
@@ -679,23 +800,19 @@ struct BillingCalendarView: View {
         return Button {
             onEdit(event.subscription)
         } label: {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .center, spacing: 8) {
+                marker(event.kind)
+                    .frame(width: 7)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(event.subscription.name)
                         .font(.body.weight(.semibold))
                         .foregroundColor(LedgerPalette.ink)
 
-                    HStack(spacing: 6) {
-                        marker(event.kind)
-                        Text(eventTitle(event.kind))
-                            .font(.subheadline)
-                            .foregroundColor(LedgerPalette.muted)
-                    }
-
                     if let billing = billing {
-                        Text(LedgerFormatting.amount(event.subscription.amount, currencyCode: event.subscription.currencyCode))
-                            .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundColor(LedgerPalette.accent)
+                        let amount = LedgerFormatting.amount(event.subscription.amount, currencyCode: event.subscription.currencyCode)
+                        Text(eventTitle(event.kind) + " · " + amount)
+                            .font(.subheadline.weight(.medium).monospacedDigit())
+                            .foregroundColor(LedgerPalette.ink)
 
                         Text(LedgerLocalization.format("这笔账单 · %@", billing.state.title))
                             .font(.caption)
@@ -707,6 +824,10 @@ struct BillingCalendarView: View {
                                 .font(.caption)
                                 .foregroundColor(LedgerPalette.muted)
                         }
+                    } else {
+                        Text(eventTitle(event.kind))
+                            .font(.subheadline)
+                            .foregroundColor(LedgerPalette.muted)
                     }
 
                     if presentation.needsAttention {
@@ -740,9 +861,9 @@ struct BillingCalendarView: View {
 
     private func totalPanel(_ totals: [String: Decimal]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("当月预计扣费", systemImage: "creditcard")
-                .font(.headline)
-                .foregroundColor(LedgerPalette.ink)
+            Text("当月预计扣费")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(LedgerPalette.muted)
                 .accessibilityAddTraits(.isHeader)
 
             if totals.isEmpty {
@@ -771,20 +892,20 @@ struct BillingCalendarView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(18)
         .billingCalendarPanel()
     }
 
     private func currency(_ code: String) -> some View {
         Text(code)
-            .font(.subheadline)
-            .foregroundColor(LedgerPalette.muted)
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.ink)
     }
 
     private func total(_ amount: String) -> some View {
         Text(amount)
-            .font(.body.weight(.semibold).monospacedDigit())
-            .foregroundColor(LedgerPalette.ink)
+            .font(.title3.weight(.semibold).monospacedDigit())
+            .foregroundColor(LedgerPalette.accent)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -816,8 +937,9 @@ private struct CalendarDayActivity {
 
 private extension View {
     func billingCalendarPanel() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 18).fill(LedgerPalette.panel))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(LedgerPalette.divider, lineWidth: 1).allowsHitTesting(false))
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(LedgerPalette.panel))
+            .overlay(shape.strokeBorder(LedgerPalette.divider, lineWidth: 0.5).allowsHitTesting(false))
     }
 }

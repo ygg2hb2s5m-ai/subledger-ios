@@ -5,13 +5,8 @@ struct SubscriptionDetailView: View {
     let subscription: Subscription
     let presentation: SubscriptionPresentation
     let onEdit: () -> Void
-    let onArchive: () -> Void
-    let onDelete: () -> Void
     var onPayments: (() -> Void)? = nil
     var onLifecycle: (() -> Void)? = nil
-    var onCopy: (() -> Void)? = nil
-    var onTheme: (() -> Void)? = nil
-    var onTracking: ((Bool) -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
 
@@ -23,9 +18,29 @@ struct SubscriptionDetailView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             actions
-            panel(LedgerLocalization.text("订阅信息")) {
+            panel(LedgerLocalization.text("扣费与提醒"), symbol: "calendar") {
+                if let warning = presentation.state.warningTitle {
+                    Label(warning, systemImage: presentation.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(LedgerPalette.warning)
+                        .accessibilityLabel(Text("时间预警"))
+                        .accessibilityValue(Text(warning))
+                }
+                ForEach(billing) { fact in
+                    DetailFactRow(title: fact.title, value: fact.value)
+                }
+            }
+            panel(LedgerLocalization.text("订阅信息"), symbol: "rectangle.stack") {
                 ForEach(information) { fact in
                     DetailFactRow(title: fact.title, value: fact.value)
+                }
+                if !subscription.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("备注").font(.subheadline).foregroundColor(LedgerPalette.muted)
+                        Text(subscription.notes).font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             financePanel(report)
@@ -35,17 +50,16 @@ struct SubscriptionDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var actions: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Group {
-                if sizeCategory.isAccessibilityCategory {
-                    VStack(alignment: .leading, spacing: 8) { primaryActions }
-                } else {
-                    HStack(spacing: 8) { primaryActions }
-                }
+    @ViewBuilder private var actions: some View {
+        if sizeCategory.isAccessibilityCategory {
+            VStack(spacing: 10) { primaryActions }
+        } else if #available(iOS 16, macOS 13, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { primaryActions }
+                VStack(spacing: 10) { primaryActions }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            moreActions
+        } else {
+            HStack(spacing: 10) { primaryActions }
         }
     }
 
@@ -62,6 +76,11 @@ struct SubscriptionDetailView: View {
             }
             .buttonStyle(LedgerCapsulePressStyle())
             .accessibilityHint(Text("打开服务商的网站"))
+        } else if let onPayments = onPayments {
+            Button(action: onPayments) {
+                actionLabel("支付历史", symbol: "clock", prominent: false)
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
         }
     }
 
@@ -69,50 +88,16 @@ struct SubscriptionDetailView: View {
         let label = Label(title, systemImage: symbol)
             .font(.subheadline.weight(.semibold))
             .foregroundColor(prominent ? LedgerPalette.heroForeground : LedgerPalette.ink)
-            .padding(.horizontal, 13)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
         if prominent {
             label.background(Capsule().fill(LedgerPalette.heroBackground))
         } else {
             label.ledgerCapsuleSurface(interactive: true)
         }
-    }
-
-    private var moreActions: some View {
-        Menu {
-            if let onCopy = onCopy {
-                Button(action: onCopy) { Label("复制为新订阅", systemImage: "doc.on.doc") }
-            }
-            if let onTheme = onTheme {
-                Button(action: onTheme) { Label("修改卡片主题", systemImage: "paintbrush") }
-            }
-            if let onTracking = onTracking {
-                Button {
-                    onTracking(!presentation.state.trackingPaused)
-                } label: {
-                    Label(presentation.state.trackingPaused ? LedgerLocalization.text("恢复追踪提醒") : LedgerLocalization.text("暂停追踪提醒"),
-                          systemImage: presentation.state.trackingPaused ? "bell" : "bell.slash")
-                }
-            }
-            Button(action: onArchive) {
-                Label(subscription.isArchived ? LedgerLocalization.text("恢复卡片") : LedgerLocalization.text("归档卡片"), systemImage: "archivebox")
-            }
-            if #available(iOS 15, macOS 12, *) {
-                Button(role: .destructive, action: onDelete) { Label("删除订阅", systemImage: "trash") }
-            } else {
-                Button(action: onDelete) { Label("删除订阅", systemImage: "trash").foregroundColor(.red) }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
-                .foregroundColor(LedgerPalette.accent)
-                .frame(width: 44, height: 44)
-                .ledgerCapsuleSurface(interactive: true)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text("更多订阅操作"))
     }
 
     private var information: [SubscriptionDetailFact] {
@@ -123,34 +108,36 @@ struct SubscriptionDetailView: View {
             : "\(state.entitlement.title) · \(state.verification.title)"
         var facts = [SubscriptionDetailFact("订阅阶段", phase)]
         if let plan = subscription.planName { facts.append(.init("订阅套餐", plan)) }
-        facts += [.init("计费周期", subscription.cycle.title),
-                  .init("续费方式", state.renewalMode.title),
-                  .init("服务权益", rights)]
-
-        if let date = state.nextChargeDate, date >= presentation.calendar.startOfDay(for: presentation.today) {
-            facts.append(.init("下次预计扣费日", detailDate(date)))
-        }
+        facts += [.init("计费周期", subscription.cycle.title), .init("服务权益", rights)]
         if let expiry = subscription.lifecycle?.endsOn {
             facts.append(.init("权益结束", entitlementEnd(expiry)))
         } else if state.renewalMode == .disabled {
             facts.append(.init("权益结束", LedgerLocalization.text("尚未记录")))
         }
+        facts.append(.init("账本追踪", trackingDescription))
+        return facts
+    }
+
+    private var billing: [SubscriptionDetailFact] {
+        let state = presentation.state
+        var facts: [SubscriptionDetailFact] = []
+        if let date = state.nextChargeDate {
+            let overdue = date < presentation.calendar.startOfDay(for: presentation.today)
+            facts.append(.init(overdue ? "已逾期扣费" : "下次预计扣费日", detailDate(date)))
+        }
         if let trialEnd = subscription.trialEndDate, state.phase == .trial {
             facts.append(.init("试用截止", detailDate(trialEnd)))
         }
         if let billing = state.billing {
-            facts.append(.init("账单状态", billing.state.title))
+            if billing.state.title != state.warningTitle { facts.append(.init("账单状态", billing.state.title)) }
             if let retry = billing.review?.retryOn { facts.append(.init("预计重试", detailDate(retry))) }
         }
         if let grace = state.billing?.review?.graceEndsOn ?? subscription.lifecycle?.graceEndsOn {
             facts.append(.init("宽限期截止", detailDate(grace)))
         }
-        if let warning = state.warningTitle { facts.append(.init("时间预警", warning)) }
+        facts.append(.init("续费方式", state.renewalMode.title))
         if let method = subscription.paymentMethod { facts.append(.init("支付方式", method)) }
-        facts += [.init("账本追踪", trackingDescription), .init("到期提醒", reminderDescription)]
-        if !subscription.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            facts.append(.init("备注", subscription.notes))
-        }
+        facts.append(.init("到期提醒", reminderDescription))
         return facts
     }
 
@@ -183,7 +170,7 @@ struct SubscriptionDetailView: View {
 
     private func financePanel(_ report: SubscriptionDetailReport) -> some View {
         let currency = subscription.currencyCode
-        return panel(LedgerLocalization.text("费用分析")) {
+        return panel(LedgerLocalization.text("费用分析"), symbol: "chart.bar") {
             if presentation.state.phase == .trial {
                 trialCosts(report)
                 Divider().accessibilityHidden(true)
@@ -226,7 +213,7 @@ struct SubscriptionDetailView: View {
     }
 
     private func paymentPanel(_ payments: [LedgerPayment]) -> some View {
-        panel(LedgerLocalization.text("支付历史"), actionTitle: LedgerLocalization.text("查看全部"), action: onPayments) {
+        panel(LedgerLocalization.text("支付历史"), symbol: "clock", actionTitle: LedgerLocalization.text("查看全部"), action: onPayments) {
             if payments.isEmpty {
                 emptyMessage(LedgerLocalization.text("暂无支付或退款记录"))
             } else {
@@ -240,7 +227,7 @@ struct SubscriptionDetailView: View {
     }
 
     private func timelinePanel(_ activities: [SubscriptionDetailActivity]) -> some View {
-        panel(LedgerLocalization.text("生命周期记录"), actionTitle: LedgerLocalization.text("查看与管理"), action: onLifecycle) {
+        panel(LedgerLocalization.text("生命周期记录"), symbol: "list.bullet", actionTitle: LedgerLocalization.text("查看与管理"), action: onLifecycle) {
             if activities.isEmpty {
                 emptyMessage(LedgerLocalization.text("暂无生命周期记录"))
             } else {
@@ -272,10 +259,18 @@ struct SubscriptionDetailView: View {
     }
 
     private func panel<Content: View>(
-        _ title: String, actionTitle: String? = nil, action: (() -> Void)? = nil,
+        _ title: String, symbol: String, actionTitle: String? = nil, action: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        let heading = Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+        let heading = HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .foregroundColor(LedgerPalette.accent)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+        .font(.headline)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         return VStack(alignment: .leading, spacing: 12) {
             if sizeCategory.isAccessibilityCategory {
                 VStack(alignment: .leading, spacing: 2) {
@@ -292,9 +287,9 @@ struct SubscriptionDetailView: View {
             content()
         }
         .foregroundColor(LedgerPalette.ink)
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(LedgerPalette.panel))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LedgerPalette.panel))
     }
 
     private func sectionLink(_ label: String, action: @escaping () -> Void) -> some View {
@@ -310,6 +305,55 @@ struct SubscriptionDetailView: View {
 
     private func emptyMessage(_ message: String) -> some View {
         Text(message).font(.subheadline).foregroundColor(LedgerPalette.muted)
+    }
+}
+
+struct SubscriptionDetailMenu: View {
+    let subscription: Subscription
+    let trackingPaused: Bool
+    let onArchive: () -> Void
+    let onDelete: () -> Void
+    let onCopy: (() -> Void)?
+    let onTheme: (() -> Void)?
+    let onTracking: ((Bool) -> Void)?
+
+    var body: some View {
+        Menu {
+            if let onCopy = onCopy {
+                Button(action: onCopy) { Label("复制为新订阅", systemImage: "doc.on.doc") }
+            }
+            if let onTheme = onTheme {
+                Button(action: onTheme) { Label("修改卡片主题", systemImage: "paintbrush") }
+            }
+            if let onTracking = onTracking {
+                Button {
+                    onTracking(!trackingPaused)
+                } label: {
+                    Label(trackingPaused ? LedgerLocalization.text("恢复追踪提醒") : LedgerLocalization.text("暂停追踪提醒"),
+                          systemImage: trackingPaused ? "bell" : "bell.slash")
+                }
+            }
+            Button(action: onArchive) {
+                Label(subscription.isArchived ? LedgerLocalization.text("恢复卡片") : LedgerLocalization.text("归档卡片"), systemImage: "archivebox")
+            }
+            if #available(iOS 15, macOS 12, *) {
+                Button(role: .destructive, action: onDelete) { Label("删除订阅", systemImage: "trash") }
+            } else {
+                Button(action: onDelete) { Label("删除订阅", systemImage: "trash").foregroundColor(.red) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundColor(LedgerPalette.accent)
+                .frame(width: 44, height: 44)
+                .ledgerCapsuleSurface(interactive: true)
+                .contentShape(Rectangle())
+        }
+        #if os(macOS)
+        .menuStyle(BorderlessButtonMenuStyle())
+        .menuIndicator(.hidden)
+        #endif
+        .accessibilityLabel(Text("更多订阅操作"))
     }
 }
 
@@ -386,7 +430,7 @@ private struct DetailFactRow: View {
                 }
             }
         }
-        .font(.subheadline)
+        .font(.subheadline.monospacedDigit())
         .accessibilityElement(children: .combine)
     }
 }

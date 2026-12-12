@@ -24,6 +24,7 @@ struct CoreTests {
         try archiveAndDeckOrder()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
+        try remainingMonthAndWeeklyBalances()
         try lifecycleProjections()
         try billingEligibility()
         try occurrenceReviewsAndTimeline()
@@ -504,6 +505,65 @@ struct CoreTests {
         try expect(report?.upcomingWeek.count == 1 && report?.upcomingWeek.first?.kind == .trialEnd &&
                    report?.currentMonthActual["USD"]?.paid == 30 && report?.currentMonth.totals["USD"] == 110,
                    "A payment removes only its pending charge, keeping a same-day trial and the planned and actual month totals")
+        try expect(report?.remainingMonth == ["USD": 80] && report?.upcomingBalances.isEmpty == true,
+                   "The four later weekly charges remain in December and a trial has no outstanding amount")
+    }
+
+    private static func remainingMonthAndWeeklyBalances() throws {
+        let local = calendar("Asia/Shanghai")
+        let january = day(2024, 1, 31, in: local)
+        let today = day(2024, 2, 27, in: local)
+        let tomorrow = day(2024, 2, 28, in: local)
+        let last = day(2024, 2, 29, in: local)
+        let march = day(2024, 3, 1, in: local)
+        func bill(_ name: String, _ amount: Decimal, _ date: Date, trial: Date? = nil) -> Subscription {
+            Subscription(name: name, amount: amount, currencyCode: "USD", cycle: .once, renewalDate: date,
+                         trialEndDate: trial, calendar: local)
+        }
+        let earlier = bill("Earlier", 9, day(2024, 2, 26, in: local))
+        let due = bill("Today", 20, today)
+        let settled = bill("Prepaid", 12, tomorrow, trial: tomorrow)
+        let quoted = bill("Quoted", 49, last)
+        let rollover = bill("Next month", 33, march)
+        func paid(_ subscription: Subscription, _ amount: Decimal, _ currency: String, _ date: Date, _ linked: Date?) -> LedgerPayment {
+            LedgerPayment(subscriptionID: subscription.id, subscriptionName: subscription.name, date: date,
+                          amount: amount, currencyCode: currency, billingDate: linked, calendar: local)
+        }
+        let half = Decimal(1) / 2
+        var snapshot = LedgerSnapshot(subscriptions: [earlier, due, settled, quoted, rollover], payments: [
+            paid(quoted, 3 + half, "CNY", january, last), paid(quoted, 4, "CNY", today, last),
+            paid(quoted, 22 + half, "CNY", tomorrow, last), paid(quoted, 30, "CNY", today, nil),
+            paid(quoted, 49, "USD", today, last), paid(settled, 12, "USD", today, tomorrow),
+            paid(rollover, 1, "USD", today, march)
+        ], billingReviews: [
+            LedgerBillingReview(subscriptionID: quoted.id, date: last, amount: 30, currencyCode: "CNY", calendar: local),
+            LedgerBillingReview(subscriptionID: settled.id, date: tomorrow, amount: 12, currencyCode: "USD",
+                                state: .refundPending, calendar: local)
+        ])
+
+        guard let report = LedgerAnalytics.financeOverview(snapshot, on: today.addingTimeInterval(82_800), calendar: local),
+              let item = report.upcomingWeek.first(where: { $0.subscription.id == quoted.id }),
+              let rolloverItem = report.upcomingWeek.first(where: { $0.subscription.id == rollover.id }) else {
+            throw Failure(message: "The seven-day agenda should span the leap-month boundary")
+        }
+        try expect(report.remainingMonth == ["USD": 20, "CNY": 22 + half],
+                   "Include today through local month end, subtracting only matching confirmed payments against the dated quote")
+        try expect(report.upcomingWeek.map(\.date) == [today, tomorrow, last, march] && report.upcomingWeek[1].kind == .trialEnd &&
+                   report.upcomingBalances.count == 3 && report.upcomingBalances[item.id]?.currencyCode == "CNY" &&
+                   report.upcomingBalances[item.id]?.amount == 22 + half && report.upcomingBalances[rolloverItem.id]?.amount == 32,
+                   "Weekly balances match outstanding quotes even across months and do not reopen prepaid charges awaiting refunds")
+        try expect(report.currentMonth.totals == ["USD": 90] && report.nextTwelveMonths == ["USD": 114] &&
+                   report.currentMonthActual["CNY"]?.net == 34 && report.currentMonthActual["USD"]?.net == 62,
+                   "Outstanding balances leave scheduled prices, transaction dates and original currencies intact")
+        let following = LedgerAnalytics.financeOverview(snapshot, on: tomorrow, calendar: local)
+        try expect(following?.remainingMonth.isEmpty == true && following?.upcomingBalances.count == 1,
+                   "A later prepayment takes effect on its transaction date without pulling March into February")
+        for state in [LedgerBillingReview.State.skipped, .voided] {
+            snapshot.billingReviews[0].state = state
+            let excluded = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: local)
+            try expect(excluded?.remainingMonth == ["USD": 20] && excluded?.upcomingBalances[item.id] == nil,
+                       "Skipped and voided occurrences never contribute a pending balance")
+        }
     }
 
     private static func lifecycleProjections() throws {

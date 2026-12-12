@@ -121,6 +121,7 @@ private struct LedgerRootView: View {
     @State private var showingFilters = false
     @State private var showingActions = false
     @State private var showingBills = false
+    @State private var calendarFocusDate: Date?
     @State private var showingBackup = false
     @State private var actionError: LedgerActionError?
     #if DEBUG
@@ -163,6 +164,9 @@ private struct LedgerRootView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .accentColor(LedgerPalette.accent)
+        .onChange(of: selectedTab) { tab in
+            if tab != .calendar { calendarFocusDate = nil }
+        }
         #if DEBUG
         .onAppear(perform: configureLaunch)
         #endif
@@ -344,7 +348,7 @@ private struct LedgerRootView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Label("订阅账本", systemImage: "arrow.triangle.2.circlepath")
+                Label("订阅账本", systemImage: "rectangle.stack.fill")
                     .font(.title2.weight(.semibold))
                     .foregroundColor(LedgerPalette.ink)
                     .padding(.horizontal, 12)
@@ -424,8 +428,9 @@ private struct LedgerRootView: View {
             } else {
                 FinanceOverviewView(
                     snapshot: store.snapshot,
-                    onTimeline: { selectedTab = .calendar },
+                    onTimeline: openCalendar,
                     onAdd: add,
+                    onBudget: { sheet = .budget($0) },
                     onPayments: showCalendarPaymentHistory,
                     onActions: { showingActions = true },
                     actionBackupIssue: store.backupIssue
@@ -441,6 +446,9 @@ private struct LedgerRootView: View {
                 showingFilters = false
                 selectedTab = .subscriptions
             }
+            #if DEBUG
+            .onAppear { LedgerSimulatorSmoke.mark("analytics") }
+            #endif
         case .calendar:
             if showingBills {
                 ExpectedBillsView(
@@ -458,7 +466,8 @@ private struct LedgerRootView: View {
                     onEditPayment: { openCalendarPayment($0, on: $0.date) },
                     onPaymentHistory: { showPayments() },
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
-                    onBills: { showingBills = true }
+                    onBills: { showingBills = true },
+                    focusDate: calendarFocusDate
                 )
                 #if DEBUG
                 .onAppear { LedgerSimulatorSmoke.mark("calendar") }
@@ -540,9 +549,14 @@ private struct LedgerRootView: View {
         else { selectedTab = .settings }
     }
 
-    private func showCalendarPaymentHistory() {
+    private func openCalendar(on date: Date?) {
         showingBills = false
+        calendarFocusDate = date
         selectedTab = .calendar
+    }
+
+    private func showCalendarPaymentHistory() {
+        openCalendar(on: nil)
         showPayments()
     }
 
@@ -569,6 +583,10 @@ private struct LedgerRootView: View {
         guard !configuredLaunch else { return }
         configuredLaunch = true
         let arguments = LedgerSimulatorSmoke.arguments
+        if arguments.contains("--analytics-smoke") {
+            selectedTab = .overview
+            return
+        }
         if verifiesSettings {
             selectedTab = .settings
             return

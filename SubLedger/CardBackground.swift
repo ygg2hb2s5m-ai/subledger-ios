@@ -5,12 +5,13 @@ import ImageIO
 import SwiftUI
 
 enum CardBackgroundGroup: String, CaseIterable, Identifiable {
-    case solid, landscape, abstract, metal, tech, texture, gradient, dynamic
+    case category, solid, landscape, abstract, metal, tech, texture, gradient, dynamic
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .category: return LedgerLocalization.text("分类")
         case .solid: return LedgerLocalization.text("纯色")
         case .landscape: return LedgerLocalization.text("自然风景")
         case .abstract: return LedgerLocalization.text("抽象艺术")
@@ -25,6 +26,7 @@ enum CardBackgroundGroup: String, CaseIterable, Identifiable {
 
 struct CardBackgroundPreset: Identifiable {
     fileprivate enum Pattern: Equatable {
+        case engraved(SubscriptionCategory)
         case plain, mountains, sea, forest, dunes, aurora, horizon, clouds
         case flow, facets, ink, prism, waves, folded, orbit
         case brushed, satin, grid, stars, fiber, particles, marble, leather, silk, frost, carbon, paper
@@ -44,7 +46,7 @@ struct CardBackgroundPreset: Identifiable {
 }
 
 enum CardBackgroundCatalog {
-    static let presets: [CardBackgroundPreset] = [
+    static let presets: [CardBackgroundPreset] = SubscriptionCategory.allCases.map(recommended) + [
         solid("obsidian", "深黑", 0x191A1E, 0xBCC4DD),
         solid("graphite", "石墨灰", 0x333A43, 0xC6D4DD),
         solid("ivory", "象牙白", 0xF2E8D8, 0x897356, darkInk: true),
@@ -112,17 +114,19 @@ enum CardBackgroundCatalog {
     static func contains(id: String) -> Bool { byID[id] != nil }
 
     static func recommended(for category: SubscriptionCategory) -> CardBackgroundPreset {
-        let id: String
-        switch category {
-        case .entertainment: id = "sunset"
-        case .education: id = "night"
-        case .productivity: id = "forest-green"
-        case .health: id = "liquid"
-        case .utilities: id = "ocean"
-        case .storage: id = "deep-sea"
-        case .other: id = "graphite"
+        func printEdition(_ start: UInt32, _ end: UInt32, _ foil: UInt32, darkInk: Bool = false) -> CardBackgroundPreset {
+            preset("print-\(category.rawValue)", category.titleKey, .category, start, end, foil,
+                   .engraved(category), darkInk: darkInk)
         }
-        return byID[id] ?? presets[0]
+        switch category {
+        case .entertainment: return printEdition(0xA44534, 0x762C2A, 0xFFD7AB)
+        case .education: return printEdition(0xF6EACF, 0xE6C995, 0x64442D, darkInk: true)
+        case .productivity: return printEdition(0x116156, 0x093E3B, 0xB6F1D6)
+        case .health: return printEdition(0x8A364F, 0x56253F, 0xFFD3D4)
+        case .utilities: return printEdition(0x504593, 0x2C2A66, 0xDDD6FF)
+        case .storage: return printEdition(0x255F9C, 0x153969, 0xCBE9FF)
+        case .other: return printEdition(0x434B54, 0x282C37, 0xEDDDB7)
+        }
     }
 
     static func resolved(appearance: CardAppearance?, defaultID: String, category: SubscriptionCategory) -> CardBackgroundPreset {
@@ -145,6 +149,8 @@ enum CardBackgroundCatalog {
 
 struct CardBackgroundInk {
     let isDark: Bool
+    let seal: Color
+    let stamp: Color
     private let needsStrongScrim: Bool
 
     init(preset: CardBackgroundPreset, appearance: CardAppearance?) {
@@ -168,6 +174,13 @@ struct CardBackgroundInk {
         needsStrongScrim = hasImage || hasStrongOverlay || isDark != preset.prefersDarkInk
             || abs(appearance?.brightness ?? 0) > 0.08
             || abs((appearance?.contrast ?? 1) - 1) > 0.12
+        if preset.group == .category && !needsStrongScrim {
+            seal = cardRGB(preset.accent)
+            stamp = cardRGB(preset.end)
+        } else {
+            seal = cardRGB(isDark ? 0x202B32 : 0xF8F5ED)
+            stamp = cardRGB(isDark ? 0xF8F5ED : 0x202B32)
+        }
     }
 
     var primary: Color { cardRGB(isDark ? 0x131923 : 0xFAF9F6) }
@@ -192,6 +205,7 @@ struct CardBackgroundView: View {
     var lightOffset: CGSize = .zero
     var identitySeed = ""
     var protectsText = false
+    var softensPrint = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorContrast
@@ -262,7 +276,8 @@ struct CardBackgroundView: View {
             AnimatedCardPresetArtwork(preset: preset, key: motionKey, seed: seed, isLive: isLive)
                 .id(motionKey)
         } else {
-            CardPresetArtwork(preset: preset, seed: seed, phase: 0)
+            CardPresetArtwork(preset: preset, seed: seed, phase: 0,
+                              softensPrint: softensPrint || colorContrast == .increased)
         }
     }
 
@@ -569,6 +584,7 @@ private struct CardPresetArtwork: View {
     let preset: CardBackgroundPreset
     let seed: UInt64
     let phase: Double
+    var softensPrint = false
 
     private var accent: Color { cardRGB(preset.accent) }
     private var shade: Color { cardRGB(preset.end) }
@@ -577,7 +593,7 @@ private struct CardPresetArtwork: View {
         ZStack {
             LinearGradient(gradient: Gradient(colors: [cardRGB(preset.start), shade]),
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            if preset.group != .solid {
+            if preset.group != .solid && preset.group != .category {
                 RadialGradient(gradient: Gradient(colors: [accent.opacity(0.19), accent.opacity(0)]),
                                center: UnitPoint(x: 0.80 + phase * 0.05, y: 0.09),
                                startRadius: 4, endRadius: 240)
@@ -588,6 +604,18 @@ private struct CardPresetArtwork: View {
 
     @ViewBuilder private var motifs: some View {
         switch preset.pattern {
+        case .engraved:
+            shape(0).stroke(
+                LinearGradient(gradient: Gradient(stops: [
+                    .init(color: accent.opacity(0.16), location: 0),
+                    .init(color: accent.opacity(0.11), location: 0.25),
+                    .init(color: accent.opacity(0.18), location: 0.37),
+                    .init(color: accent.opacity(softensPrint ? 0.18 : 0.54), location: 0.50),
+                    .init(color: accent.opacity(0.10), location: 0.73),
+                    .init(color: accent.opacity(0.14), location: 1)
+                ]), startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.8
+            )
         case .plain:
             EmptyView()
         case .mountains, .forest:
@@ -655,6 +683,8 @@ private struct CardMotif: Shape {
         }
         var result = Path()
         switch pattern {
+        case .engraved(let category):
+            return engraving(category, in: rect)
         case .plain:
             break
         case .mountains:
@@ -774,6 +804,72 @@ private struct CardMotif: Shape {
             }
         }
         return result
+    }
+
+    // One path per static print. Gallery thumbnails use fewer strokes, and a
+    // subscription's seed holds the same registration through lifts and snapshots.
+    private func engraving(_ category: SubscriptionCategory, in rect: CGRect) -> Path {
+        let width = Double(rect.width)
+        let height = min(Double(rect.height), width * 0.68)
+        let count = width < 180 ? 12 : 28
+        let registration = (random(0) - 0.5) * 0.12
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: rect.minX + width * (x + registration), y: rect.midY + height * (y - 0.5))
+        }
+
+        var path = Path()
+        for index in 0...count {
+            let t = Double(index) / Double(count)
+            switch category {
+            case .entertainment:
+                // A record with a lead-in groove and wider spaces between tracks.
+                if index % 7 == 1 { continue }
+                let radius = width * (0.084 + 0.38 * t)
+                let center = point(0.75, 0.52)
+                path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius,
+                                           width: 2 * radius, height: 2 * radius))
+            case .productivity:
+                path.move(to: point(-0.10, 0.71 + 0.44 * t))
+                path.addCurve(to: point(0.46, 0.37 + 0.45 * t), control1: point(0.16, 0.8 + 0.11 * t),
+                              control2: point(0.27, 0.16 + 0.70 * t))
+                path.addCurve(to: point(0.73, 0.17 + 0.47 * t), control1: point(0.62, 0.55 + 0.24 * t),
+                              control2: point(0.68, 0.35 + 0.31 * t))
+                path.addCurve(to: point(1.10, -0.03 + 0.59 * t), control1: point(0.82, -0.154 + 0.758 * t),
+                              control2: point(0.93, 0.03 + 0.54 * t))
+            case .storage:
+                path.move(to: point(-0.10, 0.57 + 0.21 * t))
+                path.addCurve(to: point(0.52, 0.23 + 0.47 * t), control1: point(0.29, 0.72 + 0.44 * t),
+                              control2: point(0.24, -0.12 + 0.64 * t))
+                path.addCurve(to: point(1.10, 0.02 + 0.22 * t), control1: point(0.84, 0.63 + 0.26 * t),
+                              control2: point(0.82, -0.05 + 0.54 * t))
+            case .education:
+                // The pages share a spine, but fan out toward both edges.
+                path.move(to: point(-0.10, 0.17 + 0.20 * t))
+                path.addCurve(to: point(0.52, 0.45 + 0.37 * t), control1: point(0.17, 0.55 + 0.36 * t),
+                              control2: point(0.31, 0.12 + 0.40 * t))
+                path.addCurve(to: point(1.10, -0.16 + 0.89 * t), control1: point(0.63, 0.11 + 0.56 * t),
+                              control2: point(0.84, 0.25 + 0.14 * t))
+            case .health:
+                path.move(to: point(-0.10, 0.51 + 0.12 * t))
+                path.addCurve(to: point(0.50, 0.51), control1: point(0.26, 1.18 - 1.12 * t),
+                              control2: point(0.27, 0.28 - 0.28 * t))
+                path.addCurve(to: point(1.10, 0.34 + 0.14 * t), control1: point(0.71, 0.72 + 0.26 * t),
+                              control2: point(0.87, -0.45 + 1.24 * t))
+            case .utilities:
+                path.move(to: point(0.07 + 0.36 * t, 1.13))
+                path.addLine(to: point(0.52 + 0.31 * t, 0.49))
+                path.addLine(to: point(0.34 + 0.41 * t, 0.41))
+                path.addLine(to: point(0.77 + 0.41 * t, -0.10))
+            case .other:
+                let inset = 0.29 * t
+                path.move(to: point(0.37 + inset, 1.1))
+                path.addLine(to: point(0.37 + inset, 0.56))
+                path.addCurve(to: point(1.10 - inset, 0.56), control1: point(0.37 + inset, -0.18 + 0.62 * t),
+                              control2: point(1.10 - inset, -0.18 + 0.62 * t))
+                path.addLine(to: point(1.10 - inset, 1.1))
+            }
+        }
+        return path
     }
 
     private func random(_ index: Int) -> Double {

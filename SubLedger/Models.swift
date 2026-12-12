@@ -1079,10 +1079,12 @@ struct LedgerFinanceOverview {
     let currentMonth: LedgerMonth
     let previousMonth: LedgerMonth
     let currentMonthActual: [String: LedgerActualAmounts]
+    let remainingMonth: [String: Decimal]
     let nextTwelveMonths: [String: Decimal]
     let recentMonthlyTrend: [LedgerMonthlyActual]
     let activeCount: Int
     let upcomingWeek: [LedgerCalendarEvent]
+    let upcomingBalances: [String: (currencyCode: String, amount: Decimal)]
 }
 
 struct LedgerBillingSummary {
@@ -1129,6 +1131,10 @@ struct LedgerBillingSummary {
     let currencyCode: String
     let paid: Decimal
     let refunded: Decimal
+
+    fileprivate var isSettled: Bool {
+        state.settled || (paid > 0 && paid >= quotedAmount)
+    }
 }
 
 struct LedgerExpectedBill: Identifiable {
@@ -1391,7 +1397,7 @@ enum LedgerAnalytics {
     static func isOccurrenceSettled(_ snapshot: LedgerSnapshot, subscription: Subscription, date: Date,
                                     asOf: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
         let bill = billingSummary(for: subscription, dueOn: date, in: snapshot, on: asOf, calendar: calendar)
-        return bill.state.settled || (bill.paid > 0 && bill.paid >= bill.quotedAmount)
+        return bill.isSettled
     }
 
     // Derived bills can be rebuilt from the same civil dates without adding payment or review records.
@@ -1408,6 +1414,16 @@ enum LedgerAnalytics {
         return buildExpectedBills(snapshot, from: start, through: today, asOf: today, includeEarlierOpenReviews: true, calendar: calendar)
     }
 
+    private static func billingIndex(_ snapshot: LedgerSnapshot) -> (reviews: [String: LedgerBillingReview], linked: [String: [LedgerPayment]]) {
+        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var linked: [String: [LedgerPayment]] = [:]
+        for payment in snapshot.payments {
+            guard let day = payment.billingDay else { continue }
+            linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
+        }
+        return (reviews, linked)
+    }
+
     private static func buildExpectedBills(_ snapshot: LedgerSnapshot, from start: Date, through end: Date, asOf: Date,
                                            includeEarlierOpenReviews: Bool, calendar: Calendar) -> [LedgerExpectedBill] {
         let firstDay = calendar.startOfDay(for: start)
@@ -1416,12 +1432,7 @@ enum LedgerAnalytics {
         guard firstDay <= lastDay else { return [] }
 
         let subscriptions = Dictionary(snapshot.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var linked: [String: [LedgerPayment]] = [:]
-        for payment in snapshot.payments {
-            guard let day = payment.billingDay else { continue }
-            linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
-        }
+        let (reviews, linked) = billingIndex(snapshot)
 
         func bill(for subscription: Subscription, date: Date, id: String, scheduled: Bool) -> LedgerExpectedBill {
             let summary = summarizeBill(for: subscription, on: date, through: today, review: reviews[id],
@@ -1495,7 +1506,7 @@ enum LedgerAnalytics {
                   let due = payment.billingDay?.date(in: calendar) else { return nil }
             let summary = summarizeBill(for: subscription, on: due, through: today, review: reviews[id],
                                         linked: payments, calendar: calendar)
-            return summary.state.settled ? id : nil
+            return summary.isSettled ? id : nil
         })
     }
 
@@ -1626,14 +1637,33 @@ enum LedgerAnalytics {
         }
         let yearForecast = renewals(snapshot, from: today, through: calendar.startOfDay(for: yearEnd).addingTimeInterval(-1), calendar: calendar)
         let activeCount = snapshot.subscriptions.filter { $0.lifecycleState(on: today, calendar: calendar).isActive }.count
-        let settled = settledOccurrenceIDs(in: snapshot, for: snapshot.subscriptions, on: today, calendar: calendar)
-        let upcoming = scheduledEvents(snapshot, from: today, through: weekEnd, calendar: calendar).filter {
-            $0.kind == .trialEnd || !settled.contains(reviewID(for: $0.subscription, on: $0.date, calendar: calendar))
+        // Share one pass over scheduled dates for the outstanding balance and the seven-day agenda.
+        var events = current.events.filter { $0.date >= today }
+        if weekEnd >= current.interval.end {
+            events += scheduledEvents(snapshot, from: current.interval.end, through: weekEnd, calendar: calendar)
+        }
+        let (reviews, linked) = billingIndex(snapshot)
+        var remaining: [String: Decimal] = [:]
+        var upcoming: [LedgerCalendarEvent] = []
+        var balances: [String: (currencyCode: String, amount: Decimal)] = [:]
+        for event in events {
+            if event.kind == .charge {
+                let id = reviewID(for: event.subscription, on: event.date, calendar: calendar)
+                let bill = summarizeBill(for: event.subscription, on: event.date, through: today, review: reviews[id],
+                                         linked: linked[id] ?? [], calendar: calendar)
+                guard !bill.isSettled else { continue }
+                let balance = max(0, bill.quotedAmount - bill.paid)
+                if event.date < current.interval.end, balance > 0 {
+                    remaining[bill.currencyCode, default: 0] += balance
+                }
+                if event.date <= weekEnd { balances[event.id] = (bill.currencyCode, balance) }
+            }
+            if event.date <= weekEnd { upcoming.append(event) }
         }
         return LedgerFinanceOverview(
             currentMonth: current, previousMonth: previous, currentMonthActual: trend.last?.amounts ?? [:],
-            nextTwelveMonths: expenses(for: yearForecast), recentMonthlyTrend: trend, activeCount: activeCount,
-            upcomingWeek: upcoming
+            remainingMonth: remaining, nextTwelveMonths: expenses(for: yearForecast), recentMonthlyTrend: trend,
+            activeCount: activeCount, upcomingWeek: upcoming, upcomingBalances: balances
         )
     }
 

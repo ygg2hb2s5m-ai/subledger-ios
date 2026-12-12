@@ -326,7 +326,7 @@ private struct ShredScene {
                 context.draw(image, in: imageRect)
             } else {
                 let edge = min(1, max(0, ShredDissolveTiming.front(at: progress)))
-                context.clip(to: CGRect(x: focused.minX + edge * focused.width, y: focused.minY,
+                context.clip(to: CGRect(x: focused.minX, y: focused.minY,
                                         width: focused.width * (1 - edge), height: focused.height))
                 drawUpright(image, in: focused, context)
             }
@@ -498,7 +498,8 @@ private enum ShredDissolveTiming {
     static func threshold(x: CGFloat, y: CGFloat, grain: CGFloat) -> CGFloat {
         let broad = sin(x * 16 + y * 32 + 0.8) * 0.012
         let fine = sin(y * 81 + x * 28 + 1.9) * 0.007
-        return x + broad + fine + grain
+        // Use the distance from the right edge for both ink removal and particle birth.
+        return (1 - x) + broad + fine + grain
     }
 
     static func opacity(threshold: CGFloat, front: CGFloat) -> CGFloat {
