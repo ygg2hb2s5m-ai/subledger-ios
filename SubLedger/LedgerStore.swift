@@ -174,9 +174,12 @@ final class LedgerStore: ObservableObject {
         return calendar.startOfDay(for: date) < expiry
     }
 
-    func moveCard(_ id: UUID, to target: UUID) throws {
+    func moveCard(_ id: UUID, to target: UUID, startingOrder: [UUID]? = nil) throws {
         var updated = snapshot
-        updated.moveCard(id, to: target)
+        guard updated.moveCard(id, to: target, startingOrder: startingOrder) else {
+            if startingOrder != nil { throw StoreError.changedSincePreview }
+            return
+        }
         if updated != snapshot { try apply(updated, updateReminders: false) }
     }
 

@@ -12,7 +12,7 @@ struct SubLedgerApp: App {
     #endif
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
-    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
+    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.dark
     @State private var systemLocale = Locale.current
 
     var body: some Scene {
@@ -88,9 +88,9 @@ enum LedgerTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .home: return "house"
-        case .overview: return "chart.pie"
+        case .overview: return "chart.bar"
         case .calendar: return "calendar"
-        case .subscriptions: return "rectangle.stack"
+        case .subscriptions: return "rectangle.stack.fill"
         case .settings: return "gearshape"
         }
     }
@@ -133,7 +133,7 @@ private struct LedgerRootView: View {
         let preferences = UserDefaults.standard
         _selectedTab = State(initialValue: LedgerTab.launchPage(
             preference: preferences.string(forKey: LedgerTab.launchPreferenceKey) ?? "",
-            legacyOpensCards: preferences.bool(forKey: LedgerTab.legacyLaunchPreferenceKey)
+            legacyOpensCards: preferences.object(forKey: LedgerTab.legacyLaunchPreferenceKey) as? Bool ?? true
         ))
     }
 
@@ -331,12 +331,17 @@ private struct LedgerRootView: View {
                     snapshot: store.snapshot,
                     onAdd: add,
                     onEdit: edit,
-                    onMove: store.moveCard,
+                    onMove: { try store.moveCard($0, to: $1, startingOrder: $2) },
                     onArchive: store.setArchived,
                     onDelete: store.delete,
                     onSettings: {
                         showingBackup = false
                         selectedTab = .settings
+                    },
+                    onCalendar: { openCalendar(on: $0) },
+                    onOverview: {
+                        showingActions = false
+                        selectedTab = .home
                     },
                     onFilters: { showFilters(true) },
                     onPayments: { showPayments(for: $0) },

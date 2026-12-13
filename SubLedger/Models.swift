@@ -892,20 +892,25 @@ struct LedgerSnapshot: Codable, Equatable {
         if !recentlyDeleted.isEmpty { try values.encode(recentlyDeleted, forKey: .recentlyDeleted) }
     }
 
-    mutating func moveCard(_ id: UUID, to target: UUID) {
-        guard id != target,
-              let sourceIndex = subscriptions.firstIndex(where: { $0.id == id }),
-              let targetIndex = subscriptions.firstIndex(where: { $0.id == target }) else { return }
-        let moved = subscriptions[sourceIndex]
-        guard subscriptions[targetIndex].isArchived == moved.isArchived else { return }
-
-        let range = min(sourceIndex, targetIndex)...max(sourceIndex, targetIndex)
-        var positions = range.filter { subscriptions[$0].isArchived == moved.isArchived }
-        if sourceIndex > targetIndex { positions.reverse() }
-        for (position, next) in zip(positions, positions.dropFirst()) {
-            subscriptions[position] = subscriptions[next]
+    @discardableResult
+    mutating func moveCard(_ id: UUID, to target: UUID, startingOrder: [UUID]? = nil) -> Bool {
+        guard id != target, let source = subscriptions.first(where: { $0.id == id }) else { return false }
+        let positions = subscriptions.indices.filter { subscriptions[$0].isArchived == source.isArchived }
+        var cards = positions.map { subscriptions[$0] }
+        if let order = startingOrder {
+            guard order.count == cards.count else { return false }
+            // A drag can start on the date-sorted deck. Consume each ID exactly
+            // once so stale, filtered or duplicated input cannot replace a card.
+            var byID = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            cards = order.compactMap { byID.removeValue(forKey: $0) }
+            guard cards.count == positions.count else { return false }
         }
-        subscriptions[targetIndex] = moved
+        guard let from = cards.firstIndex(where: { $0.id == id }),
+              let to = cards.firstIndex(where: { $0.id == target }) else { return false }
+        let moved = cards.remove(at: from)
+        cards.insert(moved, at: to)
+        for (position, card) in zip(positions, cards) { subscriptions[position] = card }
+        return true
     }
 }
 
@@ -1460,6 +1465,40 @@ extension Subscription {
                                           daysRemaining: days(to: focusDate), trackingPaused: isTrackingPaused, billing: billing,
                                           retryDate: retryDate, graceEndDate: upcoming(grace),
                                           trialBalancePreview: trialBalance())
+    }
+}
+
+struct OrbitTimeline {
+    let states: [UUID: SubscriptionLifecycleState]
+    let forecast: [String: Decimal]
+
+    init(snapshot: LedgerSnapshot, today: Date, calendar: Calendar = LedgerCalendar.current) {
+        // Occurrences are scoped to a subscription. Index its history once to
+        // avoid re-scanning the entire ledger for every face on the timeline.
+        let payments = Dictionary(grouping: snapshot.payments, by: \.subscriptionID)
+        let reviews = Dictionary(grouping: snapshot.billingReviews, by: \.subscriptionID)
+        var results: [UUID: SubscriptionLifecycleState] = [:]
+        for card in snapshot.subscriptions {
+            let scoped = LedgerSnapshot(subscriptions: [card], payments: payments[card.id] ?? [],
+                                        billingReviews: reviews[card.id] ?? [])
+            results[card.id] = LedgerAnalytics.lifecycleState(for: card, in: scoped, on: today, calendar: calendar)
+        }
+        states = results
+        forecast = LedgerAnalytics.month(snapshot, containing: today, calendar: calendar)?.totals ?? [:]
+    }
+
+    func ordered(_ records: [Subscription]) -> [Subscription] {
+        func key(_ card: Subscription) -> (Int, Date) {
+            guard let state = states[card.id], let date = state.focusDate else { return (2, .distantFuture) }
+            switch state.primary {
+            case .paymentIssue, .graceEnding, .renewalUnconfirmed: return (0, date)
+            case .expired, .terminated, .cancelled, .completed: return (2, .distantFuture)
+            default: return (1, date)
+            }
+        }
+        // Swift's stable sort keeps the supplied order for matching dates and
+        // all historical cards, including when a filtered subset is shown.
+        return records.sorted { key($0) < key($1) }
     }
 }
 

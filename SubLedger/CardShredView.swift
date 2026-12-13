@@ -308,7 +308,7 @@ private struct ShredScene {
                               card: CGRect, progress: CGFloat) {
         context.saveGState()
         context.clip(to: bounds)
-        context.setFillColor(red: 0.021, green: 0.024, blue: 0.035,
+        context.setFillColor(red: 0.031, green: 0.035, blue: 0.078,
                              alpha: ShredDissolveTiming.backdropOpacity(at: progress))
         context.fill(bounds)
 
@@ -471,16 +471,16 @@ private enum ShredDissolveTiming {
     static let eraseEnd: CGFloat = 0.70
     static let release: CGFloat = 0.74
     static let reveal: CGFloat = 0.77
-    private static let halfBand: CGFloat = 0.045
-    static let grainJitter: CGFloat = 0.029
-    private static let ripple: CGFloat = 0.016
-    private static let detail: CGFloat = 0.006
+    private static let halfBand: CGFloat = 0.052
+    static let grainJitter: CGFloat = 0.044
+    private static let ripple: CGFloat = 0.035
+    private static let detail: CGFloat = 0.010
     private static let overscan: CGFloat = 0.15
 
     static func cardFrame(from card: CGRect, in bounds: CGRect, at progress: CGFloat) -> CGRect {
         let focus = smooth(progress / focusEnd)
         guard focus > 0 else { return card }
-        let targetScale = min(0.69, bounds.width * 0.86 / card.width, bounds.height * 0.80 / card.height)
+        let targetScale = min(0.89, bounds.width * 0.86 / card.width, bounds.height * 0.80 / card.height)
         let scale = 1 + (targetScale - 1) * focus
         let width = card.width * scale
         let height = card.height * scale
@@ -498,8 +498,9 @@ private enum ShredDissolveTiming {
     }
 
     static func threshold(x: CGFloat, y: CGFloat, grain: CGFloat) -> CGFloat {
-        let broad = sin(x * 13 + y * 21 + 0.8) * ripple
-        let fine = sin(y * 61 + x * 28 + 1.9) * detail
+        let phase = y + 0.24 * (1 - x)
+        let broad = sin(phase * 8.1 + 0.1) * ripple
+        let fine = sin(phase * 29 - 1.2) * detail
         // Use the distance from the right edge for both ink removal and particle birth.
         return (1 - x) + broad + fine + grain
     }
@@ -529,13 +530,47 @@ private enum ShredDissolveTiming {
 private final class ShredDissolve {
     private struct Grain {
         let origin: CGPoint
-        let opacity: CGFloat
         let birth: CGFloat
-        let life: CGFloat
-        let travel: CGFloat
-        let spread: CGFloat
-        let curl: CGFloat
+        let rate: CGFloat
+        let opacity: CGFloat
         let size: CGFloat
+        let travel: CGFloat
+        let rise: CGFloat
+        let curvature: CGFloat
+        let laneOffset: CGFloat
+        let scatter: CGFloat
+        let glint: CGFloat
+
+        init(x: CGFloat, y: CGFloat, birth: CGFloat, alpha: Int, spark: Bool, random: inout ShredRandom) {
+            origin = CGPoint(x: x, y: y)
+            self.birth = birth
+            rate = 1 / min(0.995 - birth, random.between(0.25, 0.39))
+            opacity = CGFloat(alpha) / 255 * random.between(0.70, 1)
+            size = spark ? 0.84 : random.between(0.42, 0.86)
+            glint = spark ? random.between(0.17, 0.66) : 0
+
+            // Use a common family of parabolas in normalized card space. Grains
+            // released at different times converge on the same tilted rings.
+            let family = random.between(0, 1)
+            let far = family < 0.22
+            let loose = family > 0.75
+            let slope: CGFloat = far ? -2.34 : 0.27
+            let bend: CGFloat = far ? 1.02 : -0.93
+            let gap: CGFloat = far ? 0.285 : 0.21
+            let speed = (far ? 0.70 : 0.57) * (1 - 0.65 * x) * random.between(0.81, 1.21)
+            let spread: CGFloat = loose ? 0.14 : 0.018
+            travel = speed
+            rise = speed * (slope + 2 * bend * x) + random.between(-spread, spread)
+            curvature = bend * speed * speed
+            scatter = random.between(-0.20, 0.20)
+            if loose {
+                laneOffset = random.between(-0.085, 0.085)
+            } else {
+                let track = (y - x * (slope + bend * x)) / gap
+                let lane = track.rounded()
+                laneOffset = (lane - track) * gap + 0.039 * cos(4.45 * lane) + 0.008 * sin(32 * y + 14 * x)
+            }
+        }
     }
 
     private struct GrainColor {
@@ -553,9 +588,14 @@ private final class ShredDissolve {
 
         mutating func prepare() {
             let divisor = CGFloat(grains.count) * 255
-            red /= divisor
-            green /= divisor
-            blue /= divisor
+            // Lift shadows once per color so even dark sky samples remain visible.
+            func illuminate(_ sum: CGFloat) -> CGFloat {
+                let value = sum / divisor
+                return min(1, (47 + 55 * value + 153 * sqrt(value)) / 255)
+            }
+            red = illuminate(red)
+            green = illuminate(green)
+            blue = illuminate(blue)
             grains.sort { $0.birth < $1.birth }
         }
     }
@@ -600,17 +640,19 @@ private final class ShredDissolve {
             let pixel = cell * 4
             let alpha = Int(pixels[pixel + 3])
             guard alpha >= 48 else { continue }
-            let red = Self.channel(pixels[pixel], alpha: alpha)
-            let green = Self.channel(pixels[pixel + 1], alpha: alpha)
-            let blue = Self.channel(pixels[pixel + 2], alpha: alpha)
+            let tint = random.between(0, 1)
+            let red: Int, green: Int, blue: Int
+            if tint < 0.11 {
+                (red, green, blue) = (255, 199, 122)
+            } else if tint < 0.19 {
+                (red, green, blue) = (255, 249, 237)
+            } else {
+                red = Self.channel(pixels[pixel], alpha: alpha)
+                green = Self.channel(pixels[pixel + 1], alpha: alpha)
+                blue = Self.channel(pixels[pixel + 2], alpha: alpha)
+            }
             let birth = ShredDissolveTiming.birth(threshold: thresholds[cell])
-            // Adjacent flecks travel in gentle currents. Their size stays below a point
-            // even on large phones, independent of the number of samples.
-            let flow = sin(8 * x + 14 * y) * 0.037
-            let grain = Grain(origin: CGPoint(x: x, y: y), opacity: CGFloat(alpha) / 255 * random.between(0.50, 0.94),
-                              birth: birth, life: min(0.995 - birth, random.between(0.17, 0.32)),
-                              travel: random.between(0.012, 0.15), spread: random.between(-0.13, 0.048),
-                              curl: flow + random.between(-0.024, 0.024), size: random.between(0.36, 0.86))
+            let grain = Grain(x: x, y: y, birth: birth, alpha: alpha, spark: tint < 0.013, random: &random)
             let bin = ((red >> 6) << 4) | ((green >> 6) << 2) | (blue >> 6)
             palette[bin].append(grain, red: red, green: green, blue: blue)
         }
@@ -652,17 +694,29 @@ private final class ShredDissolve {
         for color in grainColors {
             for grain in color.grains {
                 if grain.birth >= progress { break }
-                let age = (progress - grain.birth) / grain.life
+                let age = (progress - grain.birth) * grain.rate
                 guard age < 1 else { continue }
-                let drift = age * (1.43 - 0.43 * age)
-                let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.07) * (1 - ShredDissolveTiming.smooth(age))
+                let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.05) * (1 - ShredDissolveTiming.smooth(age))
                 let level = Int((opacity * 7).rounded())
                 guard level > 0 else { continue }
-                let arc = grain.curl * 4 * age * (1 - age)
+                let drift = age * (1.48 - 0.48 * age)
+                let remainder = (1 - age) * (1 - age)
+                let arc = drift * (grain.rise + drift * grain.curvature)
+                let attraction = (1 - remainder * remainder * remainder) * grain.laneOffset
+                let tail = age * age * age * age * grain.scatter
                 let x = card.minX + (grain.origin.x + grain.travel * drift) * card.width
-                let y = card.minY + (grain.origin.y + grain.spread * drift + arc) * card.height
-                let side = grain.size * displayScale * (1 - age * 0.47)
+                let y = card.minY + (grain.origin.y + arc + attraction + tail) * card.height
+                let side = grain.size * displayScale * (1 - age * 0.12)
                 rectanglesByOpacity[level].append(CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side))
+                if grain.glint > 0 {
+                    let pulse = 1 - 9 * abs(age - grain.glint)
+                    guard pulse > 0 else { continue }
+                    let radius = 2.4 * displayScale * pulse * pulse
+                    let half = side * 0.23
+                    guard radius > side else { continue }
+                    rectanglesByOpacity[level].append(CGRect(x: x - half, y: y - radius, width: 2 * half, height: 2 * radius))
+                    rectanglesByOpacity[level].append(CGRect(x: x - radius, y: y - half, width: 2 * radius, height: 2 * half))
+                }
             }
             for level in 1..<rectanglesByOpacity.count where !rectanglesByOpacity[level].isEmpty {
                 context.setFillColor(red: color.red, green: color.green, blue: color.blue, alpha: CGFloat(level) / 7)

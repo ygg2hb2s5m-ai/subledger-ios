@@ -30,9 +30,9 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
     @AppStorage(LedgerTab.launchPreferenceKey) private var preferredLaunchPage = ""
-    @AppStorage(LedgerTab.legacyLaunchPreferenceKey) private var launchesOnCards = false
+    @AppStorage(LedgerTab.legacyLaunchPreferenceKey) private var launchesOnCards = true
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
-    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.system
+    @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.dark
     @AppStorage("privateReminders") private var privateReminders = false
     @AppStorage(LedgerReminderClock.preferenceKey) private var reminderMinutes = LedgerReminderClock.defaultMinutes
     @State private var testNotification: TestNotification?
@@ -424,7 +424,10 @@ private struct CardAnimationSettings: View {
                 .padding(.horizontal, 22)
             Form {
                 Section(header: Text("卡片外观")) {
-                    Picker("默认主题", selection: $defaultPreset) {
+                    Picker("默认主题", selection: Binding(
+                        get: { CardBackgroundCatalog.canonicalID(defaultPreset) },
+                        set: { defaultPreset = $0 }
+                    )) {
                         Text("随订阅分类").tag("")
                         ForEach(CardBackgroundCatalog.presets, id: \.id) { preset in
                             Text(preset.title).tag(preset.id)

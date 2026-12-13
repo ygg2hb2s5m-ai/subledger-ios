@@ -300,7 +300,7 @@ struct FinanceOverviewView: View {
                     let isOver = forecast > limit
                     let difference = money(abs(limit - forecast), currency: currency)
                     let ratio = CGFloat(NSDecimalNumber(decimal: forecast / limit).doubleValue)
-                    let tint = LedgerPalette.rgb(isOver ? 0xFFC19F : 0xA6F3CB)
+                    let tint = LedgerPalette.rgb(isOver ? 0xFFC19F : 0xD0DBFF)
                     GeometryReader { bounds in
                         Capsule().fill(Color.white.opacity(0.24))
                             .overlay(Capsule().fill(tint).frame(width: bounds.size.width * min(1, max(0, ratio))),
@@ -573,12 +573,12 @@ private struct ForecastPaper: View {
         ZStack {
             LedgerPalette.heroBackground
             if contrast != .increased && !reduceTransparency {
-                LinearGradient(gradient: Gradient(colors: [LedgerPalette.rgb(0x103C37), LedgerPalette.rgb(0x106054)]),
+                LinearGradient(gradient: Gradient(colors: [LedgerPalette.rgb(0x151830), LedgerPalette.rgb(0x343C65)]),
                                startPoint: .bottomLeading, endPoint: .topTrailing)
                 ForecastEngraving()
                     .stroke(LinearGradient(gradient: Gradient(colors: [Color.clear,
-                                LedgerPalette.rgb(0x92E0B5).opacity(0.14),
-                                LedgerPalette.rgb(0xD5F7B9).opacity(0.58)]),
+                                LedgerPalette.rgb(0xB8CCFF).opacity(0.14),
+                                LedgerPalette.rgb(0xFFDAA5).opacity(0.58)]),
                                startPoint: UnitPoint(x: 0.34, y: 0.65),
                                endPoint: UnitPoint(x: 1, y: 0.26)), lineWidth: 0.7)
                     .environment(\.layoutDirection, .leftToRight)

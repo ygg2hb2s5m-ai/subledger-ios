@@ -195,7 +195,7 @@
 "在账本中暂停" = "Pause in Duefold";
 "垂直位置" = "Vertical position";
 "基本信息" = "Basics";
-"堆叠密度" = "Stack spacing";
+"堆叠密度" = "Card spacing";
 "填入名称、分类和每月扣费周期" = "Fills in the name and category and sets a monthly billing cycle";
 "墨绿色" = "Forest green";
 "墨迹" = "Ink";
@@ -928,7 +928,7 @@
 "黑色" = "Black";
 "黑色合金" = "Black alloy";
 "默认主题" = "Default theme";
-"默认主题、堆叠密度和删除效果" = "Default theme, stack spacing, and deletion effects";
+"默认主题、堆叠密度和删除效果" = "Default theme, card spacing, and deletion effects";
 "，今天" = ", today";
 "节省预览" = "Savings preview";
 "未来 12 个月可节省" = "Potential savings over the next 12 months";
@@ -956,3 +956,18 @@
 "要接收提醒，请在 iPhone 设置中允许通知。" = "To receive reminders, allow notifications in iPhone Settings.";
 "正在安排测试通知" = "Scheduling test notification";
 "轻点“系统通知”以允许提醒。" = "Tap “System notifications” to allow reminders.";
+"星环" = "Rings";
+"蓝星" = "Blue Planet";
+"日冕" = "Solar Corona";
+"星云" = "Nebula";
+"绯月" = "Rose Moon";
+"极光" = "Aurora";
+"光轨" = "Orbit";
+"试播消散" = "Preview dust";
+"展开卡片" = "Expand card";
+"查看订阅详情" = "View subscription details";
+"按续费日排列" = "Sort by renewal date";
+"自动按日期排列" = "Automatically sort by date";
+"轻点日期查看当天账单，在日期上滑动可切换卡片。" = "Tap a date to see that day’s bills. Slide along the dates to switch cards.";
+"我的订阅" = "My subscriptions";
+"本月预计" = "This month’s forecast";

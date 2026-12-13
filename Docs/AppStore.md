@@ -1,6 +1,6 @@
 # Duefold App Store handoff
 
-Duefold 1.12.6 (build 31) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Duefold 1.13.0 (build 32) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,11 +11,11 @@ Duefold 1.12.6 (build 31) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.12.6 |
+| Version | 1.13.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Duefold works offline and keeps your ledger on your iPhone.
 
-- **Plan the week.** See upcoming charges and trial endings. Tap a day in Overview to open its calendar entries.
+- **Plan the week.** Slide along the dates on the Orbit timeline to review upcoming charges and trial endings. Tap a date to open that day in Calendar.
 - **Check your budget.** Compare payments, refunds, and upcoming bills in each currency. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
@@ -25,19 +25,15 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Duefold never initiates payments or cancels a service.
 
-## What's new in 1.12.6
+## What's new in 1.13.0
 
-- Deleted cards dissolve from right to left into finer particles that pick up the colors of the card.
-
-## Previous update in 1.12.5
-
-- SubLedger is now Duefold. Look for the folded paper swallow on your Home Screen. Existing ledgers and backups still work.
-- A light or dark launch screen now leads into the page you chose. The transition respects Reduce Motion.
-- Export suggestions now use your selected app language.
+- Orbit brings payment issues and unconfirmed renewals to the top of the timeline. Expand a card in place or tap a date to check the day's bills.
+- Choose from six celestial covers and preview the stardust effect without deleting a card.
+- New installations open to Subscriptions in dark mode. Existing start screen and appearance preferences still apply.
 
 ## App Review notes
 
-The product name has changed from SubLedger to Duefold. The bundle identifier, local data directory, and backup format are unchanged. No account or purchase is required. Tap the plus button in **Overview** and add a monthly subscription with a positive price and today's charge date. Open **Analytics → Savings preview** and select it. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
+No account or purchase is required. In **Subscriptions**, tap the plus button and add a monthly subscription with a positive price and today's charge date. Add a second subscription to try switching between cards on the timeline. Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
 
 For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 

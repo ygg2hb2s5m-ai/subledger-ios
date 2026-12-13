@@ -27,11 +27,16 @@ private struct LaunchBridge: UIViewRepresentable {
         return surface
     }
 
-    func updateUIView(_ uiView: LaunchSurface, context: Context) {}
+    func updateUIView(_ uiView: LaunchSurface, context: Context) {
+        // The storyboard follows the device. The incoming deck can have its own theme.
+        let traits = UITraitCollection(userInterfaceStyle: context.environment.colorScheme == .dark ? .dark : .light)
+        uiView.destinationColor = UIColor(LedgerPalette.canvas).resolvedColor(with: traits)
+    }
 }
 
 private final class LaunchSurface: UIView {
     var finished: (() -> Void)?
+    var destinationColor: UIColor = .systemBackground
     private let mark = UIImageView(image: UIImage(named: "LaunchMark"))
     private let orbit = CALayer()
     private var started = false
@@ -100,6 +105,7 @@ private final class LaunchSurface: UIView {
         UIView.animateKeyframes(withDuration: duration, delay: 0, options: [.allowUserInteraction], animations: {
             if !reduce {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.44) {
+                    self.backgroundColor = self.destinationColor
                     self.mark.transform = CGAffineTransform(translationX: 3, y: -4)
                 }
             }
@@ -114,7 +120,7 @@ private final class LaunchSurface: UIView {
     // paths on the compositor, with no timer, per-frame drawing or layout.
     private func scatter(duration: TimeInterval) {
         let dark = traitCollection.userInterfaceStyle == .dark
-        let colors: [UInt32] = dark ? [0x8CE2BE, 0xF8DB9E, 0x57BEA7] : [0x25856E, 0xC18737, 0x67B59B]
+        let colors: [UInt32] = dark ? [0xD0DBFF, 0xFFD197, 0xFAF4EC] : [0x3B4767, 0xAE7027, 0x6D7AB0]
         let palette = colors.map { rgb in
             UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                     blue: CGFloat(rgb & 255) / 255, alpha: 1).cgColor
@@ -125,7 +131,7 @@ private final class LaunchSurface: UIView {
             let side: CGFloat = index.isMultiple(of: 2) ? 1 : -1
             let spread = CGFloat((index * 31) % 89) / 89
             let trail = CGFloat((index * 13) % 89) / 89
-            let radius = (0.7 + 1.55 * spread) * reach
+            let radius = (0.48 + 0.95 * spread) * reach
             let dot = CALayer()
             dot.bounds = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
             dot.cornerRadius = radius

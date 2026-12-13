@@ -173,10 +173,11 @@ def wait_for_route(marker, expected, *, timeout=60):
 
 def smoke_routes(subscription_id, trial_id):
     payment_date = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
-    overview = ([], {'route': 'finance'})
+    overview = (['-ledgerLaunchPage', 'home'], {'route': 'finance'})
     calendar = (['-ledgerLaunchPage', 'calendar'], {'route': 'calendar'})
     analytics = (['--analytics-smoke'], {'route': 'analytics'})
-    cards = (['--cards-smoke'], {'route': 'deck', 'presentation': 'fullScreen'})
+    # Exercise the actual default destination, including the launch handoff.
+    cards = ([], {'route': 'deck', 'presentation': 'fullScreen'})
     detail = (['--detail-smoke'], {'route': 'detail', 'presentation': 'fullScreen', 'subscriptionID': subscription_id})
     return [
         ('', 'en', *overview),
@@ -185,13 +186,13 @@ def smoke_routes(subscription_id, trial_id):
          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
         ('-analytics', 'en', *analytics),
         ('-cards', 'en', *cards),
-        ('-cards-dark', 'en', [*cards[0], '--launch-smoke'], cards[1]),
+        ('-cards-dark', 'en', ['--launch-smoke'], cards[1]),
         ('-detail', 'en', *detail),
         ('-lifecycle', 'en', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
         ('-appearance', 'en', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
         ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
-        ('-zh-overview', 'zh-Hans', ['--launch-smoke'], overview[1]),
+        ('-zh-overview', 'zh-Hans', [*overview[0], '--launch-smoke'], overview[1]),
         ('-zh-calendar', 'zh-Hans', *calendar),
         ('-zh-analytics', 'zh-Hans', *analytics),
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
@@ -303,8 +304,8 @@ def screenshot_luminance(screenshot, sample):
 def verify_detail_actions(rows):
     # The route marker fires on appear, before the card finishes moving.
     # In the seeded light-mode details, the filled Edit button sits beside
-    # a light secondary action. A bright trial card over the stack can pass
-    # the overall appearance check before either action is visible.
+    # a light secondary action. A moving card can pass the overall
+    # appearance check before either action is visible.
     for row in rows[17:29]:
         primary, secondary = sorted(sum(row[start:start + 14]) / 14 for start in (6, 28))
         if secondary >= 190 and primary <= 140 and secondary - primary >= 85:
@@ -312,7 +313,20 @@ def verify_detail_actions(rows):
     raise RuntimeError('Card detail actions are not yet visible')
 
 
-def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False, launch=False):
+def verify_date_rail(rows, direction):
+    # On the light canvas the dates occupy a narrow leading rail beside the
+    # dark cards. Sample across multiple cards, allowing for gaps and text.
+    body = rows[14:36]
+    if direction == 'rtl':
+        body = [row[::-1] for row in body]
+    separated = sum(sum(row[2:6]) / 4 - sum(row[13:23]) / 10 >= 65 for row in body)
+    labels = sum(max(row[2:6]) - min(row[2:6]) >= 12 for row in body)
+    if separated < 8 or labels < 2:
+        raise RuntimeError(f'Expected a leading {direction} date rail, got {separated} inset and {labels} label rows')
+
+
+def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False,
+                              launch=False, deck_direction=None):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
     rows = screenshot_luminance(screenshot, sample)
     shades = [shade for row in rows[7:41] for shade in row[3:45]]
@@ -336,6 +350,8 @@ def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gut
         raise RuntimeError(f'The rendered frame did not match {appearance} appearance (median luminance {median})')
     if detail:
         verify_detail_actions(rows)
+    if deck_direction and appearance == 'light':
+        verify_date_rail(rows, deck_direction)
     return median, variation
 
 
@@ -344,16 +360,16 @@ def verify_expanded_search(screenshot, collapsed):
         sample = Path(directory) / 'header.bmp'
         before = screenshot_luminance(collapsed, sample)
         after = screenshot_luminance(screenshot, sample)
-    # The RTL toolbar's controls sit on the left, below the title. Neither
-    # the keyboard nor the status bar can satisfy this comparison.
-    changed = sum(abs(after[y][x] - before[y][x]) >= 8 for y in range(8, 12) for x in range(2, 20))
-    if changed < 3:
+    # The expanded field replaces the monthly forecast below the title.
+    # Keep the changing card stack, keyboard and status bar out of the sample.
+    changed = sum(abs(after[y][x] - before[y][x]) >= 8 for y in range(6, 10) for x in range(3, 45))
+    if changed < 8:
         raise RuntimeError(f'iPhone search toolbar stayed collapsed in the captured image ({changed} changed samples)')
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
 def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False, detail=False,
-                                 launch=False):
+                                 launch=False, deck_direction=None):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -369,7 +385,8 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
                 validate_png(candidate)
                 median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance,
                                                               sample_card_gutters=sample_card_gutters,
-                                                              detail=detail, launch=launch)
+                                                              detail=detail, launch=launch,
+                                                              deck_direction=deck_direction)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -472,16 +489,26 @@ def verify_dissolve_samples(samples):
         start, middle, last = [screenshot_luminance(samples / name, sample)
                                for name in ('000.jpg', '037.jpg', '078.jpg')]
 
-    def mean(rows, center_x, center_y):
-        return sum(rows[y][x] for x in range(center_x - 2, center_x + 3)
-                   for y in range(center_y - 1, center_y + 2)) / 15
+    def contrast(rows, columns, lines):
+        # The backdrop changes during the effect. Measure the artwork against
+        # its own frame's empty corner, including the dim sky around the rings.
+        background = rows[0][0]
+        return sum(abs(rows[y][x] - background) for y in lines for x in columns) / (len(columns) * len(lines))
 
     for y in (7, 24, 40):
-        if mean(start, 24, y) - mean(last, 24, y) < 22:
+        if contrast(start, range(8, 40), range(y - 1, y + 2)) < 10:
             raise RuntimeError(f'Card missing or clipped in the first dissolve frame at row {y}')
-    if mean(middle, 17, 24) < mean(last, 17, 24) + 22 or mean(middle, 30, 24) > mean(last, 30, 24) + 14:
-        raise RuntimeError('Card did not dissolve from right to left')
-    if max(mean(last, x, 24) for x in (17, 24, 30)) > 18:
+    # Compare each side with its own starting contrast. The name and price
+    # should survive on the left while the bright planet on the right clears.
+    # Exclude the center band where particles are still in flight.
+    for side, columns in (('left', range(9, 19)), ('right', range(29, 39))):
+        initial = contrast(start, columns, range(9, 39))
+        remaining = contrast(middle, columns, range(9, 39))
+        if initial < 15:
+            raise RuntimeError(f'Missing {side} artwork in the first dissolve frame')
+        if (side == 'left' and remaining < initial * 0.6) or (side == 'right' and remaining > initial * 0.3):
+            raise RuntimeError(f'Expected right-to-left dissolve, {side} retained {remaining / initial:.0%} contrast')
+    if max(map(max, last)) > 18:
         raise RuntimeError('Card still visible in the final dissolve frame')
     print('Verified full card bounds, right-to-left dissolve and clear final frame.')
 
@@ -625,8 +652,13 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
         if appearance != current_appearance:
             retry_simctl('ui', device, 'appearance', appearance, budget=50, attempt_timeout=20)
             current_appearance = appearance
-        # A light Simulator proves the Settings capture comes from the app's own dark preference.
-        captured_appearance = 'dark' if route == 'settings' else appearance
+        # A light Simulator exercises the dark default on the Chinese deck
+        # and the explicit dark preference in Settings. Test system mode elsewhere.
+        if suffix == '-zh-cards' or route == 'settings':
+            captured_appearance = 'dark'
+        else:
+            arguments = [*arguments, '-ledgerAppearance', 'system']
+            captured_appearance = appearance
         sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
@@ -642,7 +674,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                 if release:
                     capture_launch(device, appearance, release, screenshots, record_video=record_video)
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
-                                             sample_card_gutters=sample_card_gutters, detail=route == 'detail')
+                                             sample_card_gutters=sample_card_gutters, detail=route == 'detail',
+                                             deck_direction=visible['direction'] if route == 'deck' else None)
                 if route == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):

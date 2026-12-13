@@ -195,7 +195,7 @@
 "在账本中暂停" = "pausa en el libro mayor";
 "垂直位置" = "posición vertical";
 "基本信息" = "Información básica";
-"堆叠密度" = "densidad de apilamiento";
+"堆叠密度" = "Espacio entre tarjetas";
 "填入名称、分类和每月扣费周期" = "Complete el nombre, categoría y ciclo de deducción mensual";
 "墨绿色" = "verde oscuro";
 "墨迹" = "mancha de tinta";
@@ -928,7 +928,7 @@
 "黑色" = "negro";
 "黑色合金" = "aleación negra";
 "默认主题" = "tema predeterminado";
-"默认主题、堆叠密度和删除效果" = "Tema predeterminado, densidad de apilamiento y efectos de eliminación";
+"默认主题、堆叠密度和删除效果" = "Tema predeterminado, espacio entre tarjetas y efectos de eliminación";
 "，今天" = ", hoy";
 "节省预览" = "Simulación de ahorro";
 "未来 12 个月可节省" = "Ahorro potencial en los próximos 12 meses";
@@ -956,3 +956,18 @@
 "要接收提醒，请在 iPhone 设置中允许通知。" = "Para recibir recordatorios, permite las notificaciones en Ajustes del iPhone.";
 "正在安排测试通知" = "Programando la notificación de prueba";
 "轻点“系统通知”以允许提醒。" = "Toca «Notificación del sistema» para permitir los recordatorios.";
+"星环" = "Anillos";
+"蓝星" = "Planeta azul";
+"日冕" = "Corona solar";
+"星云" = "Nebulosa";
+"绯月" = "Luna rosa";
+"极光" = "Aurora";
+"光轨" = "Órbita";
+"试播消散" = "Ver efecto";
+"展开卡片" = "Expandir tarjeta";
+"查看订阅详情" = "Ver detalles de la suscripción";
+"按续费日排列" = "Ordenar por fecha de renovación";
+"自动按日期排列" = "Ordenar por fecha automáticamente";
+"轻点日期查看当天账单，在日期上滑动可切换卡片。" = "Toca una fecha para ver las facturas de ese día. Desliza el dedo por las fechas para cambiar de tarjeta.";
+"我的订阅" = "Mis suscripciones";
+"本月预计" = "Estimación del mes";

@@ -8,12 +8,10 @@ struct LedgerCanvas: View {
 
         func finish(dark: Bool) -> Finish {
             switch (self, dark) {
-            case (.workspace, false): return Finish(top: 0xF9F7F2, middle: 0xF1EFE9, bottom: 0xEAE8E1)
-            case (.workspace, true): return Finish(top: 0x212524, middle: 0x181B1A, bottom: 0x141716)
-            case (.deck, false): return Finish(top: 0xF8F5EF, middle: 0xECEBE4, bottom: 0xE4E7E1)
-            case (.deck, true): return Finish(top: 0x222826, middle: 0x191E1C, bottom: 0x141817)
-            case (.inspector, false): return Finish(top: 0xF1F0EA, middle: 0xEAECE6, bottom: 0xE5E8E2)
-            case (.inspector, true): return Finish(top: 0x252B29, middle: 0x202523, bottom: 0x1B201E)
+            case (.workspace, false), (.deck, false): return Finish(top: 0xF7F7FA, middle: 0xEEEFF3, bottom: 0xF3F4F7)
+            case (.workspace, true), (.deck, true): return Finish(top: 0x12131A, middle: 0x07080B, bottom: 0x0C0D12)
+            case (.inspector, false): return Finish(top: 0xF4F5F8, middle: 0xEEEFF3, bottom: 0xE9EBF1)
+            case (.inspector, true): return Finish(top: 0x1C1D23, middle: 0x14151D, bottom: 0x101115)
             }
         }
     }
@@ -25,6 +23,7 @@ struct LedgerCanvas: View {
     }
 
     var surface: Surface = .workspace
+    var glow: Color = LedgerPalette.rgb(0xFFD197)
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -40,7 +39,7 @@ struct LedgerCanvas: View {
                 LinearGradient(
                     gradient: Gradient(stops: [
                         .init(color: LedgerPalette.rgb(finish.top), location: 0),
-                        .init(color: LedgerPalette.rgb(finish.middle), location: 0.52),
+                        .init(color: LedgerPalette.rgb(finish.middle), location: 0.55),
                         .init(color: LedgerPalette.rgb(finish.bottom), location: 1)
                     ]),
                     startPoint: .top,
@@ -53,7 +52,7 @@ struct LedgerCanvas: View {
                             .resizable(resizingMode: .tile)
                             .interpolation(.none)
                             .blendMode(.softLight)
-                            .opacity(dark ? 0.11 : 0.15)
+                            .opacity(0.04)
                     }
                 }
             }
@@ -64,17 +63,17 @@ struct LedgerCanvas: View {
 
     private func deckLight(dark: Bool) -> some View {
         GeometryReader { bounds in
-            let spread = min(max(bounds.size.width * 0.85, 300), 680)
+            // Keep the ambient light over the date rail in either orientation.
+            let radius = max(1, bounds.size.width * 0.71)
             RadialGradient(
-                gradient: Gradient(colors: [
-                    LedgerPalette.rgb(dark ? 0x59635C : 0xFFFDF7).opacity(dark ? 0.30 : 0.78),
-                    Color.clear
-                ]),
-                center: UnitPoint(x: 0.5, y: 0.04),
+                gradient: Gradient(colors: [glow.opacity(dark ? 0.086 : 0.075), glow.opacity(0)]),
+                center: .topLeading,
                 startRadius: 0,
-                endRadius: spread
+                endRadius: radius
             )
+            .scaleEffect(x: 1, y: bounds.size.height * 0.56 / radius, anchor: .topLeading)
         }
+        .clipped()
     }
 
     // The tiled grain is static so resizing and card transitions never regenerate it.

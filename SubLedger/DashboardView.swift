@@ -3,16 +3,16 @@ import SwiftUI
 import UIKit
 
 enum LedgerPalette {
-    static let canvas = adaptive(0xF1EFE9, 0x181B1A)
-    static let panel = Color(UIColor.secondarySystemGroupedBackground)
-    static let ink = Color(UIColor.label)
+    static let canvas = adaptive(0xF2F3F6, 0x101115)
+    static let panel = adaptive(0xFFFFFF, 0x1C1D23)
+    static let ink = adaptive(0x1A1A21, 0xFAFAFA)
     static let divider = Color(UIColor.separator).opacity(0.48)
-    static let muted = adaptive(0x5D6763, 0xB6C1BC)
-    static let accent = adaptive(0x076451, 0x78E0BF)
-    static let accentFill = adaptive(0xDCEDE5, 0x183C33)
-    static let warning = adaptive(0xA34720, 0xFFBA91)
-    static let heroBackground = adaptive(0x0D4138, 0x195348)
-    static let heroForeground = rgb(0xF6FCF5)
+    static let muted = adaptive(0x62646F, 0xA3A3B2)
+    static let accent = adaptive(0x3B4767, 0xD0DBFF)
+    static let accentFill = adaptive(0xE7EAF5, 0x303448)
+    static let warning = adaptive(0x964520, 0xFFB181)
+    static let heroBackground = adaptive(0x212539, 0x47516C)
+    static let heroForeground = rgb(0xFAFAFF)
 
     static func rgb(_ value: UInt32) -> Color {
         let components = channels(value)

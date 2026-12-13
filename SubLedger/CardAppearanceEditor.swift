@@ -33,6 +33,8 @@ struct CardAppearanceEditor: View {
         self.onSave = onSave
         self.snapshot = snapshot
         _draft = State(initialValue: subscription.appearance ?? CardAppearance())
+        let presetID = subscription.appearance?.preset ?? UserDefaults.standard.string(forKey: "cardDefaultPreset") ?? ""
+        _group = State(initialValue: CardBackgroundCatalog.preset(withID: presetID)?.group ?? .category)
     }
 
     private var appearance: CardAppearance? { draft == CardAppearance() ? nil : draft }
@@ -165,7 +167,7 @@ struct CardAppearanceEditor: View {
             }
             .accessibilityAddTraits(draft.preset == nil && draft.imageData == nil ? .isSelected : [])
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeCategory.isAccessibilityCategory ? 168 : 94), spacing: 12)], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeCategory.isAccessibilityCategory ? 168 : 116), spacing: 12)], spacing: 14) {
                 ForEach(CardBackgroundCatalog.presets.filter { group == nil || $0.group == group }) { preset in
                     galleryItem(preset)
                 }
@@ -176,10 +178,10 @@ struct CardAppearanceEditor: View {
     }
 
     private func galleryItem(_ preset: CardBackgroundPreset) -> some View {
-        let selected = draft.preset == preset.id && draft.imageData == nil
-        let outline = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let selected = draft.preset.map(CardBackgroundCatalog.canonicalID) == preset.id && draft.imageData == nil
+        let outline = RoundedRectangle(cornerRadius: 15, style: .continuous)
         return Button { updateTheme(to: preset.id) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 6) {
                 CardBackgroundView(preset: preset)
                     .aspectRatio(SubscriptionCardFace.aspectRatio, contentMode: .fit)
                     .clipShape(outline)
@@ -187,11 +189,12 @@ struct CardAppearanceEditor: View {
                     .overlay(selectionBadge(selected), alignment: .topTrailing)
                     .accessibilityHidden(true)
                 Text(preset.title)
-                    .font(.caption)
+                    .font(.subheadline.weight(.medium))
                     .foregroundColor(LedgerPalette.ink)
+                    .multilineTextAlignment(.center)
                     .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .scaleEffect(selected && !reduceMotion ? 1.03 : 1)
             .contentShape(Rectangle())
         }

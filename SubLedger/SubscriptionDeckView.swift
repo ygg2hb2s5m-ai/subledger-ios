@@ -5,10 +5,12 @@ struct SubscriptionDeckView: View {
     let snapshot: LedgerSnapshot
     let onAdd: () -> Void
     let onEdit: (Subscription) -> Void
-    let onMove: (UUID, UUID) throws -> Void
+    let onMove: (UUID, UUID, [UUID]?) throws -> Void
     let onArchive: (UUID, Bool) throws -> Void
     let onDelete: (UUID) throws -> Void
     let onSettings: () -> Void
+    let onCalendar: (Date) -> Void
+    let onOverview: () -> Void
     var onFilters: (() -> Void)? = nil
     var onPayments: ((Subscription) -> Void)? = nil
     var onLifecycle: ((Subscription) -> Void)? = nil
@@ -34,7 +36,12 @@ struct SubscriptionDeckView: View {
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
     @AppStorage("cardDeleteEffect") private var deletionStyleRaw = LedgerCardShredStyle.shred.rawValue
     @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
-    @SceneStorage("subscriptionDeckMode") private var modeRaw = DeckMode.stack.rawValue
+    @StateObject private var timelineCache = DeckTimelineCache()
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @AppStorage("orbitAutomaticOrder") private var automaticOrder = true
+    @AppStorage("orbitArchiveOrder") private var archiveOrder = true
+    @State private var spotlight: UUID?
+    @GestureState private var pageOffset: CGFloat = 0
     @SceneStorage("subscriptionDeckArchive") private var showsArchive = false
     @State private var query = ""
     @State private var showsSearch = false
@@ -78,7 +85,13 @@ struct SubscriptionDeckView: View {
     }
 
     private var density: DeckDensity { DeckDensity(rawValue: densityRaw) ?? .standard }
-    private var mode: DeckMode { DeckMode(rawValue: modeRaw) ?? .stack }
+    private var timeline: OrbitTimeline { timelineCache.value(for: snapshot, today: today) }
+    private var dateOrder: Bool { showsArchive ? archiveOrder : automaticOrder }
+
+    private func setDateOrder(_ value: Bool) {
+        if showsArchive { archiveOrder = value } else { automaticOrder = value }
+    }
+
     private var limitsMotion: Bool { reduceMotion || (reduceOnLowPower && lowPower) }
     private var allowsMotion: Bool { !limitsMotion && scenePhase == .active }
     private var deletionStyle: LedgerCardShredStyle {
@@ -98,7 +111,7 @@ struct SubscriptionDeckView: View {
         return GeometryReader { proxy in
             content(width: proxy.size.width, base: base, order: order)
         }
-        .background(LedgerCanvas(surface: .deck).ignoresSafeArea())
+        .background(LedgerCanvas(surface: .deck, glow: tint(for: focusedCard(in: base))).ignoresSafeArea())
         .modifier(DeckAnimationObserver(value: transitionNumber, complete: finishTransition))
         .onAppear {
             today = Date()
@@ -165,16 +178,18 @@ struct SubscriptionDeckView: View {
 
     private var cards: [Subscription] {
         let tokens = searchTokens
-        return snapshot.subscriptions.filter { subscription in
+        let projection = timeline
+        let filtered = snapshot.subscriptions.filter { subscription in
             guard subscription.isArchived == showsArchive else { return false }
             guard !tokens.isEmpty else { return true }
-            let state = LedgerAnalytics.lifecycleState(for: subscription, in: snapshot, on: today)
+            let state = projection.states[subscription.id] ?? LedgerAnalytics.lifecycleState(for: subscription, in: snapshot, on: today)
             let fields = [subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
                           subscription.category.title, subscription.status.title, state.phase.title, state.primaryTitle,
                           state.renewalMode.title, state.billing?.state.title ?? "", subscription.cycle.title,
                           subscription.planName ?? "", subscription.paymentMethod ?? ""]
             return tokens.allSatisfy { token in fields.contains { $0.localizedStandardContains(token) } }
         }
+        return dateOrder ? projection.ordered(filtered) : filtered
     }
 
     private var searchTokens: [String] {
@@ -188,7 +203,7 @@ struct SubscriptionDeckView: View {
     private func content(width: CGFloat, base: [Subscription], order: [UUID]) -> some View {
         let visible = cardsHoldingDeletionSlot(previewCards(base, order: order))
         let expanded = base.first { $0.id == expandedID }
-        let deckMetrics = DeckMetrics(width: width, sizeCategory: sizeCategory, density: density, mode: mode)
+        let deckMetrics = DeckMetrics(width: width, sizeCategory: sizeCategory, density: density, isTimeline: true)
         let detailMetrics = DeckMetrics(width: width, sizeCategory: sizeCategory)
         let focusedDeletion = deletion?.style == .shred
         let departing = interaction.departingSelection.flatMap { id in base.first { $0.id == id } }
@@ -205,8 +220,8 @@ struct SubscriptionDeckView: View {
                 detailPage(record, metrics: detailMetrics, presented: presented)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .offset(limitsMotion ? .zero : dismissalOffset)
-                    .allowsHitTesting(presented)
-                    .accessibilityHidden(!presented)
+                    .allowsHitTesting(presented && !focusedDeletion)
+                    .accessibilityHidden(!presented || focusedDeletion)
                     .zIndex(1)
                     .transition(.identity)
             }
@@ -243,52 +258,159 @@ struct SubscriptionDeckView: View {
     }
 
     private func deckPage(_ visible: [Subscription], base: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header(base, metrics: metrics)
-
-                if visible.isEmpty {
-                    emptyState
-                } else if metrics.columns > 1 {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: metrics.columns), spacing: 12) {
-                        deckRows(visible, order: order, metrics: metrics)
-                    }
-                } else {
-                    LazyVStack(spacing: metrics.rowSpacing) {
-                        deckRows(visible, order: order, metrics: metrics)
+        let hero = focusedCard(in: visible)
+        return ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header(base, hero: hero, metrics: metrics)
+                    if visible.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVStack(spacing: metrics.rowSpacing) {
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { index, record in
+                                timelineRow(record, index: index, heroID: hero?.id,
+                                            visible: visible, order: order, metrics: metrics)
+                                    .id(record.id)
+                                    .transition(cardTransition)
+                            }
+                        }
                     }
                 }
+                .frame(maxWidth: 620)
+                .padding(.horizontal, metrics.gutter)
+                .padding(.top, 16)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 620)
-            .padding(.horizontal, metrics.gutter)
-            .padding(.top, 22)
-            .padding(.bottom, 30)
-            .frame(maxWidth: .infinity)
-        }
-        .background(GeometryReader { geometry in
-            Color.clear.preference(key: DeckViewportFrame.self, value: geometry.frame(in: .named(Self.deckSpace)))
-        })
-    }
-
-    private func deckRows(_ visible: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
-        ForEach(Array(visible.enumerated()), id: \.element.id) { index, record in
-            deckRow(record, index: index, in: visible, order: order, metrics: metrics)
-                .zIndex(Double(index))
-                .transition(cardTransition)
+            .onChange(of: insertedCardID) { id in
+                guard let id = id, order.contains(id) else { return }
+                withAnimation(transitionAnimation) { reader.scrollTo(id, anchor: .center) }
+            }
+            .onChange(of: expandedID) { id in
+                // Keep the return destination mounted after paging through details.
+                if let id = id, order.contains(id), id != visibleSelectionSlot {
+                    reader.scrollTo(id)
+                }
+            }
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: DeckViewportFrame.self, value: geometry.frame(in: .named(Self.deckSpace)))
+            })
         }
     }
 
-    @ViewBuilder private func deckRow(_ record: Subscription, index: Int, in visible: [Subscription],
-                                      order: [UUID], metrics: DeckMetrics) -> some View {
-        if deletion?.record.id == record.id && deletion?.holdsSeat == true && !order.contains(record.id) {
-            if metrics.usesProportionalFace {
-                Color.clear.frame(height: metrics.clipsCard(at: index, count: visible.count) ? metrics.stripHeight : metrics.faceHeight)
+    private func focusedCard(in records: [Subscription]) -> Subscription? {
+        let focus = expandedID ?? spotlight
+        return records.first { $0.id == focus } ?? records.first
+    }
+
+    private func tint(for record: Subscription?) -> Color {
+        guard let record = record else { return LedgerPalette.rgb(0xFFD197) }
+        return CardBackgroundCatalog.resolved(appearance: record.appearance, defaultID: defaultPreset,
+                                              category: record.cardTheme ?? record.category).orbitAccent
+    }
+
+    private func focusCard(_ id: UUID) {
+        guard expandedID == nil, lift == nil, reorderFocus == nil, spotlight != id else { return }
+        withAnimation(transitionAnimation) { spotlight = id }
+        selectionFeedback()
+    }
+
+    private func timelineRow(_ record: Subscription, index: Int, heroID: UUID?, visible: [Subscription],
+                             order: [UUID], metrics: DeckMetrics) -> some View {
+        let focused = heroID == record.id
+        let clipped = metrics.usesProportionalFace && !focused
+        let day = presentation(for: record).state.focusDate
+        let holdsSeat = deletion?.record.id == record.id && deletion?.holdsSeat == true && !order.contains(record.id)
+        return HStack(alignment: .top, spacing: metrics.railGap) {
+            if !sizeCategory.isAccessibilityCategory {
+                dateRail(for: day, record: record, index: index, visible: visible, active: focused, metrics: metrics)
+                    .frame(width: metrics.rail)
+            }
+            if holdsSeat {
+                Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
-                cardFace(record, display: presentation(for: record), metrics: metrics).hidden()
+                deckCard(record, clipped: clipped, order: order, metrics: metrics)
             }
-        } else {
-            deckCard(record, index: index, in: visible, order: order, metrics: metrics)
         }
+        .background(railConnector(first: index == 0, last: index == visible.count - 1, active: focused,
+                                  color: tint(for: record), metrics: metrics), alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func railConnector(first: Bool, last: Bool, active: Bool, color: Color, metrics: DeckMetrics) -> some View {
+        if !sizeCategory.isAccessibilityCategory {
+            let axis = active ? CGFloat(40) : metrics.stripHeight / 2
+            VStack(spacing: 0) {
+                Rectangle().fill(first ? Color.clear : LedgerPalette.divider)
+                    .frame(width: 1, height: max(0, axis - 29))
+                Color.clear.frame(width: 1, height: 58)
+                if !last || active {
+                    LinearGradient(gradient: Gradient(colors: [active ? color.opacity(0.72) : LedgerPalette.divider,
+                                                                last ? Color.clear : LedgerPalette.divider]),
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(width: 1)
+                        .overlay(Group {
+                            if active {
+                                Circle().fill(color).frame(width: 7, height: 7)
+                                    .shadow(color: color, radius: 5).offset(y: 11)
+                            }
+                        }, alignment: .top)
+                        .padding(.bottom, last ? 0 : -metrics.rowSpacing)
+                }
+                if last && !active { Spacer(minLength: 0) }
+            }
+            .frame(width: metrics.rail)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func dateRail(for date: Date?, record: Subscription, index: Int, visible: [Subscription],
+                          active: Bool, metrics: DeckMetrics) -> some View {
+        let color = colorScheme == .dark ? tint(for: record) : LedgerPalette.accent
+        let label = date.map { LedgerLocalization.date($0, dateStyle: .full) } ?? record.status.title
+        let action = date == nil ? LedgerLocalization.text("查看订阅详情") : LedgerLocalization.text("查看日历")
+        let step = metrics.stripHeight + metrics.rowSpacing
+        return Button {
+            if let date = date { onCalendar(date) }
+            else { setExpanded(record.id) }
+        } label: {
+            VStack(spacing: 2) {
+                if let date = date {
+                    Text(verbatim: LedgerLocalization.date(date, template: "dd"))
+                        .font(.system(size: metrics.rail < 44 ? 21 : 24, weight: .medium).monospacedDigit())
+                        .foregroundColor(active ? color : LedgerPalette.ink)
+                    Text(verbatim: railCaption(date))
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(active ? color : LedgerPalette.muted)
+                } else {
+                    Image(systemName: "minus").foregroundColor(LedgerPalette.muted)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(width: metrics.rail, height: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.top, (active ? 40 : metrics.stripHeight / 2) - 24)
+        .accessibilityLabel(Text(label + ", " + action))
+        .accessibilityHint(Text("轻点日期查看当天账单，在日期上滑动可切换卡片。"))
+        .disabled(reorderFocus != nil)
+        .highPriorityGesture(DragGesture(minimumDistance: 9, coordinateSpace: .global)
+            .onChanged { value in
+                let offset = Int((value.translation.height / step).rounded())
+                let target = min(visible.count - 1, max(0, index + offset))
+                if visible.indices.contains(target) { focusCard(visible[target].id) }
+            })
+    }
+
+    private func railCaption(_ date: Date) -> String {
+        let calendar = LedgerCalendar.current
+        if calendar.isDate(date, inSameDayAs: today) { return LedgerLocalization.text("今天") }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: today), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return LedgerLocalization.text("明天")
+        }
+        return LedgerLocalization.date(date, template: "MMM")
     }
 
     private var cardTransition: AnyTransition {
@@ -297,107 +419,118 @@ struct SubscriptionDeckView: View {
                            removal: .opacity.combined(with: .offset(x: 26, y: -8)).combined(with: .scale(scale: 0.97)))
     }
 
-    private func header(_ records: [Subscription], metrics: DeckMetrics) -> some View {
-        let title = metrics.contentWidth < 340 ? LedgerLocalization.text("订阅") : LedgerLocalization.text("订阅卡片")
-        let heading = VStack(alignment: .leading, spacing: 4) {
-            Text(showsArchive ? LedgerLocalization.text("已归档") : title)
-                .font(.largeTitle.weight(.bold))
-                .foregroundColor(LedgerPalette.ink)
-                .minimumScaleFactor(0.82)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(Text(showsArchive ? LedgerLocalization.text("已归档") : LedgerLocalization.text("订阅卡片")))
+    private func header(_ records: [Subscription], hero: Subscription?, metrics: DeckMetrics) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 9) {
+                Menu {
+                    Button { switchArchive(!showsArchive) } label: {
+                        Label(showsArchive ? LedgerLocalization.text("返回卡片") : LedgerLocalization.text("归档"), systemImage: "archivebox")
+                    }
+                    if let onFilters = onFilters {
+                        Button(action: onFilters) { Label("高级筛选", systemImage: "line.horizontal.3.decrease.circle") }
+                    }
+                    Toggle("自动按日期排列", isOn: Binding(get: { dateOrder }, set: { value in
+                        withAnimation(transitionAnimation) {
+                            exitReordering()
+                            setDateOrder(value)
+                            spotlight = nil
+                        }
+                    }))
+                    if canReorder, records.count > 1, let first = records.first {
+                        Button { enterReordering(first.id) } label: { Label("调整顺序", systemImage: "arrow.up.arrow.down") }
+                    }
+                    Picker("堆叠密度", selection: $densityRaw) {
+                        ForEach(DeckDensity.allCases) { option in Text(option.title).tag(option.rawValue) }
+                    }
+                    Button(action: onSettings) { Label("设置", systemImage: "gearshape") }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(showsArchive ? LedgerLocalization.text("已归档") : LedgerLocalization.text("我的订阅"))
+                            .font(.title.weight(.bold)).minimumScaleFactor(0.72)
+                            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .frame(width: 19, height: 19)
+                            .background(Circle().fill(LedgerPalette.divider))
+                    }
+                    .multilineTextAlignment(.leading)
+                    .foregroundColor(LedgerPalette.ink)
+                    .frame(minHeight: 44)
+                }
                 .accessibilityAddTraits(.isHeader)
-            Label(reorderFocus == nil ? LedgerLocalization.format("%lld 张卡片", records.count) : LedgerLocalization.text("拖动手柄调整顺序"),
-                  systemImage: reorderFocus == nil ? mode.symbol : "arrow.up.arrow.down")
-                .font(.subheadline.weight(.medium).monospacedDigit())
-                .foregroundColor(LedgerPalette.accent)
-        }
-
-        return VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 12) {
-                heading
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !showsArchive && reorderFocus == nil {
-                    addControl(labeled: metrics.contentWidth >= 550 && !sizeCategory.isAccessibilityCategory)
-                        .opacity(showsSearch ? 0 : 1)
-                        .allowsHitTesting(!showsSearch)
-                        .accessibilityHidden(showsSearch)
+                Spacer(minLength: 0)
+                if reorderFocus == nil {
+                    Button { setSearch(!showsSearch) } label: {
+                        toolIcon(showsSearch ? "xmark" : "magnifyingglass", color: LedgerPalette.ink)
+                            .background(Circle().fill(LedgerPalette.divider))
+                    }
+                    .buttonStyle(LedgerCapsulePressStyle())
+                    .keyboardShortcut("f", modifiers: .command)
+                    .accessibilityLabel(Text(showsSearch ? LedgerLocalization.text("关闭搜索") : LedgerLocalization.text("搜索卡片")))
+                    if !showsArchive { addControl(labeled: false) }
                 }
             }
             if let focused = reorderFocus {
                 reorderControls(focused, visible: records)
-            } else {
-                browsingControls(records, metrics: metrics)
-                if showsSearch && searchTokens.isEmpty && !records.isEmpty {
-                    searchSuggestions(records)
+            } else if showsSearch {
+                searchCapsule
+                    .background(Color.clear.ledgerCapsuleSurface().allowsHitTesting(false).accessibilityHidden(true))
+                    #if DEBUG
+                    .background(GeometryReader { geometry in
+                        Color.clear.onAppear { markExpandedSearch(width: geometry.size.width) }
+                            .onChange(of: geometry.size.width) { markExpandedSearch(width: $0) }
+                    }.allowsHitTesting(false))
+                    #endif
+                if searchTokens.isEmpty && !records.isEmpty { searchSuggestions(records) }
+            } else if !records.isEmpty {
+                HStack(spacing: 8) {
+                    if showsArchive {
+                        Button("返回卡片") { switchArchive(false) }.frame(minHeight: 44)
+                    } else {
+                        monthlyTotal
+                    }
+                    Spacer(minLength: 0)
+                    if let hero = hero { previewButton(for: hero, metrics: metrics) }
                 }
             }
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func browsingControls(_ records: [Subscription], metrics: DeckMetrics) -> some View {
-        HStack(spacing: 10) {
-            searchCapsule(showsLabel: metrics.contentWidth >= 280 && !sizeCategory.isAccessibilityCategory)
-                .frame(maxWidth: .infinity)
-                .background(Color.clear.ledgerCapsuleSurface().allowsHitTesting(false).accessibilityHidden(true))
-                #if DEBUG
-                .background(GeometryReader { geometry in
-                    Color.clear
-                        .onAppear { markExpandedSearch(width: geometry.size.width) }
-                        .onChange(of: geometry.size.width) { markExpandedSearch(width: $0) }
-                }.allowsHitTesting(false))
-                #endif
-
-            if showsSearch {
-                Button { setSearch(false) } label: {
-                    toolIcon("xmark", color: LedgerPalette.heroForeground)
-                        .background(Circle().fill(LedgerPalette.heroBackground))
-                }
-                .buttonStyle(LedgerCapsulePressStyle())
-                .keyboardShortcut(.cancelAction)
-                .accessibilityLabel(Text("关闭搜索"))
-                .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            } else {
-                cardTools(records)
-                    .fixedSize()
-                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .trailing)))
+    private var monthlyTotal: some View {
+        let forecast = timeline.forecast
+        let totals = forecast.keys.sorted().map { LedgerFormatting.amount(forecast[$0, default: 0], currencyCode: $0) }
+        let summary = totals.isEmpty ? "—" : totals.prefix(2).joined(separator: " · ") + (totals.count > 2 ? " …" : "")
+        return Button(action: onOverview) {
+            HStack(spacing: 6) {
+                Text("本月预计").font(.footnote).foregroundColor(LedgerPalette.muted)
+                Text(verbatim: summary).font(.subheadline.weight(.semibold).monospacedDigit())
+                Image(systemName: layoutDirection.ledgerForwardChevron).font(.caption)
             }
+            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+            .minimumScaleFactor(0.78)
+            .multilineTextAlignment(.leading)
+            .foregroundColor(LedgerPalette.ink)
+            .frame(minHeight: 44)
         }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityValue(Text(totals.joined(separator: ", ")))
     }
 
-    private func cardTools(_ records: [Subscription]) -> some View {
-        HStack(spacing: 0) {
-            Button { switchArchive(!showsArchive) } label: {
-                toolIcon(showsArchive ? "archivebox.fill" : "archivebox")
-                    .background(Capsule().fill(showsArchive ? LedgerPalette.accentFill : Color.clear))
+    @ViewBuilder private func previewButton(for record: Subscription, metrics: DeckMetrics) -> some View {
+        if allowsMotion && !sizeCategory.isAccessibilityCategory {
+            Button { previewDust(record, metrics: metrics) } label: {
+                Label("试播消散", systemImage: "sparkles")
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(LedgerPalette.ink)
+                    .frame(minHeight: 44)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
-            .buttonStyle(LedgerCapsulePressStyle())
-            .accessibilityLabel(Text(showsArchive ? LedgerLocalization.text("返回卡片") : LedgerLocalization.text("归档")))
-            .accessibilityAddTraits(showsArchive ? .isSelected : [])
-
-            Menu {
-                Picker("显示方式", selection: $modeRaw) {
-                    ForEach(DeckMode.allCases) { option in Label(option.title, systemImage: option.symbol).tag(option.rawValue) }
-                }
-                Picker("堆叠密度", selection: $densityRaw) {
-                    ForEach(DeckDensity.allCases) { option in Text(option.title).tag(option.rawValue) }
-                }
-                if canReorder, records.count > 1, let first = records.first {
-                    Button { enterReordering(first.id) } label: { Label("调整顺序", systemImage: "arrow.up.arrow.down") }
-                }
-                if let onFilters = onFilters {
-                    Button(action: onFilters) { Label("高级筛选", systemImage: "line.horizontal.3.decrease.circle") }
-                }
-            } label: { toolIcon("slider.horizontal.3") }
-            .accessibilityLabel(Text("卡片视图选项"))
-
-            Button(action: onSettings) { toolIcon("gearshape") }
-                .buttonStyle(LedgerCapsulePressStyle())
-                .accessibilityLabel(Text("设置"))
+            .buttonStyle(PlainButtonStyle())
+            .disabled(deletion != nil)
         }
-        .padding(.horizontal, 4)
-        .ledgerCapsuleSurface()
     }
 
     private func addControl(labeled: Bool) -> some View {
@@ -415,9 +548,9 @@ struct SubscriptionDeckView: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundColor(LedgerPalette.heroForeground)
+            .foregroundColor(LedgerPalette.canvas)
             .frame(minWidth: 44, minHeight: 44)
-            .background(Capsule().fill(LedgerPalette.heroBackground))
+            .background(Capsule().fill(LedgerPalette.ink))
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
@@ -465,47 +598,25 @@ struct SubscriptionDeckView: View {
         if haptics { LedgerPlatform.selectionFeedback() }
     }
 
-    @ViewBuilder private func searchCapsule(showsLabel: Bool) -> some View {
-        if showsSearch {
-            HStack(spacing: 8) {
-                searchSymbol
-                LedgerCapsuleSearchEntry(text: $query, placeholder: LedgerLocalization.text("搜索卡片"))
-                    .foregroundColor(LedgerPalette.ink)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(LedgerPalette.muted)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(LedgerCapsulePressStyle())
-                    .accessibilityLabel(Text("清除搜索"))
+    private var searchCapsule: some View {
+        HStack(spacing: 8) {
+            searchSymbol
+            LedgerCapsuleSearchEntry(text: $query, placeholder: LedgerLocalization.text("搜索卡片"))
+                .foregroundColor(LedgerPalette.ink)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(LedgerPalette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(LedgerCapsulePressStyle())
+                .accessibilityLabel(Text("清除搜索"))
             }
-            .padding(.leading, 12)
-            .padding(.trailing, query.isEmpty ? 12 : 2)
-            .frame(minHeight: 44)
-        } else {
-            Button { setSearch(true) } label: {
-                HStack(spacing: 7) {
-                    searchSymbol
-                    if showsLabel {
-                        Text("搜索卡片")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Spacer(minLength: 0)
-                    }
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundColor(LedgerPalette.muted)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(LedgerCapsulePressStyle())
-            .keyboardShortcut("f", modifiers: .command)
-            .accessibilityLabel(Text("搜索卡片"))
         }
+        .padding(.leading, 12)
+        .padding(.trailing, query.isEmpty ? 12 : 2)
+        .frame(minHeight: 44)
     }
 
     private var searchSymbol: some View {
@@ -590,9 +701,7 @@ struct SubscriptionDeckView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func deckCard(_ record: Subscription, index: Int, in visible: [Subscription],
-                          order: [UUID], metrics: DeckMetrics) -> some View {
-        let clipped = metrics.clipsCard(at: index, count: visible.count)
+    private func deckCard(_ record: Subscription, clipped: Bool, order: [UUID], metrics: DeckMetrics) -> some View {
         let display = presentation(for: record)
         let selected = expandedID == record.id
         let lifted = lift?.source == record.id
@@ -607,6 +716,8 @@ struct SubscriptionDeckView: View {
             if reorderFocus != nil {
                 reorderFocus = record.id
                 selectionFeedback()
+            } else if clipped {
+                focusCard(record.id)
             } else {
                 setExpanded(selected ? nil : record.id)
             }
@@ -622,8 +733,7 @@ struct SubscriptionDeckView: View {
         .buttonStyle(DeckCardPressStyle(enabled: allowsMotion && !selected && reorderFocus == nil) { pressed in
             updatePress(record.id, pressed: pressed)
         })
-        .background(snapshotLocator(record.id, faceHeight: clipped ? metrics.faceHeight : nil,
-                                    foreground: false, enabled: !selected))
+        .background(snapshotLocator(record.id, foreground: false, enabled: !selected))
         .background(Group {
             if reorderFocus != nil || selected {
                 GeometryReader { geometry in
@@ -636,8 +746,8 @@ struct SubscriptionDeckView: View {
         })
         .accessibilityLabel(Text(record.name))
         .accessibilityValue(Text(accessValue))
-        .accessibilityHint(Text(selected ? LedgerLocalization.text("关闭详情") : (reorderFocus == nil ? LedgerLocalization.text("打开卡片详情") : LedgerLocalization.text("选中此卡片以调整顺序"))))
-        .accessibilityAddTraits(selected || focused ? .isSelected : [])
+        .accessibilityHint(Text(selected ? LedgerLocalization.text("关闭详情") : (reorderFocus == nil ? (clipped ? LedgerLocalization.text("展开卡片") : LedgerLocalization.text("查看订阅详情")) : LedgerLocalization.text("选中此卡片以调整顺序"))))
+        .accessibilityAddTraits(selected || focused || (!clipped && metrics.usesProportionalFace) ? .isSelected : [])
         .contextMenu {
             if reorderFocus == nil {
                 cardCommands(record, canMove: canReorder && order.count > 1)
@@ -733,20 +843,11 @@ struct SubscriptionDeckView: View {
         }
     }
 
-    @ViewBuilder private func tappableFace(_ record: Subscription, display: SubscriptionPresentation, clipped: Bool,
-                                           metrics: DeckMetrics, isSource: Bool) -> some View {
-        if clipped {
-            let strip = Color.clear.frame(height: metrics.stripHeight).frame(maxWidth: .infinity)
-                .background(matchedFace(record, display: display, metrics: metrics, isSource: isSource, motion: false,
-                                        exposedHeight: metrics.stripHeight)
-                    .accessibilityHidden(true).allowsHitTesting(false), alignment: .top)
-            if metrics.mode == .list {
-                strip.clipShape(RoundedRectangle(cornerRadius: SubscriptionCardFace.cornerRadius, style: .continuous))
-            } else { strip }
-        } else {
-            matchedFace(record, display: display, metrics: metrics, isSource: isSource,
-                        motion: isSource && expandedID == nil && reorderFocus == nil)
-        }
+    private func tappableFace(_ record: Subscription, display: SubscriptionPresentation, clipped: Bool,
+                              metrics: DeckMetrics, isSource: Bool) -> some View {
+        matchedFace(record, display: display, metrics: metrics, isSource: isSource,
+                    motion: !clipped && isSource && expandedID == nil && reorderFocus == nil,
+                    exposedHeight: clipped ? metrics.stripHeight : nil)
     }
 
     @ViewBuilder private func matchedFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
@@ -767,9 +868,10 @@ struct SubscriptionDeckView: View {
         let face = SubscriptionCardFace(subscription: record, presentation: display,
                                         allowsMotion: motion && allowsMotion && deletion?.style != .shred
                                             && !interaction.transitionsSelection && !isInserting(record.id),
-                                        exposedHeight: exposedHeight)
+                                        exposedHeight: exposedHeight,
+                                        showsDisclosure: metrics.isTimeline && exposedHeight == nil)
         if metrics.usesProportionalFace {
-            face.frame(height: metrics.faceHeight)
+            face.frame(height: exposedHeight ?? metrics.faceHeight)
                 .shadow(color: Color.black.opacity(lifted ? 0.18 : 0.12), radius: lifted ? 12 : 6, x: 0, y: lifted ? 7 : 2)
         } else {
             face.fixedSize(horizontal: false, vertical: true)
@@ -778,7 +880,7 @@ struct SubscriptionDeckView: View {
 
     private func presentation(for record: Subscription) -> SubscriptionPresentation {
         if let cached = reorderPresentations[record.id] { return cached }
-        let state = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: today)
+        let state = timeline.states[record.id] ?? LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: today)
         return SubscriptionPresentation(state: state, today: today)
     }
 
@@ -830,7 +932,7 @@ struct SubscriptionDeckView: View {
             .allowsHitTesting(showsChrome)
             .accessibilityHidden(!showsChrome)
         }
-        .background(LedgerCanvas(surface: .deck).opacity(showsChrome ? 1 : 0))
+        .background(LedgerCanvas(surface: .deck, glow: tint(for: record)).opacity(showsChrome ? 1 : 0))
         .overlay(edgeBackGesture(enabled: presented), alignment: .leading)
         .accessibilityAction(.escape) { setExpanded(nil) }
         .accessibilityIdentifier("subscription-detail")
@@ -857,15 +959,85 @@ struct SubscriptionDeckView: View {
                 closeButton(compact: false)
                     .keyboardShortcut(.cancelAction)
                 Spacer(minLength: 0)
+                previewButton(for: record, metrics: metrics)
                 detailMenu(record, display: display)
             }
             .opacity(showsChrome ? 1 : 0)
             .allowsHitTesting(showsChrome)
             .accessibilityHidden(!showsChrome)
             detailHero(record, display: display, metrics: metrics, pinned: pinned, presented: presented)
+                .offset(x: pageOffset)
                 .contentShape(Rectangle())
                 .simultaneousGesture(dismissGesture(id: record.id, axis: .vertical),
                                      including: !pinned && presented ? .all : .none)
+            if showsChrome { pageControls(record.id) }
+        }
+    }
+
+    @MainActor private func previewDust(_ record: Subscription, metrics: DeckMetrics) {
+        guard allowsMotion, deletion == nil, deckViewport.width > 0 else { return }
+        let size = CGSize(width: metrics.cardWidth, height: metrics.faceHeight)
+        let frame = CGRect(x: deckViewport.midX - size.width / 2,
+                           y: deckViewport.midY - size.height / 2,
+                           width: size.width, height: size.height)
+        let face = SubscriptionCardFace(subscription: record, presentation: presentation(for: record),
+                                        showsDisclosure: metrics.isTimeline)
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.layoutDirection, layoutDirection)
+            .environment(\.sizeCategory, sizeCategory)
+        guard let image = LedgerCardShredSnapshot.capture(face, size: size, scale: min(2, displayScale)) else { return }
+        // The preview has no delete request, reserved slot, undo item or storage callback.
+        deletion = DeckDeletion(record: record, index: 0, frame: frame, snapshot: image,
+                                style: .shred, duration: deletionDuration(.shred), holdsSeat: false)
+    }
+
+    private func adjacentRecord(to id: UUID, delta: Int) -> Subscription? {
+        let records = cards
+        guard records.count > 1, let index = records.firstIndex(where: { $0.id == id }) else { return nil }
+        return records[(index + delta + records.count) % records.count]
+    }
+
+    private func pageDetail(from id: UUID, delta: Int) {
+        guard expandedID == id, let target = adjacentRecord(to: id, delta: delta) else { return }
+        cancelSelectionWork()
+        withAnimation(transitionAnimation) {
+            interaction = .expanded(target.id)
+            returningHero = nil
+            compactDetailID = nil
+            detailChromeVisible = true
+            dismissalOffset = .zero
+            spotlight = target.id
+            updateSelection(target.id)
+        }
+        selectionFeedback()
+        LedgerPlatform.moveAccessibilityFocus()
+    }
+
+    @ViewBuilder private func pageControls(_ id: UUID) -> some View {
+        let records = cards
+        if records.count > 1, let index = records.firstIndex(where: { $0.id == id }) {
+            let count = records.count
+            HStack(spacing: 6) {
+                Button { pageDetail(from: id, delta: -1) } label: {
+                    toolIcon(layoutDirection.ledgerBackChevron)
+                }
+                .accessibilityLabel(Text(records[(index + count - 1) % count].name))
+                if count > 10 {
+                    Text(verbatim: "\(index + 1) / \(count)").font(.caption.monospacedDigit())
+                } else {
+                    ForEach(records) { item in
+                        Capsule().fill(item.id == id ? LedgerPalette.ink : LedgerPalette.divider)
+                            .frame(width: item.id == id ? 15 : 6, height: 6)
+                            .accessibilityHidden(true)
+                    }
+                }
+                Button { pageDetail(from: id, delta: 1) } label: {
+                    toolIcon(layoutDirection.ledgerForwardChevron)
+                }
+                .accessibilityLabel(Text(records[(index + 1) % count].name))
+            }
+            .buttonStyle(PlainButtonStyle())
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -928,6 +1100,11 @@ struct SubscriptionDeckView: View {
 
     private func dismissGesture(id: UUID, axis: Axis) -> some Gesture {
         DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .updating($pageOffset) { value, offset, _ in
+                if axis == .vertical && !limitsMotion && abs(value.translation.width) > abs(value.translation.height) {
+                    offset = value.translation.width * 0.65
+                }
+            }
             .updating($draggingDetail) { _, active, _ in active = true }
             .onChanged { value in
                 guard expandedID == id else { return }
@@ -944,6 +1121,12 @@ struct SubscriptionDeckView: View {
             }
             .onEnded { value in
                 guard expandedID == id else { return }
+                if axis == .vertical, abs(value.translation.width) > abs(value.translation.height) * 1.2,
+                   DeckMotion.shouldDismiss(travel: abs(value.translation.width), predicted: abs(value.predictedEndTranslation.width)) {
+                    let forward = (value.translation.width < 0) == (layoutDirection == .leftToRight)
+                    pageDetail(from: id, delta: forward ? 1 : -1)
+                    return
+                }
                 let primary = DeckMotion.dismissalDistance(for: value.translation, axis: axis, direction: layoutDirection)
                 let secondary = axis == .vertical ? value.translation.width : value.translation.height
                 let predicted = DeckMotion.dismissalDistance(for: value.predictedEndTranslation, axis: axis, direction: layoutDirection)
@@ -962,6 +1145,7 @@ struct SubscriptionDeckView: View {
             ?? current.map(DeckInteraction.collapsing) ?? .stacked
         let token = transitionNumber + 1
         withAnimation(transitionAnimation) {
+            if let id = id { spotlight = id }
             interaction = phase
             returningHero = !limitsMotion && current == visibleSelectionSlot && current != compactDetailID ? current : nil
             compactDetailID = nil
@@ -1016,6 +1200,7 @@ struct SubscriptionDeckView: View {
     }
 
     private func reconcileSelection(_ id: UUID?) {
+        if let id = id { spotlight = id }
         guard interaction.selection != id else { return }
         cancelSelectionWork()
         interaction = id.map(DeckInteraction.expanded) ?? .stacked
@@ -1050,7 +1235,10 @@ struct SubscriptionDeckView: View {
         query = ""
         showsSearch = false
         if expandedID != nil { setExpanded(nil) }
-        withAnimation(transitionAnimation) { showsArchive = enabled }
+        withAnimation(transitionAnimation) {
+            spotlight = nil
+            showsArchive = enabled
+        }
         LedgerPlatform.moveAccessibilityFocus()
     }
 
@@ -1075,7 +1263,7 @@ struct SubscriptionDeckView: View {
         LedgerSimulatorSmoke.mark("deck", presentation: "fullScreen")
         if arguments.contains("--detail-smoke"), !selectedSmokeDetail {
             let trial = arguments.contains("--trial-smoke")
-            guard let first = visible.first(where: { trial ? $0.trialEndDate != nil : $0.lifecycle != nil }) ?? visible.first else { return }
+            guard let first = visible.first(where: { trial ? $0.trialEndDate != nil : $0.id == Self.smokeDeletionFixture }) ?? visible.first else { return }
             selectedSmokeDetail = true
             setExpanded(first.id)
         }
@@ -1164,10 +1352,11 @@ struct SubscriptionDeckView: View {
     }
 
     private func floatingCard(_ record: Subscription, lift: DeckLift, metrics: DeckMetrics) -> some View {
-        let height = metrics.usesProportionalFace ? metrics.faceHeight : lift.originFrame.height
+        let height = lift.originFrame.height
         let landing = lift.landingFrame
         let visibleHeight = metrics.usesProportionalFace ? landing?.height ?? height : height
-        return cardFace(record, display: presentation(for: record), metrics: metrics, lifted: true)
+        return cardFace(record, display: presentation(for: record), metrics: metrics, lifted: true,
+                        exposedHeight: metrics.usesProportionalFace && height < metrics.faceHeight - 1 ? height : nil)
             .frame(width: landing?.width ?? lift.originFrame.width, height: height)
             .frame(height: visibleHeight, alignment: .top)
             .clipped()
@@ -1213,7 +1402,8 @@ struct SubscriptionDeckView: View {
         guard canReorder, source != target else { return }
         do {
             try withAnimation(transitionAnimation) {
-                try onMove(source, target)
+                try onMove(source, target, dateOrder ? cards.map(\.id) : nil)
+                setDateOrder(false)
                 if let index = landingIndex { landLift(at: index) }
             }
             selectionFeedback()
@@ -1257,7 +1447,10 @@ struct SubscriptionDeckView: View {
         guard style != .none, scenePhase == .active, let position = snapshotFrame, position.id == record.id,
               position.canCapture,
               let index = cards.firstIndex(where: { $0.id == record.id }) else { return nil }
-        let face = SubscriptionCardFace(subscription: record, presentation: presentation(for: record), allowsMotion: false)
+        let compact = !position.foreground && position.frame.height < 150
+        let face = SubscriptionCardFace(subscription: record, presentation: presentation(for: record),
+                                        allowsMotion: false, exposedHeight: compact ? position.frame.height : nil,
+                                        showsDisclosure: !position.foreground && !compact)
             .environment(\.colorScheme, colorScheme)
             .environment(\.layoutDirection, layoutDirection)
             .environment(\.sizeCategory, sizeCategory)
@@ -1407,6 +1600,7 @@ struct SubscriptionDeckView: View {
         guard let id = id, force || lastHandledInsertion != id else { return }
         lastHandledInsertion = id
         guard force || cards.contains(where: { $0.id == id }) else { return }
+        spotlight = id
         if limitsMotion { return }
         insertionHighlight = id
         let target = $insertionHighlight
@@ -1466,11 +1660,27 @@ private struct DeckEmptyIllustration: View {
     }
 }
 
+// Keep projection work off the frame path during presses, drags and matched transitions.
+private final class DeckTimelineCache: ObservableObject {
+    private var previous: LedgerSnapshot?
+    private var date: Date?
+    private var result: OrbitTimeline?
+
+    func value(for snapshot: LedgerSnapshot, today: Date) -> OrbitTimeline {
+        if let result = result, date == today, previous == snapshot { return result }
+        let timeline = OrbitTimeline(snapshot: snapshot, today: today)
+        previous = snapshot
+        date = today
+        result = timeline
+        return timeline
+    }
+}
+
 private struct DeckMetrics {
     let width: CGFloat
     let sizeCategory: ContentSizeCategory
     var density: DeckDensity = .standard
-    var mode: DeckMode = .stack
+    var isTimeline = false
 
     var usesProportionalFace: Bool {
         switch sizeCategory {
@@ -1479,37 +1689,14 @@ private struct DeckMetrics {
         }
     }
 
-    var overlaps: Bool { mode == .stack && usesProportionalFace }
-    var rowSpacing: CGFloat { overlaps ? 0 : 12 }
+    var gutter: CGFloat { width < 366 ? 11 : 16 }
+    var rail: CGFloat { sizeCategory.isAccessibilityCategory ? 0 : 44 }
+    var railGap: CGFloat { rail > 0 ? (width < 366 ? 3 : 6) : 0 }
+    var rowSpacing: CGFloat { density == .compact ? 8 : (density == .spacious ? 15 : 11) }
     var contentWidth: CGFloat { max(1, min(620, width - 2 * gutter)) }
-    var columns: Int { mode == .grid && usesProportionalFace && contentWidth >= 532 ? 2 : 1 }
-    var cardWidth: CGFloat { (contentWidth - CGFloat(columns - 1) * 12) / CGFloat(columns) }
-    var faceHeight: CGFloat { max(128, cardWidth / SubscriptionCardFace.aspectRatio) }
-    var stripHeight: CGFloat { mode == .list ? 76 : density.exposedHeight }
-    var gutter: CGFloat { width < 360 ? 16 : 20 }
-
-    func clipsCard(at index: Int, count: Int) -> Bool {
-        usesProportionalFace && (mode == .list || (overlaps && index < count - 1))
-    }
-}
-
-private enum DeckMode: String, CaseIterable, Identifiable {
-    case stack, list, grid
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .stack: return LedgerLocalization.text("卡片堆叠")
-        case .list: return LedgerLocalization.text("紧凑列表")
-        case .grid: return LedgerLocalization.text("卡片网格")
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .stack: return "rectangle.stack"
-        case .list: return "list.bullet"
-        case .grid: return "square.grid.2x2"
-        }
-    }
+    var cardWidth: CGFloat { max(1, contentWidth - (isTimeline ? rail + railGap : 0)) }
+    var faceHeight: CGFloat { max(157, cardWidth / SubscriptionCardFace.aspectRatio) }
+    var stripHeight: CGFloat { density.exposedHeight }
 }
 
 enum DeckDensity: String, CaseIterable, Identifiable {
@@ -1524,9 +1711,9 @@ enum DeckDensity: String, CaseIterable, Identifiable {
     }
     var exposedHeight: CGFloat {
         switch self {
-        case .compact: return 60
-        case .standard: return 76
-        case .spacious: return 96
+        case .compact: return 74
+        case .standard: return 90
+        case .spacious: return 106
         }
     }
 }

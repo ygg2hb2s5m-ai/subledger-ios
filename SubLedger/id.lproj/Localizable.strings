@@ -195,7 +195,7 @@
 "在账本中暂停" = "jeda di buku besar";
 "垂直位置" = "posisi vertikal";
 "基本信息" = "Informasi dasar";
-"堆叠密度" = "kepadatan penumpukan";
+"堆叠密度" = "Jarak antarkartu";
 "填入名称、分类和每月扣费周期" = "Isikan nama, kategori dan siklus pemotongan bulanan";
 "墨绿色" = "hijau tua";
 "墨迹" = "noda tinta";
@@ -928,7 +928,7 @@
 "黑色" = "hitam";
 "黑色合金" = "paduan hitam";
 "默认主题" = "tema bawaan";
-"默认主题、堆叠密度和删除效果" = "Tema default, kepadatan penumpukan, dan efek penghapusan";
+"默认主题、堆叠密度和删除效果" = "Tema default, jarak antarkartu, dan efek penghapusan";
 "，今天" = ", hari ini";
 "节省预览" = "Simulasi penghematan";
 "未来 12 个月可节省" = "Potensi penghematan dalam 12 bulan ke depan";
@@ -956,3 +956,18 @@
 "要接收提醒，请在 iPhone 设置中允许通知。" = "Untuk menerima pengingat, izinkan notifikasi di Pengaturan iPhone.";
 "正在安排测试通知" = "Menjadwalkan notifikasi uji coba";
 "轻点“系统通知”以允许提醒。" = "Ketuk “Pemberitahuan sistem” untuk mengizinkan pengingat.";
+"星环" = "Cincin";
+"蓝星" = "Planet biru";
+"日冕" = "Korona matahari";
+"星云" = "Nebula";
+"绯月" = "Bulan merah muda";
+"极光" = "Aurora";
+"光轨" = "Orbit";
+"试播消散" = "Pratinjau efek";
+"展开卡片" = "Perluas kartu";
+"查看订阅详情" = "Lihat detail langganan";
+"按续费日排列" = "Urutkan menurut tanggal perpanjangan";
+"自动按日期排列" = "Urutkan otomatis menurut tanggal";
+"轻点日期查看当天账单，在日期上滑动可切换卡片。" = "Ketuk tanggal untuk melihat tagihan hari itu. Geser jari di sepanjang deretan tanggal untuk berganti kartu.";
+"我的订阅" = "Langganan saya";
+"本月预计" = "Estimasi bulan ini";

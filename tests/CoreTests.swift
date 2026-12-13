@@ -25,6 +25,7 @@ struct CoreTests {
         try inputValidation()
         try storageAndExport()
         try archiveAndDeckOrder()
+        try orbitTimeline()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()
@@ -568,6 +569,25 @@ struct CoreTests {
 
         var snapshot = original
         for index in [1, 3, 5] { snapshot.subscriptions[index].isArchived = true }
+        let active = [ids[4], ids[0], ids[2]]
+        var arranged = snapshot
+        let moved = arranged.moveCard(ids[2], to: ids[4], startingOrder: active)
+        try expect(moved && arranged.subscriptions.map(\.id) == [ids[2], ids[1], ids[4], ids[3], ids[0], ids[5]],
+                   "First manual drag starts from the visible order, keeping archived slots intact")
+        let archived = arranged.moveCard(ids[5], to: ids[1], startingOrder: [ids[5], ids[1], ids[3]])
+        try expect(archived && arranged.subscriptions.map(\.id) == [ids[2], ids[1], ids[4], ids[5], ids[0], ids[3]],
+                   "Archived cards can start in date order without changing the live deck")
+        let before = snapshot
+        let invalidOrders = [[ids[0], ids[2]], [ids[0], ids[2], ids[2]], active + [ids[2]],
+                             [ids[0], ids[2], UUID()], [ids[0], ids[2], ids[1]]]
+        for order in invalidOrders {
+            let accepted = snapshot.moveCard(ids[0], to: ids[2], startingOrder: order)
+            try expect(!accepted && snapshot == before, "A stale or incomplete displayed order is rejected")
+        }
+        for (source, target) in [(ids[0], ids[1]), (ids[0], UUID()), (ids[0], ids[0]), (UUID(), ids[0])] {
+            let accepted = snapshot.moveCard(source, to: target, startingOrder: active)
+            try expect(!accepted && snapshot == before, "An invalid target or source never applies the displayed order")
+        }
         snapshot.moveCard(ids[0], to: ids[4])
         try expect(snapshot.subscriptions.map(\.id) == [ids[2], ids[1], ids[4], ids[3], ids[0], ids[5]],
                    "Moving a card down uses its target's position and preserves archived slots")
@@ -594,6 +614,47 @@ struct CoreTests {
         let restored = try LedgerStorage.encodeBackup(snapshot)
         try expect(!String(decoding: restored, as: UTF8.self).contains("\"archived\"") && snapshot.subscriptions.map(\.id) == order,
                    "Restoring cards omits archive flags and preserves persisted order")
+    }
+
+    private static func orbitTimeline() throws {
+        let cal = calendar("America/Los_Angeles")
+        let now = day(2026, 3, 6, in: cal)
+        let past = day(2026, 3, 3, in: cal)
+        let end = day(2026, 3, 8, in: cal)
+        let due = day(2026, 3, 12, in: cal)
+        let trial = Subscription(name: "Trial", amount: 24, currencyCode: "USD", cycle: .quarterly,
+                                 renewalDate: due, trialEndDate: end, autoRenew: true, calendar: cal)
+        let quote = LedgerBillingReview(subscriptionID: trial.id, date: due, amount: 16, currencyCode: "EUR", calendar: cal)
+        let partial = LedgerPayment(subscriptionID: trial.id, subscriptionName: trial.name, date: now, amount: 3,
+                                    currencyCode: "EUR", billingDate: due, calendar: cal)
+        let issue = Subscription(name: "Retry", amount: 5, renewalDate: now, calendar: cal)
+        let retry = LedgerBillingReview(subscriptionID: issue.id, date: now, amount: 5, currencyCode: issue.currencyCode,
+                                        state: .failed, retryOn: due, calendar: cal)
+        let today = Subscription(name: "Today", amount: 5, renewalDate: now, calendar: cal)
+        let peer = Subscription(name: "Same day", amount: 6, renewalDate: end, archived: true, calendar: cal)
+        let cancelled = Subscription(name: "Ended", amount: 3, renewalDate: past, status: .cancelled,
+                                     lifecycle: SubscriptionLifecycle(endsOn: past, calendar: cal), calendar: cal)
+        let paused = Subscription(name: "Paused", amount: 5, renewalDate: due, status: .paused, calendar: cal)
+        let prepaid = Subscription(name: "Prepaid", amount: 5, renewalDate: now, calendar: cal)
+        let paid = LedgerPayment(subscriptionID: prepaid.id, subscriptionName: prepaid.name, date: now, amount: 5,
+                                 currencyCode: prepaid.currencyCode, billingDate: now, calendar: cal)
+        let cards = [cancelled, prepaid, peer, paused, trial, today, issue]
+        let snapshot = LedgerSnapshot(subscriptions: cards, payments: [partial, paid], billingReviews: [retry, quote])
+        let timeline = OrbitTimeline(snapshot: snapshot, today: now.addingTimeInterval(43200), calendar: cal)
+        try expect(timeline.ordered(cards) == [issue, today, peer, trial, prepaid, cancelled, paused],
+                   "Issues lead the deck, then upcoming dates, then historical and undated entries")
+        try expect(timeline.ordered([trial, peer]) == [trial, peer] && timeline.ordered([]).isEmpty,
+                   "Filtered subsets keep their own order when focus dates match")
+        try expect(timeline.forecast == LedgerAnalytics.month(snapshot, containing: now, calendar: cal)?.totals &&
+                   timeline.states[trial.id]?.trialBalancePreview?.amount == 13,
+                   "Timeline uses the ledger's monthly forecast and trial balance")
+        for record in cards {
+            let state = timeline.states[record.id]
+            let direct = LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: now, calendar: cal)
+            try expect(state?.primary == direct.primary && state?.focusDate == direct.focusDate &&
+                       state?.nextChargeDate == direct.nextChargeDate && state?.billing?.state == direct.billing?.state,
+                       "Indexed dates and payment states agree with full-ledger projections for \(record.name)")
+        }
     }
 
     private static func paymentsAndFinanceOverview() throws {

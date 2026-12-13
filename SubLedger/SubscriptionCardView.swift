@@ -8,6 +8,7 @@ struct SubscriptionCardFace: View {
     let presentation: SubscriptionPresentation
     var allowsMotion = false
     var exposedHeight: CGFloat? = nil
+    var showsDisclosure = false
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorSchemeContrast) private var contrast
@@ -28,12 +29,13 @@ struct SubscriptionCardFace: View {
         let surface = CardBackgroundView(preset: preset, appearance: subscription.appearance,
                                          allowsMotion: allowsMotion,
                                          identitySeed: subscription.id.uuidString,
-                                         protectsText: true, softensPrint: stacksText || presentation.isFreeTrial)
+                                         protectsText: true, softensPrint: stacksText || subscription.name.count > 16)
             .clipShape(outline)
-            .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.21),
+            .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.16),
                                           lineWidth: contrast == .increased ? 1.5 : 0.75))
         return SubscriptionPassLabel(subscription: subscription, presentation: presentation,
-                                     ink: ink, exposedHeight: exposedHeight, stacksText: stacksText)
+                                     ink: ink, compact: exposedHeight != nil,
+                                     stacksText: stacksText, showsDisclosure: showsDisclosure)
             .foregroundColor(ink.primary)
             .background(surface)
             .accessibilityElement(children: .combine)
@@ -44,161 +46,154 @@ private struct SubscriptionPassLabel: View {
     let subscription: Subscription
     let presentation: SubscriptionPresentation
     let ink: CardBackgroundInk
-    let exposedHeight: CGFloat?
+    let compact: Bool
     let stacksText: Bool
+    let showsDisclosure: Bool
 
     @Environment(\.colorSchemeContrast) private var contrast
-    @ScaledMetric(relativeTo: .title2) private var amountSize: CGFloat = 22
+    @Environment(\.layoutDirection) private var direction
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 33
+
+    private var symbol: String {
+        switch subscription.category {
+        case .entertainment: return "waveform"
+        case .productivity: return "triangle"
+        case .storage: return "cloud"
+        case .education: return "book"
+        case .health: return "heart"
+        case .utilities: return "bolt"
+        case .other: return "square.grid.2x2"
+        }
+    }
 
     private var statusTint: Color {
         if contrast == .increased { return ink.primary }
-        switch presentation.tone {
-        case .neutral: return ink.accent
-        case .muted: return ink.secondary
-        case .information: return ink.information
-        case .warning: return ink.warning
-        case .critical: return ink.critical
-        }
+        return presentation.tone == .critical ? ink.critical : ink.secondary
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            Spacer(minLength: 0)
-            if exposedHeight == nil {
-                footer
-            }
-        }
-        .padding(.horizontal, 16)
-        // Keep the actual card at full size for the matched transition. Only the
-        // exposed header moves to the optical center of the chosen stack strip.
-        .padding(.top, exposedHeight.map { max(8, ($0 - 44) / 2) } ?? 16)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder private var header: some View {
-        if stacksText {
-            VStack(alignment: .leading, spacing: 10) {
-                identity
-                price(alignment: .leading)
-            }
-        } else {
-            HStack(alignment: .center, spacing: 8) {
-                identity
-                    .frame(minWidth: 98, maxWidth: .infinity, alignment: .leading)
-                price(alignment: .trailing)
-                    .layoutPriority(1)
-            }
-        }
-    }
-
-    private var identity: some View {
-        HStack(spacing: 10) {
-            Image(systemName: subscription.category.symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(ink.stamp)
-                .frame(width: 38, height: 38)
-                .background(Circle().fill(ink.seal))
-                .overlay(Circle().inset(by: 2.5).stroke(ink.stamp.opacity(0.34), lineWidth: 0.65))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(subscription.name)
-                    .font(.headline.weight(.semibold))
-                    .lineLimit(stacksText ? nil : 1)
-                    .minimumScaleFactor(0.85)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    if presentation.needsAttention {
-                        Image(systemName: presentation.symbol)
-                            .accessibilityHidden(true)
-                    }
-                    Text(presentation.compactSummary)
+        let price = presentation.priceLabel(for: subscription, compact: compact)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                badge
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(subscription.name)
+                        .font(.headline.weight(.semibold))
                         .lineLimit(stacksText ? nil : 1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.82)
+                    subtitle(price: price)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundColor(statusTint)
+                .shadow(color: textShadow, radius: 3, y: 1)
+            }
+            if !compact {
+                Spacer(minLength: 12)
+                footer(price: price)
             }
         }
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 15)
+        .padding(.vertical, compact ? 6 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: compact ? .leading : .topLeading)
     }
 
-    private func price(alignment: HorizontalAlignment) -> some View {
-        let label = presentation.priceLabel(for: subscription, compact: exposedHeight != nil)
-        return VStack(alignment: alignment, spacing: 1) {
-            Text(label.amount)
-                .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
+    private var textShadow: Color {
+        ink.isDark ? .clear : .black.opacity(0.55)
+    }
+
+    private var badge: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Image(systemName: symbol)
+            .font(.system(size: 19, weight: .medium))
+            .foregroundColor(ink.stamp)
+            .frame(width: 38, height: 38)
+            .background(shape.fill(ink.seal))
+            .overlay(shape.strokeBorder(ink.primary.opacity(0.14), lineWidth: 0.75))
+            .accessibilityHidden(true)
+    }
+
+    private func subtitle(price: (amount: String, caption: String)) -> some View {
+        let note = compact ? "\(price.amount) · \(price.caption)" : presentation.compactSummary
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if presentation.tone == .critical || presentation.state.primary == .renewalUnconfirmed {
+                Image(systemName: presentation.symbol).accessibilityHidden(true)
+            }
+            Text(note)
                 .lineLimit(stacksText ? nil : 1)
-                .minimumScaleFactor(0.55)
-            Text(label.caption)
-                .font(.caption.weight(.medium))
-                .foregroundColor(ink.secondary)
-                .lineLimit(stacksText ? nil : 1)
+                .allowsTightening(true)
                 .minimumScaleFactor(0.78)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(presentation.priceAccessibilityDescription(for: subscription)))
+        .font(.footnote.weight(.medium))
+        .foregroundColor(statusTint)
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let trialPrice = presentation.trialPriceDescription(for: subscription) {
-                Text(trialPrice)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(ink.accent)
+    @ViewBuilder private func footer(price: (amount: String, caption: String)) -> some View {
+        if stacksText {
+            VStack(alignment: .leading, spacing: 10) {
+                amount(price: price)
+                accessory
+            }
+        } else {
+            HStack(alignment: .bottom, spacing: 8) {
+                amount(price: price)
+                Spacer(minLength: 0)
+                accessory
+            }
+        }
+    }
+
+    private func amount(price: (amount: String, caption: String)) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let note = presentation.trialCardNote(for: subscription) {
+                Text(note)
+                    .font(.caption.weight(.medium))
                     .lineLimit(stacksText ? nil : 1)
                     .minimumScaleFactor(0.76)
             }
             if stacksText {
-                focusDate
-                planDetails(alignment: .leading)
+                Text(price.amount)
+                    .font(.system(size: amountSize, weight: .semibold))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                Text(price.caption).font(.footnote)
             } else {
-                HStack(alignment: .bottom, spacing: 10) {
-                    focusDate
-                        .layoutPriority(1)
-                    Spacer(minLength: 0)
-                    planDetails(alignment: .trailing)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(price.amount)
+                        .font(.system(size: amountSize, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.46)
+                    Text(price.caption)
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
+        .shadow(color: textShadow, radius: 3, y: 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(presentation.priceAccessibilityDescription(for: subscription)))
     }
 
-    @ViewBuilder private var focusDate: some View {
-        if let date = presentation.state.focusDate, let kind = presentation.state.focusKind {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(presentation.focusTitle(for: kind, on: date))
-                    .font(.caption)
-                    .foregroundColor(ink.secondary)
-                    .lineLimit(stacksText ? nil : 1)
-                    .minimumScaleFactor(0.8)
-                Text(date, style: .date)
-                    .font(.headline.monospacedDigit())
-                    .lineLimit(stacksText ? nil : 1)
-                    .minimumScaleFactor(0.7)
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func planDetails(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            Text(subscription.planName ?? subscription.category.title)
-                .font(.caption)
-                .foregroundColor(ink.secondary)
-                .lineLimit(stacksText ? nil : 1)
-                .minimumScaleFactor(0.8)
+    @ViewBuilder private var accessory: some View {
+        if showsDisclosure {
+            Image(systemName: direction == .rightToLeft ? "arrow.up.left" : "arrow.up.right")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.white)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.black.opacity(0.42)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.36), lineWidth: 0.75))
+                .accessibilityHidden(true)
+        } else if let date = presentation.state.focusDate, let kind = presentation.state.focusKind {
             HStack(spacing: 5) {
-                Image(systemName: presentation.symbol)
-                    .accessibilityHidden(true)
-                Text(presentation.status)
-                    .lineLimit(stacksText ? nil : 1)
-                    .minimumScaleFactor(0.76)
+                Image(systemName: "calendar").accessibilityHidden(true)
+                Text(presentation.focusTitle(for: kind, on: date) + " · " + presentation.shortDate(date))
+                    .lineLimit(stacksText ? nil : 2)
+                    .minimumScaleFactor(0.78)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(statusTint)
+            .font(.caption.weight(.medium))
+            .foregroundColor(.white)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.66)))
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -215,25 +210,32 @@ struct SubscriptionPresentation {
 
     var isFreeTrial: Bool { state.phase == .trial }
 
-    func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
-        // In a stack the footer with the paid plan is hidden. Use the existing
-        // price slot for the next bill, leaving the trial countdown on the left.
-        if compact, let preview = state.trialBalancePreview {
-            return (LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode),
-                    LedgerLocalization.format("试用后 · %@", shortDate(preview.date)))
-        }
-        let amount = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
-        let caption = isFreeTrial
-            ? LedgerLocalization.format("试用费 · %@ · %@", subscription.currencyCode, subscription.cycle.title)
-            : "\(subscription.cycle.title) · \(subscription.currencyCode)"
-        return (amount, caption)
+    // The trial end on the date rail may precede the first bill. Keep the
+    // quoted balance and its own billing date together on either size of pass.
+    private var firstBalance: (amount: String, caption: String)? {
+        guard let preview = state.trialBalancePreview else { return nil }
+        return (LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode),
+                LedgerLocalization.format("试用后 · %@", shortDate(preview.date)))
     }
 
-    func trialPriceDescription(for subscription: Subscription) -> String? {
+    func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
+        if let balance = firstBalance { return balance }
+        let amount = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
+        if compact {
+            switch state.primary {
+            case .paymentIssue, .renewalUnconfirmed, .paused, .expired, .terminated, .cancelled, .completed, .autoRenewOff:
+                return (amount, status)
+            default: break
+            }
+        }
+        return (amount, isFreeTrial ? state.phase.title : subscription.cycle.title)
+    }
+
+    func trialCardNote(for subscription: Subscription) -> String? {
         guard isFreeTrial else { return nil }
         if state.trialBalancePreview != nil {
-            let next = priceLabel(for: subscription, compact: true)
-            return "\(next.caption) · \(next.amount)"
+            let trialFee = LedgerFormatting.amount(0, currencyCode: subscription.currencyCode)
+            return "\(state.phase.title) · \(trialFee)"
         }
         let label = LedgerLocalization.text("付费套餐参考价")
         let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
@@ -242,19 +244,18 @@ struct SubscriptionPresentation {
 
     func compactDetailPrice(for subscription: Subscription) -> String {
         guard isFreeTrial else { return LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode) }
-        guard let preview = state.trialBalancePreview else { return state.phase.title }
-        let amount = LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode)
-        return LedgerLocalization.format("试用后 · %@", amount)
+        guard let balance = firstBalance else { return state.phase.title }
+        return LedgerLocalization.format("试用后 · %@", balance.amount)
     }
 
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
-        let amount = "\(subscription.currencyCode) \(priceLabel(for: subscription, compact: false).amount)"
-        if let preview = state.trialBalancePreview {
-            let label = priceLabel(for: subscription, compact: true)
-            let next = [label.caption, preview.currencyCode, label.amount].joined(separator: " · ")
+        let charge = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
+        let amount = "\(subscription.currencyCode) \(charge)"
+        if let preview = state.trialBalancePreview, let balance = firstBalance {
+            let next = [balance.caption, preview.currencyCode, balance.amount].joined(separator: " · ")
             return LedgerLocalization.format("试用费用，%@，%@", amount, next)
         }
-        if let trial = trialPriceDescription(for: subscription) {
+        if let trial = trialCardNote(for: subscription) {
             return LedgerLocalization.format("试用费用，%@，%@", amount, trial)
         }
         return "\(amount)，\(subscription.cycle.title)"
@@ -351,7 +352,7 @@ struct SubscriptionPresentation {
         }
     }
 
-    private func shortDate(_ date: Date) -> String {
+    fileprivate func shortDate(_ date: Date) -> String {
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: today)
         return LedgerLocalization.date(date, template: sameYear ? "MMMd" : "yMMMd")
     }
