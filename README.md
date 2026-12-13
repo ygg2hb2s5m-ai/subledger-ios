@@ -7,9 +7,13 @@
 </div>
 
 <p align="center">
-  <img src="SubLedger/Assets.xcassets/OrbitRings.imageset/OrbitRings.png" width="31%" alt="Rings card artwork">
-  <img src="SubLedger/Assets.xcassets/OrbitBluePlanet.imageset/OrbitBluePlanet.png" width="31%" alt="Blue Planet card artwork">
-  <img src="SubLedger/Assets.xcassets/OrbitCorona.imageset/OrbitCorona.png" width="31%" alt="Solar Corona card artwork">
+  <img src="Docs/images/dark-cards.jpg" width="31%" alt="The Orbit timeline in dark mode with a date next to each subscription">
+  <img src="Docs/images/detail.jpg" width="31%" alt="Subscription details showing a refund in progress and the next charge date">
+  <img src="Docs/images/covers.jpg" width="31%" alt="Choosing a planet cover with a live preview of the card">
+</p>
+
+<p align="center">
+  <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
 ## Browse the Orbit timeline
