@@ -1,5 +1,5 @@
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import datetime
 import json
 import os
@@ -526,13 +526,13 @@ def simulator_recording(device, video):
                     print(output)
 
 
-def capture_launch(device, appearance, release, screenshots):
+def capture_launch(device, appearance, release, screenshots, *, record_video=False):
     # The DEBUG app holds its actual first frame until the recorder is ready.
     # Record the handoff, not SpringBoard or the variable simctl startup time.
     still = screenshots / f'iPhone-launch-{appearance}.png'
     capture_simulator_screenshot(device, still, appearance, launch=True)
     print(f'Verified {appearance} launch canvas and centered mark')
-    if appearance == 'dark':
+    if not record_video or appearance == 'dark':
         release.touch()
         time.sleep(2)
         return
@@ -547,14 +547,15 @@ def capture_launch(device, appearance, release, screenshots):
     print(f'Captured {duration:.2f}s of the iPhone launch transition')
 
 
-def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
+def check_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots, *, record_video=False):
     before = json.loads(ledger.read_text(encoding='utf-8'))
     marker.unlink(missing_ok=True)
     video = screenshots / 'iPhone-delete-effect-failure.mp4'
     try:
-        with simulator_recording(device, video):
+        with simulator_recording(device, video) if record_video else nullcontext():
             # The seeded deletion can write once. Never retry this mutating launch.
             environment = dict(os.environ, SIMCTL_CHILD_SUBLEDGER_SMOKE_DELETION='1')
+            environment['SIMCTL_CHILD_SUBLEDGER_EXPORT_FRAMES'] = '1' if record_video else '0'
             launch = simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
                             '--delete-effect-smoke', *localization_launch_arguments('en'),
                             timeout=90, env=environment).strip()
@@ -574,12 +575,14 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
         else:
             print('Deletion fixture was stored correctly before the smoke failure.')
         raise
-    duration = validate_simulator_video(video)
-    video.replace(screenshots / 'iPhone-delete-effect.mp4')
-    # These frames are rendered directly from the seeded card in the simulator.
-    # Keep them distinct from the real-time simctl recording.
+    # Three static renders are enough to validate the direction without a video.
     samples = marker.parent / 'SubLedger-dissolve'
     verify_dissolve_samples(samples)
+    if not record_video:
+        print('Verified Recently Deleted and unchanged payments without recording.')
+        return
+    duration = validate_simulator_video(video)
+    video.replace(screenshots / 'iPhone-delete-effect.mp4')
     with zipfile.ZipFile(screenshots / 'iPhone-dissolve-frames.zip', 'w') as archive:
         for index in range(79):
             frame = samples / f'{index:03d}.jpg'
@@ -590,7 +593,7 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
     print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
 
 
-def simulator_smoke(app, bundle_id, screenshots):
+def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
     selected = select_iphone()
     device = selected['udid']
     print(f'Preparing {selected["name"]} ({device})')
@@ -613,7 +616,7 @@ def simulator_smoke(app, bundle_id, screenshots):
     marker = container / 'Library' / 'Caches' / MARKER_NAME
     screenshots.mkdir(parents=True, exist_ok=True)
 
-    # The deletion recording is the only launch that may change this ledger.
+    # The deletion check is the only launch that may change this ledger.
     original_fixture = ledger.read_bytes()
     current_appearance = None
     for suffix, capture_language, arguments, expected in smoke_routes(subscription_id, trial_id):
@@ -637,7 +640,7 @@ def simulator_smoke(app, bundle_id, screenshots):
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
                 time.sleep(3 if route == 'detail' else 1)
                 if release:
-                    capture_launch(device, appearance, release, screenshots)
+                    capture_launch(device, appearance, release, screenshots, record_video=record_video)
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail')
                 if route == 'deck-search':
@@ -670,7 +673,7 @@ def simulator_smoke(app, bundle_id, screenshots):
         if ledger.read_bytes() != original_fixture:
             raise RuntimeError(f'Opening {route} changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
-    record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots)
+    check_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots, record_video=record_video)
 
 
 def main():
@@ -678,8 +681,9 @@ def main():
     parser.add_argument('app', type=Path)
     parser.add_argument('bundle_id')
     parser.add_argument('screenshots', type=Path)
+    parser.add_argument('--record-video', action='store_true', help='Record launch and card deletion videos')
     arguments = parser.parse_args()
-    simulator_smoke(arguments.app, arguments.bundle_id, arguments.screenshots)
+    simulator_smoke(arguments.app, arguments.bundle_id, arguments.screenshots, record_video=arguments.record_video)
 
 
 if __name__ == '__main__':

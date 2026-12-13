@@ -43,7 +43,7 @@ The app targets iOS 14.0 and uses iPhone device family 1. See the [release hando
 
 ## Builds and checks
 
-The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures simulator screenshots. The screenshot artifact includes the light and dark launch frames and a recording of the transition into Overview. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures screenshots, including both launch appearances. Automatic runs never record video. Use **Run workflow** and select **Record launch and card deletion videos** for an optional recording of the simulator with sample data. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
 
 Run the core ledger tests locally with Swift.
 

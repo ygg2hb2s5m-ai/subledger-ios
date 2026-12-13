@@ -205,7 +205,8 @@ private final class ShredPlayback {
         format.opaque = true
         format.preferredRange = .standard
         let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
-        for index in 0...78 {
+        let exportFrames = ProcessInfo.processInfo.environment["SUBLEDGER_EXPORT_FRAMES"] == "1"
+        for index in exportFrames ? Array(0...78) : [0, 37, 78] {
             try autoreleasepool {
                 let data = renderer.jpegData(withCompressionQuality: 0.94) { output in
                     output.cgContext.setFillColor(red: 0.021, green: 0.024, blue: 0.035, alpha: 1)

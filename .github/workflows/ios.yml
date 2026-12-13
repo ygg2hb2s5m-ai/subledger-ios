@@ -15,6 +15,12 @@ on:
       - 'tests/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
+    inputs:
+      record_video:
+        description: 'Record launch and card deletion videos'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -140,6 +146,8 @@ jobs:
           path: ${{ runner.temp }}/subledger-simulator
 
       - name: Launch and capture the app
+        env:
+          RECORD_VIDEO: ${{ github.event_name == 'workflow_dispatch' && inputs.record_video == true }}
         run: |
           simulator_dir="$RUNNER_TEMP/subledger-simulator"
           ditto -x -k "$simulator_dir/SubLedger-simulator.zip" "$simulator_dir"
@@ -147,7 +155,11 @@ jobs:
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
 
-          python3 -u tests/app_smoke.py "$app" "$bundle_id" "$screenshots"
+          set -- "$app" "$bundle_id" "$screenshots"
+          if [[ "$RECORD_VIDEO" == true ]]; then
+            set -- "$@" --record-video
+          fi
+          python3 -u tests/app_smoke.py "$@"
 
       - name: Upload simulator screenshots
         if: ${{ !cancelled() }}
