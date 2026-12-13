@@ -187,14 +187,51 @@ struct CoreTests {
                    "Short-notice retries use the event day without repeating the failed charge")
         ledger.billingReviews[0].retryOn = nil
         try expect(!canDefer(retry) && canDefer(grace), "Changing one event leaves the other snooze intact")
-        ledger.billingReviews = [failed]
+        ledger.billingReviews = [LedgerBillingReview(subscriptionID: plan.id, date: today, amount: 16, currencyCode: "EUR",
+                                                     state: .failed, retryOn: tomorrow, calendar: zone)]
+        ledger.subscriptions[0].lifecycle = SubscriptionLifecycle(graceEndsOn: tomorrow, calendar: zone)
+        let overlap = events()
+        try expect(overlap.count == 1 && overlap.first?.kind == .graceEnd && overlap.first?.lead == 0,
+                   "An overlapping service deadline must not suppress a short-notice retry")
         ledger.payments = [payment(16, "EUR", today)]
+        try expect(events().count == 1 && events().first?.lead == 3,
+                   "Settling a retry leaves the independent service deadline at its normal lead")
+        ledger.subscriptions[0].lifecycle = nil
+        ledger.billingReviews = [failed]
         try expect(events().isEmpty && !canDefer(retry) && !canDefer(grace), "Payment clears both review reminders")
         ledger.subscriptions[0].lifecycle = SubscriptionLifecycle(graceEndsOn: later, calendar: zone)
         try expect(events().count == 1 && events().first?.kind == .graceEnd && !canDefer(grace),
                    "Service grace is independent of an old bill's grace period")
         ledger.subscriptions[0].lifecycle?.trackingPaused = true
         try expect(events().isEmpty, "Paused tracking suppresses every reminder kind")
+
+        let bill = day(2026, 3, 1, in: zone)
+        let noon = today.addingTimeInterval(12 * 3600)
+        let base = LedgerSnapshot(subscriptions: [Subscription(id: plan.id, name: plan.name, amount: 24,
+            currencyCode: "USD", cycle: .once, renewalDate: bill, reminderDays: 3, calendar: zone)])
+        ledger = base
+        ledger.billingReviews = [LedgerBillingReview(subscriptionID: plan.id, date: bill, amount: 24, currencyCode: "USD",
+                                                     state: .failed, retryOn: tomorrow, graceEndsOn: later, calendar: zone)]
+        func retryEvents(at hour: Int = 9) -> [LedgerReminderEvent] {
+            LedgerAnalytics.reminderEvents(ledger, from: today, through: later, asOf: noon, calendar: zone,
+                                           clock: LedgerReminderClock(minutes: hour * 60))
+        }
+        ledger.appendLifecycleEvents(from: base, on: noon)
+        let late = retryEvents()
+        try expect(late.count == 2 && late.allSatisfy { $0.lead == 0 },
+                   "A late first entry can still schedule the upcoming retry and grace day")
+        ledger.lifecycleEvents = []
+        ledger.appendLifecycleEvents(from: base, on: day(2026, 3, 5, in: zone).addingTimeInterval(10 * 3600))
+        let mixed = retryEvents()
+        try expect(mixed.first(where: { $0.kind == .retry })?.lead == 0 &&
+                   mixed.first(where: { $0.kind == .graceEnd })?.lead == 3,
+                   "Only the lead that had already elapsed at creation falls back to the event day")
+        let previous = ledger
+        ledger.billingReviews[0].note = "Followed up"
+        ledger.appendLifecycleEvents(from: previous, on: noon)
+        let edited = retryEvents(at: 11)
+        try expect(edited.count == 2 && edited.allSatisfy { $0.lead == 3 },
+                   "A later local reminder hour and a note edit must not replay an earlier warning")
     }
 
     private static func appLanguageResolution() throws {

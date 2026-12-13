@@ -106,6 +106,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
             .padding(.bottom, 36)
             .frame(maxWidth: .infinity)
         }
+        .clipped()
         .background(LedgerCanvas().ignoresSafeArea())
     }
 

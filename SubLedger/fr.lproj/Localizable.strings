@@ -949,6 +949,7 @@
 "这是一条测试通知。你的订阅提醒时间没有改变。" = "Ceci est un test. Les horaires de vos rappels d’abonnement restent inchangés.";
 "测试通知已安排，约 5 秒后发送。" = "Envoi de la notification de test prévu dans environ 5 secondes.";
 "通知未能安排，请检查系统通知设置后重试。" = "Impossible de programmer les notifications. Vérifiez les réglages des notifications et réessayez.";
+"下次提醒" = "Prochain rappel";
 "下次提醒 · %@" = "Prochain rappel · %@";
 "暂无已安排的提醒" = "Aucun rappel programmé";
 "静默送达" = "Distribution silencieuse";

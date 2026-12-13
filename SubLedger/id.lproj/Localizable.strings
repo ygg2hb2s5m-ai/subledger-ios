@@ -949,6 +949,7 @@
 "这是一条测试通知。你的订阅提醒时间没有改变。" = "Ini hanya uji coba. Jadwal pengingat langganan Anda tidak berubah.";
 "测试通知已安排，约 5 秒后发送。" = "Notifikasi uji coba dijadwalkan untuk dikirim dalam sekitar 5 detik.";
 "通知未能安排，请检查系统通知设置后重试。" = "Notifikasi tidak dapat dijadwalkan. Periksa pengaturan notifikasi dan coba lagi.";
+"下次提醒" = "Pengingat berikutnya";
 "下次提醒 · %@" = "Pengingat berikutnya · %@";
 "暂无已安排的提醒" = "Belum ada pengingat terjadwal";
 "静默送达" = "Dikirim tanpa suara";

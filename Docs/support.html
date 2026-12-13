@@ -10,7 +10,7 @@
   <main>
     <p class="brand">SubLedger</p>
     <h1>Help</h1>
-    <p>SubLedger 1.12.3 (build 28) for iPhone · iOS 14.0 or later</p>
+    <p>SubLedger 1.12.4 (build 29) for iPhone · iOS 14.0 or later</p>
 
     <h2>Add a subscription</h2>
     <p>Choose the plus button in <strong>Overview</strong> or <strong>Subscriptions</strong>. A template can fill in the service name, category, and monthly billing cycle. Enter the amount, currency, and next charge date from your bill. You can also add the provider's subscription management URL.</p>
@@ -52,11 +52,11 @@
     <p>A trial card in the stack can show the expected unpaid amount and charge date alongside the trial countdown. The trial end and payment date may differ. Open the card to see the trial fee and plan price.</p>
     <p>The trial window in <strong>Task rules</strong> changes when a task appears in the list. It does not schedule a notification.</p>
     <p>When editing a subscription, use <strong>Due date reminder</strong> to choose how many days ahead to receive a notification. In <strong>Settings → Renewal reminders</strong>, choose <strong>Reminder time</strong>. The default is 9 a.m. local time. Turn on <strong>Hide notification details</strong> to keep subscription names and dates out of upcoming notifications.</p>
-    <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged.</p>
-    <p>Each snooze follows one event. Paying a bill in full, skipping it, or changing its date clears the old bill reminder and its snooze. A trial that ends on the same date still has its own reminder. Snoozes from older versions without a linked event are cleared on the first schedule refresh.</p>
-    <p>If the usual advance warning for a retry or bill grace period would fall on or before the original bill date, the reminder uses your chosen hour on the retry or grace date. If that time has passed, SubLedger leaves the expired alert out.</p>
+    <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged. If you change the time during that hour, the snooze takes priority over any overlapping alert for the same event.</p>
+    <p>Each snooze follows one event. Paying a bill in full, skipping it, or changing its date clears the old bill reminder and its snooze. An independent trial reminder can still be active. When deadlines coincide, SubLedger schedules one alert per subscription for that event date. Snoozes from older versions without a linked event are cleared on the first schedule refresh.</p>
+    <p>Retry and bill grace reminders use the event day when the usual advance warning would fall on or before the original bill date. The same applies if you first record the bill review after the warning time. If that time has passed, SubLedger leaves the expired alert out.</p>
     <h2>Check notification delivery</h2>
-    <p>Open <strong>Settings → Renewal reminders → System notifications</strong> and allow notifications. Tap <strong>Send test notification</strong> for a generic alert in about five seconds. Your next reminder time comes from the alerts accepted by iOS. The test leaves that schedule unchanged.</p>
+    <p>Open <strong>Settings → Renewal reminders → System notifications</strong> and allow notifications. Tap <strong>Send test notification</strong> for a generic alert in about five seconds. Open a subscription card to see its next reminder, including a snooze. Settings shows the earliest reminder across all subscriptions. Both use the alerts accepted by iOS. The test leaves that schedule unchanged.</p>
     <p>Check Notification Center, Focus, Scheduled Summary, and the alert styles enabled for SubLedger if you do not see a banner. iOS controls when an alert appears. If no reminder is scheduled, check the subscription's reminder days and tracking status. Choose a shorter lead time if the next alert time has already passed.</p>
     <p>SubLedger schedules up to 60 regular reminders locally. It refreshes the schedule when you open the ledger or save changes. Snoozes take priority over later reminders when the queue fills. If the queue is full, try the test again after an alert arrives.</p>
 

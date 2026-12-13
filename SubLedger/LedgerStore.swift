@@ -77,8 +77,10 @@ final class LedgerStore: ObservableObject {
             updated.subscriptions.append(subscription)
         }
         if updated != snapshot { try apply(updated, reason: reason) }
-        if subscription.status != .cancelled, subscription.reminderDays != nil, !subscription.isTrackingPaused,
-           previous?.reminderDays != subscription.reminderDays || previous?.isTrackingPaused == true {
+        if subscription.status != .cancelled, subscription.status != .completed,
+           subscription.reminderDays != nil, !subscription.isTrackingPaused,
+           previous?.reminderDays != subscription.reminderDays || previous?.isTrackingPaused == true
+               || previous?.status == .completed || previous?.status == .cancelled {
             requestNotificationAccess()
         }
     }

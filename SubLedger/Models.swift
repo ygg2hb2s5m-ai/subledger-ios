@@ -779,7 +779,7 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
     let after: String?
     let linkedPaymentID: UUID?
     let source: Source
-    private let effectiveDay: BillingDay?
+    fileprivate let effectiveDay: BillingDay?
 
     var effectiveOn: Date? { effectiveDay?.date(in: LedgerCalendar.current) }
     var hasValidDates: Bool { (effectiveDay?.isValid ?? true) && Self.timestampDate(recordedAt) != nil }
@@ -788,7 +788,7 @@ struct LedgerLifecycleEvent: Codable, Equatable, Identifiable {
         ISO8601DateFormatter().string(from: date)
     }
 
-    private static func timestampDate(_ value: String) -> Date? {
+    fileprivate static func timestampDate(_ value: String) -> Date? {
         guard value.hasSuffix("Z") || value.hasSuffix("+00:00") else { return nil }
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: value) { return date }
@@ -1119,7 +1119,7 @@ struct LedgerReminderEvent {
     let name: String
     let date: Date
     let kind: Kind
-    let lead: Int
+    var lead: Int
 }
 
 struct LedgerMonth {
@@ -1520,7 +1520,7 @@ enum LedgerAnalytics {
     // Include events even after the chosen reminder hour. An existing snooze
     // can still be valid when the original alert has already fired.
     static func reminderEvents(_ snapshot: LedgerSnapshot, from start: Date, through end: Date,
-                               asOf now: Date, calendar: Calendar) -> [LedgerReminderEvent] {
+                               asOf now: Date, calendar: Calendar, clock: LedgerReminderClock = .preferred) -> [LedgerReminderEvent] {
         typealias Kind = LedgerReminderEvent.Kind
         let today = calendar.startOfDay(for: now)
         let first = calendar.startOfDay(for: start)
@@ -1534,6 +1534,19 @@ enum LedgerAnalytics {
         let subscriptions = Dictionary(uniqueKeysWithValues: ledger.subscriptions.map { ($0.id, $0) })
         let index = billingIndex(ledger)
         var events: [String: LedgerReminderEvent] = [:]
+        // An older bill can first be entered after its advance alert was due.
+        // Use the review's creation time, not the current refresh time. Editing
+        // a note or reopening the app must not cause a second reminder.
+        var recorded: [String: Date] = [:]
+        if ledger.billingReviews.contains(where: { $0.state.allowsRetry }) {
+            for event in ledger.lifecycleEvents where event.kind == .reviewed && event.before == nil && event.after != nil {
+                guard let day = event.effectiveDay else { continue }
+                let key = LedgerBillingReview.identity(of: event.subscriptionID, on: day)
+                guard let review = index.reviews[key], review.state.allowsRetry,
+                      let timestamp = LedgerLifecycleEvent.timestampDate(event.recordedAt), timestamp <= now else { continue }
+                recorded[key] = max(recorded[key] ?? timestamp, timestamp)
+            }
+        }
 
         func add(_ kind: Kind, _ plan: Subscription, _ date: Date?, review: LedgerBillingReview? = nil) {
             guard let date = date, (first...last).contains(date), var lead = plan.reminderDays else { return }
@@ -1542,18 +1555,19 @@ enum LedgerAnalytics {
                (plan.lifecycle?.end?.date(in: calendar) ?? .distantPast) <= today { return }
             let day = plan.id.uuidString + "." + BillingDay(date, calendar: calendar).isoString
             let id = day + "." + String(kind.rawValue) + (review.map { "." + $0.dateText } ?? "")
-            // Prefer one warning per service and day, with a stable tie-break
-            // when several failed bills have the same retry date.
-            if let existing = events[day] {
-                if existing.kind == kind {
-                    guard id > existing.id else { return }
-                } else if existing.kind.rawValue > kind.rawValue { return }
-            }
-            if let due = review?.dueDay.date(in: calendar),
-               let advance = calendar.date(byAdding: .day, value: -lead, to: date), advance <= due {
-                // Never schedule retry warnings before the bill can fail.
-                // This rule stays stable when the app refreshes after delivery.
+            if let review = review, lead > 0, let due = review.dueDay.date(in: calendar),
+               let advance = clock.date(for: date, lead: lead, calendar: calendar),
+               calendar.startOfDay(for: advance) <= due || advance <= (recorded[review.id] ?? .distantPast) {
                 lead = 0
+            }
+            // One alert per service and day. Keep the highest-priority label,
+            // but don't let a missed lead time swallow a short-notice retry.
+            if let existing = events[day] {
+                lead = min(existing.lead, lead)
+                if existing.kind.rawValue > kind.rawValue || (existing.kind == kind && existing.id >= id) {
+                    events[day]?.lead = lead
+                    return
+                }
             }
             events[day] = LedgerReminderEvent(id: id, name: plan.name, date: date, kind: kind, lead: lead)
         }

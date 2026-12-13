@@ -1,12 +1,12 @@
 # SubLedger roadmap
 
-SubLedger 1.12.3 (build 28) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+SubLedger 1.12.4 (build 29) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
 - **Savings preview.** Compare the unpaid portions of recurring bills over the next 12 months, one currency at a time. See how the selected subscriptions affect this month's projected spending and budget. The preview leaves subscriptions and billing unchanged.
 - **Calendar payments.** Start a payment from an eligible bill due today or earlier. Check the linked bill date, currency, and unpaid balance before saving a full or partial payment.
-- **Local reminders.** Choose a reminder time, check the next scheduled alert, or send a test in Settings. The default is 9 a.m. local time. One-hour snoozes follow the original event.
+- **Local reminders.** Check the next scheduled alert on each card. Set a local reminder time or send a test notification in Settings. The default is 9 a.m. local time. One-hour snoozes follow the original event.
 
 ## Next priorities
 

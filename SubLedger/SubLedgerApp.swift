@@ -346,7 +346,8 @@ private struct LedgerRootView: View {
                     selection: $selectedCard,
                     onRestore: store.restoreDeletedSubscription,
                     insertedCardID: insertedCardID,
-                    canReceiveReminders: store.authorizationStatus.map(RenewalNotifications.canDeliver)
+                    canReceiveReminders: store.authorizationStatus.map(RenewalNotifications.canDeliver),
+                    notificationPlan: store.notificationPlan
                 )
                 .transition(.opacity)
             }

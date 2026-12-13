@@ -8,6 +8,7 @@ struct SubscriptionDetailView: View {
     var onPayments: (() -> Void)? = nil
     var onLifecycle: (() -> Void)? = nil
     var canReceiveReminders: Bool? = nil
+    var notificationPlan: RenewalNotifications.PlanStatus? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
 
@@ -141,18 +142,24 @@ struct SubscriptionDetailView: View {
         }
         facts.append(.init("续费方式", state.renewalMode.title))
         if let method = subscription.paymentMethod { facts.append(.init("支付方式", method)) }
-        facts.append(.init("到期提醒", reminderDescription))
+        facts.append(reminderFact)
         return facts
     }
 
-    private var reminderDescription: String {
-        if presentation.state.trackingPaused { return LedgerLocalization.text("已暂停提醒") }
-        guard let lead = subscription.reminderDays else { return LedgerLocalization.text("未开启") }
+    private var reminderFact: SubscriptionDetailFact {
+        func status(_ key: String) -> SubscriptionDetailFact { .init("到期提醒", LedgerLocalization.text(key)) }
+        if presentation.state.trackingPaused { return status("已暂停提醒") }
+        guard subscription.reminderDays != nil, subscription.status != .cancelled,
+              subscription.status != .completed else { return status("未开启") }
         if canReceiveReminders == false {
-            return LedgerLocalization.text("系统通知") + " · " + LedgerLocalization.text("未授权")
+            return .init("到期提醒", LedgerLocalization.text("系统通知") + " · " + LedgerLocalization.text("未授权"))
         }
-        let timing = lead == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天提醒", lead)
-        return timing + " · " + RenewalNotifications.timeLabel
+        guard canReceiveReminders == true, let plan = notificationPlan else { return status("正在检查") }
+        if plan.failedSubscriptions.contains(subscription.id) {
+            return status("通知未能安排，请检查系统通知设置后重试。")
+        }
+        guard let next = plan.nextBySubscription[subscription.id] else { return status("暂无已安排的提醒") }
+        return .init("下次提醒", LedgerLocalization.date(next, dateStyle: .medium, timeStyle: .short))
     }
 
     private var trackingDescription: String {

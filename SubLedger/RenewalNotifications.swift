@@ -12,8 +12,11 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     var openSubscription: ((UUID) -> Void)?
     private let testID = "subledger.test"
     struct PlanStatus: Equatable {
-        let next: Date?
-        let failed: Bool
+        let nextBySubscription: [UUID: Date]
+        let failedSubscriptions: Set<UUID>
+
+        var next: Date? { nextBySubscription.values.min() }
+        var failed: Bool { !failedSubscriptions.isEmpty }
     }
     var snapshot: (() -> LedgerSnapshot?)?
     var onPlan: ((PlanStatus?) -> Void)?
@@ -215,10 +218,10 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                                 if !ids.isEmpty { self.center.removePendingNotificationRequests(withIdentifiers: ids) }
                                 return
                             }
-                            let reserved = pending.filter { !$0.identifier.hasPrefix(self.prefix) }.count - obsolete.count
-                            let slots = max(0, 64 - reserved)
-                            let desired = plan?.requests ?? self.redactedRequests(pending)
-                            self.updatePending(pending, to: Array(desired.prefix(slots)), revision: currentRevision)
+                            let removed = Set(obsolete.map(\.identifier))
+                            let reserved = pending.filter { !$0.identifier.hasPrefix(self.prefix) && !removed.contains($0.identifier) }
+                            let desired = self.regularRequests(plan?.requests ?? self.redactedRequests(pending), reserving: reserved)
+                            self.updatePending(pending, to: desired, revision: currentRevision)
                         }
                     }
                 }
@@ -269,6 +272,43 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    private func regularRequests(_ candidates: [UNNotificationRequest],
+                                 reserving reserved: [UNNotificationRequest]) -> [UNNotificationRequest] {
+        // Moving the clock after a snooze can put the original alert back
+        // inside that hour. Keep the private snooze and fill the freed slot.
+        var deferredUntil: [String: Date] = [:]
+        for request in reserved where request.identifier.hasPrefix(snoozePrefix) {
+            if let key = eventKey(request), let time = fireDate(request) { deferredUntil[key] = time }
+        }
+        let limit = min(60, max(0, 64 - reserved.count))
+        let remaining = candidates.filter { request in
+            guard let key = eventKey(request), let deadline = deferredUntil[key],
+                  let scheduled = fireDate(request) else { return true }
+            return scheduled > deadline
+        }
+        return Array(remaining.prefix(limit))
+    }
+
+    private func planStatus(for actual: [UNNotificationRequest], desired: [UNNotificationRequest], now: Date) -> PlanStatus {
+        let accepted = Dictionary(uniqueKeysWithValues: actual.map { ($0.identifier, $0.content) })
+        var failed = Set<UUID>()
+        for request in desired {
+            guard let id = subscriptionID(request.identifier), let time = fireDate(request), time > now else { continue }
+            let saved = accepted[request.identifier]
+            if saved?.title != request.content.title || saved?.body != request.content.body
+                || saved?.categoryIdentifier != request.content.categoryIdentifier {
+                failed.insert(id)
+            }
+        }
+        var next: [UUID: Date] = [:]
+        let expected = Set(desired.map(\.identifier))
+        for request in actual where expected.contains(request.identifier) || request.identifier.hasPrefix(snoozePrefix) {
+            guard let id = subscriptionID(request.identifier), let time = fireDate(request), time > now else { continue }
+            next[id] = min(next[id] ?? time, time)
+        }
+        return PlanStatus(nextBySubscription: next, failedSubscriptions: failed)
+    }
+
     private func updatePending(_ pending: [UNNotificationRequest], to desired: [UNNotificationRequest], revision: Int) {
         let current = Dictionary(uniqueKeysWithValues: pending.filter { $0.identifier.hasPrefix(prefix) }
             .map { ($0.identifier, $0) })
@@ -297,16 +337,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             self.center.getPendingNotificationRequests { actual in
                 DispatchQueue.main.async {
                     guard self.revision == revision else { return }
-                    let now = Date()
-                    let accepted = Dictionary(uniqueKeysWithValues: actual.map { ($0.identifier, $0.content) })
-                    let missing = desired.contains { request in
-                        guard (self.fireDate(request) ?? .distantPast) > now else { return false }
-                        let saved = accepted[request.identifier]
-                        return saved?.title != request.content.title || saved?.body != request.content.body
-                            || saved?.categoryIdentifier != request.content.categoryIdentifier
-                    }
-                    let next = actual.compactMap(self.fireDate).filter { $0 > now }.min()
-                    self.onPlan?(PlanStatus(next: next, failed: missing))
+                    self.onPlan?(self.planStatus(for: actual, desired: desired, now: Date()))
                 }
             }
         }
@@ -342,7 +373,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         // An explicit one-hour deferral may legitimately cross local midnight.
         let start = calendar.startOfDay(for: now.addingTimeInterval(-3600))
         let horizon = calendar.date(byAdding: .month, value: 24, to: now) ?? now
-        let events = LedgerAnalytics.reminderEvents(snapshot, from: start, through: horizon, asOf: now, calendar: calendar)
+        let events = LedgerAnalytics.reminderEvents(snapshot, from: start, through: horizon, asOf: now, calendar: calendar, clock: clock)
         let schedules = events.compactMap { event -> (event: LedgerReminderEvent, time: Date)? in
             guard let time = clock.date(for: event.date, lead: event.lead, calendar: calendar), time > now else { return nil }
             return (event, time)
@@ -354,7 +385,8 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .medium
-        let requests = schedules.prefix(60).map { event, time -> UNNotificationRequest in
+        // Keep four spare candidates until the pending snoozes are known.
+        let requests = schedules.prefix(64).map { event, time -> UNNotificationRequest in
             let content = UNMutableNotificationContent()
             content.categoryIdentifier = category
             if privateReminders {
@@ -392,6 +424,22 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         let test = testRequest()
         let timer = test.trigger as! UNTimeIntervalNotificationTrigger
         precondition(!timer.repeats && timer.timeInterval == 5 && test.content.categoryIdentifier.isEmpty)
+        let accepted = planStatus(for: normal + [test], desired: normal, now: day)
+        precondition(accepted.nextBySubscription == [sample.id: expected] && !accepted.failed)
+        let missing = planStatus(for: [test], desired: normal, now: day)
+        precondition(missing.next == nil && missing.failedSubscriptions == [sample.id])
+        let identifier = snoozePrefix + eventKey(normal[0])!
+        func deferred(until time: Date) -> UNNotificationRequest {
+            let content = UNMutableNotificationContent()
+            content.userInfo["deferredUntil"] = time.timeIntervalSince1970
+            return UNNotificationRequest(identifier: identifier, content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
+        }
+        let snooze = deferred(until: expected)
+        precondition(regularRequests(normal, reserving: [snooze]).isEmpty)
+        precondition(regularRequests(normal, reserving: [deferred(until: expected.addingTimeInterval(60))]).isEmpty)
+        precondition(regularRequests(normal, reserving: [deferred(until: expected.addingTimeInterval(-60))]).count == 1)
+        precondition(planStatus(for: [snooze], desired: [], now: day).nextBySubscription == [sample.id: expected])
         ledger.payments = [LedgerPayment(subscriptionID: sample.id, subscriptionName: sample.name, date: day,
                                         amount: sample.amount, currencyCode: sample.currencyCode, billingDate: due)]
         precondition(plan(for: ledger, privateReminders: false).requests.isEmpty)
