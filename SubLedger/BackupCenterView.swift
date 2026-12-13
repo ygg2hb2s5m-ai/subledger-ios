@@ -488,7 +488,8 @@ import UniformTypeIdentifiers
                 switch result {
                 case .success(let data):
                     passwordIntent = nil
-                    exportDocument = LedgerDocument(data: data, type: kind.contentType, filename: kind.filename)
+                    exportDocument = LedgerDocument(data: data, type: kind.contentType,
+                                                    filename: LedgerLocalization.text(kind.filenameKey))
                     showExporter = true
                 case .failure(let error):
                     if kind == .encryptedBackup { passwordError = error.localizedDescription }
@@ -831,7 +832,7 @@ private enum LedgerExport {
         }
     }
 
-    var filename: String {
+    var filenameKey: String {
         switch self {
         case .backup: return "订阅账本-备份"
         case .encryptedBackup: return "订阅账本-加密备份"
@@ -863,7 +864,7 @@ private struct LedgerDocument: FileDocument {
         guard let contents = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
         data = contents
         type = configuration.contentType
-        filename = configuration.file.preferredFilename ?? "订阅账本"
+        filename = configuration.file.preferredFilename ?? LedgerLocalization.text("订阅账本")
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {

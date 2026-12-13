@@ -1,19 +1,19 @@
-# SubLedger App Store handoff
+# Duefold App Store handoff
 
-SubLedger 1.12.4 (build 29) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Duefold 1.12.5 (build 30) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
 | Field | Copy |
 | --- | --- |
-| Name | SubLedger |
+| Name | Duefold |
 | Platform | iPhone |
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.12.4 |
+| Version | 1.12.5 |
 
-Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. SubLedger works offline and keeps your ledger on your iPhone.
+Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Duefold works offline and keeps your ledger on your iPhone.
 
 - **Plan the week.** See upcoming charges and trial endings. Tap a day in Overview to open its calendar entries.
 - **Check your budget.** Compare payments, refunds, and upcoming bills in each currency. Link prepayments to the correct bill to see the balance still due.
@@ -23,17 +23,17 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Organize your cards.** Search, reorder, archive, and customize cards. Choose from 13 languages and light or dark appearance.
 - **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
 
-You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. SubLedger never initiates payments or cancels a service.
+You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Duefold never initiates payments or cancels a service.
 
-## What's new in 1.12.4
+## What's new in 1.12.5
 
-- Open a subscription card to see the next reminder accepted by iOS, including any one-hour snooze.
-- Changing the reminder time during a snooze no longer adds a second alert for the same event within that hour.
-- If you first record a failed bill after its usual advance warning, SubLedger can still remind you on the upcoming retry or grace date.
+- SubLedger is now Duefold. Look for the folded paper swallow on your Home Screen. Existing ledgers and backups still work.
+- A light or dark launch screen now leads into the page you chose. The transition respects Reduce Motion.
+- Export suggestions now use your selected app language.
 
 ## App Review notes
 
-No account or purchase is required. Tap the plus button in **Overview** and add a monthly subscription with a positive price and today's charge date. Open **Analytics → Savings preview** and select it. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
+The product name has changed from SubLedger to Duefold. The bundle identifier, local data directory, and backup format are unchanged. No account or purchase is required. Tap the plus button in **Overview** and add a monthly subscription with a positive price and today's charge date. Open **Analytics → Savings preview** and select it. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
 
 For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 
@@ -48,7 +48,7 @@ The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/wor
 
 ## Publisher checklist
 
-1. Confirm the registered bundle identifier, app record, supported devices, and available build number. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
+1. Confirm availability of the localized display names, the registered bundle identifier, app record, supported devices, and available build number. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
 2. Verify on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
 3. Build and sign the distribution archive with the required toolchain. Upload it, review the processed metadata, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 4. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's support and privacy contact details. Set the Privacy Policy and Support URLs in App Store Connect.

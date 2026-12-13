@@ -1,4 +1,4 @@
-/* SubLedger */
+/* Duefold */
 
 " · 已归档" = " · Archivado";
 "%@ %@ · %lld 天后" = "%@ %@ · En %lld días";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Reducir los efectos de movimiento en modo de batería baja";
 "余波" = "Secuelas";
 "余烬渐变" = "gradiente de brasas";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Puedes borrar registros en SubLedger o elegir «Eliminar app» para quitar los datos locales. Gestiona las copias exportadas por separado donde las guardaste.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Puedes borrar registros en Duefold o elegir «Eliminar app» para quitar los datos locales. Gestiona las copias exportadas por separado donde las guardaste.";
 "使用已有图片" = "Usar imagen existente";
 "使用当前表单内容新建记录" = "Cree un nuevo registro utilizando el contenido del formulario actual";
 "例如 Apple 账户或工作用卡" = "Como una cuenta de Apple o una tarjeta de trabajo.";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Abra el sitio web del proveedor de servicios.";
 "打开管理页面" = "Abrir la página de gestión";
 "打开订阅详情" = "Abrir detalles de suscripción";
-"打开订阅账本查看提醒详情。" = "Abre SubLedger para ver los detalles.";
+"打开订阅账本查看提醒详情。" = "Abre Duefold para ver los detalles.";
 "打开账单核对" = "Verificación de factura abierta";
 "扣款失败" = "Deducción fallida";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Si falla un cobro o termina el período de gracia, comprueba tu acceso con el proveedor.";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "No puedo mover la tarjeta";
 "无法读取加密备份，文件格式或版本无效。" = "La copia de seguridad cifrada no se puede leer, el formato o la versión del archivo no son válidos.";
 "无法读取历史版本" = "No se puede leer la versión histórica.";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "No se puede leer la copia de seguridad. Seleccione el archivo JSON exportado por el libro de suscripciones.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "No se pudo leer la copia de seguridad. Elige un archivo JSON exportado desde Duefold.";
 "无法读取所选图片。" = "La imagen seleccionada no se puede leer.";
 "无法读取的备份 %lld 个" = "Copias de seguridad ilegibles %lld";
 "无法读取账本文件。" = "No se puede leer el archivo del libro mayor.";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Recordatorio de suscripción";
 "订阅生命周期" = "Ciclo de vida de la suscripción";
 "订阅记录" = "Registro de suscripción";
-"订阅账本" = "SubLedger";
-"订阅账本-加密备份" = "Copia de seguridad cifrada con el libro mayor de suscripciones";
-"订阅账本-备份" = "Copia de seguridad del libro mayor de suscripciones";
-"订阅账本-损坏原件" = "Original dañado en el libro mayor de suscripciones";
-"订阅账本-支付记录" = "Registro de pago del libro mayor de suscripciones";
-"订阅账本-未来90天" = "Libro mayor de suscripciones: próximos 90 días";
-"订阅账本-未来90天预测" = "Libro mayor de suscripciones: previsión para los próximos 90 días";
-"订阅账本-订阅列表" = "Libro mayor de suscripciones-lista de suscripciones";
-"订阅账本-诊断摘要" = "Resumen de diagnóstico del libro mayor de suscripciones";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "No es necesario registrarse para suscribirse al libro mayor. Las suscripciones, los presupuestos y las notas se guardan en el almacenamiento de aplicaciones del dispositivo y pueden guardarse con copias de seguridad del sistema. El desarrollador no recopila ni rastrea estos datos.";
+"订阅账本" = "Duefold";
+"订阅账本-加密备份" = "Duefold-Copia de seguridad cifrada";
+"订阅账本-备份" = "Duefold-Copia de seguridad";
+"订阅账本-损坏原件" = "Duefold-Original dañado";
+"订阅账本-支付记录" = "Duefold-Pagos";
+"订阅账本-未来90天" = "Duefold-Próximos 90 días";
+"订阅账本-未来90天预测" = "Duefold-Previsión de 90 días";
+"订阅账本-订阅列表" = "Duefold-Suscripciones";
+"订阅账本-诊断摘要" = "Duefold-Diagnóstico";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Puedes usar Duefold sin registrarte. Tus suscripciones, presupuestos y notas se guardan en el dispositivo y pueden incluirse en las copias de seguridad del sistema. El desarrollador no recopila ni rastrea estos datos.";
 "订阅资料待补充" = "Información de suscripción a complementar";
 "订阅阶段" = "Etapa de suscripción";
 "订阅预览" = "Vista previa de la suscripción";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Ingrese una contraseña de respaldo, la longitud máxima de la contraseña es 1024 UTF-8 bytes.";
 "请选择" = "Por favor seleccione";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Seleccione una imagen JPEG, PNG o HEIC.";
-"请选择一个账本 JSON 文件。" = "Seleccione un archivo JSON de libro mayor.";
+"请选择一个账本 JSON 文件。" = "Elige un archivo JSON de Duefold.";
 "请选择今天或更早的实际发生日期。" = "Seleccione hoy o una fecha real anterior.";
 "请选择有效的币种。" = "Seleccione una moneda válida.";
 "请选择这笔支付或退款关联的订阅。" = "Seleccione la suscripción asociada con este pago o reembolso.";

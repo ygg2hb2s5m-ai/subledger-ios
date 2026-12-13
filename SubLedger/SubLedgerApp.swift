@@ -19,6 +19,7 @@ struct SubLedgerApp: App {
         let localization = LedgerLocalization.resolve(preference: preferredLanguage, systemLocale: systemLocale)
         WindowGroup("订阅账本") {
             LedgerRootView(store: store, language: localization.language)
+                .overlay(LedgerLaunchTransition().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true))
                 .environment(\.locale, localization.locale)
                 .environment(\.calendar, localization.calendar)
                 .environment(\.layoutDirection, localization.language.isRightToLeft ? .rightToLeft : .leftToRight)

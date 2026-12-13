@@ -76,9 +76,19 @@ jobs:
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert info['UIDeviceFamily'] == [1], info['UIDeviceFamily']
           assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'
+          assert info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppIcon'
+          assert info['UILaunchStoryboardName'] == 'LaunchScreen'
+          storyboard = info_path.parent / 'LaunchScreen.storyboardc'
+          assert any(b'LaunchMark' in nib.read_bytes() for nib in storyboard.glob('*.nib')), 'Missing launch artwork'
           required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
           localized_languages = {resource.parent.stem for resource in info_path.parent.glob('*.lproj/Localizable.strings')}
           assert required_languages == localized_languages, (required_languages, localized_languages)
+          for language in required_languages:
+              folder = info_path.parent / (language + '.lproj')
+              names = plistlib.loads((folder / 'InfoPlist.strings').read_bytes())
+              strings = plistlib.loads((folder / 'Localizable.strings').read_bytes())
+              expected_name = {'zh-Hans': '续页', 'zh-Hant': '續頁'}.get(language, 'Duefold')
+              assert names['CFBundleDisplayName'] == names['CFBundleName'] == strings['订阅账本'] == expected_name, language
           project = pathlib.Path('SubLedger.xcodeproj/project.pbxproj').read_text()
           for key, setting in [('CFBundleShortVersionString', 'MARKETING_VERSION'),
                                ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')]:

@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="SubLedger icon">
-  <h1>SubLedger for iPhone</h1>
+  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Duefold icon">
+  <h1>Duefold for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
   <p>An offline subscription tracker with a card stack, a billing calendar and a private savings preview.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
@@ -17,7 +17,7 @@
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
 - **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. See how the unpaid portion would affect this month’s budget. The preview leaves your ledger and real subscriptions untouched.
 - **Check your reminders.** See the next alert that iOS has scheduled for each card. Send a private test notification from Settings. Open a subscription from its reminder or snooze that event for an hour.
-- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. SubLedger checks the outstanding balance again before recording it.
+- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. Duefold checks the outstanding balance again before recording it.
 
 ## Keep your ledger personal
 
@@ -33,6 +33,8 @@ These screenshots show sample data from [SubLedger 1.12.0 (25) in the iPhone sim
 
 ## Run on iPhone
 
+Duefold was previously named SubLedger. The project, scheme and app identifier stay the same so existing iPhone installations keep their ledger and backups.
+
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
 3. Add a subscription, open **Calendar** and select its renewal date.
@@ -41,7 +43,7 @@ The app targets iOS 14.0 and uses iPhone device family 1. See the [release hando
 
 ## Builds and checks
 
-The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures simulator screenshots. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures simulator screenshots. The screenshot artifact includes the light and dark launch frames and a recording of the transition into Overview. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
 
 Run the core ledger tests locally with Swift.
 

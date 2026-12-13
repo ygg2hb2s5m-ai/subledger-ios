@@ -1,4 +1,4 @@
-/* SubLedger */
+/* Duefold */
 
 " · 已归档" = " · Arquivado";
 "%@ %@ · %lld 天后" = "%@ %@ · Em %lld dias";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Reduza os efeitos de movimento no modo de bateria fraca";
 "余波" = "Consequências";
 "余烬渐变" = "gradiente de brasa";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Exclua registros no SubLedger ou escolha “Apagar App” para remover os dados locais. Gerencie as cópias exportadas separadamente no local onde as salvou.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Exclua registros no Duefold ou escolha “Apagar App” para remover os dados locais. Gerencie as cópias exportadas separadamente no local onde as salvou.";
 "使用已有图片" = "Usar imagem existente";
 "使用当前表单内容新建记录" = "Crie um novo registro usando o conteúdo atual do formulário";
 "例如 Apple 账户或工作用卡" = "Como uma conta Apple ou cartão de trabalho";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Abra o site do provedor de serviços";
 "打开管理页面" = "Abra a página de gerenciamento";
 "打开订阅详情" = "Detalhes da assinatura aberta";
-"打开订阅账本查看提醒详情。" = "Abra o SubLedger para ver os detalhes.";
+"打开订阅账本查看提醒详情。" = "Abra o Duefold para ver os detalhes.";
 "打开账单核对" = "Verificação de fatura aberta";
 "扣款失败" = "Falha na dedução";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Se uma cobrança falhar ou o período de carência terminar, confira seu acesso com o provedor.";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "Não é possível mover o cartão";
 "无法读取加密备份，文件格式或版本无效。" = "O backup criptografado não pode ser lido, o formato ou versão do arquivo é inválido.";
 "无法读取历史版本" = "Não é possível ler a versão histórica";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Não foi possível ler o backup. Selecione o arquivo JSON exportado pelo razão de assinatura.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Não foi possível ler o backup. Escolha um arquivo JSON exportado pelo Duefold.";
 "无法读取所选图片。" = "A imagem selecionada não pode ser lida.";
 "无法读取的备份 %lld 个" = "Backups ilegíveis %lld";
 "无法读取账本文件。" = "Não foi possível ler o arquivo razão.";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Lembrete de assinatura";
 "订阅生命周期" = "Ciclo de vida da assinatura";
 "订阅记录" = "Registro de assinatura";
-"订阅账本" = "SubLedger";
-"订阅账本-加密备份" = "Backup criptografado por registro de assinatura";
-"订阅账本-备份" = "Backup do razão de assinatura";
-"订阅账本-损坏原件" = "Original danificado pelo razão de assinatura";
-"订阅账本-支付记录" = "Registro de pagamento de assinatura";
-"订阅账本-未来90天" = "Registro de assinaturas - próximos 90 dias";
-"订阅账本-未来90天预测" = "Razão de Assinaturas - Previsão para os próximos 90 dias";
-"订阅账本-订阅列表" = "Lista de assinaturas do livro-razão de assinaturas";
-"订阅账本-诊断摘要" = "Resumo de diagnóstico do razão de assinatura";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Nenhum registro é necessário para assinar o livro-razão. Assinaturas, orçamentos e notas são salvos no armazenamento de aplicativos do dispositivo e podem ser salvos com backups do sistema. O desenvolvedor não coleta nem rastreia esses dados.";
+"订阅账本" = "Duefold";
+"订阅账本-加密备份" = "Duefold-Backup criptografado";
+"订阅账本-备份" = "Duefold-Backup";
+"订阅账本-损坏原件" = "Duefold-Original danificado";
+"订阅账本-支付记录" = "Duefold-Pagamentos";
+"订阅账本-未来90天" = "Duefold-Próximos 90 dias";
+"订阅账本-未来90天预测" = "Duefold-Previsão de 90 dias";
+"订阅账本-订阅列表" = "Duefold-Assinaturas";
+"订阅账本-诊断摘要" = "Duefold-Diagnóstico";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Você pode usar o Duefold sem criar uma conta. Suas assinaturas, seus orçamentos e suas notas ficam no dispositivo e podem ser incluídos nos backups do sistema. O desenvolvedor não coleta nem rastreia esses dados.";
 "订阅资料待补充" = "Informações de assinatura a serem complementadas";
 "订阅阶段" = "Estágio de assinatura";
 "订阅预览" = "Prévia da assinatura";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Insira uma senha de backup, o comprimento máximo da senha é 1024 UTF-8 bytes.";
 "请选择" = "Selecione";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Selecione uma imagem JPEG, PNG ou HEIC.";
-"请选择一个账本 JSON 文件。" = "Selecione um arquivo JSON de razão.";
+"请选择一个账本 JSON 文件。" = "Escolha um arquivo JSON do Duefold.";
 "请选择今天或更早的实际发生日期。" = "Selecione hoje ou uma data real anterior.";
 "请选择有效的币种。" = "Selecione uma moeda válida.";
 "请选择这笔支付或退款关联的订阅。" = "Selecione a assinatura associada a este pagamento ou reembolso.";

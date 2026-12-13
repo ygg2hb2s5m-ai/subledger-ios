@@ -15,8 +15,21 @@
                     <view key="view" contentMode="scaleToFill" id="led-launch-view">
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="led-launch-mark">
+                                <rect key="frame" x="116.5" y="346" width="160" height="160"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="160" id="led-mark-width"/>
+                                    <constraint firstAttribute="height" constant="160" id="led-mark-height"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
                         <viewLayoutGuide key="safeArea" id="led-launch-safe"/>
                         <color key="backgroundColor" name="LaunchCanvas"/>
+                        <constraints>
+                            <constraint firstItem="led-launch-mark" firstAttribute="centerX" secondItem="led-launch-view" secondAttribute="centerX" id="led-center-x"/>
+                            <constraint firstItem="led-launch-mark" firstAttribute="centerY" secondItem="led-launch-view" secondAttribute="centerY" id="led-center-y"/>
+                        </constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="led-launch-responder" sceneMemberID="firstResponder"/>
@@ -24,6 +37,7 @@
         </scene>
     </scenes>
     <resources>
+        <image name="LaunchMark" width="160" height="160"/>
         <namedColor name="LaunchCanvas">
             <color red="0.965" green="0.957" blue="0.933" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

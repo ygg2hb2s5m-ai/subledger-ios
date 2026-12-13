@@ -1,4 +1,5 @@
 import argparse
+from contextlib import contextmanager
 import datetime
 import json
 import os
@@ -184,13 +185,13 @@ def smoke_routes(subscription_id, trial_id):
          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
         ('-analytics', 'en', *analytics),
         ('-cards', 'en', *cards),
-        ('-cards-dark', 'en', *cards),
+        ('-cards-dark', 'en', [*cards[0], '--launch-smoke'], cards[1]),
         ('-detail', 'en', *detail),
         ('-lifecycle', 'en', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
         ('-appearance', 'en', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
         ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
-        ('-zh-overview', 'zh-Hans', *overview),
+        ('-zh-overview', 'zh-Hans', ['--launch-smoke'], overview[1]),
         ('-zh-calendar', 'zh-Hans', *calendar),
         ('-zh-analytics', 'zh-Hans', *analytics),
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
@@ -311,14 +312,21 @@ def verify_detail_actions(rows):
     raise RuntimeError('Card detail actions are not yet visible')
 
 
-def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False):
+def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False, launch=False):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
     rows = screenshot_luminance(screenshot, sample)
     shades = [shade for row in rows[7:41] for shade in row[3:45]]
     median = sorted(shades)[len(shades) // 2]
     variation = sum(abs(value - median) >= 12 for value in shades) / len(shades)
-    if variation < 0.02:
-        raise RuntimeError(f'Simulator captured a blank or nearly uniform frame ({variation:.1%} content variation)')
+    # The launch mark is centered on an otherwise quiet canvas. Check both
+    # directions so an overlay stuck above a valid route cannot pass as that route.
+    center = sum(abs(shade - median) >= 20 for row in rows[19:29] for shade in row[14:34])
+    outside = sum(abs(shade - median) >= 20 for shade in shades) - center
+    if launch:
+        if center < 8 or outside > 20:
+            raise RuntimeError(f'Expected the centered launch mark, got {center} central and {outside} outer samples')
+    elif variation < 0.02 or outside <= 20:
+        raise RuntimeError(f'Simulator captured a blank or launch-only frame ({variation:.1%} content variation)')
     if sample_card_gutters:
         # A stack or a large summary card can be dark even in light mode.
         # Only the appearance check uses the exposed canvas. Check the whole center for blank frames.
@@ -344,7 +352,8 @@ def verify_expanded_search(screenshot, collapsed):
     print(f'Expanded search toolbar differs from collapsed baseline ({changed} changed samples)')
 
 
-def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False, detail=False):
+def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False, detail=False,
+                                 launch=False):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -359,7 +368,8 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
             try:
                 validate_png(candidate)
                 median, variation = verify_screenshot_content(candidate, candidate.with_suffix('.bmp'), appearance,
-                                                              sample_card_gutters=sample_card_gutters, detail=detail)
+                                                              sample_card_gutters=sample_card_gutters,
+                                                              detail=detail, launch=launch)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -411,7 +421,7 @@ def is_portrait_video_track(stream, track_end):
     return is_video and height > width >= 400
 
 
-def validate_simulator_video(path):
+def validate_simulator_video(path, *, minimum_duration=2):
     types = set()
     media_bytes = 0
     duration = 0
@@ -435,8 +445,9 @@ def validate_simulator_video(path):
                         duration = ticks / timescale if timescale > 0 else 0
                     elif movie_kind == b'trak':
                         portrait_video |= is_portrait_video_track(stream, movie_end)
-    if not {b'ftyp', b'mdat', b'moov', b'mvhd'}.issubset(types) or not portrait_video or media_bytes < 16 * 1024 or duration < 2:
-        raise RuntimeError(f'Simulator recording did not contain two seconds of finalized portrait video: {duration:.2f}s')
+    if (not {b'ftyp', b'mdat', b'moov', b'mvhd'}.issubset(types) or not portrait_video
+            or media_bytes < 16 * 1024 or duration < minimum_duration):
+        raise RuntimeError(f'Expected at least {minimum_duration}s of finalized portrait video, got {duration:.2f}s')
     return duration
 
 
@@ -475,12 +486,10 @@ def verify_dissolve_samples(samples):
     print('Verified full card bounds, right-to-left dissolve and clear final frame.')
 
 
-def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
-    before = json.loads(ledger.read_text(encoding='utf-8'))
-    marker.unlink(missing_ok=True)
-    video = screenshots / 'iPhone-delete-effect-failure.mp4'
+@contextmanager
+def simulator_recording(device, video):
     video.unlink(missing_ok=True)
-    with tempfile.TemporaryDirectory(dir=screenshots) as directory:
+    with tempfile.TemporaryDirectory(dir=video.parent) as directory:
         recording_log = Path(directory) / 'record.log'
         with recording_log.open('w+', encoding='utf-8') as log:
             recording = subprocess.Popen(
@@ -495,30 +504,10 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                         break
                     time.sleep(0.2)
                 else:
-                    raise RuntimeError('Simulator video recording did not receive its first frame before launch')
-                # The seeded deletion can write once. Never retry this mutating launch.
-                environment = dict(os.environ, SIMCTL_CHILD_SUBLEDGER_SMOKE_DELETION='1')
-                launch = simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
-                                '--delete-effect-smoke', *localization_launch_arguments('en'),
-                                timeout=90, env=environment).strip()
-                print(launch)
-                pid = launch.rsplit(': ', 1)[-1]
-                if not pid.isdecimal():
-                    raise RuntimeError(f'Could not read the deletion smoke app PID: {launch}')
-                route = {'route': 'delete-effect', 'subscriptionID': subscription_id}
-                wait_for_route(marker, localized_expectations(route, 'en', pid), timeout=90)
-                time.sleep(0.75)
-                assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
+                    raise RuntimeError('Simulator video recording did not receive its first frame')
+                yield
                 if recording.poll() is not None:
-                    raise RuntimeError('Simulator video recording stopped before the end of the deletion')
-            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-                try:
-                    assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
-                except (OSError, RuntimeError, ValueError) as error:
-                    print(f'Deletion fixture at failure: {error}')
-                else:
-                    print('Deletion fixture was stored correctly before the smoke failure.')
-                raise
+                    raise RuntimeError('Simulator video recording stopped before the transition finished')
             finally:
                 if recording.poll() is None:
                     try:
@@ -535,6 +524,56 @@ def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id
                 output = log.read()[-2500:].strip()
                 if output:
                     print(output)
+
+
+def capture_launch(device, appearance, release, screenshots):
+    # The DEBUG app holds its actual first frame until the recorder is ready.
+    # Record the handoff, not SpringBoard or the variable simctl startup time.
+    still = screenshots / f'iPhone-launch-{appearance}.png'
+    capture_simulator_screenshot(device, still, appearance, launch=True)
+    print(f'Verified {appearance} launch canvas and centered mark')
+    if appearance == 'dark':
+        release.touch()
+        time.sleep(2)
+        return
+    video = screenshots / 'iPhone-launch-failure.mp4'
+    with simulator_recording(device, video):
+        time.sleep(0.5)
+        release.touch()
+        time.sleep(2.5)
+    # simctl can skip identical frames during the still and settled portions.
+    duration = validate_simulator_video(video, minimum_duration=0.4)
+    video.replace(screenshots / 'iPhone-launch.mp4')
+    print(f'Captured {duration:.2f}s of the iPhone launch transition')
+
+
+def record_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots):
+    before = json.loads(ledger.read_text(encoding='utf-8'))
+    marker.unlink(missing_ok=True)
+    video = screenshots / 'iPhone-delete-effect-failure.mp4'
+    try:
+        with simulator_recording(device, video):
+            # The seeded deletion can write once. Never retry this mutating launch.
+            environment = dict(os.environ, SIMCTL_CHILD_SUBLEDGER_SMOKE_DELETION='1')
+            launch = simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
+                            '--delete-effect-smoke', *localization_launch_arguments('en'),
+                            timeout=90, env=environment).strip()
+            print(launch)
+            pid = launch.rsplit(': ', 1)[-1]
+            if not pid.isdecimal():
+                raise RuntimeError(f'Could not read the deletion smoke app PID: {launch}')
+            route = {'route': 'delete-effect', 'subscriptionID': subscription_id}
+            wait_for_route(marker, localized_expectations(route, 'en', pid), timeout=90)
+            time.sleep(0.75)
+            assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        try:
+            assert_fixture_deletion(before, json.loads(ledger.read_text(encoding='utf-8')), subscription_id)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f'Deletion fixture at failure: {error}')
+        else:
+            print('Deletion fixture was stored correctly before the smoke failure.')
+        raise
     duration = validate_simulator_video(video)
     video.replace(screenshots / 'iPhone-delete-effect.mp4')
     # These frames are rendered directly from the seeded card in the simulator.
@@ -589,11 +628,16 @@ def simulator_smoke(app, bundle_id, screenshots):
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'
+        release = marker.parent / 'SubLedger-launch-go' if '--launch-smoke' in arguments else None
         for attempt in range(2):
             screenshot.unlink(missing_ok=True)
             try:
+                if release:
+                    release.unlink(missing_ok=True)
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
                 time.sleep(3 if route == 'detail' else 1)
+                if release:
+                    capture_launch(device, appearance, release, screenshots)
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail')
                 if route == 'deck-search':
@@ -620,6 +664,9 @@ def simulator_smoke(app, bundle_id, screenshots):
             else:
                 screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
                 break
+            finally:
+                if release:
+                    release.unlink(missing_ok=True)
         if ledger.read_bytes() != original_fixture:
             raise RuntimeError(f'Opening {route} changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
