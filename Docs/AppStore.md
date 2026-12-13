@@ -1,6 +1,6 @@
 # Duefold App Store handoff
 
-Duefold 1.12.5 (build 30) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Duefold 1.12.6 (build 31) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Duefold 1.12.5 (build 30) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.12.5 |
+| Version | 1.12.6 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Duefold works offline and keeps your ledger on your iPhone.
 
@@ -25,7 +25,11 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Duefold never initiates payments or cancels a service.
 
-## What's new in 1.12.5
+## What's new in 1.12.6
+
+- Deleted cards dissolve from right to left into finer particles that pick up the colors of the card.
+
+## Previous update in 1.12.5
 
 - SubLedger is now Duefold. Look for the folded paper swallow on your Home Screen. Existing ledgers and backups still work.
 - A light or dark launch screen now leads into the page you chose. The transition respects Reduce Motion.

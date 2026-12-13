@@ -268,7 +268,7 @@ private struct ShredScene {
         var random = ShredRandom(seed: UInt64(image.width) &* 9_701 &+ UInt64(image.height))
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let capacity = cores <= 4 ? 112 : (cores <= 8 ? 176 : 252)
-        dissolve = style == .shred ? ShredDissolve(image: image, count: capacity * 18, random: &random) : nil
+        dissolve = style == .shred ? ShredDissolve(image: image, count: capacity * 56, random: &random) : nil
         switch style {
         case .pixels: fragments = Self.tiles(in: image, count: capacity, paper: false, random: &random)
         case .paper: fragments = Self.tiles(in: image, count: max(72, capacity / 2), paper: true, random: &random)
@@ -471,7 +471,10 @@ private enum ShredDissolveTiming {
     static let eraseEnd: CGFloat = 0.70
     static let release: CGFloat = 0.74
     static let reveal: CGFloat = 0.77
-    private static let halfBand: CGFloat = 0.078
+    private static let halfBand: CGFloat = 0.045
+    static let grainJitter: CGFloat = 0.029
+    private static let ripple: CGFloat = 0.016
+    private static let detail: CGFloat = 0.006
     private static let overscan: CGFloat = 0.15
 
     static func cardFrame(from card: CGRect, in bounds: CGRect, at progress: CGFloat) -> CGRect {
@@ -495,10 +498,18 @@ private enum ShredDissolveTiming {
     }
 
     static func threshold(x: CGFloat, y: CGFloat, grain: CGFloat) -> CGFloat {
-        let broad = sin(x * 16 + y * 32 + 0.8) * 0.012
-        let fine = sin(y * 81 + x * 28 + 1.9) * 0.007
+        let broad = sin(x * 13 + y * 21 + 0.8) * ripple
+        let fine = sin(y * 61 + x * 28 + 1.9) * detail
         // Use the distance from the right edge for both ink removal and particle birth.
         return (1 - x) + broad + fine + grain
+    }
+
+    // Outside this narrow strip the mask is already fully opaque or clear.
+    static func activeColumns(front: CGFloat, width: Int) -> Range<Int> {
+        let margin = halfBand + grainJitter + ripple + detail
+        let left = Int(floor((1 - front - margin) * CGFloat(width)))
+        let right = Int(ceil((1 - front + margin) * CGFloat(width)))
+        return max(0, min(width, left))..<max(0, min(width, right))
     }
 
     static func opacity(threshold: CGFloat, front: CGFloat) -> CGFloat {
@@ -523,14 +534,30 @@ private final class ShredDissolve {
         let life: CGFloat
         let travel: CGFloat
         let spread: CGFloat
+        let curl: CGFloat
         let size: CGFloat
     }
 
     private struct GrainColor {
-        let red: CGFloat
-        let green: CGFloat
-        let blue: CGFloat
-        let grains: [Grain]
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var grains: [Grain] = []
+
+        mutating func append(_ grain: Grain, red: Int, green: Int, blue: Int) {
+            self.red += CGFloat(red)
+            self.green += CGFloat(green)
+            self.blue += CGFloat(blue)
+            grains.append(grain)
+        }
+
+        mutating func prepare() {
+            let divisor = CGFloat(grains.count) * 255
+            red /= divisor
+            green /= divisor
+            blue /= divisor
+            grains.sort { $0.birth < $1.birth }
+        }
     }
 
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -545,8 +572,8 @@ private final class ShredDissolve {
 
     init(image: CGImage, count: Int, random: inout ShredRandom) {
         let aspect = CGFloat(image.width) / CGFloat(image.height)
-        let width = 188
-        let height = max(80, min(200, Int(CGFloat(width) / aspect)))
+        let width = 376
+        let height = max(160, min(400, Int(CGFloat(width) / aspect)))
         self.width = width
         self.height = height
         var thresholds = [CGFloat]()
@@ -555,46 +582,62 @@ private final class ShredDissolve {
             let y = (CGFloat(row) + 0.5) / CGFloat(height)
             for column in 0..<width {
                 let x = (CGFloat(column) + 0.5) / CGFloat(width)
-                thresholds.append(ShredDissolveTiming.threshold(x: x, y: y, grain: random.between(-0.046, 0.046)))
+                let jitter = ShredDissolveTiming.grainJitter
+                thresholds.append(ShredDissolveTiming.threshold(x: x, y: y, grain: random.between(-jitter, jitter)))
             }
         }
         self.thresholds = thresholds
 
         let pixels = Self.sample(image, width: width, height: height)
-        let columns = max(32, min(125, Int(sqrt(CGFloat(count) * aspect))))
+        let columns = max(32, min(176, Int(sqrt(CGFloat(count) * aspect))))
         let rows = max(14, count / columns)
-        var grainsByColor: [UInt32: [Grain]] = [:]
+        // Bound draw calls even for photos. Preserve the actual mean tint in each bin.
+        var palette = [GrainColor](repeating: GrainColor(), count: 64)
         for index in 0..<(columns * rows) {
             let x = (CGFloat(index % columns) + random.between(0.03, 0.97)) / CGFloat(columns)
             let y = (CGFloat(index / columns) + random.between(0.03, 0.97)) / CGFloat(rows)
             let cell = min(width - 1, Int(x * CGFloat(width))) + width * min(height - 1, Int(y * CGFloat(height)))
             let pixel = cell * 4
-            let alpha = UInt32(pixels[pixel + 3])
+            let alpha = Int(pixels[pixel + 3])
             guard alpha >= 48 else { continue }
             let red = Self.channel(pixels[pixel], alpha: alpha)
             let green = Self.channel(pixels[pixel + 1], alpha: alpha)
             let blue = Self.channel(pixels[pixel + 2], alpha: alpha)
             let birth = ShredDissolveTiming.birth(threshold: thresholds[cell])
-            let grain = Grain(origin: CGPoint(x: x, y: y), opacity: CGFloat(alpha) / 255 * random.between(0.43, 0.88),
-                              birth: birth, life: min(0.995 - birth, random.between(0.23, 0.40)),
-                              travel: random.between(0.025, 0.18), spread: random.between(-0.082, 0.078),
-                              size: random.between(0.40, 1.26))
-            grainsByColor[(red << 8) | (green << 4) | blue, default: []].append(grain)
+            // Adjacent flecks travel in gentle currents. Their size stays below a point
+            // even on large phones, independent of the number of samples.
+            let flow = sin(8 * x + 14 * y) * 0.037
+            let grain = Grain(origin: CGPoint(x: x, y: y), opacity: CGFloat(alpha) / 255 * random.between(0.50, 0.94),
+                              birth: birth, life: min(0.995 - birth, random.between(0.17, 0.32)),
+                              travel: random.between(0.012, 0.15), spread: random.between(-0.13, 0.048),
+                              curl: flow + random.between(-0.024, 0.024), size: random.between(0.36, 0.86))
+            let bin = ((red >> 6) << 4) | ((green >> 6) << 2) | (blue >> 6)
+            palette[bin].append(grain, red: red, green: green, blue: blue)
         }
-        grainColors = grainsByColor.sorted(by: { $0.key < $1.key }).map { color, grains in
-            GrainColor(red: CGFloat((color >> 8) & 15) / 15, green: CGFloat((color >> 4) & 15) / 15,
-                       blue: CGFloat(color & 15) / 15, grains: grains)
+        for i in palette.indices where !palette[i].grains.isEmpty {
+            palette[i].prepare()
         }
+        grainColors = palette.filter { !$0.grains.isEmpty }
     }
 
     func mask(at progress: CGFloat) -> CGImage? {
         let front = ShredDissolveTiming.front(at: progress)
+        let band = ShredDissolveTiming.activeColumns(front: front, width: width)
         var bitmap = Data(count: thresholds.count)
         bitmap.withUnsafeMutableBytes { bytes in
             let pixels = bytes.bindMemory(to: UInt8.self)
-            for (index, threshold) in thresholds.enumerated() {
-                // Quartz image masks use inverse alpha: zero reveals the source image.
-                pixels[index] = 255 - UInt8(255 * ShredDissolveTiming.opacity(threshold: threshold, front: front))
+            guard let base = pixels.baseAddress else { return }
+            for row in 0..<height {
+                let offset = row * width
+                // Quartz masks use inverse alpha. Leave the intact left side at zero.
+                if band.upperBound < width {
+                    memset(base + offset + band.upperBound, 255, width - band.upperBound)
+                }
+                for column in band {
+                    let index = offset + column
+                    let alpha = ShredDissolveTiming.opacity(threshold: thresholds[index], front: front)
+                    pixels[index] = 255 - UInt8(255 * alpha)
+                }
             }
         }
         guard let provider = CGDataProvider(data: bitmap as CFData) else { return nil }
@@ -604,19 +647,21 @@ private final class ShredDissolve {
 
     func drawDust(in context: CGContext, card: CGRect, progress: CGFloat) {
         guard progress >= ShredDissolveTiming.eraseStart else { return }
-        let displayScale = min(1.5, max(0.65, card.width / 255))
+        let displayScale = min(1.08, max(0.88, card.width / 255))
         // The sample colors are sorted once. Reuse the alpha buckets in the same drawing order each frame.
         for color in grainColors {
             for grain in color.grains {
+                if grain.birth >= progress { break }
                 let age = (progress - grain.birth) / grain.life
-                guard age > 0, age < 1 else { continue }
+                guard age < 1 else { continue }
                 let drift = age * (1.43 - 0.43 * age)
-                let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.11) * (1 - ShredDissolveTiming.smooth(age))
+                let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.07) * (1 - ShredDissolveTiming.smooth(age))
                 let level = Int((opacity * 7).rounded())
                 guard level > 0 else { continue }
-                let x = card.minX + (grain.origin.x - grain.travel * drift) * card.width
-                let y = card.minY + (grain.origin.y + grain.spread * drift + 0.017 * age * age) * card.height
-                let side = grain.size * displayScale * (1 - age * 0.57)
+                let arc = grain.curl * 4 * age * (1 - age)
+                let x = card.minX + (grain.origin.x + grain.travel * drift) * card.width
+                let y = card.minY + (grain.origin.y + grain.spread * drift + arc) * card.height
+                let side = grain.size * displayScale * (1 - age * 0.47)
                 rectanglesByOpacity[level].append(CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side))
             }
             for level in 1..<rectanglesByOpacity.count where !rectanglesByOpacity[level].isEmpty {
@@ -627,8 +672,8 @@ private final class ShredDissolve {
         }
     }
 
-    private static func channel(_ component: UInt8, alpha: UInt32) -> UInt32 {
-        min(15, (UInt32(component) * 15 + alpha / 2) / alpha)
+    private static func channel(_ component: UInt8, alpha: Int) -> Int {
+        min(255, (Int(component) * 255 + alpha / 2) / alpha)
     }
 
     private static func sample(_ image: CGImage, width: Int, height: Int) -> [UInt8] {

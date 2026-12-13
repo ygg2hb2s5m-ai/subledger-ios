@@ -1,6 +1,6 @@
 # Duefold roadmap
 
-Duefold 1.12.5 (build 30) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Duefold 1.12.6 (build 31) focuses on iPhone. The configured deployment target is iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
