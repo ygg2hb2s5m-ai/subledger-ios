@@ -28,6 +28,34 @@ Open a card and choose **More actions → Change card theme**. Pick an Orbit cov
 
 By default, **Cover effects** matches the deletion animation to the cover. To change it, go to **Settings → Cards and animations → Deletion animation**. Updating keeps your existing choice.
 
+<details>
+<summary>All 12 covers and their effects</summary>
+
+<table>
+  <tr>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitComet.imageset/OrbitComet.png" alt="Comet"><br><strong>Comet</strong><br>Comet trail</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSpiral.imageset/OrbitSpiral.png" alt="Spiral galaxy"><br><strong>Spiral galaxy</strong><br>Spiral arms</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSingularity.imageset/OrbitSingularity.png" alt="Black hole"><br><strong>Black hole</strong><br>Gravity well</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBinary.imageset/OrbitBinary.png" alt="Binary stars"><br><strong>Binary stars</strong><br>Twin streams</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitIce.imageset/OrbitIce.png" alt="Ice world"><br><strong>Ice world</strong><br>Ice crystals</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitEmber.imageset/OrbitEmber.png" alt="Lava world"><br><strong>Lava world</strong><br>Embers</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRings.imageset/OrbitRings.png" alt="Rings"><br><strong>Rings</strong><br>Ring arcs</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBluePlanet.imageset/OrbitBluePlanet.png" alt="Blue Planet"><br><strong>Blue Planet</strong><br>Tidal ripples</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitCorona.imageset/OrbitCorona.png" alt="Solar Corona"><br><strong>Solar Corona</strong><br>Solar flares</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitNebula.imageset/OrbitNebula.png" alt="Nebula"><br><strong>Nebula</strong><br>Nebula eddies</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRoseMoon.imageset/OrbitRoseMoon.png" alt="Rose Moon"><br><strong>Rose Moon</strong><br>Moon dust</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitAurora.imageset/OrbitAurora.png" alt="Aurora"><br><strong>Aurora</strong><br>Aurora curtains</td>
+  </tr>
+</table>
+
+</details>
+
 ## Make a renewal decision
 
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
