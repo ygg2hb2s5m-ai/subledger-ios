@@ -213,9 +213,6 @@ private struct LedgerRootView: View {
                         selectedCard = record.id
                         selectedTab = .subscriptions
                     })
-                    #if DEBUG
-                    .ledgerSmokeVisibility(verifiesWeek) { LedgerSimulatorSmoke.mark("renewal-map") }
-                    #endif
                 case .subscription(let subscription, let renewalDate, let copy):
                     SubscriptionEditorView(
                         subscription: subscription,

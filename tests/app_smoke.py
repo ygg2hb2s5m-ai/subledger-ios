@@ -194,6 +194,8 @@ def smoke_routes(subscription_id, trial_id):
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
         ('-zh-overview', 'zh-Hans', [*overview[0], '--launch-smoke'], overview[1]),
         ('-zh-week', 'zh-Hans', [*overview[0], '--week-smoke'], {'route': 'renewal-map'}),
+        ('-zh-week-day', 'zh-Hans', [*overview[0], '--week-smoke', '--select-day-smoke'],
+         {'route': 'renewal-map', 'presentation': 'day'}),
         ('-zh-calendar', 'zh-Hans', *calendar),
         ('-zh-analytics', 'zh-Hans', *analytics),
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
@@ -660,7 +662,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']
             captured_appearance = appearance
-        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics')
+        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'

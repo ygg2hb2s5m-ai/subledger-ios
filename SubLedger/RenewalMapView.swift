@@ -115,6 +115,23 @@ private struct WeekSheet: View {
         }
         .foregroundColor(LedgerPalette.ink)
         .background(LedgerPalette.canvas.ignoresSafeArea())
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--week-smoke")) {
+            if LedgerSimulatorSmoke.arguments.contains("--select-day-smoke") {
+                if let day = week.days.first(where: { $0.chargeCount > 0 }) {
+                    select(day.date)
+                }
+            } else {
+                LedgerSimulatorSmoke.mark("renewal-map")
+            }
+        }
+        .onChange(of: selection) { date in
+            if LedgerSimulatorSmoke.arguments.contains("--select-day-smoke"),
+               let date = date, visibleDays.count == 1, visibleDays.first?.date == date {
+                LedgerSimulatorSmoke.mark("renewal-map", presentation: "day")
+            }
+        }
+        #endif
     }
 
     private var header: some View {
@@ -189,6 +206,8 @@ private struct WeekSheet: View {
                         .offset(y: 16 + 112 * x * x)
                 }
             }
+            // Include the offset date labels at both ends of the curve.
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { gesture in
                 guard abs(gesture.translation.width) > abs(gesture.translation.height), geo.size.width > 0 else { return }
@@ -212,10 +231,12 @@ private struct WeekSheet: View {
                         .frame(width: 22, height: 22)
                     Text(LedgerLocalization.date(day.date, template: "EEEEE"))
                         .font(.caption.weight(.medium)).foregroundColor(.white.opacity(0.88))
-                    Text(verbatim: LedgerLocalization.date(day.date, template: "d"))
+                    // A localized date template can append a day unit (e.g. 日).
+                    // Use the same localized number as Overview inside the cursor.
+                    Text("\(calendar.component(.day, from: day.date))")
                         .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
                         .foregroundColor(selected ? LedgerPalette.rgb(0x151321) : .white)
-                        .frame(minWidth: 28, minHeight: 28)
+                        .frame(width: 32, height: 32)
                         .background(
                             Group {
                                 if selected {
