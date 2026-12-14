@@ -22,7 +22,13 @@ Orbidue brings together *orbit* and *due*. The loop in the icon traces a billing
 
 Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. Tap a compact card to expand it in place. Tap the expanded card to review the subscription.
 
-**This month’s forecast** opens Overview with totals by currency.
+## See one monthly total
+
+Tap **This month’s forecast** on the Orbit timeline to open **Overview**. Both show one total for all planned charges, even when subscriptions bill in different currencies. Overview uses the same conversion for your combined budget, net payments, remaining charges and spending trends.
+
+The display currency follows **Settings → App language**. For example, choose Simplified Chinese for CNY, English for USD or French for EUR. **System default** uses your iPhone’s region. Cards, payments and refunds keep their original prices and currencies.
+
+Orbidue includes offline reference rates dated December 13, 2026, from [Exchange API](https://github.com/fawazahmed0/exchange-api). To refresh them, tap the rate date in Overview and choose **Update rates**. The app downloads the [full table from jsDelivr](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json) without sending any ledger data. All months use the same rates. If a required rate is missing, the affected total appears as unavailable.
 
 ## Try the 12 Orbit covers
 
@@ -75,7 +81,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.15.0 (build 34) is an update to Duefold, originally called SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.16.0 (build 35) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
@@ -87,11 +93,12 @@ The app targets iOS 14.0 and uses iPhone device family 1. See the [release hando
 
 The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures screenshots, including both launch appearances. Automatic runs never record video. Use **Run workflow** and select **Record launch and card deletion videos** for an optional recording of the simulator with sample data. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
 
-Run the core ledger tests locally with Swift.
+Run the core ledger tests from the repository root so they can load `SubLedger/ExchangeRates.json`.
 
 ```sh
 swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
-  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/OrbitDissolve.swift tests/CoreTests.swift \
+  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/LedgerExchange.swift \
+  SubLedger/OrbitDissolve.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```

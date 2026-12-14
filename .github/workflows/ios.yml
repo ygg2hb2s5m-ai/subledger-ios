@@ -42,7 +42,7 @@ jobs:
 
       - name: Test subscription logic
         run: |
-          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/OrbitDissolve.swift tests/CoreTests.swift \
+          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/OrbitDissolve.swift SubLedger/LedgerExchange.swift tests/CoreTests.swift \
             -o "$RUNNER_TEMP/subledger-core-tests"
           "$RUNNER_TEMP/subledger-core-tests"
 
@@ -86,6 +86,7 @@ jobs:
           assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'
           assert info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppIcon'
           assert info['UILaunchStoryboardName'] == 'LaunchScreen'
+          assert (info_path.parent / 'ExchangeRates.json').read_bytes() == pathlib.Path('SubLedger/ExchangeRates.json').read_bytes()
           storyboard = info_path.parent / 'LaunchScreen.storyboardc'
           assert any(b'LaunchMark' in nib.read_bytes() for nib in storyboard.glob('*.nib')), 'Missing launch artwork'
           required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}

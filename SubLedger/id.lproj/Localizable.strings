@@ -368,7 +368,7 @@
 "按下次扣费排序" = "Urutkan berdasarkan pengurangan berikutnya";
 "按名称排序" = "Urutkan berdasarkan nama";
 "按已确认的账单填写实际金额和日期。" = "Isikan jumlah dan tanggal sebenarnya sesuai tagihan yang telah dikonfirmasi.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Tetapkan anggaran terpisah berdasarkan mata uang. Ikhtisar ini akan menggunakan perkiraan pemotongan bulan ini dalam mata uang tersebut untuk dibandingkan dengan anggaran.";
+"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Tetapkan anggaran untuk setiap mata uang. Ringkasan menampilkan total anggaran setelah konversi. Analisis membandingkan pengeluaran dengan anggaran dalam mata uang asal.";
 "按录入的付款减去退款。— 表示没有记录。" = "Pembayaran masuk dikurangi refund. — berarti tidak ada catatan.";
 "按所选扣费周期估算。" = "Diperkirakan berdasarkan periode pemotongan yang dipilih.";
 "按日期估算" = "Perkiraan berdasarkan tanggal";
@@ -992,3 +992,19 @@
 "随封面消散" = "Ikuti sampul";
 "消散效果" = "Efek peluruhan";
 "选择光轨封面后，删除时会播放对应的消散效果。" = "Setiap sampul Orbit menampilkan efek peluruhan yang berbeda saat kartu dihapus.";
+
+/* Overview currency conversion */
+"本月预计总支出 · %@" = "Perkiraan total pengeluaran bulan ini · %@";
+"参考汇率 · %@" = "Kurs acuan · %@";
+"汇率与换算" = "Kurs dan konversi";
+"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "Mata uang yang ditampilkan mengikuti bahasa aplikasi. Jika memilih “Ikuti pengaturan sistem”, aplikasi menggunakan mata uang wilayah perangkat.";
+"所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Semua bulan menggunakan kurs acuan yang sama. Lihat tagihan untuk mengetahui jumlah yang sebenarnya dibebankan.";
+"合计预算" = "Total anggaran";
+"更新汇率" = "Perbarui kurs";
+"仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。" = "Aplikasi hanya mengunduh tabel kurs lengkap dari jsDelivr saat Anda mengetuk “Perbarui kurs”. Data pembukuan tidak dikirim.";
+"未能更新，已保留原汇率。" = "Pembaruan gagal. Kurs sebelumnya tetap digunakan.";
+"汇率已是最新。" = "Kurs sudah yang terbaru.";
+"缺少汇率 · %@" = "Kurs tidak tersedia · %@";
+"总额暂不可用" = "Total tidak tersedia";
+"汇率已更新。" = "Kurs diperbarui.";
+"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Ringkasan mengonversi dan menjumlahkan semua anggaran. Analisis tetap membandingkan pengeluaran dalam mata uang asal.";

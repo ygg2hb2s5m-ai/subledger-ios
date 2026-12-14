@@ -368,7 +368,7 @@
 "按下次扣费排序" = "Sort by next charge";
 "按名称排序" = "Sort by name";
 "按已确认的账单填写实际金额和日期。" = "Enter the amount and date shown on your statement.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Set a budget for each currency. The overview compares it with this month’s projected charges in that currency.";
+"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Set a budget for each currency. Overview shows the combined budget after conversion. Analytics compares spending with each budget in its original currency.";
 "按录入的付款减去退款。— 表示没有记录。" = "Net spending is payments minus refunds. A dash means no transactions were recorded.";
 "按所选扣费周期估算。" = "Based on the selected billing cycle.";
 "按日期估算" = "Estimated from dates";
@@ -992,3 +992,19 @@
 "随封面消散" = "Cover effects";
 "消散效果" = "Dissolve effect";
 "选择光轨封面后，删除时会播放对应的消散效果。" = "Each Orbit cover has its own dissolve effect when you delete a card.";
+
+/* Overview currency conversion */
+"本月预计总支出 · %@" = "Projected total this month · %@";
+"参考汇率 · %@" = "Reference rates · %@";
+"汇率与换算" = "Rates and conversion";
+"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "The display currency follows the app language. With System default, it follows your device’s region.";
+"所有月份使用同一份参考汇率，实际扣款以账单为准。" = "All months use the same reference rates. Check your statement for actual charges.";
+"合计预算" = "Combined budget";
+"更新汇率" = "Update rates";
+"仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。" = "The app downloads the full rate table from jsDelivr only when you tap Update rates. It sends no ledger data.";
+"未能更新，已保留原汇率。" = "Update failed. Your previous rates are still in use.";
+"汇率已是最新。" = "Rates are up to date.";
+"缺少汇率 · %@" = "Missing rates · %@";
+"总额暂不可用" = "Total unavailable";
+"汇率已更新。" = "Rates updated.";
+"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Overview converts and adds your budgets. Analytics still compares spending in each original currency.";

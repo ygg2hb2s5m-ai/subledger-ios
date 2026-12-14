@@ -29,6 +29,8 @@ struct SubscriptionDeckView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.displayScale) private var displayScale
+    @EnvironmentObject private var rateBook: LedgerRateBook
+    @Environment(\.overviewCurrency) private var overviewCurrency
     @Namespace private var faceGeometry
     @AppStorage("subscriptionDeckDensity") private var densityRaw = DeckDensity.standard.rawValue
     @AppStorage("cardHaptics") private var haptics = true
@@ -506,8 +508,11 @@ struct SubscriptionDeckView: View {
 
     private var monthlyTotal: some View {
         let forecast = timeline.forecast
-        let totals = forecast.keys.sorted().map { LedgerFormatting.amount(forecast[$0, default: 0], currencyCode: $0) }
-        let summary = totals.isEmpty ? "—" : totals.prefix(2).joined(separator: " · ") + (totals.count > 2 ? " …" : "")
+        let converted = forecast.contains { $0.key != overviewCurrency && $0.value != 0 }
+        let total = rateBook.rates.total(forecast, in: overviewCurrency)
+        let summary = total.map {
+            (converted ? "≈ " : "") + LedgerFormatting.amount($0, currencyCode: overviewCurrency)
+        } ?? LedgerLocalization.text("总额暂不可用")
         return Button(action: onOverview) {
             HStack(spacing: 6) {
                 Text("本月预计").font(.footnote).foregroundColor(LedgerPalette.muted)
@@ -521,7 +526,7 @@ struct SubscriptionDeckView: View {
             .frame(minHeight: 44)
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityValue(Text(totals.joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: summary))
     }
 
     @ViewBuilder private func previewButton(for record: Subscription, metrics: DeckMetrics) -> some View {

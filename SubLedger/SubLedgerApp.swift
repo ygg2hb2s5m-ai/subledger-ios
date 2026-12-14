@@ -3,6 +3,17 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+private struct OverviewCurrencyKey: EnvironmentKey {
+    static let defaultValue = LedgerExchangeRates.displayCurrency(preference: "", systemLocale: .current)
+}
+
+extension EnvironmentValues {
+    var overviewCurrency: String {
+        get { self[OverviewCurrencyKey.self] }
+        set { self[OverviewCurrencyKey.self] = newValue }
+    }
+}
+
 @main
 struct SubLedgerApp: App {
     #if DEBUG
@@ -14,12 +25,15 @@ struct SubLedgerApp: App {
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.dark
     @State private var systemLocale = Locale.current
+    @StateObject private var rateBook = LedgerRateBook()
 
     var body: some Scene {
         let localization = LedgerLocalization.resolve(preference: preferredLanguage, systemLocale: systemLocale)
         WindowGroup("订阅账本") {
             LedgerRootView(store: store, language: localization.language)
                 .overlay(LedgerLaunchTransition().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true))
+                .environmentObject(rateBook)
+                .environment(\.overviewCurrency, LedgerExchangeRates.displayCurrency(preference: preferredLanguage, systemLocale: systemLocale))
                 .environment(\.locale, localization.locale)
                 .environment(\.calendar, localization.calendar)
                 .environment(\.layoutDirection, localization.language.isRightToLeft ? .rightToLeft : .leftToRight)

@@ -368,7 +368,7 @@
 "按下次扣费排序" = "Trier par prochaine déduction";
 "按名称排序" = "Trier par nom";
 "按已确认的账单填写实际金额和日期。" = "Remplissez le montant réel et la date selon la facture confirmée.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Définissez des budgets distincts par devise. L'aperçu utilisera les déductions prévues ce mois-ci dans cette devise pour les comparer au budget.";
+"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Définissez un budget par devise. L’aperçu affiche le budget total après conversion. Les analyses comparent les dépenses à chaque budget dans sa devise d’origine.";
 "按录入的付款减去退款。— 表示没有记录。" = "Le paiement est inscrit moins le remboursement. - signifie qu'il n'y a aucun enregistrement.";
 "按所选扣费周期估算。" = "Estimé en fonction de la période de déduction sélectionnée.";
 "按日期估算" = "Estimation par date";
@@ -992,3 +992,19 @@
 "随封面消散" = "Selon la couverture";
 "消散效果" = "Effet de dissolution";
 "选择光轨封面后，删除时会播放对应的消散效果。" = "Chaque couverture d’Orbite a son propre effet de dissolution à la suppression de la carte.";
+
+/* Overview currency conversion */
+"本月预计总支出 · %@" = "Total prévu ce mois-ci · %@";
+"参考汇率 · %@" = "Taux de référence · %@";
+"汇率与换算" = "Taux de change et conversion";
+"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "La devise affichée dépend de la langue de l’app. Avec « Selon le système », elle dépend de la région de l’appareil.";
+"所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Les mêmes taux de référence s’appliquent à tous les mois. Consultez votre relevé pour connaître les débits réels.";
+"合计预算" = "Budget total";
+"更新汇率" = "Actualiser les taux";
+"仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。" = "L’app télécharge la table complète depuis jsDelivr uniquement lorsque vous touchez « Actualiser les taux ». Elle ne transmet aucune donnée du registre.";
+"未能更新，已保留原汇率。" = "Échec de la mise à jour. Les taux précédents restent en vigueur.";
+"汇率已是最新。" = "Les taux sont déjà à jour.";
+"缺少汇率 · %@" = "Taux manquants · %@";
+"总额暂不可用" = "Total indisponible";
+"汇率已更新。" = "Taux actualisés.";
+"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "L’aperçu convertit et additionne les budgets. Les analyses comparent toujours les dépenses dans chaque devise d’origine.";

@@ -368,7 +368,7 @@
 "按下次扣费排序" = "Classificar pela próxima dedução";
 "按名称排序" = "Classificar por nome";
 "按已确认的账单填写实际金额和日期。" = "Preencha o valor real e a data de acordo com a fatura confirmada.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Defina orçamentos separados por moeda. A visão geral usará as deduções esperadas deste mês nessa moeda para comparar com o orçamento.";
+"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Defina um orçamento por moeda. A Visão geral mostra o total após a conversão. As Análises comparam os gastos com cada orçamento na moeda de origem.";
 "按录入的付款减去退款。— 表示没有记录。" = "O pagamento é inserido menos o reembolso. - significa que não há registro.";
 "按所选扣费周期估算。" = "Estimado com base no período de dedução selecionado.";
 "按日期估算" = "Estimativa por data";
@@ -992,3 +992,19 @@
 "随封面消散" = "Conforme a capa";
 "消散效果" = "Efeito de dissolução";
 "选择光轨封面后，删除时会播放对应的消散效果。" = "Cada capa de Órbita tem seu próprio efeito de dissolução ao apagar o cartão.";
+
+/* Overview currency conversion */
+"本月预计总支出 · %@" = "Total previsto para este mês · %@";
+"参考汇率 · %@" = "Taxas de referência · %@";
+"汇率与换算" = "Câmbio e conversão";
+"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "A moeda exibida segue o idioma do app. Com a opção “Padrão do sistema”, o app usa a moeda da região do dispositivo.";
+"所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Todos os meses usam as mesmas taxas de referência. Confira os valores cobrados no extrato.";
+"合计预算" = "Orçamento total";
+"更新汇率" = "Atualizar taxas";
+"仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。" = "O app só baixa a tabela completa do jsDelivr quando você toca em “Atualizar taxas”. Nenhum dado do seu registro é enviado.";
+"未能更新，已保留原汇率。" = "Não foi possível atualizar. As taxas anteriores foram mantidas.";
+"汇率已是最新。" = "As taxas já estão atualizadas.";
+"缺少汇率 · %@" = "Taxas ausentes · %@";
+"总额暂不可用" = "Total indisponível";
+"汇率已更新。" = "Taxas atualizadas.";
+"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "A Visão geral converte e soma os orçamentos. As Análises continuam comparando os gastos em cada moeda de origem.";

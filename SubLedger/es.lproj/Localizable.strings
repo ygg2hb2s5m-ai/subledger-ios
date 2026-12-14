@@ -368,7 +368,7 @@
 "按下次扣费排序" = "Ordenar por próxima deducción";
 "按名称排序" = "Ordenar por nombre";
 "按已确认的账单填写实际金额和日期。" = "Complete el monto real y la fecha de acuerdo con la factura confirmada.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Establezca presupuestos separados por moneda. El resumen utilizará las deducciones esperadas de este mes en esa moneda para compararlas con el presupuesto.";
+"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Defina un presupuesto por moneda. Resumen muestra el total tras la conversión. Análisis compara los gastos con cada presupuesto en su moneda original.";
 "按录入的付款减去退款。— 表示没有记录。" = "El pago se ingresa menos el reembolso. - significa que no hay ningún registro.";
 "按所选扣费周期估算。" = "Estimado en base al período de deducción seleccionado.";
 "按日期估算" = "Estimar por fecha";
@@ -992,3 +992,19 @@
 "随封面消散" = "Según la portada";
 "消散效果" = "Efecto de disolución";
 "选择光轨封面后，删除时会播放对应的消散效果。" = "Cada portada de Órbita tiene su propio efecto de disolución al eliminar la tarjeta.";
+
+/* Overview currency conversion */
+"本月预计总支出 · %@" = "Total previsto este mes · %@";
+"参考汇率 · %@" = "Tipos de referencia · %@";
+"汇率与换算" = "Tipos de cambio y conversión";
+"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "La moneda se ajusta al idioma de la app. Con «Predeterminado del sistema», se usa la moneda de la región del dispositivo.";
+"所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Todos los meses usan los mismos tipos de referencia. Consulte el extracto para ver los cargos reales.";
+"合计预算" = "Presupuesto total";
+"更新汇率" = "Actualizar tipos de cambio";
+"仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。" = "La app solo descarga la tabla completa de jsDelivr al tocar «Actualizar tipos de cambio». No envía datos del registro.";
+"未能更新，已保留原汇率。" = "No se pudo actualizar. Se mantienen los tipos anteriores.";
+"汇率已是最新。" = "Los tipos de cambio ya están al día.";
+"缺少汇率 · %@" = "Faltan tipos de cambio · %@";
+"总额暂不可用" = "Total no disponible";
+"汇率已更新。" = "Tipos de cambio actualizados.";
+"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Resumen convierte y suma los presupuestos. Análisis sigue comparando los gastos en cada moneda original.";

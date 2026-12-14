@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.15.0 (build 34) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.16.0 (build 35) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,12 +11,12 @@ Orbidue 1.15.0 (build 34) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.15.0 |
+| Version | 1.16.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
 - **Plan the week.** Slide along the dates on the Orbit timeline to review upcoming charges and trial endings. Tap a date to open that day in Calendar.
-- **Check your budget.** Compare payments, refunds, and upcoming bills in each currency. Link prepayments to the correct bill to see the balance still due.
+- **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
@@ -25,13 +25,17 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.15.0
+## What's new in 1.16.0
 
-Duefold is now Orbidue. Look for the star on the new icon. It marks the next renewal in a repeating billing cycle. Updating keeps your subscriptions, reminders and card settings in place.
+Your Orbit timeline and Overview now show one monthly total across currencies. The display currency follows your app language or iPhone region. Check the rate date in Overview and refresh rates when you choose. Your original prices, payments and refunds stay in their billing currencies.
 
 ## App Review notes
 
-No account or purchase is required. In **Subscriptions**, tap the plus button and add a monthly subscription with a positive price and today's charge date. Add a second subscription to try switching between cards on the timeline. Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
+No account or purchase is required. In **Subscriptions**, use the plus button to add two monthly subscriptions due today, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Both cards retain their original prices.
+
+Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available.
+
+Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
 
 For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 
@@ -50,5 +54,5 @@ The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/wor
 2. Verify the Home Screen icon, launch screen and display name in each language. Simplified and Traditional Chinese share the same localized name. Test an in-place update from Duefold on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
 3. Build and sign the distribution archive with the required toolchain. Upload it, review the processed metadata, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 4. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's support and privacy contact details. Set the Privacy Policy and Support URLs in App Store Connect.
-5. Complete the age rating, export compliance, privacy details, and review contact fields. Verify the final build before selecting **Data Not Collected**. [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+5. Complete the age rating, export compliance, privacy details, and review contact fields. Review the optional rate request and jsDelivr’s data practices when completing the [app privacy details](https://developer.apple.com/app-store/app-privacy-details/).
 6. Capture iPhone screenshots with sample data. Select the verified build and submit it for review. [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) · [Submit for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/)

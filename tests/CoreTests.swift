@@ -51,6 +51,8 @@ struct CoreTests {
         try extendedBillingCycles()
         try weeklyRecurrenceYearLimit()
         try mixedCurrencyAnalytics()
+        try overviewExchangeRates()
+        try convertedOverviewTotals()
         try currencyDisplayKeepsLedgerPrecision()
         try monthCalendar()
         try iCalendarExport()
@@ -419,6 +421,88 @@ struct CoreTests {
         let upcoming = LedgerAnalytics.upcoming(snapshot, on: day(2026, 6, 2, in: utc), calendar: utc)
         try expect(upcoming.first?.isOverdue == true && upcoming.first?.subscription.cycle == .once,
                    "Past-due one-time charges sort before upcoming charges")
+    }
+
+    private static func overviewExchangeRates() throws {
+        let data = try Data(contentsOf: URL(fileURLWithPath: "SubLedger/ExchangeRates.json"))
+        guard let rates = LedgerExchangeRates.decode(data),
+              let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let quotes = payload["usd"] as? [String: Any] else {
+            throw Failure(message: "The offline currency table must work without a download")
+        }
+        let expected = ["zh-Hans": "CNY", "zh-Hant": "TWD", "en": "USD", "es": "EUR", "de": "EUR", "fr": "EUR",
+                        "pt-BR": "BRL", "ja": "JPY", "ko": "KRW", "ar": "SAR", "hi": "INR", "id": "IDR", "ru": "RUB"]
+        let british = Locale(identifier: "en_GB")
+        for language in LedgerLanguage.allCases {
+            let code = LedgerExchangeRates.displayCurrency(preference: language.rawValue, systemLocale: british)
+            try expect(code == expected[language.rawValue] && rates.total(["USD": 1, "EUR": 1], in: code) != nil,
+                       "Explicit \(language.rawValue) selects its own supported currency even on a British device")
+        }
+        try expect(LedgerExchangeRates.displayCurrency(preference: "", systemLocale: british) == "GBP" &&
+                   LedgerExchangeRates.displayCurrency(preference: "", systemLocale: Locale(identifier: "de_CH")) == "CHF",
+                   "Following the system respects the device region")
+
+        func rejected(_ key: String, _ value: Any) throws -> Bool {
+            var candidate = payload
+            candidate[key] = value
+            return LedgerExchangeRates.decode(try JSONSerialization.data(withJSONObject: candidate)) == nil
+        }
+        try expect(try rejected("date", "2026-02-30"), "Reject an impossible rate date")
+        try expect(try rejected("usd", ["usd": 1]), "Reject an incomplete update")
+        for (code, invalid) in [("usd", 2), ("eur", 0), ("cny", -1)] {
+            var broken = quotes
+            broken[code] = invalid
+            try expect(try rejected("usd", broken), "Reject an invalid \(code) quote before replacing the offline table")
+        }
+    }
+
+    private static func convertedOverviewTotals() throws {
+        let rates = LedgerExchangeRates(date: "2026-06-01", unitsPerUSD: [
+            "USD": 1, "EUR": Decimal(8) / 10, "CNY": 7, "JPY": 150
+        ])
+        let utc = calendar("UTC")
+        let today = day(2026, 6, 1, in: utc)
+        let radio = Subscription(name: "Radio", amount: 10, currencyCode: "USD", renewalDate: today, calendar: utc)
+        let drive = Subscription(name: "Drive", amount: 8, currencyCode: "EUR", renewalDate: today, calendar: utc)
+        let paid = LedgerPayment(subscriptionID: radio.id, subscriptionName: radio.name, date: today,
+                                 amount: 10, currencyCode: "USD", billingDate: today, calendar: utc)
+        let refund = LedgerPayment(subscriptionID: drive.id, subscriptionName: drive.name, date: today,
+                                   amount: 12, currencyCode: "EUR", kind: .refund, calendar: utc)
+        let snapshot = LedgerSnapshot(subscriptions: [radio, drive], budgets: ["USD": 10, "CNY": 50], payments: [paid, refund])
+        guard let overview = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: utc) else {
+            throw Failure(message: "The mixed-currency overview should be available")
+        }
+        let plan = overview.currentMonth.totals
+        let timeline = OrbitTimeline(snapshot: snapshot, today: today, calendar: utc)
+        try expect(plan == ["USD": 10, "EUR": 8] && timeline.forecast == plan &&
+                   rates.total(plan, in: "CNY") == 140 && rates.total(plan, in: "USD") == 20 && rates.total(plan, in: "EUR") == 16,
+                   "Overview and Orbit share the full monthly plan regardless of display currency")
+        func combined(_ table: LedgerExchangeRates) -> LedgerCombinedOverview {
+            LedgerCombinedOverview(report: overview, snapshot: snapshot, on: today, calendar: utc, rates: table, currency: "CNY")
+        }
+        let all = combined(rates)
+        try expect(all.forecast == 140 && all.budget == 120 && all.remaining == 70 &&
+                   all.monthlyCost == 140 && all.nextYear == 1_680 && all.missing.isEmpty,
+                   "Combined budgets and projections respect linked payments without counting them twice")
+        try expect(all.paid == -35 && all.trend.last?.net == -35 && all.trend.first?.hasRecords == false,
+                   "A refund can make net spending negative while months without entries remain distinct")
+        let partial = LedgerExchangeRates(date: rates.date, unitsPerUSD: ["CNY": 7, "USD": 1])
+        let incomplete = combined(partial)
+        try expect(incomplete.forecast == nil && incomplete.paid == nil && incomplete.budget == 120 &&
+                   incomplete.missing == ["EUR"] && incomplete.trend.last?.hasRecords == true,
+                   "A missing quote affects only dependent totals and never erases the presence of records")
+        func accepts(_ date: String) -> Bool {
+            rates.accepts(LedgerExchangeRates(date: date, unitsPerUSD: rates.unitsPerUSD), today: day(2026, 6, 2, in: utc))
+        }
+        try expect(accepts("2026-06-02") && !accepts("2026-05-31") && !accepts("2026-06-15") && !rates.accepts(partial, today: today),
+                   "Only recent, complete updates can replace the cached rates")
+        let cents: [String: Decimal] = ["EUR": Decimal(1) / 100, "JPY": 2]
+        try expect(rates.total(cents, in: "USD") == Decimal(3) / 100 && rates.total(cents, in: "JPY") == 4,
+                   "Round only the combined result to the target currency's minor unit")
+        try expect(rates.total(["USD": 9, "GBP": 1], in: "CNY") == nil && rates.total(plan, in: "GBP") == nil,
+                   "An unavailable source or target rate must not yield a partial total")
+        try expect(rates.total([:], in: "USD") == 0 && rates.total(["GBP": 2, "EUR": 0], in: "GBP") == 2,
+                   "Empty, zero and same-currency amounts do not need exchange rates")
     }
 
     private static func currencyDisplayKeepsLedgerPrecision() throws {
