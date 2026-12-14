@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.16.0 (build 35) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.17.0 (build 36) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.16.0 (build 35) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.16.0 |
+| Version | 1.17.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
@@ -25,13 +25,15 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.16.0
+## What's new in 1.17.0
 
-Your Orbit timeline and Overview now show one monthly total across currencies. The display currency follows your app language or iPhone region. Check the rate date in Overview and refresh rates when you choose. Your original prices, payments and refunds stay in their billing currencies.
+Watch the star from the Orbidue icon trace the orbital ribbon as it unfolds into your subscription card. Replay the animation from Settings or use Reduce Motion for a short crossfade.
 
 ## App Review notes
 
-No account or purchase is required. In **Subscriptions**, use the plus button to add two monthly subscriptions due today, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Both cards retain their original prices.
+No account or purchase is required. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
+
+In **Subscriptions**, use the plus button to add two monthly subscriptions due today, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Both cards retain their original prices.
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available.
 

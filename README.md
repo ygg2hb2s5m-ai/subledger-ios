@@ -20,6 +20,8 @@
 
 Orbidue brings together *orbit* and *due*. The loop in the icon traces a billing cycle. The star marks the next renewal.
 
+When Orbidue launches into **Subscriptions**, the star traces the orbital ribbon as it unfolds into the focused card. If the date column is visible, a glint marks the card’s date. Choose **Settings → Replay launch animation** to see the sequence again. With Reduce Motion enabled, the app uses a short crossfade.
+
 Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. Tap a compact card to expand it in place. Tap the expanded card to review the subscription.
 
 ## See one monthly total
@@ -81,7 +83,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.16.0 (build 35) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.17.0 (build 36) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
@@ -98,7 +100,7 @@ Run the core ledger tests from the repository root so they can load `SubLedger/E
 ```sh
 swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
   SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/LedgerExchange.swift \
-  SubLedger/OrbitDissolve.swift tests/CoreTests.swift \
+  SubLedger/OrbitDissolve.swift SubLedger/OrbitEntrance.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```

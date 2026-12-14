@@ -669,10 +669,20 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             try:
                 if release:
                     release.unlink(missing_ok=True)
+                    landing = marker.parent / 'SubLedger-launch-landing'
+                    landing.unlink(missing_ok=True)
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
                 time.sleep(3 if route == 'detail' else 1)
                 if release:
                     capture_launch(device, appearance, release, screenshots, record_video=record_video)
+                    deadline = time.monotonic() + 12
+                    while not landing.exists() and time.monotonic() < deadline:
+                        time.sleep(0.1)
+                    actual = landing.read_text() if landing.exists() else 'not completed'
+                    destination = 'pin' if route == 'deck' else 'center'
+                    if actual not in (destination, 'fade'):
+                        raise RuntimeError(f'Launch to {route} expected {destination}, got {actual}')
+                    print(f'Verified {route} launch handoff: {actual}')
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail',
                                              deck_direction=visible['direction'] if route == 'deck' else None)

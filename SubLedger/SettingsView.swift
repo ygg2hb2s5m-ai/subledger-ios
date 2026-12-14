@@ -29,6 +29,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
     let onEditBudget: (String?) -> Void
+    let onReplayLaunch: () -> Void
     @AppStorage(LedgerTab.launchPreferenceKey) private var preferredLaunchPage = ""
     @AppStorage(LedgerTab.legacyLaunchPreferenceKey) private var launchesOnCards = true
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
@@ -41,9 +42,11 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @State private var showsLocalBackup = false
     @State private var showsCardAnimations = false
 
-    init(store: LedgerStore, onEditBudget: @escaping (String?) -> Void, showBackup: Binding<Bool>? = nil) {
+    init(store: LedgerStore, onEditBudget: @escaping (String?) -> Void,
+         onReplayLaunch: @escaping () -> Void, showBackup: Binding<Bool>? = nil) {
         self.store = store
         self.onEditBudget = onEditBudget
+        self.onReplayLaunch = onReplayLaunch
         self.showBackup = showBackup
     }
 
@@ -92,17 +95,22 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                             .frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text("订阅账本")
                                 .font(.title3.weight(.semibold))
                                 .foregroundColor(LedgerPalette.ink)
-                            Text("提醒、预算与账本文件")
-                                .font(.subheadline)
-                                .foregroundColor(LedgerPalette.muted)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Button(action: onReplayLaunch) {
+                                Label("重播启动动画", systemImage: "play.circle")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(LedgerPalette.accent)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
                     }
-                    .accessibilityElement(children: .combine)
                 }
                 launchSection
                 notificationSection

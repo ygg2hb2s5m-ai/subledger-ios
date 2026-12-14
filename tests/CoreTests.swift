@@ -42,6 +42,76 @@ struct CoreTests {
     }
 
 
+    private static func orbitEntrance() throws {
+        func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+            hypot(a.x - b.x, a.y - b.y)
+        }
+        let portrait = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let card = CGRect(x: 66, y: 201, width: 311, height: 311 / 1.586)
+        let dot = CGPoint(x: 38, y: card.minY + 83.5)
+        let left = OrbitEntrance(bounds: portrait, card: card, pin: dot, radius: 22)
+        let rightCard = card.offsetBy(dx: -50, dy: 0)
+        let rightDot = CGPoint(x: portrait.maxX - dot.x, y: dot.y)
+        let right = OrbitEntrance(bounds: portrait, card: rightCard, pin: rightDot, radius: 22)
+        let noRail = OrbitEntrance(bounds: portrait, card: card, pin: nil, radius: 22)
+        let empty = OrbitEntrance(bounds: portrait, card: nil, pin: dot, radius: 22)
+        let landscape = CGRect(x: 0, y: 0, width: 852, height: 393)
+        let clipped = OrbitEntrance(bounds: landscape, card: CGRect(x: 166, y: 145, width: 570, height: 359),
+                                    pin: CGPoint(x: 138, y: 228), radius: 22)
+        try expect(abs(OrbitEntrance.duration - 1.16) < 0.0001, "Launch timing matches the preview")
+        try expect(left.revealsCard && right.revealsCard && left.card == card && right.card == rightCard &&
+                   distance(left.star(at: 1), dot) < 0.001 && distance(right.star(at: 1), rightDot) < 0.001,
+                   "Both date rail directions land on the measured light")
+        try expect(noRail.revealsCard && noRail.pin == nil &&
+                   distance(noRail.star(at: 1), CGPoint(x: card.minX, y: card.minY + 22)) < 0.001,
+                   "Without a rail the light settles on the card")
+        try expect(OrbitEntrance(bounds: portrait, card: card, pin: left.center, radius: 22).pin == nil,
+                   "Ignore a stale rail point outside the row")
+        for (path, bounds) in [(empty, portrait), (clipped, landscape)] {
+            try expect(!path.revealsCard && path.pin == nil && bounds.contains(path.card) &&
+                       distance(CGPoint(x: path.card.midX, y: path.card.midY), path.center) < 0.001,
+                       "Missing and partially offscreen cards fall back to the centered reveal")
+        }
+
+        let steps = Int(ceil(120 * OrbitEntrance.duration))
+        for path in [left, right, noRail, empty, clipped] {
+            let tip = CGPoint(x: path.center.x + 51.4, y: path.center.y - 41.4)
+            let initial = path.contour(at: 0), final = path.contour(at: 1)
+            try expect(initial.count == 25 && final.count == 25 && distance(initial[0], tip) < 0.001 &&
+                       distance(path.star(at: 0), tip) < 0.001, "The eight cubics start under the launch mark's star")
+            for points in [initial, final] {
+                for i in stride(from: 0, to: 24, by: 3) {
+                    let a = points[(i + 23) % 24], b = points[i], c = points[i + 1]
+                    let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+                    let dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)
+                    try expect(abs(cross) < 0.001 && dot > 0, "Adjacent cubic tangents agree, including the seam")
+                }
+            }
+            try expect(distance(final[0], CGPoint(x: path.card.maxX - 22, y: path.card.minY)) < 0.001 &&
+                       distance(final[12], CGPoint(x: path.card.minX + 22, y: path.card.maxY)) < 0.001,
+                       "The orbit reaches opposite corners of the card")
+            try expect(distance(path.star(at: 0.57999), path.star(at: 0.58001)) < 0.1,
+                       "The star crosses the first corner without skipping between cubic segments")
+            var previous = tip
+            for frame in 0...steps {
+                let t = CGFloat(frame) / CGFloat(steps)
+                let star = path.star(at: t)
+                try expect(star.x.isFinite && star.y.isFinite && distance(previous, star) < 18,
+                           "The light moves continuously at the display sample rate")
+                previous = star
+                for lane: CGFloat in [-1, 0, 1] {
+                    let points = path.contour(at: t, lane: lane)
+                    try expect(points.count == 25 && distance(points[0], points[24]) < 0.001 &&
+                               points.allSatisfy { $0.x.isFinite && $0.y.isFinite }, "Each moving ribbon stays closed")
+                    if frame == steps {
+                        try expect(zip(points, final).allSatisfy { distance($0, $1) < 0.001 },
+                                   "All ribbons finish on a single outline")
+                    }
+                }
+            }
+        }
+    }
+
     static func main() throws {
         try appLanguageResolution()
         try localReminderTiming()
@@ -64,6 +134,7 @@ struct CoreTests {
         try archiveAndDeckOrder()
         try orbitTimeline()
         try orbitDissolves()
+        try orbitEntrance()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()

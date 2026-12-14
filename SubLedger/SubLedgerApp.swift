@@ -26,12 +26,22 @@ struct SubLedgerApp: App {
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.dark
     @State private var systemLocale = Locale.current
     @StateObject private var rateBook = LedgerRateBook()
+    @State private var opening: LedgerLaunchTargets? = LedgerLaunchTargets()
 
     var body: some Scene {
         let localization = LedgerLocalization.resolve(preference: preferredLanguage, systemLocale: systemLocale)
         WindowGroup("订阅账本") {
-            LedgerRootView(store: store, language: localization.language)
-                .overlay(LedgerLaunchTransition().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true))
+            LedgerRootView(store: store, language: localization.language, opening: opening,
+                           onReplayLaunch: { opening = LedgerLaunchTargets() })
+                .overlay(Group {
+                    if let targets = opening {
+                        LedgerLaunchTransition(targets: targets) {
+                            if opening === targets { opening = nil }
+                        }
+                        .id(ObjectIdentifier(targets))
+                        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                })
                 .environmentObject(rateBook)
                 .environment(\.overviewCurrency, LedgerExchangeRates.displayCurrency(preference: preferredLanguage, systemLocale: systemLocale))
                 .environment(\.locale, localization.locale)
@@ -116,6 +126,8 @@ private struct LedgerRootView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
     let language: LedgerLanguage
+    let opening: LedgerLaunchTargets?
+    let onReplayLaunch: () -> Void
     @State private var selectedTab: LedgerTab
     @State private var selectedCard: Subscription.ID?
     @State private var insertedCardID: Subscription.ID?
@@ -141,9 +153,12 @@ private struct LedgerRootView: View {
     }
     #endif
 
-    init(store: LedgerStore, language: LedgerLanguage) {
+    init(store: LedgerStore, language: LedgerLanguage, opening: LedgerLaunchTargets?,
+         onReplayLaunch: @escaping () -> Void) {
         self.store = store
         self.language = language
+        self.opening = opening
+        self.onReplayLaunch = onReplayLaunch
         let preferences = UserDefaults.standard
         _selectedTab = State(initialValue: LedgerTab.launchPage(
             preference: preferences.string(forKey: LedgerTab.launchPreferenceKey) ?? "",
@@ -367,12 +382,14 @@ private struct LedgerRootView: View {
                     onRestore: store.restoreDeletedSubscription,
                     insertedCardID: insertedCardID,
                     canReceiveReminders: store.authorizationStatus.map(RenewalNotifications.canDeliver),
-                    notificationPlan: store.notificationPlan
+                    notificationPlan: store.notificationPlan,
+                    opening: selectedTab == .subscriptions && selectedCard == nil && sheet == nil ? opening : nil
                 )
                 .transition(.opacity)
             }
         case .settings:
-            SettingsView(store: store, onEditBudget: { sheet = .budget($0) }, showBackup: $showingBackup)
+            SettingsView(store: store, onEditBudget: { sheet = .budget($0) },
+                         onReplayLaunch: onReplayLaunch, showBackup: $showingBackup)
             #if DEBUG
                 .environment(\.sizeCategory, verifiesSettings ? .accessibilityExtraExtraExtraLarge : sizeCategory)
                 .ledgerSmokeVisibility(verifiesSettings) { LedgerSimulatorSmoke.mark("settings") }

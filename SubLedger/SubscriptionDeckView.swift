@@ -22,6 +22,7 @@ struct SubscriptionDeckView: View {
     var insertedCardID: UUID? = nil
     var canReceiveReminders: Bool? = nil
     var notificationPlan: RenewalNotifications.PlanStatus? = nil
+    var opening: LedgerLaunchTargets? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -338,6 +339,11 @@ struct SubscriptionDeckView: View {
                 Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
                 deckCard(record, clipped: clipped, order: order, metrics: metrics)
+                    .background(Group {
+                        if let opening = opening, focused, expandedID == nil {
+                            LedgerLaunchAnchor(targets: opening, role: .card)
+                        }
+                    })
             }
         }
         .background(railConnector(first: index == 0, last: index == visible.count - 1, active: focused,
@@ -360,6 +366,11 @@ struct SubscriptionDeckView: View {
                         .overlay(Group {
                             if active {
                                 Circle().fill(color).frame(width: 7, height: 7)
+                                    .background(Group {
+                                        if let opening = opening {
+                                            LedgerLaunchAnchor(targets: opening, role: .pin)
+                                        }
+                                    })
                                     .shadow(color: color, radius: 5).offset(y: 11)
                             }
                         }, alignment: .top)
