@@ -142,6 +142,11 @@ private struct LedgerRootView: View {
     @State private var configuredLaunch = false
     @State private var launchedSheetSmoke = false
 
+    private var verifiesWeek: Bool {
+        let arguments = LedgerSimulatorSmoke.arguments
+        return arguments.contains("--verify-smoke") && arguments.contains("--week-smoke")
+    }
+
     private var verifiesSettings: Bool {
         let arguments = LedgerSimulatorSmoke.arguments
         return arguments.contains("--verify-smoke") && arguments.contains("--settings-smoke")
@@ -198,6 +203,19 @@ private struct LedgerRootView: View {
         .sheet(item: $sheet, onDismiss: presentReminderIfPossible) { route in
             Group {
                 switch route {
+                case .renewalMap:
+                    RenewalMapView(snapshot: store.snapshot, onCalendar: { date in
+                        sheet = nil
+                        openCalendar(on: date)
+                    }, onSubscription: { record in
+                        sheet = nil
+                        showingFilters = false
+                        selectedCard = record.id
+                        selectedTab = .subscriptions
+                    })
+                    #if DEBUG
+                    .ledgerSmokeVisibility(verifiesWeek) { LedgerSimulatorSmoke.mark("renewal-map") }
+                    #endif
                 case .subscription(let subscription, let renewalDate, let copy):
                     SubscriptionEditorView(
                         subscription: subscription,
@@ -305,11 +323,12 @@ private struct LedgerRootView: View {
                     onBudget: { sheet = .budget($0) },
                     onPayments: showCalendarPaymentHistory,
                     onActions: { showingActions = true },
+                    onRenewalMap: { sheet = .renewalMap },
                     actionBackupIssue: store.backupIssue
                 )
                 #if DEBUG
                 .onAppear { LedgerSimulatorSmoke.mark("finance") }
-                .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
+                .ledgerSmokeVisibility(verifiesWeek || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
                                        perform: launchSheetSmoke)
                 #endif
             }
@@ -372,6 +391,7 @@ private struct LedgerRootView: View {
                         showingActions = false
                         selectedTab = .home
                     },
+                    onRenewalMap: { sheet = .renewalMap },
                     onFilters: { showFilters(true) },
                     onPayments: { showPayments(for: $0) },
                     onLifecycle: { showLifecycle(for: $0) },
@@ -508,7 +528,7 @@ private struct LedgerRootView: View {
             selectedTab = .settings
             return
         }
-        if LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
+        if verifiesWeek || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
             selectedTab = .home
             return
         }
@@ -522,7 +542,8 @@ private struct LedgerRootView: View {
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
         launchedSheetSmoke = true
         DispatchQueue.main.async {
-            if LedgerSimulatorSmoke.verifiesAppearance { sheet = .theme(sample) }
+            if verifiesWeek { sheet = .renewalMap }
+            else if LedgerSimulatorSmoke.verifiesAppearance { sheet = .theme(sample) }
             else { showLifecycle(for: sample) }
         }
     }
@@ -542,6 +563,7 @@ private struct LedgerActionError: Identifiable {
 
 
 private enum LedgerSheet: Identifiable {
+    case renewalMap
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
     case payments(Subscription?)
@@ -554,6 +576,7 @@ private enum LedgerSheet: Identifiable {
         switch self {
         case .subscription(let subscription, _, let copy):
             return "\(copy ? "copy" : "subscription")-\(subscription?.id.uuidString ?? "new")"
+        case .renewalMap: return "renewal-map"
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
         case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"

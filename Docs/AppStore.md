@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.17.0 (build 36) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.18.0 (build 37) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,11 +11,11 @@ Orbidue 1.17.0 (build 36) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.17.0 |
+| Version | 1.18.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
-- **Plan the week.** Slide along the dates on the Orbit timeline to review upcoming charges and trial endings. Tap a date to open that day in Calendar.
+- **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
 - **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
@@ -25,9 +25,9 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.17.0
+## What's new in 1.18.0
 
-Watch the star from the Orbidue icon trace the orbital ribbon as it unfolds into your subscription card. Replay the animation from Settings or use Reduce Motion for a short crossfade.
+Open Next 7 days in Subscriptions to see what you still owe, even when the week crosses into a new month. The Renewal map deducts linked prepayments and shows trial endings separately. Tap a day to check its bills or jump straight to Calendar.
 
 ## App Review notes
 
@@ -37,7 +37,9 @@ In **Subscriptions**, use the plus button to add two monthly subscriptions due t
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available.
 
-Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged. In **Calendar**, open today's charge and choose **Log payment**. Save a partial payment and check the reduced amount due in Overview. All transactions are manual ledger entries.
+Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Slide to today, tap **All** to clear the filter and tap today's heading to open **Calendar**. Choose **Log payment** on one bill and save a partial payment. Return via **Overview → Map** and check the reduced seven-day balance. All transactions are manual ledger entries.
+
+Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged.
 
 For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 

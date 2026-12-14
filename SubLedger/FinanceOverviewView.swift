@@ -8,6 +8,7 @@ struct FinanceOverviewView: View {
     let onBudget: (String) -> Void
     let onPayments: () -> Void
     let onActions: () -> Void
+    let onRenewalMap: () -> Void
     var actionBackupIssue: String? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
@@ -386,6 +387,7 @@ struct FinanceOverviewView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                RenewalMapButton(compact: true, action: onRenewalMap)
                 Button { onTimeline(start) } label: {
                     Image(systemName: "calendar")
                         .font(.title3)

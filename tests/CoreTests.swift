@@ -141,6 +141,7 @@ struct CoreTests {
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()
+        try renewalWeekLocalDates()
         try recurringSavingsPreview()
         try lifecycleProjections()
         try billingEligibility()
@@ -1007,6 +1008,14 @@ struct CoreTests {
         try expect(report.currentMonth.totals == ["USD": 90] && report.nextTwelveMonths == ["USD": 114] &&
                    report.currentMonthActual["CNY"]?.net == 34 && report.currentMonthActual["USD"]?.net == 62,
                    "Outstanding balances leave scheduled prices, transaction dates and original currencies intact")
+        let week = LedgerAnalytics.renewalWeek(snapshot, on: today.addingTimeInterval(82_800), calendar: local)
+        let rows = week.days.flatMap(\.items)
+        try expect(rows.map { $0.event.id } == report.upcomingWeek.map(\.id) && week.chargeCount == 3 && week.trialCount == 1 &&
+                   week.totals == ["USD": 52, "CNY": 22 + half],
+                   "The renewal map matches Overview across leap day, including only outstanding amounts in the quoted currencies")
+        try expect(rows[1].balance == nil && rows[2].balance?.currencyCode == "CNY" && rows[2].balance?.amount == 22 + half &&
+                   week.days[1].totals.isEmpty && week.days[3].totals == ["USD": 32],
+                   "A prepaid bill leaves its trial visible and partial prepayments reduce the matching day")
         let following = LedgerAnalytics.financeOverview(snapshot, on: tomorrow, calendar: local)
         try expect(following?.remainingMonth.isEmpty == true && following?.upcomingBalances.count == 1,
                    "A later prepayment takes effect on its transaction date without pulling March into February")
@@ -1016,6 +1025,32 @@ struct CoreTests {
             try expect(excluded?.remainingMonth == ["USD": 20] && excluded?.upcomingBalances[item.id] == nil,
                        "Skipped and voided occurrences never contribute a pending balance")
         }
+    }
+
+    private static func renewalWeekLocalDates() throws {
+        let local = calendar("America/Los_Angeles")
+        let dates = [day(2026, 10, 30, in: local), day(2026, 10, 31, in: local)] +
+            (1...5).map { day(2026, 11, $0, in: local) }
+        let empty = LedgerAnalytics.renewalWeek(LedgerSnapshot(), on: dates[0], calendar: local)
+        try expect(empty.days.map(\.date) == dates && empty.days.allSatisfy { $0.items.isEmpty } &&
+                   empty.totals.isEmpty && empty.chargeCount == 0 && empty.trialCount == 0,
+                   "The seven selectable local dates survive the 25-hour day even in an empty ledger")
+
+        let snapshot = LedgerSnapshot(subscriptions: [
+            Subscription(name: "Past", amount: 5, cycle: .once, renewalDate: day(2026, 10, 29, in: local), calendar: local),
+            Subscription(name: "Free", amount: 0, cycle: .once, renewalDate: dates[2], calendar: local),
+            Subscription(name: "Archived", amount: 7, currencyCode: "EUR", cycle: .once,
+                         renewalDate: dates[6], trialEndDate: dates[6], archived: true, calendar: local),
+            Subscription(name: "Later", amount: 9, cycle: .once, renewalDate: day(2026, 11, 6, in: local), calendar: local)
+        ])
+        let week = LedgerAnalytics.renewalWeek(snapshot, on: dates[0], calendar: local)
+        try expect(week.days.map(\.date) == dates && week.days.prefix(6).allSatisfy { $0.items.isEmpty } &&
+                   week.chargeCount == 1 && week.trialCount == 1 && week.totals == ["EUR": 7],
+                   "The map includes active archived bills on day seven but omits free and out-of-range charges")
+        let last = week.days[6]
+        try expect(last.items.map { $0.event.kind } == [.trialEnd, .charge] && last.chargeCount == 1 &&
+                   last.trialCount == 1 && last.totals == ["EUR": 7],
+                   "A trial ending on the billing date is a separate event, never a second charge")
     }
 
     private static func recurringSavingsPreview() throws {

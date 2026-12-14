@@ -1,10 +1,10 @@
 # Orbidue roadmap
 
-Orbidue 1.17.0 (build 36) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.18.0 (build 37) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-The new launch animation follows the renewal star into the focused subscription card and briefly lights its date when the date column is visible. Choose **Settings → Replay launch animation** to see it again. Reduce Motion replaces the animation with a short crossfade.
+The **Renewal map** shows one total for the next seven days after linked prepayments. Slide along the horizon to check a day’s outstanding bills and trial endings, then open a subscription or its calendar date.
 
 - **Overview.** Compare the monthly forecast across currencies with your combined budget. The display currency follows the app language or iPhone region. The same offline rates apply to past and future months. You can refresh rates on demand. Original billing amounts stay intact.
 - **Orbit timeline.** Expand a subscription in place, slide along dates to switch cards and tap a date to open Calendar.

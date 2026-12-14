@@ -1009,3 +1009,12 @@
 "汇率已更新。" = "Rates updated.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Overview converts and adds your budgets. Analytics still compares spending in each original currency.";
 "重播启动动画" = "Replay launch animation";
+
+/* Renewal map */
+"续费星图" = "Renewal map";
+"星图" = "Map";
+"未来 7 天待扣 · %@" = "Due in the next 7 days · %@";
+"本周暂无待扣款或试用到期。" = "No charges or trials ending in the next 7 days.";
+"已扣除关联的预付款。试用结束不计入待扣金额。" = "Linked prepayments are deducted. Trial endings don’t count as charges.";
+"点按或滑动选择日期" = "Tap or slide to select a day";
+"查看当天账单" = "View bills for this day";

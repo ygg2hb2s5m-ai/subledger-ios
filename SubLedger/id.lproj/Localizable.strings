@@ -1009,3 +1009,12 @@
 "汇率已更新。" = "Kurs diperbarui.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Ringkasan mengonversi dan menjumlahkan semua anggaran. Analisis tetap membandingkan pengeluaran dalam mata uang asal.";
 "重播启动动画" = "Putar ulang animasi pembuka";
+
+/* Renewal map */
+"续费星图" = "Peta perpanjangan";
+"星图" = "Peta";
+"未来 7 天待扣 · %@" = "Tagihan 7 hari ke depan · %@";
+"本周暂无待扣款或试用到期。" = "Tidak ada tagihan atau masa uji coba yang berakhir dalam 7 hari ke depan.";
+"已扣除关联的预付款。试用结束不计入待扣金额。" = "Pembayaran di muka yang ditautkan sudah dikurangkan. Akhir masa uji coba tidak dihitung sebagai tagihan.";
+"点按或滑动选择日期" = "Ketuk atau geser untuk memilih hari";
+"查看当天账单" = "Lihat tagihan pada tanggal ini";

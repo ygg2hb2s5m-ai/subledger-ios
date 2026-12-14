@@ -1148,6 +1148,38 @@ struct LedgerMonthlyActual: Identifiable {
     let amounts: [String: LedgerActualAmounts]
 }
 
+/// Seven local dates, independent of calendar week and month boundaries.
+/// Keep original balances until the final display conversion.
+struct LedgerRenewalWeek {
+    struct Item: Identifiable {
+        let event: LedgerCalendarEvent
+        let balance: (currencyCode: String, amount: Decimal)?
+        var id: String { event.id }
+    }
+
+    struct Day: Identifiable {
+        let date: Date
+        let items: [Item]
+        var id: Date { date }
+        var chargeCount: Int { items.filter { $0.balance != nil }.count }
+        var trialCount: Int { items.count - chargeCount }
+        var totals: [String: Decimal] {
+            items.reduce(into: [:]) { amounts, item in
+                if let balance = item.balance { amounts[balance.currencyCode, default: 0] += balance.amount }
+            }
+        }
+    }
+
+    let days: [Day]
+    var chargeCount: Int { days.reduce(0) { $0 + $1.chargeCount } }
+    var trialCount: Int { days.reduce(0) { $0 + $1.trialCount } }
+    var totals: [String: Decimal] {
+        days.reduce(into: [:]) { amounts, day in
+            for (code, amount) in day.totals { amounts[code, default: 0] += amount }
+        }
+    }
+}
+
 struct LedgerFinanceOverview {
     let currentMonth: LedgerMonth
     let previousMonth: LedgerMonth
@@ -1918,6 +1950,32 @@ enum LedgerAnalytics {
         return options
     }
 
+    static func renewalWeek(
+        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> LedgerRenewalWeek {
+        let today = calendar.startOfDay(for: date)
+        let dates = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+            .map { calendar.startOfDay(for: $0) }
+        let events = scheduledEvents(snapshot, from: today, through: dates.last ?? today, calendar: calendar)
+        let items = outstandingEvents(snapshot, events: events, today: today, calendar: calendar)
+        let grouped = Dictionary(grouping: items) { calendar.startOfDay(for: $0.event.date) }
+        return LedgerRenewalWeek(days: dates.map { LedgerRenewalWeek.Day(date: $0, items: grouped[$0] ?? []) })
+    }
+
+    // Share payment reconciliation with Overview, without projecting a full
+    // year of bills each time the seven-day map opens.
+    private static func outstandingEvents(
+        _ snapshot: LedgerSnapshot, events: [LedgerCalendarEvent], today: Date, calendar: Calendar
+    ) -> [LedgerRenewalWeek.Item] {
+        let index = billingIndex(snapshot)
+        return events.compactMap { event in
+            if event.kind == .trialEnd { return LedgerRenewalWeek.Item(event: event, balance: nil) }
+            guard let due = outstandingCharge(for: event.subscription, dueOn: event.date, asOf: today,
+                                              index: index, calendar: calendar), due.amount > 0 else { return nil }
+            return LedgerRenewalWeek.Item(event: event, balance: due)
+        }
+    }
+
     static func financeOverview(
         _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
     ) -> LedgerFinanceOverview? {
@@ -1941,15 +1999,13 @@ enum LedgerAnalytics {
         if weekEnd >= current.interval.end {
             events += scheduledEvents(snapshot, from: current.interval.end, through: weekEnd, calendar: calendar)
         }
-        let index = billingIndex(snapshot)
         var remaining: [String: Decimal] = [:]
         var upcoming: [LedgerCalendarEvent] = []
         var balances: [String: (currencyCode: String, amount: Decimal)] = [:]
-        for event in events {
-            if event.kind == .charge {
-                guard let charge = outstandingCharge(for: event.subscription, dueOn: event.date, asOf: today,
-                                                      index: index, calendar: calendar) else { continue }
-                if event.date < current.interval.end, charge.amount > 0 {
+        for item in outstandingEvents(snapshot, events: events, today: today, calendar: calendar) {
+            let event = item.event
+            if let charge = item.balance {
+                if event.date < current.interval.end {
                     remaining[charge.currencyCode, default: 0] += charge.amount
                 }
                 if event.date <= weekEnd { balances[event.id] = charge }

@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Track subscriptions offline with the Orbit timeline, a billing calendar and a private savings preview.</p>
+  <p>Track renewals offline, see what’s due over the next seven days and preview your savings.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -15,6 +15,12 @@
 <p align="center">
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
+
+## Check the next seven days
+
+Choose **Subscriptions → Next 7 days** or tap **Map** in **Overview**. The **Renewal map** adds up unpaid charges for today and the next six days, even across a month boundary. It deducts linked prepayments and shows trial endings separately. The total uses the same currency as Overview. Each bill keeps its original currency.
+
+Tap a date or slide along the planet’s horizon to focus on a day. Tap the selected date again or choose **All** to see the full week. Tap a bill to review the subscription or a day heading to open **Calendar**.
 
 ## Browse the Orbit timeline
 
@@ -34,7 +40,7 @@ Orbidue includes offline reference rates dated December 13, 2026, from [Exchange
 
 ## Try the 12 Orbit covers
 
-Open a card and choose **More actions → Change card theme**. Pick an Orbit cover and tap **Preview effect** to try its dissolve without saving changes or deleting the card. Try **Comet** for a trailing plume or **Black hole** for a gravity well.
+Open a card’s details and tap **Preview effect** to see its dissolve. To try another cover, choose **More actions → Change card theme**. Pick an Orbit cover and preview it without saving changes or deleting the card. Try **Comet** for a trailing plume or **Black hole** for a gravity well.
 
 By default, **Cover effects** matches the deletion animation to the cover. To change it, go to **Settings → Cards and animations → Deletion animation**. Updating keeps your existing choice.
 
@@ -83,7 +89,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.17.0 (build 36) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.18.0 (build 37) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

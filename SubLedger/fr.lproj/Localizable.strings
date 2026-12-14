@@ -1009,3 +1009,12 @@
 "汇率已更新。" = "Taux actualisés.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "L’aperçu convertit et additionne les budgets. Les analyses comparent toujours les dépenses dans chaque devise d’origine.";
 "重播启动动画" = "Revoir l’animation de lancement";
+
+/* Renewal map */
+"续费星图" = "Carte des renouvellements";
+"星图" = "Carte";
+"未来 7 天待扣 · %@" = "À payer sous 7 jours · %@";
+"本周暂无待扣款或试用到期。" = "Aucun prélèvement ni fin d’essai dans les 7 prochains jours.";
+"已扣除关联的预付款。试用结束不计入待扣金额。" = "Les acomptes associés sont déduits. La fin d’un essai ne compte pas comme un prélèvement.";
+"点按或滑动选择日期" = "Touchez ou faites glisser pour choisir un jour";
+"查看当天账单" = "Voir les factures de ce jour";

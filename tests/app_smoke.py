@@ -193,6 +193,7 @@ def smoke_routes(subscription_id, trial_id):
         ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
         ('-zh-overview', 'zh-Hans', [*overview[0], '--launch-smoke'], overview[1]),
+        ('-zh-week', 'zh-Hans', [*overview[0], '--week-smoke'], {'route': 'renewal-map'}),
         ('-zh-calendar', 'zh-Hans', *calendar),
         ('-zh-analytics', 'zh-Hans', *analytics),
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
@@ -654,7 +655,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix == '-zh-cards' or route == 'settings':
+        if suffix in ('-zh-cards', '-zh-week') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']

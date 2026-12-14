@@ -11,6 +11,7 @@ struct SubscriptionDeckView: View {
     let onSettings: () -> Void
     let onCalendar: (Date) -> Void
     let onOverview: () -> Void
+    let onRenewalMap: () -> Void
     var onFilters: (() -> Void)? = nil
     var onPayments: ((Subscription) -> Void)? = nil
     var onLifecycle: ((Subscription) -> Void)? = nil
@@ -265,7 +266,7 @@ struct SubscriptionDeckView: View {
         return ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header(base, hero: hero, metrics: metrics)
+                    header(base)
                     if visible.isEmpty {
                         emptyState
                     } else {
@@ -438,7 +439,7 @@ struct SubscriptionDeckView: View {
                            removal: .opacity.combined(with: .offset(x: 26, y: -8)).combined(with: .scale(scale: 0.97)))
     }
 
-    private func header(_ records: [Subscription], hero: Subscription?, metrics: DeckMetrics) -> some View {
+    private func header(_ records: [Subscription]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 9) {
                 Menu {
@@ -502,14 +503,17 @@ struct SubscriptionDeckView: View {
                     #endif
                 if searchTokens.isEmpty && !records.isEmpty { searchSuggestions(records) }
             } else if !records.isEmpty {
-                HStack(spacing: 8) {
-                    if showsArchive {
-                        Button("返回卡片") { switchArchive(false) }.frame(minHeight: 44)
-                    } else {
+                if showsArchive {
+                    Button("返回卡片") { switchArchive(false) }.frame(minHeight: 44)
+                } else if sizeCategory.isAccessibilityCategory {
+                    monthlyTotal
+                    RenewalMapButton(action: onRenewalMap).disabled(deletion != nil)
+                } else {
+                    HStack(spacing: 8) {
                         monthlyTotal
+                        Spacer(minLength: 0)
+                        RenewalMapButton(action: onRenewalMap).disabled(deletion != nil)
                     }
-                    Spacer(minLength: 0)
-                    if let hero = hero { previewButton(for: hero, metrics: metrics) }
                 }
             }
         }
@@ -1225,6 +1229,16 @@ struct SubscriptionDeckView: View {
     private func reconcileSelection(_ id: UUID?) {
         if let id = id { spotlight = id }
         guard interaction.selection != id else { return }
+        // A map entry may be archived but still renewing, or outside the
+        // previous search. Match its deck before presenting the detail.
+        if let id = id, let record = snapshot.subscriptions.first(where: { $0.id == id }) {
+            if record.isArchived != showsArchive || !searchTokens.isEmpty {
+                query = ""
+                showsSearch = false
+                showsArchive = record.isArchived
+            }
+            exitReordering()
+        }
         cancelSelectionWork()
         interaction = id.map(DeckInteraction.expanded) ?? .stacked
         detailChromeVisible = id != nil

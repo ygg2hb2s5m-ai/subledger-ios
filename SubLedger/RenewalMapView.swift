@@ -1,0 +1,402 @@
+import Combine
+import SwiftUI
+
+// Shared entry point on the Orbit deck and beside the Overview agenda.
+struct RenewalMapButton: View {
+    var compact = false
+    let action: () -> Void
+    @Environment(\.sizeCategory) private var sizeCategory
+
+    private var iconOnly: Bool {
+        compact && (sizeCategory.isAccessibilityCategory || [.extraLarge, .extraExtraLarge, .extraExtraExtraLarge].contains(sizeCategory))
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ZStack {
+                    Path { path in
+                        path.move(to: CGPoint(x: 2.5, y: 12))
+                        path.addLine(to: CGPoint(x: 10, y: 4))
+                        path.addLine(to: CGPoint(x: 19, y: 8))
+                    }
+                    .stroke(lineWidth: 1.25)
+                    Circle().frame(width: 5, height: 5).position(x: 2.5, y: 12)
+                    Circle().frame(width: 6, height: 6).position(x: 10, y: 4)
+                    Circle().frame(width: 4, height: 4).position(x: 19, y: 8)
+                }
+                .frame(width: 22, height: 16)
+                .accessibilityHidden(true)
+                if !iconOnly {
+                    Text(compact ? LedgerLocalization.text("星图") : LedgerLocalization.text("未来 7 天"))
+                        .font(.footnote.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundColor(LedgerPalette.accent)
+            .padding(.horizontal, iconOnly ? 11 : 10).padding(.vertical, iconOnly ? 14 : 7)
+            .background(Capsule().fill(LedgerPalette.accentFill))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text("续费星图"))
+        .accessibilityValue(Text("未来 7 天"))
+    }
+}
+
+struct RenewalMapView: View {
+    let snapshot: LedgerSnapshot
+    let onCalendar: (Date) -> Void
+    let onSubscription: (Subscription) -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var today = Date()
+
+    var body: some View {
+        let calendar = LedgerCalendar.current
+        let week = LedgerAnalytics.renewalWeek(snapshot, on: today, calendar: calendar)
+        return WeekSheet(week: week, calendar: calendar, onCalendar: onCalendar, onSubscription: onSubscription)
+            .id(calendar.startOfDay(for: today))
+            .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
+            .onChange(of: scenePhase) { if $0 == .active { today = Date() } }
+    }
+}
+
+// Keep scrubbing state inside this view. Moving the light does not recompute
+// billing schedules, refresh rates, or change the user's saved deck order.
+private struct WeekSheet: View {
+    typealias Day = LedgerRenewalWeek.Day
+    let week: LedgerRenewalWeek
+    let calendar: Calendar
+    let onCalendar: (Date) -> Void
+    let onSubscription: (Subscription) -> Void
+
+    @Environment(\.presentationMode) private var presentation
+    @Environment(\.overviewCurrency) private var currency
+    @EnvironmentObject private var rateBook: LedgerRateBook
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @AppStorage("cardHaptics") private var haptics = true
+    @State private var selection: Date?
+    @Namespace private var cursor
+
+    private var visibleDays: [Day] {
+        week.days.filter { day in selection.map { $0 == day.date } ?? !day.items.isEmpty }
+    }
+
+    private var isLarge: Bool {
+        sizeCategory.isAccessibilityCategory || [.extraExtraLarge, .extraExtraExtraLarge].contains(sizeCategory)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    sky
+                    if isLarge {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
+                            ForEach(week.days) { day in
+                                dayButton(day, compact: false)
+                            }
+                        }
+                    }
+                    agenda
+                    footnote
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 600, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .foregroundColor(LedgerPalette.ink)
+        .background(LedgerPalette.canvas.ignoresSafeArea())
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text("续费星图")
+                .font(.title2.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if selection != nil {
+                Button("全部") { select(nil) }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            Button { presentation.wrappedValue.dismiss() } label: {
+                Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(LedgerPalette.divider))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text("关闭"))
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 10)
+    }
+
+    private func amount(_ totals: [String: Decimal]) -> String {
+        guard let value = rateBook.rates.total(totals, in: currency) else {
+            return LedgerLocalization.text("总额暂不可用")
+        }
+        let converted = totals.keys.contains { $0 != currency }
+        return (converted ? "≈ " : "") + LedgerFormatting.amount(value, currencyCode: currency)
+    }
+
+    private var sky: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(LedgerLocalization.format("未来 7 天待扣 · %@", currency))
+                .font(.subheadline.weight(.medium)).foregroundColor(Color.white.opacity(0.86))
+            Text(verbatim: amount(week.totals))
+                .font(.system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit())
+                .minimumScaleFactor(0.52)
+                .lineLimit(isLarge ? nil : 1)
+            Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", week.chargeCount, week.trialCount))
+                .font(.footnote.weight(.medium)).foregroundColor(Color.white.opacity(0.88))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 20)
+        .padding(.top, 19)
+        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+        .padding(.bottom, isLarge ? 32 : 135)
+        .background(
+            ZStack(alignment: .bottom) {
+                LedgerPalette.rgb(0x040416)
+                Image("WeekHorizon").resizable().frame(height: isLarge ? 155 : 245)
+                    .overlay(isLarge ? Color.black.opacity(0.56) : Color.clear)
+            }
+            .accessibilityHidden(true)
+        )
+        .overlay(Group { if !isLarge { skyDays } }, alignment: .bottom)
+        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+    }
+
+    private var skyDays: some View {
+        GeometryReader { geo in
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(week.days.enumerated()), id: \.element.date) { index, day in
+                    // The illuminated limb in the print is a shallow parabola.
+                    let x = (CGFloat(index) + 0.5) / 7 - 0.5
+                    dayButton(day, compact: true)
+                        .offset(y: 16 + 112 * x * x)
+                }
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { gesture in
+                guard abs(gesture.translation.width) > abs(gesture.translation.height), geo.size.width > 0 else { return }
+                let index = min(6, max(0, Int(gesture.location.x * 7 / geo.size.width)))
+                let slot = direction == .rightToLeft ? 6 - index : index
+                if week.days.indices.contains(slot) { select(week.days[slot].date) }
+            })
+        }
+        .padding(.horizontal, 5)
+        .frame(height: 126)
+    }
+
+    private func dayButton(_ day: Day, compact: Bool) -> some View {
+        let selected = selection == day.date
+        let count = LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", day.chargeCount, day.trialCount)
+        let label = LedgerLocalization.date(day.date, dateStyle: .full)
+        return Button { select(selected ? nil : day.date) } label: {
+            if compact {
+                VStack(spacing: 3) {
+                    DayLight(day: day, selected: selected)
+                        .frame(width: 22, height: 22)
+                    Text(LedgerLocalization.date(day.date, template: "EEEEE"))
+                        .font(.caption.weight(.medium)).foregroundColor(.white.opacity(0.88))
+                    Text(verbatim: LedgerLocalization.date(day.date, template: "d"))
+                        .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
+                        .foregroundColor(selected ? LedgerPalette.rgb(0x151321) : .white)
+                        .frame(minWidth: 28, minHeight: 28)
+                        .background(
+                            Group {
+                                if selected {
+                                    Circle().fill(LedgerPalette.rgb(0xFFE3AB))
+                                        .matchedGeometryEffect(id: "selectedDay", in: cursor)
+                                }
+                            }
+                        )
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            } else {
+                Text(LedgerLocalization.date(day.date, template: "MMMdEEE"))
+                    .font(.body.weight(.medium))
+                    .padding(.vertical, 8).padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundColor(selected ? LedgerPalette.heroForeground : LedgerPalette.ink)
+                    .background(RoundedRectangle(cornerRadius: 15)
+                        .fill(selected ? LedgerPalette.heroBackground : LedgerPalette.panel))
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(day.chargeCount == 0 ? count : count + " · " + amount(day.totals)))
+        .accessibilityHint(Text("点按或滑动选择日期"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func select(_ date: Date?) {
+        guard selection != date else { return }
+        if haptics { LedgerPlatform.selectionFeedback() }
+        withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.32, dampingFraction: 0.9)) {
+            selection = date
+        }
+    }
+
+    private var agenda: some View {
+        LazyVStack(alignment: .leading, spacing: 15) {
+            if visibleDays.isEmpty {
+                Text("本周暂无待扣款或试用到期。")
+                    .foregroundColor(LedgerPalette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 22)
+            }
+            ForEach(visibleDays) { day in
+                VStack(spacing: 0) {
+                    dateHeader(day)
+                    if day.items.isEmpty {
+                        Text("当天没有计划扣费或试用结束。")
+                            .foregroundColor(LedgerPalette.muted)
+                            .padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(day.items) { item in
+                                eventButton(item)
+                                if item.id != day.items.last?.id {
+                                    Divider().padding(.leading, 66).accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(LedgerPalette.panel))
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private func dateHeader(_ day: Day) -> some View {
+        let date = LedgerLocalization.date(day.date, template: "MMMd")
+        let prefix = day.id == week.days.first?.id ? LedgerLocalization.text("今天") :
+            LedgerLocalization.date(day.date, template: "EEEE")
+        return Button { onCalendar(day.date) } label: {
+            HStack(spacing: 8) {
+                Text(prefix + " · " + date).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                if !day.totals.isEmpty {
+                    Text(verbatim: amount(day.totals))
+                        .font(.subheadline.weight(.medium).monospacedDigit())
+                        .foregroundColor(LedgerPalette.muted)
+                }
+                Image(systemName: "calendar").foregroundColor(LedgerPalette.accent)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 5).frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityHint(Text("查看当天账单"))
+    }
+
+    private func eventButton(_ item: LedgerRenewalWeek.Item) -> some View {
+        let subscription = item.event.subscription
+        let preset = CardBackgroundCatalog.resolved(appearance: subscription.appearance, defaultID: defaultPreset,
+                                                    category: subscription.cardTheme ?? subscription.category)
+        return Button { onSubscription(subscription) } label: {
+            HStack(spacing: 12) {
+                if !isLarge {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12).fill(LedgerPalette.accentFill)
+                        if let name = preset.orbitAssetName {
+                            Image(name).resizable().scaledToFill()
+                                .frame(width: 64, height: 40).offset(x: -10)
+                        } else {
+                            Image(systemName: subscription.category.symbol).foregroundColor(LedgerPalette.accent)
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: subscription.name).font(.body.weight(.semibold))
+                        .lineLimit(isLarge ? nil : 2)
+                    Text(item.balance == nil ? LedgerLocalization.text("试用结束") : subscription.cycle.title)
+                        .font(.footnote).foregroundColor(LedgerPalette.muted)
+                    if isLarge { price(item) }
+                }
+                Spacer(minLength: 0)
+                if !isLarge { price(item) }
+                Image(systemName: direction.ledgerForwardChevron)
+                    .font(.caption.weight(.semibold)).foregroundColor(LedgerPalette.muted)
+                    .accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityHint(Text("查看订阅详情"))
+    }
+
+    @ViewBuilder private func price(_ item: LedgerRenewalWeek.Item) -> some View {
+        if let balance = item.balance {
+            Text(verbatim: LedgerFormatting.amount(balance.amount, currencyCode: balance.currencyCode))
+                .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
+                .lineLimit(isLarge ? nil : 1).minimumScaleFactor(0.75)
+                .layoutPriority(1)
+        } else if !isLarge {
+            Image(systemName: "hourglass").foregroundColor(LedgerPalette.accent)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var footnote: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if week.totals.keys.contains(where: { $0 != currency }) {
+                Text(LedgerLocalization.format("参考汇率 · %@", rateBook.rates.date))
+            }
+            Text("已扣除关联的预付款。试用结束不计入待扣金额。")
+        }
+        .font(.footnote)
+        .foregroundColor(LedgerPalette.muted)
+        .padding(.horizontal, 4)
+    }
+}
+
+private struct DayLight: View {
+    let day: LedgerRenewalWeek.Day
+    let selected: Bool
+
+    var body: some View {
+        let warm = LedgerPalette.rgb(0xFFE1A4)
+        let cool = LedgerPalette.rgb(0xB6DAFF)
+        return ZStack {
+            if selected {
+                Circle().fill(warm.opacity(0.24)).frame(width: 21, height: 21)
+            }
+            if day.trialCount > 0 {
+                Circle().stroke(cool, lineWidth: 2).frame(width: 13, height: 13)
+                    .shadow(color: cool, radius: 5)
+            }
+            if day.chargeCount > 0 {
+                Circle().fill(Color.white).frame(width: 7, height: 7)
+                    .shadow(color: warm, radius: 3).shadow(color: warm, radius: 7)
+            } else if day.trialCount == 0 {
+                Circle().fill(Color.white.opacity(selected ? 1 : 0.62)).frame(width: 4, height: 4)
+            }
+        }
+        .scaleEffect(selected ? 1.14 : 1)
+        .accessibilityHidden(true)
+    }
+}
