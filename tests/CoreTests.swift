@@ -22,7 +22,8 @@ struct CoreTests {
                 try expect(abs(profile.edge(at: y)) <= 0.045001, "Erosion stays inside the live mask strip")
                 let x = CGFloat((i * 13) % 41) / 40
                 let path = profile.path(x: x, y: y, family: 1 - x, variation: y, jitter: y * 2 - 1)
-                try expect(path.offset(at: 0) == .zero, "Dust starts on the original ink")
+                let start = path.offset(at: 0)
+                try expect(start.x == 0 && start.y == 0, "Dust starts on the original ink")
                 for step in 1...12 {
                     let p = path.offset(at: CGFloat(step) / 12)
                     try expect(p.x.isFinite && p.y.isFinite && abs(p.x) < 2 && abs(p.y) < 2, "Bounded particle trajectory")
