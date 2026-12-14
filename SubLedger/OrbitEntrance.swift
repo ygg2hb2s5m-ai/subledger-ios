@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The mark and the card share eight paired cubic segments. The first
 /// point is the tip of the printed star. All coordinates are in window points.
