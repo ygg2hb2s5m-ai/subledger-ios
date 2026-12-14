@@ -81,14 +81,28 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     private var settingsPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 18) {
                     Text("设置")
                         .font(.largeTitle.weight(.bold))
                         .foregroundColor(LedgerPalette.ink)
                         .accessibilityAddTraits(.isHeader)
-                    Text("提醒、预算与账本文件")
-                        .font(.subheadline)
-                        .foregroundColor(LedgerPalette.muted)
+                    HStack(spacing: 14) {
+                        Image("BrandIcon")
+                            .resizable()
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("订阅账本")
+                                .font(.title3.weight(.semibold))
+                                .foregroundColor(LedgerPalette.ink)
+                            Text("提醒、预算与账本文件")
+                                .font(.subheadline)
+                                .foregroundColor(LedgerPalette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
                 launchSection
                 notificationSection

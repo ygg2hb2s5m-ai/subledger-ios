@@ -1,4 +1,4 @@
-/* Duefold */
+/* Orbidue */
 
 " · 已归档" = " · Diarsipkan";
 "%@ %@ · %lld 天后" = "%@ %@ · Dalam %lld hari";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Kurangi efek gerakan dalam mode baterai lemah";
 "余波" = "Setelahnya";
 "余烬渐变" = "gradien bara";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Hapus catatan di Duefold atau pilih Hapus App untuk menghapus data lokal. Kelola salinan hasil ekspor secara terpisah di lokasi penyimpanannya.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Hapus catatan di Orbidue atau pilih Hapus App untuk menghapus data lokal. Kelola salinan hasil ekspor secara terpisah di lokasi penyimpanannya.";
 "使用已有图片" = "Gunakan gambar yang ada";
 "使用当前表单内容新建记录" = "Buat catatan baru menggunakan konten formulir saat ini";
 "例如 Apple 账户或工作用卡" = "Seperti akun Apple atau kartu kerja";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Buka situs web penyedia layanan";
 "打开管理页面" = "Buka halaman manajemen";
 "打开订阅详情" = "Buka detail langganan";
-"打开订阅账本查看提醒详情。" = "Buka Duefold untuk melihat detailnya.";
+"打开订阅账本查看提醒详情。" = "Buka Orbidue untuk melihat detailnya.";
 "打开账单核对" = "Buka verifikasi tagihan";
 "扣款失败" = "Pengurangan gagal";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Jika tagihan gagal atau masa tenggang berakhir, periksa akses Anda dengan penyedia layanan.";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "Tidak dapat memindahkan kartu";
 "无法读取加密备份，文件格式或版本无效。" = "Cadangan terenkripsi tidak dapat dibaca, format atau versi file tidak valid.";
 "无法读取历史版本" = "Tidak dapat membaca versi sejarah";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Cadangan tidak dapat dibaca. Pilih file JSON yang diekspor dari Duefold.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Cadangan tidak dapat dibaca. Pilih file JSON yang diekspor dari Orbidue.";
 "无法读取所选图片。" = "Gambar yang dipilih tidak dapat dibaca.";
 "无法读取的备份 %lld 个" = "Cadangan tidak terbaca %lld";
 "无法读取账本文件。" = "Tidak dapat membaca file buku besar.";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Pengingat langganan";
 "订阅生命周期" = "Siklus hidup berlangganan";
 "订阅记录" = "Catatan berlangganan";
-"订阅账本" = "Duefold";
-"订阅账本-加密备份" = "Duefold-Cadangan terenkripsi";
-"订阅账本-备份" = "Duefold-Cadangan";
-"订阅账本-损坏原件" = "Duefold-Berkas asli yang rusak";
-"订阅账本-支付记录" = "Duefold-Riwayat pembayaran";
-"订阅账本-未来90天" = "Duefold-90 hari ke depan";
-"订阅账本-未来90天预测" = "Duefold-Perkiraan 90 hari";
-"订阅账本-订阅列表" = "Duefold-Daftar langganan";
-"订阅账本-诊断摘要" = "Duefold-Ringkasan diagnostik";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Anda dapat menggunakan Duefold tanpa membuat akun. Langganan, anggaran, dan catatan disimpan di perangkat Anda dan dapat disertakan dalam cadangan sistem. Pengembang tidak mengumpulkan atau melacak data ini.";
+"订阅账本" = "Orbidue";
+"订阅账本-加密备份" = "Orbidue-Cadangan terenkripsi";
+"订阅账本-备份" = "Orbidue-Cadangan";
+"订阅账本-损坏原件" = "Orbidue-Berkas asli yang rusak";
+"订阅账本-支付记录" = "Orbidue-Riwayat pembayaran";
+"订阅账本-未来90天" = "Orbidue-90 hari ke depan";
+"订阅账本-未来90天预测" = "Orbidue-Perkiraan 90 hari";
+"订阅账本-订阅列表" = "Orbidue-Daftar langganan";
+"订阅账本-诊断摘要" = "Orbidue-Ringkasan diagnostik";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Anda dapat menggunakan Orbidue tanpa membuat akun. Langganan, anggaran, dan catatan disimpan di perangkat Anda dan dapat disertakan dalam cadangan sistem. Pengembang tidak mengumpulkan atau melacak data ini.";
 "订阅资料待补充" = "Informasi berlangganan untuk dilengkapi";
 "订阅阶段" = "Tahap berlangganan";
 "订阅预览" = "Pratinjau langganan";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Silakan masukkan kata sandi cadangan, panjang kata sandi maksimum adalah 1024 UTF-8 byte.";
 "请选择" = "Silakan pilih";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Silakan pilih gambar JPEG, PNG atau HEIC.";
-"请选择一个账本 JSON 文件。" = "Pilih file JSON dari Duefold.";
+"请选择一个账本 JSON 文件。" = "Pilih file JSON dari Orbidue.";
 "请选择今天或更早的实际发生日期。" = "Silakan pilih hari ini atau tanggal sebenarnya yang lebih awal.";
 "请选择有效的币种。" = "Silakan pilih mata uang yang valid.";
 "请选择这笔支付或退款关联的订阅。" = "Silakan pilih langganan yang terkait dengan pembayaran atau pengembalian dana ini.";

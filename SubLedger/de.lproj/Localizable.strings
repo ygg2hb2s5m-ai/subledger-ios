@@ -1,4 +1,4 @@
-/* Duefold */
+/* Orbidue */
 
 " · 已归档" = " · Archiviert";
 "%@ %@ · %lld 天后" = "%@ %@ · In %lld Tagen";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Reduzieren Sie Bewegungseffekte bei niedrigem Batteriestand";
 "余波" = "Nachwirkungen";
 "余烬渐变" = "Glutgradient";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Lösche Einträge in Duefold oder wähle „App löschen“, um die lokalen Daten zu entfernen. Exportierte Kopien verwaltest du separat am Speicherort.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Lösche Einträge in Orbidue oder wähle „App löschen“, um die lokalen Daten zu entfernen. Exportierte Kopien verwaltest du separat am Speicherort.";
 "使用已有图片" = "Vorhandenes Bild verwenden";
 "使用当前表单内容新建记录" = "Erstellen Sie einen neuen Datensatz mit dem aktuellen Formularinhalt";
 "例如 Apple 账户或工作用卡" = "Zum Beispiel ein Apple-Konto oder eine Arbeitskarte";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Öffnen Sie die Website des Dienstanbieters";
 "打开管理页面" = "Öffnen Sie die Verwaltungsseite";
 "打开订阅详情" = "Abonnementdetails öffnen";
-"打开订阅账本查看提醒详情。" = "Öffne Duefold für weitere Details.";
+"打开订阅账本查看提醒详情。" = "Öffne Orbidue für weitere Details.";
 "打开账单核对" = "Offene Rechnungsprüfung";
 "扣款失败" = "Der Abzug ist fehlgeschlagen";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Prüfe nach einer fehlgeschlagenen Abbuchung oder nach Ablauf der Frist deinen Zugang beim Anbieter.";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "Karte kann nicht verschoben werden";
 "无法读取加密备份，文件格式或版本无效。" = "Das verschlüsselte Backup kann nicht gelesen werden, das Dateiformat oder die Version ist ungültig.";
 "无法读取历史版本" = "Die historische Version kann nicht gelesen werden";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Die Sicherung konnte nicht gelesen werden. Wähle eine aus Duefold exportierte JSON-Datei.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Die Sicherung konnte nicht gelesen werden. Wähle eine aus Orbidue exportierte JSON-Datei.";
 "无法读取所选图片。" = "Das ausgewählte Bild kann nicht gelesen werden.";
 "无法读取的备份 %lld 个" = "Nicht lesbare Backups %lld";
 "无法读取账本文件。" = "Die Ledger-Datei kann nicht gelesen werden.";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Abo-Erinnerung";
 "订阅生命周期" = "Abonnement-Lebenszyklus";
 "订阅记录" = "Abonnementdatensatz";
-"订阅账本" = "Duefold";
-"订阅账本-加密备份" = "Duefold-Verschlüsselte Sicherung";
-"订阅账本-备份" = "Duefold-Sicherung";
-"订阅账本-损坏原件" = "Duefold-Beschädigtes Original";
-"订阅账本-支付记录" = "Duefold-Zahlungen";
-"订阅账本-未来90天" = "Duefold-Nächste 90 Tage";
-"订阅账本-未来90天预测" = "Duefold-90-Tage-Prognose";
-"订阅账本-订阅列表" = "Duefold-Abos";
-"订阅账本-诊断摘要" = "Duefold-Diagnose";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Für Duefold brauchst du kein Konto. Deine Abos, Budgets und Notizen bleiben auf deinem Gerät und können in Systemsicherungen enthalten sein. Der Entwickler erfasst oder verfolgt diese Daten nicht.";
+"订阅账本" = "Orbidue";
+"订阅账本-加密备份" = "Orbidue-Verschlüsselte Sicherung";
+"订阅账本-备份" = "Orbidue-Sicherung";
+"订阅账本-损坏原件" = "Orbidue-Beschädigtes Original";
+"订阅账本-支付记录" = "Orbidue-Zahlungen";
+"订阅账本-未来90天" = "Orbidue-Nächste 90 Tage";
+"订阅账本-未来90天预测" = "Orbidue-90-Tage-Prognose";
+"订阅账本-订阅列表" = "Orbidue-Abos";
+"订阅账本-诊断摘要" = "Orbidue-Diagnose";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Für Orbidue brauchst du kein Konto. Deine Abos, Budgets und Notizen bleiben auf deinem Gerät und können in Systemsicherungen enthalten sein. Der Entwickler erfasst oder verfolgt diese Daten nicht.";
 "订阅资料待补充" = "Abonnementinformationen müssen ergänzt werden";
 "订阅阶段" = "Abonnementphase";
 "订阅预览" = "Abo-Vorschau";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Bitte geben Sie ein Backup-Passwort ein. Die maximale Passwortlänge beträgt 1024 UTF-8 Bytes.";
 "请选择" = "Bitte auswählen";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Bitte wählen Sie ein JPEG-, PNG- oder HEIC-Bild aus.";
-"请选择一个账本 JSON 文件。" = "Wähle eine JSON-Datei aus Duefold.";
+"请选择一个账本 JSON 文件。" = "Wähle eine JSON-Datei aus Orbidue.";
 "请选择今天或更早的实际发生日期。" = "Bitte wählen Sie heute oder ein früheres tatsächliches Datum aus.";
 "请选择有效的币种。" = "Bitte wählen Sie eine gültige Währung aus.";
 "请选择这笔支付或退款关联的订阅。" = "Bitte wählen Sie das Abonnement aus, das mit dieser Zahlung oder Rückerstattung verknüpft ist.";

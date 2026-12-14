@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Duefold icon">
-  <h1>Duefold for iPhone</h1>
+  <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
+  <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
   <p>Track subscriptions offline with the Orbit timeline, a billing calendar and a private savings preview.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
@@ -17,6 +17,8 @@
 </p>
 
 ## Browse the Orbit timeline
+
+Orbidue brings together *orbit* and *due*. The loop in the icon traces a billing cycle. The star marks the next renewal.
 
 Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. Tap a compact card to expand it in place. Tap the expanded card to review the subscription.
 
@@ -61,11 +63,11 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
 - **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. See how the unpaid portion would affect this month’s budget. The preview leaves your ledger and real subscriptions untouched.
 - **Check your reminders.** See the next alert that iOS has scheduled for each card. Send a private test notification from Settings. Open a subscription from its reminder or snooze that event for an hour.
-- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. Duefold checks the outstanding balance again before recording it.
+- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. Orbidue checks the outstanding balance again before recording it.
 
 ## Keep your ledger personal
 
-New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Motion adapts to the display, up to 120 Hz on supported iPhones. Duefold supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
+New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Motion adapts to the display, up to 120 Hz on supported iPhones. Orbidue supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
 
 No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
@@ -73,7 +75,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Duefold was previously named SubLedger. The project, scheme and app identifier stay the same so existing iPhone installations keep their ledger and backups.
+Orbidue 1.15.0 (build 34) is an update to Duefold, originally called SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

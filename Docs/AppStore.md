@@ -1,19 +1,19 @@
-# Duefold App Store handoff
+# Orbidue App Store handoff
 
-Duefold 1.14.0 (build 33) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.15.0 (build 34) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
 | Field | Copy |
 | --- | --- |
-| Name | Duefold |
+| Name | Orbidue |
 | Platform | iPhone |
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.14.0 |
+| Version | 1.15.0 |
 
-Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Duefold works offline and keeps your ledger on your iPhone.
+Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
 - **Plan the week.** Slide along the dates on the Orbit timeline to review upcoming charges and trial endings. Tap a date to open that day in Calendar.
 - **Check your budget.** Compare payments, refunds, and upcoming bills in each currency. Link prepayments to the correct bill to see the balance still due.
@@ -23,13 +23,11 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Organize your cards.** Search, reorder, archive, and customize cards. Choose from 13 languages and light or dark appearance.
 - **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
 
-You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Duefold never initiates payments or cancels a service.
+You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.14.0
+## What's new in 1.15.0
 
-- Orbit now has 12 covers, including Comet, Spiral galaxy, Black hole, Binary stars, Ice world and Lava world.
-- Each cover has a unique dissolve. Tap **Preview effect** in the card editor to try it without saving changes or deleting a card.
-- **Cover effects** matches the deletion animation to the cover by default. Your existing animation choice still applies.
+Duefold is now Orbidue. Look for the star on the new icon. It marks the next renewal in a repeating billing cycle. Updating keeps your subscriptions, reminders and card settings in place.
 
 ## App Review notes
 
@@ -49,7 +47,7 @@ The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/wor
 ## Publisher checklist
 
 1. Confirm availability of the localized display names, the registered bundle identifier, app record, supported devices, and available build number. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
-2. Verify on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
+2. Verify the Home Screen icon, launch screen and display name in each language. Simplified and Traditional Chinese share the same localized name. Test an in-place update from Duefold on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
 3. Build and sign the distribution archive with the required toolchain. Upload it, review the processed metadata, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 4. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's support and privacy contact details. Set the Privacy Policy and Support URLs in App Store Connect.
 5. Complete the age rating, export compliance, privacy details, and review contact fields. Verify the final build before selecting **Data Not Collected**. [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)

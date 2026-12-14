@@ -1,8 +1,10 @@
-# Duefold roadmap
+# Orbidue roadmap
 
-Duefold 1.14.0 (build 33) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.15.0 (build 34) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
+
+Orbidue introduces a new name and icon. The orbital loop represents a billing cycle, with a star marking the next renewal.
 
 - **Orbit timeline.** Expand a subscription in place, slide along dates to switch cards and tap a date to open Calendar.
 - **Cover effects.** Each of the 12 Orbit covers has a distinct dissolve. Preview it in the card editor without saving changes or deleting a card. The default deletion setting follows the cover and respects existing animation preferences.
@@ -22,4 +24,4 @@ Duefold 1.14.0 (build 33) targets iPhone with a configured deployment target of 
 - Add payment accounts, category budgets, tags, and filters for historical transactions.
 - Explore widgets and Shortcuts for reviewing upcoming renewals.
 
-Duefold records the dates and prices the user supplies. Apple or the service provider handles real plan changes and cancellations.
+Orbidue records the dates and prices the user supplies. Apple or the service provider handles real plan changes and cancellations.

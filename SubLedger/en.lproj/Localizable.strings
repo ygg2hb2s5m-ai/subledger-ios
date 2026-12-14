@@ -1,4 +1,4 @@
-/* Duefold */
+/* Orbidue */
 
 " · 已归档" = " · Archived";
 "%@ %@ · %lld 天后" = "%@ · %@ in %lld days";
@@ -36,7 +36,7 @@
 "%lld 项订阅、%lld 笔支付、%lld 条账单状态、%lld 条生命周期记录和 %lld 项预算" = "subscriptions %lld, payments %lld, bill reviews %lld, subscription changes %lld, budgets %lld";
 "%lld 项试用结束" = "Trials ending · %lld";
 "%lld年%lld月" = "%lld/%lld";
-"JPEG、PNG 和 HEIC 可导入。图片会生成小尺寸副本并随账本保存。" = "Choose a JPEG, PNG, or HEIC image. Duefold saves a smaller copy with your ledger.";
+"JPEG、PNG 和 HEIC 可导入。图片会生成小尺寸副本并随账本保存。" = "Choose a JPEG, PNG, or HEIC image. Orbidue saves a smaller copy with your ledger.";
 "QQ 音乐" = "QQ Music";
 "一" = "Mon";
 "一次性扣费" = "One-time charge";
@@ -80,16 +80,16 @@
 "低电量模式下降低动效" = "Reduce motion in Low Power Mode";
 "余波" = "Ripple";
 "余烬渐变" = "Ember gradient";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Delete entries in Duefold or use Delete App to remove your local ledger. Manage exported copies separately where you saved them.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Delete entries in Orbidue or use Delete App to remove your local ledger. Manage exported copies separately where you saved them.";
 "使用已有图片" = "Use current image";
 "使用当前表单内容新建记录" = "Create a subscription with these details";
 "例如 Apple 账户或工作用卡" = "For example, Apple Account or work card";
 "例如 Apple 账户或工作用卡。" = "For example, Apple Account or work card.";
 "保存" = "Save";
 "保存后会显示 %lld 项待办" = "Tasks after saving · %lld";
-"保存后恢复账本中的扣费计划和提醒" = "Saving resumes scheduled charges and reminders in Duefold";
-"保存后暂停账本中的扣费计划和提醒" = "Saving pauses scheduled charges and reminders in Duefold";
-"保存后更新账本状态" = "Saving updates the status in Duefold";
+"保存后恢复账本中的扣费计划和提醒" = "Saving resumes scheduled charges and reminders in Orbidue";
+"保存后暂停账本中的扣费计划和提醒" = "Saving pauses scheduled charges and reminders in Orbidue";
+"保存后更新账本状态" = "Saving updates the status in Orbidue";
 "保存损坏的原始账本" = "Save a copy of the damaged ledger";
 "保留" = "Keep";
 "保留了 %lld 条独立历史记录，原订阅已移除。" = "Records kept after subscription removal · %lld";
@@ -128,9 +128,9 @@
 "删除于 %@" = "Deleted %@";
 "删除动画" = "Deletion animation";
 "删除反馈" = "Deletion feedback";
-"删除本地订阅" = "Delete from Duefold";
+"删除本地订阅" = "Delete from Orbidue";
 "删除核对记录" = "Delete review";
-"删除的订阅可在 30 天内恢复。支付历史单独保存。" = "Restore deleted subscriptions for up to 30 days. Duefold keeps payment history separately.";
+"删除的订阅可在 30 天内恢复。支付历史单独保存。" = "Restore deleted subscriptions for up to 30 days. Orbidue keeps payment history separately.";
 "删除订阅" = "Delete subscription";
 "删除记录" = "Delete transaction";
 "删除这条订阅？" = "Delete this subscription?";
@@ -191,8 +191,8 @@
 "图库分类" = "Gallery category";
 "在 Apple 的页面可更改或取消由 Apple 扣费的订阅。其他服务请到该商家管理。" = "Use Apple’s subscription settings to change or cancel subscriptions billed by Apple. Manage other subscriptions with the provider.";
 "在此记录预计账单的状态。已确认的支付或退款可单独在支付记录填写。" = "Set the status of an expected bill here. Enter confirmed payments and refunds separately in Payment history.";
-"在账本中恢复" = "Resume in Duefold";
-"在账本中暂停" = "Pause in Duefold";
+"在账本中恢复" = "Resume in Orbidue";
+"在账本中暂停" = "Pause in Orbidue";
 "垂直位置" = "Vertical position";
 "基本信息" = "Basics";
 "堆叠密度" = "Card spacing";
@@ -227,9 +227,9 @@
 "完成" = "Done";
 "定期扣费" = "Recurring charges";
 "实时预览" = "Live preview";
-"实际交易日与账单原定扣费日分别保存。" = "Duefold keeps the transaction date and scheduled charge date separate.";
+"实际交易日与账单原定扣费日分别保存。" = "Orbidue keeps the transaction date and scheduled charge date separate.";
 "实际发生日期" = "Transaction date";
-"实际支出会根据保留的支付和退款重新计算。" = "Duefold recalculates spending using the remaining payments and refunds.";
+"实际支出会根据保留的支付和退款重新计算。" = "Orbidue recalculates spending using the remaining payments and refunds.";
 "实际支出来自你确认的支付和退款记录。" = "Actual spending reflects confirmed payments minus refunds.";
 "实际金额" = "Actual amount";
 "宽限期内" = "In grace period";
@@ -304,7 +304,7 @@
 "归档" = "Archive";
 "归档卡片" = "Archive card";
 "当前 · %@" = "Current · %@";
-"当前账本无法读取。确认恢复后，原始文件会保留在本机。" = "Duefold can’t read your ledger. Restoring a backup keeps the original file on this device.";
+"当前账本无法读取。确认恢复后，原始文件会保留在本机。" = "Orbidue can’t read your ledger. Restoring a backup keeps the original file on this device.";
 "当前账本有 %@。\n将恢复替换前的 %@。" = "Current ledger · %@\nPrevious ledger · %@";
 "当天没有符合筛选条件的安排。" = "No matching events on this day.";
 "当天没有计划扣费或试用结束。" = "No charges due or trials ending on this day.";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Opens the provider’s website";
 "打开管理页面" = "Open subscription settings";
 "打开订阅详情" = "Open subscription details";
-"打开订阅账本查看提醒详情。" = "Open Duefold for details.";
+"打开订阅账本查看提醒详情。" = "Open Orbidue for details.";
 "打开账单核对" = "Open bill review";
 "扣款失败" = "Charge failed";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "After a failed charge or the end of a grace period, check your access with the provider.";
@@ -376,7 +376,7 @@
 "按系统数字格式填写账单报价，最多四位小数。" = "Enter the billed amount in your device’s number format, with up to four decimal places.";
 "按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。" = "Enter 0 to 999,999,999 in your device’s number format, with up to four decimal places.";
 "按系统数字格式输入实际金额，最多四位小数。" = "Enter the amount in your device’s number format, with up to four decimal places.";
-"按账本日期推算" = "Use dates in Duefold";
+"按账本日期推算" = "Use dates in Orbidue";
 "排序" = "Sort";
 "提前 %lld 天" = "Days before · %lld";
 "提前 %lld 天提醒" = "Days in advance · %lld";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "Couldn’t move card";
 "无法读取加密备份，文件格式或版本无效。" = "This encrypted backup has an invalid format or version.";
 "无法读取历史版本" = "Couldn’t load backup history";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Couldn’t read this backup. Choose a JSON file exported from Duefold.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Couldn’t read this backup. Choose a JSON file exported from Orbidue.";
 "无法读取所选图片。" = "Couldn’t read the selected image.";
 "无法读取的备份 %lld 个" = "Unreadable backups · %lld";
 "无法读取账本文件。" = "Couldn’t read the ledger file.";
@@ -574,7 +574,7 @@
 "核实方式" = "Verification method";
 "核对" = "Review";
 "核对%@账单，%@" = "Review bill for %@, %@";
-"核对当前权益结束日和变更原因后，账本会按所填资料调整预测。实际续费设置可从商家管理。" = "Check the access end date and reason for the change. Duefold updates your forecast. To turn off auto-renewal, use your provider’s website.";
+"核对当前权益结束日和变更原因后，账本会按所填资料调整预测。实际续费设置可从商家管理。" = "Check the access end date and reason for the change. Orbidue updates your forecast. To turn off auto-renewal, use your provider’s website.";
 "核对状态" = "Review status";
 "核对账单" = "Review bill";
 "根据系统首选语言自动选择。" = "Use your system’s preferred language.";
@@ -605,7 +605,7 @@
 "每季度" = "Quarterly";
 "每年" = "Yearly";
 "每日自动备份" = "Daily backups";
-"每日首次打开时备份。本机保留最近的版本。" = "Duefold backs up your ledger the first time you open the app each day. Recent backups stay on this device.";
+"每日首次打开时备份。本机保留最近的版本。" = "Orbidue backs up your ledger the first time you open the app each day. Recent backups stay on this device.";
 "每月" = "Monthly";
 "每月支出上限" = "Monthly spending limit";
 "每月预算" = "Monthly budget";
@@ -727,7 +727,7 @@
 "计费周期" = "Billing cycle";
 "订阅" = "Subscriptions";
 "订阅中" = "Active";
-"订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "You can restore this subscription from Recently Deleted for 30 days. Your payments and refunds stay in Duefold. To stop billing, cancel with your provider.";
+"订阅会移至「最近删除」，30 天内可恢复。已记录的付款和退款会保留。请在商家页面取消实际订阅。" = "You can restore this subscription from Recently Deleted for 30 days. Your payments and refunds stay in Orbidue. To stop billing, cancel with your provider.";
 "订阅信息" = "Subscription details";
 "订阅卡片" = "Subscription cards";
 "订阅名称" = "Subscription name";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Subscription reminder";
 "订阅生命周期" = "Subscription settings";
 "订阅记录" = "Subscription record";
-"订阅账本" = "Duefold";
-"订阅账本-加密备份" = "Duefold-Encrypted-Backup";
-"订阅账本-备份" = "Duefold-Backup";
-"订阅账本-损坏原件" = "Duefold-Damaged-Original";
-"订阅账本-支付记录" = "Duefold-Payments";
-"订阅账本-未来90天" = "Duefold-Next-90-Days";
-"订阅账本-未来90天预测" = "Duefold-90-Day-Forecast";
-"订阅账本-订阅列表" = "Duefold-Subscriptions";
-"订阅账本-诊断摘要" = "Duefold-Diagnostics";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Duefold works without an account. Your subscriptions, budgets, and notes stay on your device and may be included in system backups. The developer does not collect or track this data.";
+"订阅账本" = "Orbidue";
+"订阅账本-加密备份" = "Orbidue-Encrypted-Backup";
+"订阅账本-备份" = "Orbidue-Backup";
+"订阅账本-损坏原件" = "Orbidue-Damaged-Original";
+"订阅账本-支付记录" = "Orbidue-Payments";
+"订阅账本-未来90天" = "Orbidue-Next-90-Days";
+"订阅账本-未来90天预测" = "Orbidue-90-Day-Forecast";
+"订阅账本-订阅列表" = "Orbidue-Subscriptions";
+"订阅账本-诊断摘要" = "Orbidue-Diagnostics";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Orbidue works without an account. Your subscriptions, budgets, and notes stay on your device and may be included in system backups. The developer does not collect or track this data.";
 "订阅资料待补充" = "Missing subscription details";
 "订阅阶段" = "Status";
 "订阅预览" = "Subscription preview";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Enter a backup password of up to 1,024 UTF-8 bytes.";
 "请选择" = "Choose";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Choose a JPEG, PNG, or HEIC image.";
-"请选择一个账本 JSON 文件。" = "Choose a Duefold JSON file.";
+"请选择一个账本 JSON 文件。" = "Choose an Orbidue JSON file.";
 "请选择今天或更早的实际发生日期。" = "Choose a transaction date of today or earlier.";
 "请选择有效的币种。" = "Choose a valid currency.";
 "请选择这笔支付或退款关联的订阅。" = "Choose the subscription for this payment or refund.";
@@ -822,12 +822,12 @@
 "账单重试与宽限日期不能早于预计扣费日。" = "Retry dates and grace period end dates must be on or after the expected charge date.";
 "账本" = "Ledger";
 "账本中已有同名的 %@ 订阅。继续保存会保留这两条记录。" = "You already have a %@ subscription with this name. Saving will keep both.";
-"账本会按所填日期结束常规续费预测。请核对服务商的实际状态。" = "Duefold will stop forecasting renewals on the date you entered. Check with your provider to confirm when service ends.";
-"账本按自动续费设置预测扣费。实际续费设置可到商家管理页面处理。" = "Duefold uses this setting to estimate future charges. To change auto-renewal, visit your provider’s website.";
+"账本会按所填日期结束常规续费预测。请核对服务商的实际状态。" = "Orbidue will stop forecasting renewals on the date you entered. Check with your provider to confirm when service ends.";
+"账本按自动续费设置预测扣费。实际续费设置可到商家管理页面处理。" = "Orbidue uses this setting to estimate future charges. To change auto-renewal, visit your provider’s website.";
 "账本文件 %@" = "Ledger file · %@";
 "账本文件超过 32 MB。" = "The ledger file is larger than 32 MB.";
 "账本无法读取" = "Couldn’t read ledger";
-"账本无法读取。请在设置中重试，或导入备份恢复账本。" = "Duefold couldn’t read your ledger. Try again in Settings or import a backup.";
+"账本无法读取。请在设置中重试，或导入备份恢复账本。" = "Orbidue couldn’t read your ledger. Try again in Settings or import a backup.";
 "账本无法读取，可查看恢复选项" = "Ledger unavailable. View recovery options.";
 "账本暂时无法读取 · 前往设置" = "Ledger unavailable · Go to Settings";
 "账本状态" = "Ledger status";
@@ -858,7 +858,7 @@
 "还没有订阅" = "No subscriptions yet";
 "还没有订阅卡片" = "No subscription cards yet";
 "这个备份使用了其他版本的账本格式。" = "This backup uses a different ledger format.";
-"这将从最近删除中移除此订阅。支付历史单独保存。" = "This permanently removes the subscription from Recently Deleted. Your payment history stays in Duefold.";
+"这将从最近删除中移除此订阅。支付历史单独保存。" = "This permanently removes the subscription from Recently Deleted. Your payment history stays in Orbidue.";
 "这笔账单 · %@" = "This bill · %@";
 "远景网格" = "Perspective grid";
 "远景网格微动" = "Moving grid";

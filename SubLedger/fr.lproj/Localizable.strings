@@ -1,4 +1,4 @@
-/* Duefold */
+/* Orbidue */
 
 " · 已归档" = " · Archivé";
 "%@ %@ · %lld 天后" = "%@ %@ · Dans %lld jours";
@@ -80,7 +80,7 @@
 "低电量模式下降低动效" = "Réduisez les effets de mouvement en mode batterie faible";
 "余波" = "Conséquences";
 "余烬渐变" = "dégradé de braises";
-"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Supprimez des entrées dans Duefold ou choisissez « Supprimer l’app » pour effacer vos données locales. Gérez les copies exportées séparément à l’endroit où vous les avez enregistrées.";
+"你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。" = "Supprimez des entrées dans Orbidue ou choisissez « Supprimer l’app » pour effacer vos données locales. Gérez les copies exportées séparément à l’endroit où vous les avez enregistrées.";
 "使用已有图片" = "Utiliser l'image existante";
 "使用当前表单内容新建记录" = "Créer un nouvel enregistrement en utilisant le contenu actuel du formulaire";
 "例如 Apple 账户或工作用卡" = "Comme un compte Apple ou une carte de travail";
@@ -348,7 +348,7 @@
 "打开服务商的网站" = "Ouvrez le site Web du fournisseur de services";
 "打开管理页面" = "Ouvrir la page de gestion";
 "打开订阅详情" = "Ouvrir les détails de l'abonnement";
-"打开订阅账本查看提醒详情。" = "Ouvrez Duefold pour voir les détails.";
+"打开订阅账本查看提醒详情。" = "Ouvrez Orbidue pour voir les détails.";
 "打开账单核对" = "Vérification des factures ouvertes";
 "扣款失败" = "Échec de la déduction";
 "扣款失败或宽限期结束后，请根据服务商的信息核实权益。" = "Si un prélèvement échoue ou si le délai de grâce prend fin, vérifiez votre accès auprès du fournisseur.";
@@ -440,7 +440,7 @@
 "无法移动卡片" = "Impossible de déplacer la carte";
 "无法读取加密备份，文件格式或版本无效。" = "La sauvegarde cryptée ne peut pas être lue, le format ou la version du fichier n'est pas valide.";
 "无法读取历史版本" = "Impossible de lire la version historique";
-"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Impossible de lire la sauvegarde. Choisissez un fichier JSON exporté depuis Duefold.";
+"无法读取备份。请选择由订阅账本导出的 JSON 文件。" = "Impossible de lire la sauvegarde. Choisissez un fichier JSON exporté depuis Orbidue.";
 "无法读取所选图片。" = "L'image sélectionnée ne peut pas être lue.";
 "无法读取的备份 %lld 个" = "Sauvegardes illisibles %lld";
 "无法读取账本文件。" = "Impossible de lire le fichier du grand livre.";
@@ -739,16 +739,16 @@
 "订阅提醒" = "Rappel d’abonnement";
 "订阅生命周期" = "Cycle de vie de l'abonnement";
 "订阅记录" = "Dossier d'abonnement";
-"订阅账本" = "Duefold";
-"订阅账本-加密备份" = "Duefold-Sauvegarde chiffrée";
-"订阅账本-备份" = "Duefold-Sauvegarde";
-"订阅账本-损坏原件" = "Duefold-Original endommagé";
-"订阅账本-支付记录" = "Duefold-Paiements";
-"订阅账本-未来90天" = "Duefold-90 prochains jours";
-"订阅账本-未来90天预测" = "Duefold-Prévisions sur 90 jours";
-"订阅账本-订阅列表" = "Duefold-Abonnements";
-"订阅账本-诊断摘要" = "Duefold-Diagnostic";
-"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Vous pouvez utiliser Duefold sans créer de compte. Vos abonnements, budgets et notes restent sur votre appareil et peuvent être inclus dans les sauvegardes du système. Le développeur ne collecte pas ces données et ne les utilise pas à des fins de suivi.";
+"订阅账本" = "Orbidue";
+"订阅账本-加密备份" = "Orbidue-Sauvegarde chiffrée";
+"订阅账本-备份" = "Orbidue-Sauvegarde";
+"订阅账本-损坏原件" = "Orbidue-Original endommagé";
+"订阅账本-支付记录" = "Orbidue-Paiements";
+"订阅账本-未来90天" = "Orbidue-90 prochains jours";
+"订阅账本-未来90天预测" = "Orbidue-Prévisions sur 90 jours";
+"订阅账本-订阅列表" = "Orbidue-Abonnements";
+"订阅账本-诊断摘要" = "Orbidue-Diagnostic";
+"订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。" = "Vous pouvez utiliser Orbidue sans créer de compte. Vos abonnements, budgets et notes restent sur votre appareil et peuvent être inclus dans les sauvegardes du système. Le développeur ne collecte pas ces données et ne les utilise pas à des fins de suivi.";
 "订阅资料待补充" = "Informations d'abonnement à compléter";
 "订阅阶段" = "Étape d'abonnement";
 "订阅预览" = "Aperçu de l’abonnement";
@@ -800,7 +800,7 @@
 "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。" = "Veuillez saisir un mot de passe de sauvegarde, la longueur maximale du mot de passe est de 1 024 octets UTF-8.";
 "请选择" = "Veuillez sélectionner";
 "请选择 JPEG、PNG 或 HEIC 图片。" = "Veuillez sélectionner une image JPEG, PNG ou HEIC.";
-"请选择一个账本 JSON 文件。" = "Choisissez un fichier JSON de Duefold.";
+"请选择一个账本 JSON 文件。" = "Choisissez un fichier JSON exporté depuis Orbidue.";
 "请选择今天或更早的实际发生日期。" = "Veuillez sélectionner aujourd'hui ou une date réelle antérieure.";
 "请选择有效的币种。" = "Veuillez sélectionner une devise valide.";
 "请选择这笔支付或退款关联的订阅。" = "Veuillez sélectionner l'abonnement associé à ce paiement ou remboursement.";

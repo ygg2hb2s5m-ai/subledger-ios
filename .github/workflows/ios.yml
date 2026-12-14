@@ -81,6 +81,8 @@ jobs:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert info['UIDeviceFamily'] == [1], info['UIDeviceFamily']
+          assert info['CFBundleDisplayName'] == '星回'
+          assert info['CFBundleName'] == 'Orbidue'
           assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'
           assert info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppIcon'
           assert info['UILaunchStoryboardName'] == 'LaunchScreen'
@@ -93,8 +95,9 @@ jobs:
               folder = info_path.parent / (language + '.lproj')
               names = plistlib.loads((folder / 'InfoPlist.strings').read_bytes())
               strings = plistlib.loads((folder / 'Localizable.strings').read_bytes())
-              expected_name = {'zh-Hans': '续页', 'zh-Hant': '續頁'}.get(language, 'Duefold')
+              expected_name = '星回' if language in ('zh-Hans', 'zh-Hant') else 'Orbidue'
               assert names['CFBundleDisplayName'] == names['CFBundleName'] == strings['订阅账本'] == expected_name, language
+              assert expected_name in strings['打开订阅账本查看提醒详情。'], language
           project = pathlib.Path('SubLedger.xcodeproj/project.pbxproj').read_text()
           for key, setting in [('CFBundleShortVersionString', 'MARKETING_VERSION'),
                                ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')]:

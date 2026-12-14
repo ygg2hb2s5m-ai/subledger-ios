@@ -101,63 +101,65 @@ private final class LaunchSurface: UIView {
         let reduce = UIAccessibility.isReduceMotionEnabled || UIAccessibility.isVoiceOverRunning
             || (savePower && ProcessInfo.processInfo.isLowPowerModeEnabled)
         let duration = reduce ? 0.15 : 0.76
-        if !reduce { scatter(duration: duration) }
+        if !reduce { traceOrbit(duration: duration) }
         UIView.animateKeyframes(withDuration: duration, delay: 0, options: [.allowUserInteraction], animations: {
             if !reduce {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.44) {
                     self.backgroundColor = self.destinationColor
-                    self.mark.transform = CGAffineTransform(translationX: 3, y: -4)
+                    self.mark.transform = CGAffineTransform(scaleX: 1.025, y: 1.025)
                 }
             }
             UIView.addKeyframe(withRelativeStartTime: reduce ? 0 : 0.44, relativeDuration: reduce ? 1 : 0.56) {
-                if !reduce { self.mark.transform = CGAffineTransform(translationX: 13, y: -14) }
+                if !reduce { self.mark.transform = CGAffineTransform(scaleX: 1.10, y: 1.10) }
                 self.alpha = 0
             }
         }, completion: { [weak self] _ in self?.finished?() })
     }
 
-    // Two trails sweep past the wing and forked tail. Core Animation interpolates the
-    // paths on the compositor, with no timer, per-frame drawing or layout.
-    private func scatter(duration: TimeInterval) {
+    // Follow both edges of the loop back to the renewal star. The compositor
+    // interpolates these short paths without a timer or per-frame layout.
+    private func traceOrbit(duration: TimeInterval) {
         let dark = traitCollection.userInterfaceStyle == .dark
-        let colors: [UInt32] = dark ? [0xD0DBFF, 0xFFD197, 0xFAF4EC] : [0x3B4767, 0xAE7027, 0x6D7AB0]
+        let colors: [UInt32] = dark ? [0x92B8FF, 0xBD9AFF, 0xFFD37B] : [0x455AD6, 0x7343CE, 0xC47307]
         let palette = colors.map { rgb in
             UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                     blue: CGFloat(rgb & 255) / 255, alpha: 1).cgColor
         }
-        let reach = min(1, min(bounds.width, bounds.height) / 340)
+        let tilt: CGFloat = -0.68
+        let dx = cos(tilt), dy = sin(tilt)
         let start = orbit.convertTime(CACurrentMediaTime(), from: nil)
-        for index in 0..<88 {
+        for index in 0..<72 {
             let side: CGFloat = index.isMultiple(of: 2) ? 1 : -1
-            let spread = CGFloat((index * 31) % 89) / 89
-            let trail = CGFloat((index * 13) % 89) / 89
-            let radius = (0.48 + 0.95 * spread) * reach
+            let spread = CGFloat((index * 31) % 73) / 73
+            let trail = CGFloat((index * 13) % 73) / 73
+            let radius = 0.45 + 0.80 * spread
             let dot = CALayer()
             dot.bounds = CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2)
             dot.cornerRadius = radius
-            dot.backgroundColor = palette[index % palette.count]
+            dot.backgroundColor = palette[index.isMultiple(of: 5) ? 2 : (index / 2) % 2]
             dot.opacity = 0
             orbit.addSublayer(dot)
 
             let path = CAKeyframeAnimation(keyPath: "position")
-            path.values = (0...8).map { step -> NSValue in
-                let t = CGFloat(step) / 8
-                let angle = -0.6 + (trail - 0.5) * 0.6 + t * (1.35 + 1.7 * spread)
-                let distance = 62 + (1 - trail) * 10 + t * reach * (24 + 49 * trail)
-                return NSValue(cgPoint: CGPoint(x: side * distance * cos(angle),
-                                                y: side * distance * sin(angle) * 0.84))
+            path.values = (0...12).map { step -> NSValue in
+                let t = CGFloat(step) / 12
+                let angle = side * (0.9 + trail * 2.6) * (1 - t)
+                let offset = (8 + spread * 19) * (1 - t)
+                let x = (68 + offset) * cos(angle)
+                let y = (45 + offset) * sin(angle)
+                return NSValue(cgPoint: CGPoint(x: dx * x - dy * y, y: dy * x + dx * y))
             }
             path.calculationMode = .cubic
             let shine = CAKeyframeAnimation(keyPath: "opacity")
-            shine.values = [0, 0.94, 0.8, 0]
-            shine.keyTimes = [0, 0.14, 0.48, 1]
+            shine.values = [0, 0.75, 0.92, 0]
+            shine.keyTimes = [0, 0.18, 0.68, 1]
             let flight = CAAnimationGroup()
-            flight.duration = duration * (0.70 + 0.12 * Double(spread))
-            flight.beginTime = start + 0.1 * Double(trail)
+            flight.duration = duration * (0.66 + 0.12 * Double(spread))
+            flight.beginTime = start + duration * 0.10 * Double(trail)
             path.duration = flight.duration
             shine.duration = flight.duration
             flight.animations = [path, shine]
-            flight.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            flight.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             dot.add(flight, forKey: "flight")
         }
     }

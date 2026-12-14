@@ -16,7 +16,7 @@ main {
 }
 
 .brand {
-  color: #157044;
+  color: #483fbb;
   font-weight: 700;
   margin-bottom: 0;
 }
@@ -37,6 +37,6 @@ p {
 
 @media (prefers-color-scheme: dark) {
   .brand {
-    color: #7cdaa7;
+    color: #b9b8ff;
   }
 }
