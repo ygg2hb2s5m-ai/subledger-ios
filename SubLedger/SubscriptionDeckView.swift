@@ -231,7 +231,7 @@ struct SubscriptionDeckView: View {
             }
             if let deletion = deletion {
                 LedgerCardShredView(snapshot: deletion.snapshot, cardFrame: deletion.frame, style: deletion.style,
-                                    duration: deletion.duration, sound: sounds,
+                                    profile: deletion.profile, duration: deletion.duration, sound: sounds,
                                     onCut: { releaseDeletionSeat(deletion.token) }, onComplete: { finishDeletion(deletion.token) })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .id(deletion.token)
@@ -301,6 +301,12 @@ struct SubscriptionDeckView: View {
     private func focusedCard(in records: [Subscription]) -> Subscription? {
         let focus = expandedID ?? spotlight
         return records.first { $0.id == focus } ?? records.first
+    }
+
+    private func dissolveProfile(for record: Subscription) -> OrbitDissolve {
+        guard record.appearance?.imageData == nil else { return .rings }
+        return CardBackgroundCatalog.resolved(appearance: record.appearance, defaultID: defaultPreset,
+                                              category: record.cardTheme ?? record.category).dissolveProfile
     }
 
     private func tint(for record: Subscription?) -> Color {
@@ -988,7 +994,8 @@ struct SubscriptionDeckView: View {
         guard let image = LedgerCardShredSnapshot.capture(face, size: size, scale: min(2, displayScale)) else { return }
         // The preview has no delete request, reserved slot, undo item or storage callback.
         deletion = DeckDeletion(record: record, index: 0, frame: frame, snapshot: image,
-                                style: .shred, duration: deletionDuration(.shred), holdsSeat: false)
+                                style: .shred, profile: dissolveProfile(for: record),
+                                duration: deletionDuration(.shred), holdsSeat: false)
     }
 
     private func adjacentRecord(to id: UUID, delta: Int) -> Subscription? {
@@ -1457,17 +1464,11 @@ struct SubscriptionDeckView: View {
             .frame(width: position.frame.width, height: position.frame.height)
         guard let image = LedgerCardShredSnapshot.capture(face, size: position.frame.size, scale: min(2, displayScale)) else { return nil }
         return DeckDeletion(record: record, index: index, frame: position.frame, snapshot: image, style: style,
-                            duration: deletionDuration(style), holdsSeat: style != .fade)
+                            profile: dissolveProfile(for: record), duration: deletionDuration(style), holdsSeat: style != .fade)
     }
 
     private func deletionDuration(_ style: LedgerCardShredStyle) -> TimeInterval {
-        if style == .shred {
-            switch animationSpeed {
-            case "simple": return 1.85
-            case "immersive": return 3.05
-            default: return 2.60
-            }
-        }
+        if style == .shred { return OrbitDissolve.duration(for: animationSpeed) }
         switch animationSpeed {
         case "simple": return style == .fade ? 0.16 : 0.76
         case "immersive": return style == .fade ? 0.28 : 1.20
@@ -1889,6 +1890,7 @@ private struct DeckDeletion {
     let frame: CGRect
     let snapshot: LedgerCardShredSnapshot
     let style: LedgerCardShredStyle
+    let profile: OrbitDissolve
     let duration: TimeInterval
     var holdsSeat: Bool
     let token = UUID()

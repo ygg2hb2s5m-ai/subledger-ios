@@ -1,6 +1,6 @@
 # Duefold App Store handoff
 
-Duefold 1.13.0 (build 32) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Duefold 1.14.0 (build 33) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Duefold 1.13.0 (build 32) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.13.0 |
+| Version | 1.14.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Duefold works offline and keeps your ledger on your iPhone.
 
@@ -25,11 +25,11 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Duefold never initiates payments or cancels a service.
 
-## What's new in 1.13.0
+## What's new in 1.14.0
 
-- Orbit brings payment issues and unconfirmed renewals to the top of the timeline. Expand a card in place or tap a date to check the day's bills.
-- Choose from six celestial covers and preview the stardust effect without deleting a card.
-- New installations open to Subscriptions in dark mode. Existing start screen and appearance preferences still apply.
+- Orbit now has 12 covers, including Comet, Spiral galaxy, Black hole, Binary stars, Ice world and Lava world.
+- Each cover has a unique dissolve. Tap **Preview effect** in the card editor to try it without saving changes or deleting a card.
+- **Cover effects** matches the deletion animation to the cover by default. Your existing animation choice still applies.
 
 ## App Review notes
 

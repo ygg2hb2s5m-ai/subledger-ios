@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -14,13 +15,23 @@ struct CardAppearanceEditor: View {
     @Environment(\.presentationMode) private var presentationMode
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.displayScale) private var displayScale
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
+    @AppStorage("cardSounds") private var sounds = false
+    @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var playback: CardDissolvePreview?
     @State private var draft: CardAppearance
     @State private var group: CardBackgroundGroup?
     @State private var showsFiles = false
     @State private var importing = false
     @State private var importIssue: String?
     @State private var saveIssue: CardAppearanceSaveIssue?
-    @State private var previewSize: CGSize = .zero
+    @State private var previewGeometry = CardPreviewGeometry()
     @State private var cardPresentation: SubscriptionPresentation?
     @State private var reusableCovers: [SavedCardCover] = []
     @GestureState private var pan: CGSize = .zero
@@ -38,6 +49,17 @@ struct CardAppearanceEditor: View {
     }
 
     private var appearance: CardAppearance? { draft == CardAppearance() ? nil : draft }
+
+    private var allowsPlayback: Bool {
+        scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
+    }
+
+    private var previewProfile: OrbitDissolve? {
+        guard draft.imageData == nil else { return nil }
+        let preset = CardBackgroundCatalog.resolved(appearance: appearance, defaultID: defaultPreset,
+                                                     category: subscription.cardTheme ?? subscription.category)
+        return preset.orbitAssetName == nil ? nil : preset.dissolveProfile
+    }
 
     private var stacksPreviewText: Bool {
         switch sizeCategory {
@@ -61,16 +83,20 @@ struct CardAppearanceEditor: View {
     }
 
     var body: some View {
-        attachPhotoPicker(to: form)
+        attachPhotoPicker(to: editor)
             .navigationTitle("卡片外观")
             .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                    if playback != nil {
+                        Button("关闭") { playback = nil }
+                    } else {
+                        Button("取消") { presentationMode.wrappedValue.dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成", action: save)
-                        .disabled(importing || appearance == subscription.appearance)
+                        .disabled(playback != nil || importing || appearance == subscription.appearance)
                 }
             }
             .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], onCompletion: importFile)
@@ -79,6 +105,30 @@ struct CardAppearanceEditor: View {
             }
             .ledgerProtectedEditor(appearance != subscription.appearance, onClose: { presentationMode.wrappedValue.dismiss() })
             .onAppear(perform: preparePreview)
+    }
+
+    private var editor: some View {
+        ScrollViewReader { proxy in
+            form.onChange(of: draft.preset) { _ in
+                guard previewProfile != nil else { return }
+                withAnimation(allowsPlayback ? .easeInOut(duration: 0.27) : nil) {
+                    proxy.scrollTo("orbit-preview", anchor: .top)
+                }
+            }
+        }
+            .allowsHitTesting(playback == nil)
+            .accessibilityHidden(playback != nil)
+            .overlay(dissolveOverlay)
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled }
+            }
+            .onChange(of: allowsPlayback) { allowed in
+                if !allowed { playback = nil }
+            }
+            .onDisappear { playback = nil }
     }
 
     private var form: some View {
@@ -108,13 +158,21 @@ struct CardAppearanceEditor: View {
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .id("orbit-preview")
+            if let profile = previewProfile {
+                dissolveControl(profile)
+            }
         }
     }
 
-    private var previewFace: some View {
+    private var previewPresentation: SubscriptionPresentation {
+        if let presentation = cardPresentation { return presentation }
         let today = Date()
-        let presentation = cardPresentation ?? SubscriptionPresentation(state: subscription.lifecycleState(on: today), today: today)
-        let face = SubscriptionCardFace(subscription: previewCard, presentation: presentation, allowsMotion: true)
+        return SubscriptionPresentation(state: subscription.lifecycleState(on: today), today: today)
+    }
+
+    private var previewFace: some View {
+        let face = SubscriptionCardFace(subscription: previewCard, presentation: previewPresentation, allowsMotion: true)
         return Group {
             if stacksPreviewText {
                 face.fixedSize(horizontal: false, vertical: true)
@@ -123,12 +181,92 @@ struct CardAppearanceEditor: View {
             }
         }
         .background(GeometryReader { geometry in
-            Color.clear.preference(key: CardPreviewSizeKey.self, value: geometry.size)
+            Color.clear.preference(key: CardPreviewFrameKey.self, value: geometry.frame(in: .global))
         })
-        .onPreferenceChange(CardPreviewSizeKey.self) { previewSize = $0 }
+        .onPreferenceChange(CardPreviewFrameKey.self) { frame in
+            if !frame.isEmpty { previewGeometry.frame = frame }
+        }
+    }
+
+    private func dissolveControl(_ profile: OrbitDissolve) -> some View {
+        let description = VStack(alignment: .leading, spacing: 2) {
+            Text("消散效果").font(.caption).foregroundColor(.secondary)
+            Text(profile.title).font(.subheadline.weight(.medium))
+        }
+        .accessibilityElement(children: .combine)
+        let play = Button { playDissolve(profile) } label: {
+            Label("试播消散", systemImage: "sparkles")
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.accentColor)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .disabled(importing || playback != nil)
+        .accessibilityValue(Text(profile.title))
+        let inline = HStack {
+            description
+            Spacer(minLength: 6)
+            play
+        }
+        let stacked = VStack(alignment: .leading, spacing: 4) {
+            description
+            play
+        }
+        return Group {
+            if !allowsPlayback {
+                description
+            } else if stacksPreviewText {
+                stacked
+            } else if #available(iOS 16, *) {
+                ViewThatFits(in: .horizontal) {
+                    inline
+                    stacked
+                }
+            } else {
+                inline
+            }
+        }
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @MainActor private func playDissolve(_ profile: OrbitDissolve) {
+        guard allowsPlayback, playback == nil, !importing else { return }
+        let frame = previewGeometry.frame
+        let face = SubscriptionCardFace(subscription: previewCard, presentation: previewPresentation)
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.layoutDirection, layoutDirection)
+            .environment(\.sizeCategory, sizeCategory)
+        guard let image = LedgerCardShredSnapshot.capture(face, size: frame.size, scale: min(2, displayScale)) else { return }
+        playback = CardDissolvePreview(image: image, profile: profile, frame: frame)
+    }
+
+    @ViewBuilder private var dissolveOverlay: some View {
+        if let preview = playback {
+            GeometryReader { geometry in
+                let bounds = geometry.frame(in: .global)
+                let frame = preview.frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+                LedgerCardShredView(snapshot: preview.image, cardFrame: frame, style: .shred, profile: preview.profile,
+                                    duration: OrbitDissolve.duration(for: animationSpeed), sound: sounds, onCut: {}) {
+                    if playback?.id == preview.id { playback = nil }
+                }
+                .id(preview.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(Button { playback = nil } label: {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel(Text("关闭"))
+                .accessibilityAction(.escape) { playback = nil })
+                .onChange(of: geometry.size) { _ in playback = nil }
+            }
+        }
     }
 
     private func preparePreview() {
+        lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         guard cardPresentation == nil else { return }
         let today = Date()
         let state = snapshot.map { LedgerAnalytics.lifecycleState(for: subscription, in: $0, on: today) }
@@ -383,7 +521,7 @@ struct CardAppearanceEditor: View {
         guard translation != .zero, let data = draft.imageData,
               let image = CardPhotoImport.thumbnail(for: data) else { return .zero }
         let available = CardCoverCrop(
-            image: CGSize(width: image.width, height: image.height), viewport: previewSize,
+            image: CGSize(width: image.width, height: image.height), viewport: previewGeometry.frame.size,
             zoom: zoom, rotation: rotation, pan: CGSize(width: 1, height: 1)
         ).offset
         let radians = rotation * .pi / 180
@@ -466,9 +604,21 @@ struct CardAppearanceEditor: View {
     }
 }
 
-private struct CardPreviewSizeKey: PreferenceKey {
-    static let defaultValue = CGSize.zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+// Keep the last measured position without invalidating the gallery on every scroll tick.
+private final class CardPreviewGeometry {
+    var frame: CGRect = .zero
+}
+
+private struct CardPreviewFrameKey: PreferenceKey {
+    static let defaultValue = CGRect.zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private struct CardDissolvePreview: Identifiable {
+    let id = UUID()
+    let image: LedgerCardShredSnapshot
+    let profile: OrbitDissolve
+    let frame: CGRect
 }
 
 private struct SavedCardCover: Identifiable {

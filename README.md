@@ -20,7 +20,13 @@
 
 Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. Tap a compact card to expand it in place. Tap the expanded card to review the subscription.
 
-**This month’s forecast** opens Overview with totals by currency. **Preview dust** lets you try the stardust animation without deleting a card.
+**This month’s forecast** opens Overview with totals by currency.
+
+## Try the 12 Orbit covers
+
+Open a card and choose **More actions → Change card theme**. Pick an Orbit cover and tap **Preview effect** to try its dissolve without saving changes or deleting the card. Try **Comet** for a trailing plume or **Black hole** for a gravity well.
+
+By default, **Cover effects** matches the deletion animation to the cover. To change it, go to **Settings → Cards and animations → Deletion animation**. Updating keeps your existing choice.
 
 ## Make a renewal decision
 
@@ -31,7 +37,7 @@ Open **Subscriptions** to see upcoming renewals and trial endings. Slide along t
 
 ## Keep your ledger personal
 
-New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. Pick one of six Orbit covers, choose another background or use a photo. Motion adapts to the display, up to 120 Hz on supported iPhones. Duefold supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
+New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Motion adapts to the display, up to 120 Hz on supported iPhones. Duefold supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
 
 No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
@@ -55,7 +61,7 @@ Run the core ledger tests locally with Swift.
 
 ```sh
 swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
-  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift tests/CoreTests.swift \
+  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/OrbitDissolve.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```

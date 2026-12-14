@@ -39,7 +39,26 @@ struct CardBackgroundPreset: Identifiable {
     fileprivate let accent: UInt32
     fileprivate let pattern: Pattern
     fileprivate var prefersDarkInk = false
-    var orbitAssetName: String? = nil
+    fileprivate var orbit: OrbitDissolve? = nil
+
+    var orbitAssetName: String? { orbit?.rawValue }
+    var dissolveProfile: OrbitDissolve {
+        if let orbit = orbit { return orbit }
+        switch pattern {
+        case .sea, .waves: return .ocean
+        case .aurora, .silk, .fiber: return .aurora
+        case .particles, .forest: return .ember
+        case .clouds, .flow: return .nebula
+        case .stars, .brushed, .satin: return .comet
+        case .grid, .facets, .prism, .frost: return .ice
+        case .marble, .ink: return .spiral
+        case .folded: return .binary
+        case .dunes, .paper, .leather: return .moon
+        case .horizon, .mountains: return .corona
+        case .carbon: return .singularity
+        case .plain, .orbit: return .rings
+        }
+    }
 
     var title: String { LedgerLocalization.text(titleKey) }
     var isAnimated: Bool { group == .dynamic }
@@ -52,6 +71,13 @@ enum CardBackgroundCatalog {
     ]
 
     static let presets: [CardBackgroundPreset] = orbitOrder.map(recommended) + [
+        printCover("orbit-comet", .comet),
+        printCover("orbit-spiral", .spiral),
+        printCover("orbit-singularity", .singularity),
+        printCover("orbit-binary", .binary),
+        printCover("orbit-ice", .ice),
+        printCover("orbit-ember", .ember),
+
         solid("obsidian", "深黑", 0x191A1E, 0xBCC4DD),
         solid("graphite", "石墨灰", 0x333A43, 0xC6D4DD),
         solid("ivory", "象牙白", 0xF2E8D8, 0x897356, darkInk: true),
@@ -120,20 +146,23 @@ enum CardBackgroundCatalog {
     static func preset(withID id: String) -> CardBackgroundPreset? { byID[canonicalID(id)] }
     static func contains(id: String) -> Bool { preset(withID: id) != nil }
 
+    private static func printCover(_ id: String, _ effect: OrbitDissolve) -> CardBackgroundPreset {
+        let ink = effect.ink
+        return CardBackgroundPreset(id: id, titleKey: ink.cover, group: .category, start: 0x080913,
+                                    end: ink.badge, accent: ink.accent, pattern: .plain, orbit: effect)
+    }
+
     static func recommended(for category: SubscriptionCategory) -> CardBackgroundPreset {
-        func orbit(_ asset: String, _ title: String, _ badge: UInt32, _ accent: UInt32) -> CardBackgroundPreset {
-            CardBackgroundPreset(id: canonicalID("print-\(category.rawValue)"), titleKey: title, group: .category,
-                                 start: 0x080913, end: badge, accent: accent,
-                                 pattern: .plain, orbitAssetName: asset)
-        }
+        let effect: OrbitDissolve
         switch category {
-        case .entertainment: return orbit("OrbitRings", "星环", 0x352920, 0xFFDAA5)
-        case .storage: return orbit("OrbitBluePlanet", "蓝星", 0x162D4E, 0x9DDCFF)
-        case .education: return orbit("OrbitCorona", "日冕", 0x3E1D18, 0xFFAD70)
-        case .productivity: return orbit("OrbitNebula", "星云", 0x2D2046, 0xD6C0FF)
-        case .health: return orbit("OrbitRoseMoon", "绯月", 0x45243C, 0xFFA8C4)
-        case .utilities, .other: return orbit("OrbitAurora", "极光", 0x10362F, 0x82F6DB)
+        case .entertainment: effect = .rings
+        case .storage: effect = .ocean
+        case .education: effect = .corona
+        case .productivity: effect = .nebula
+        case .health: effect = .moon
+        case .utilities, .other: effect = .aurora
         }
+        return printCover(canonicalID("print-\(category.rawValue)"), effect)
     }
 
     static func resolved(appearance: CardAppearance?, defaultID: String, category: SubscriptionCategory) -> CardBackgroundPreset {
@@ -321,6 +350,7 @@ struct CardBackgroundView: View {
         let focusY: CGFloat
         switch name {
         case "OrbitRings": focusY = 0.68
+        case "OrbitComet": focusY = 0.56
         case "OrbitBluePlanet", "OrbitNebula": focusY = 0.43
         default: focusY = 0.5
         }

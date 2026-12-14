@@ -7,6 +7,40 @@ struct CoreTests {
         var errorDescription: String? { message }
     }
 
+    private static func orbitDissolves() throws {
+        let effects = OrbitDissolve.allCases
+        try expect(effects.count == 12 && Set(effects.map { $0.ink.motion }).count == 12, "Every Orbit cover has its own effect")
+        var signatures = Set<[Int]>()
+        for profile in effects {
+            let path = "SubLedger/Assets.xcassets/\(profile.rawValue).imageset/\(profile.rawValue).png"
+            let image = try Data(contentsOf: URL(fileURLWithPath: path))
+            try expect(image.count > 24 && Array(image[16..<24]) == [0, 0, 3, 132, 0, 0, 2, 28],
+                       "Orbit artwork is 900 by 540 pixels")
+            var signature: [Int] = []
+            for i in 0...40 {
+                let y = CGFloat(i) / 40
+                try expect(abs(profile.edge(at: y)) <= 0.045001, "Erosion stays inside the live mask strip")
+                let x = CGFloat((i * 13) % 41) / 40
+                let path = profile.path(x: x, y: y, family: 1 - x, variation: y, jitter: y * 2 - 1)
+                try expect(path.offset(at: 0) == .zero, "Dust starts on the original ink")
+                for step in 1...12 {
+                    let p = path.offset(at: CGFloat(step) / 12)
+                    try expect(p.x.isFinite && p.y.isFinite && abs(p.x) < 2 && abs(p.y) < 2, "Bounded particle trajectory")
+                    signature.append(Int(p.x * 1000))
+                    signature.append(Int(p.y * 1000))
+                }
+                if profile == .singularity {
+                    let p = path.offset(at: 1)
+                    try expect(abs(x + p.x - 0.69) < 0.00001 && abs(y + p.y - 0.48) < 0.00001, "Gravity well converges")
+                }
+            }
+            try expect(signatures.insert(signature).inserted, "No two Orbit effects use the same movement")
+        }
+        try expect(OrbitDissolve.duration(for: "simple") < OrbitDissolve.duration(for: "standard") &&
+                   OrbitDissolve.duration(for: "immersive") > OrbitDissolve.duration(for: "standard"), "Preview respects speed")
+    }
+
+
     static func main() throws {
         try appLanguageResolution()
         try localReminderTiming()
@@ -26,6 +60,7 @@ struct CoreTests {
         try storageAndExport()
         try archiveAndDeckOrder()
         try orbitTimeline()
+        try orbitDissolves()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()

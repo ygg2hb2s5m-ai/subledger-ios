@@ -443,9 +443,13 @@ private struct CardAnimationSettings: View {
                     Toggle("触觉反馈", isOn: $haptics)
                     Toggle("低电量模式下降低动效", isOn: $reduceOnLowPower)
                 }
-                Section(header: Text("删除反馈")) {
+                Section(header: Text("删除反馈"), footer: Group {
+                    if deleteEffect == "shred" {
+                        Text("选择光轨封面后，删除时会播放对应的消散效果。")
+                    }
+                }) {
                     Picker("删除动画", selection: $deleteEffect) {
-                        Text("粉尘消散").tag("shred")
+                        Text("随封面消散").tag("shred")
                         Text("像素消散").tag("pixel")
                         Text("纸片分解").tag("paper")
                         Text("简洁淡出").tag("fade")
