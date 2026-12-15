@@ -63,6 +63,25 @@ struct CardBackgroundPreset: Identifiable {
     var title: String { LedgerLocalization.text(titleKey) }
     var isAnimated: Bool { group == .dynamic }
     var orbitAccent: Color { cardRGB(accent) }
+
+    func scene(seed: UInt64) -> OrbitScene {
+        if let profile = orbit { return OrbitScene(profile) }
+        let material: CoverMaterial
+        switch pattern {
+        case .plain: material = group == .solid ? .lacquer : .gradient
+        case .brushed, .satin, .carbon: material = .metal
+        case .mountains, .horizon: material = .horizon
+        case .sea, .silk, .dunes, .flow: material = .wave
+        case .clouds, .ink: material = .mist
+        case .forest, .leather, .paper, .stars, .particles: material = .fireflies
+        case .aurora: material = .aurora
+        case .facets, .prism, .folded, .frost: material = .prism
+        case .orbit, .waves: material = .ripple
+        case .grid: material = .grid
+        case .fiber, .marble: material = .fiber
+        }
+        return OrbitScene(material: material, accent: accent, seed: seed)
+    }
 }
 
 enum CardBackgroundCatalog {
@@ -240,6 +259,10 @@ struct CardBackgroundView: View {
     var identitySeed = ""
     var protectsText = false
     var softensPrint = false
+    var motionReplay = 0
+
+    @Environment(\.deckMotionEnabled) private var deckMotionEnabled
+    @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorContrast
@@ -260,8 +283,17 @@ struct CardBackgroundView: View {
     }
 
     private var isLive: Bool {
-        allowsMotion && preset.isAnimated && appearance?.imageData == nil && dynamicBackgrounds
+        deckMotionEnabled && allowsMotion && appearance?.imageData == nil && dynamicBackgrounds
             && visible && scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
+    }
+
+    @ViewBuilder private var highlights: some View {
+        if isLive {
+            CoverLightView(key: motionKey, replay: motionReplay, speed: animationSpeed,
+                           scene: { preset.scene(seed: seed) })
+                .transition(.identity)
+                .allowsHitTesting(false)
+        }
     }
 
     var body: some View {
@@ -315,6 +347,7 @@ struct CardBackgroundView: View {
                     } else {
                         presetArtwork
                             .frame(width: proxy.size.width, height: proxy.size.height)
+                            .overlay(highlights.scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1, y: 1))
                     }
                 }
                 .saturation(control(appearance?.saturation, 0...1.6, fallback: 1))
@@ -360,6 +393,9 @@ struct CardBackgroundView: View {
             .resizable()
             .interpolation(.high)
             .frame(width: width, height: height)
+            // Keep artwork and light in one coordinate space through every
+            // crop, accessibility height, transition and RTL reflection.
+            .overlay(highlights)
             .offset(x: drift, y: (0.5 - focusY) * (height - size.height))
             .frame(width: size.width, height: size.height)
             .clipped()

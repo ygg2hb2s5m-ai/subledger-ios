@@ -404,6 +404,7 @@ private struct LedgerRootView: View {
                     notificationPlan: store.notificationPlan,
                     opening: selectedTab == .subscriptions && selectedCard == nil && sheet == nil ? opening : nil
                 )
+                .environment(\.deckMotionEnabled, selectedTab == .subscriptions && sheet == nil && opening == nil)
                 .transition(.opacity)
             }
         case .settings:
