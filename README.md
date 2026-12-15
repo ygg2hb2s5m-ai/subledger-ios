@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Track renewals offline, see what’s due over the next seven days and preview your savings.</p>
+  <p>Track renewals offline, check the week ahead and find your most expensive month.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -16,11 +16,16 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
-## Check the next seven days
+## Explore the Renewal map
 
-Choose **Subscriptions → Next 7 days** or tap **Map** in **Overview**. The **Renewal map** adds up unpaid charges for today and the next six days, even across a month boundary. It deducts linked prepayments and shows trial endings separately. The total uses the same currency as Overview. Each bill keeps its original currency.
+Choose **Subscriptions → Next 7 days** or tap **Map** in **Overview**. The map deducts linked prepayments and uses the currency and reference rates from Overview. Each bill keeps its original currency.
 
-Tap a date or slide along the planet’s horizon to focus on a day. Tap the selected date again or choose **All** to see the full week. Tap a bill to review the subscription or a day heading to open **Calendar**.
+- **Next 7 days** covers today and the next six days. Slide along the horizon to focus on a day. Tap the selected date again to see the full week.
+- **12 months** opens **Year Orbit**. Slide around the dial to explore the rest of this month and the next eleven months. Tap **Peak month** to jump to the highest unpaid total. You can also open **Analytics → Year Orbit** directly.
+
+**Trials only** filters the list without changing the totals. Tap a bill to review the subscription or a day heading to open **Calendar**.
+
+In Year Orbit, choose **Try savings** and select recurring plans to see how the totals and peak month would change. Closing the map clears the selection. Your ledger and subscriptions stay unchanged.
 
 ## Browse the Orbit timeline
 
@@ -75,7 +80,7 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 ## Make a renewal decision
 
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
-- **Preview the savings.** In Analytics, select recurring plans and compare the next twelve months in each currency. See how the unpaid portion would affect this month’s budget. The preview leaves your ledger and real subscriptions untouched.
+- **Compare savings by currency.** Open **Analytics → Savings preview** to estimate savings over a full 12 months from today and check the effect on this month’s budget.
 - **Check your reminders.** See the next alert that iOS has scheduled for each card. Send a private test notification from Settings. Open a subscription from its reminder or snooze that event for an hour.
 - **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. Orbidue checks the outstanding balance again before recording it.
 
@@ -89,7 +94,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.18.0 (build 37) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.19.0 (build 38) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.18.0 (build 37) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.19.0 (build 38) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,11 +11,12 @@ Orbidue 1.18.0 (build 37) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.18.0 |
+| Version | 1.19.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
 - **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
+- **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
 - **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
@@ -25,9 +26,9 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.18.0
+## What's new in 1.19.0
 
-Open Next 7 days in Subscriptions to see what you still owe, even when the week crosses into a new month. The Renewal map deducts linked prepayments and shows trial endings separately. Tap a day to check its bills or jump straight to Calendar.
+Open Year Orbit in Analytics to find your most expensive month. Tap Try savings to see how much you could save by dropping selected plans. Choose Trials only in the Renewal map to find trial endings in the weekly or monthly view.
 
 ## App Review notes
 
@@ -37,9 +38,11 @@ In **Subscriptions**, use the plus button to add two monthly subscriptions due t
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available.
 
-Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Slide to today, tap **All** to clear the filter and tap today's heading to open **Calendar**. Choose **Log payment** on one bill and save a partial payment. Return via **Overview → Map** and check the reduced seven-day balance. All transactions are manual ledger entries.
+Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Slide to today and tap today's heading to open **Calendar**. Choose **Log payment** on one bill and save a partial payment. Return via **Overview → Map** and check the reduced seven-day balance. All transactions are manual ledger entries.
 
-Open **Analytics → Savings preview** and select the first subscription. The preview leaves the ledger unchanged.
+Switch to **12 months** in the map. Check that the first month includes only balances due from today onward. Tap **Peak month** and review the bills. Select a recurring plan in **Try savings** and check the revised totals. Close the map, then open **Analytics → Year Orbit** to verify the original totals and partial payment are intact.
+
+Open **Analytics → Savings preview** to check the separate estimate by currency. It covers a full 12 months from today. Year Orbit ends on the last day of the eleventh month after the current one.
 
 For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
 
