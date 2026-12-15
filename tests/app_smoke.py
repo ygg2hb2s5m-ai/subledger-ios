@@ -2,6 +2,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 import datetime
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -286,16 +287,16 @@ def validate_png(screenshot):
         raise RuntimeError(f'Simulator screenshot has unexpected dimensions: {width} × {height}')
 
 
-def screenshot_luminance(screenshot, sample):
+def screenshot_luminance(screenshot, sample, *, size=48):
     sample.unlink(missing_ok=True)
-    subprocess.run(['/usr/bin/sips', '--resampleHeightWidth', '48', '48', '-s', 'format', 'bmp',
+    subprocess.run(['/usr/bin/sips', '--resampleHeightWidth', str(size), str(size), '-s', 'format', 'bmp',
                     str(screenshot), '--out', str(sample)], check=True, capture_output=True, text=True, timeout=15)
     bitmap = sample.read_bytes()
     if len(bitmap) < 54 or bitmap[:2] != b'BM':
         raise RuntimeError('Could not sample the captured PNG')
     offset, = struct.unpack_from('<I', bitmap, 10)
     width, height, planes, bits, compression = struct.unpack_from('<iiHHI', bitmap, 18)
-    if width != 48 or abs(height) != 48 or planes != 1 or bits not in (24, 32) or compression not in (0, 3):
+    if width != size or abs(height) != size or planes != 1 or bits not in (24, 32) or compression not in (0, 3):
         raise RuntimeError('Unexpected format for the screenshot sample')
     pixel_bytes = bits // 8
     row_bytes = (width * pixel_bytes + 3) & ~3
@@ -381,6 +382,27 @@ def verify_focused_cover(screenshot, baseline):
     if focused < 3 or other > 5:
         raise RuntimeError(f'Unexpected cover changes with {focused} focused samples and {other} on folded cards')
     print(f'Cover motion verified on {focused} focused samples with {other} on folded cards')
+
+
+def verify_orbit_beacon(rows, turn):
+    # In the light category capture, locate the dark sky panel independently
+    # of the height of the sheet header. Its dial diameter is 80% of its height.
+    size = len(rows)
+    sky = [y for y in range(size // 7, size * 3 // 5)
+           if sum(level < 105 for level in rows[y]) > size * 0.54]
+    if not sky or not (size * 0.24 < len(sky) < size * 0.44 and 0.05 < turn <= 0.5):
+        raise RuntimeError(f'Could not locate Spending orbit ({len(sky)} dark rows, turn {turn})')
+    angle = 2 * math.pi * turn
+    radius = (sky[-1] - sky[0] + 1) * 0.4
+    # Correct the square resample using the sky card's 1.2 aspect ratio
+    # and the narrow, even canvas gutters on either side.
+    panel_width = sum(level < 140 for level in rows[sky[0] + 5])
+    x = int(size / 2 + panel_width / 3 * math.sin(angle))
+    y = int((sky[0] + sky[-1] + 1) / 2 - radius * math.cos(angle))
+    brightest = max(max(row[x-6:x+7]) for row in rows[y-5:y+6])
+    if brightest < 232:
+        raise RuntimeError(f'Spending star missed its selected sector ({x}, {y}), luminance {brightest}')
+    print(f'Spending star reached selected sector at {turn:.3f} turns, luminance {brightest}')
 
 
 def verify_expanded_search(screenshot, collapsed):
@@ -714,6 +736,10 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail',
                                              deck_direction=visible['direction'] if route == 'deck' else None)
+                if suffix == '-zh-spend-category':
+                    with tempfile.TemporaryDirectory(dir=screenshots) as folder:
+                        rows = screenshot_luminance(screenshot, Path(folder) / 'orbit.bmp', size=384)
+                    verify_orbit_beacon(rows, float(visible['orbitTurn']))
                 if suffix == '-cards-live':
                     verify_focused_cover(screenshot, screenshots / 'iPhone-cards.png')
                 if route == 'deck-search':

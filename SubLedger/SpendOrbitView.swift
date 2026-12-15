@@ -89,6 +89,12 @@ private struct SpendOrbitContent: View {
     let onSubscription: (Subscription) -> Void
 
     @State private var focus: SubscriptionCategory?
+    // Only the winding number is remembered. The fractional position always
+    // follows the selected sector, including after a rate or date change.
+    @State private var lastTurn = 0.0
+    private var pointer: Double {
+        mix.sectors.first { $0.id == selected?.id }?.nearestTurn(to: lastTurn) ?? lastTurn.rounded()
+    }
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("cardHaptics") private var haptics = true
@@ -149,7 +155,9 @@ private struct SpendOrbitContent: View {
             if LedgerSimulatorSmoke.arguments.contains("--category-smoke"),
                let id = choice, let slice = selected, slice.id == id, slice.amount != nil,
                !slice.entries.isEmpty, slice.entries.allSatisfy({ $0.event.subscription.category == id }) {
-                LedgerSimulatorSmoke.mark("spending-orbit", presentation: "category")
+                if let arc = mix.sectors.first(where: { $0.id == id }) {
+                    LedgerSimulatorSmoke.mark("spending-orbit", presentation: "category", orbitTurn: arc.midpoint)
+                }
             }
         }
         #endif
@@ -158,7 +166,11 @@ private struct SpendOrbitContent: View {
     private func select(_ id: SubscriptionCategory?) {
         guard id != focus else { return }
         if haptics { LedgerPlatform.selectionFeedback() }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { focus = id }
+        let target = mix.sectors.first { $0.id == id }?.nearestTurn(to: pointer) ?? pointer.rounded()
+        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.88)) {
+            lastTurn = target
+            focus = id
+        }
     }
 
     private func step(_ direction: AccessibilityAdjustmentDirection) {
@@ -220,7 +232,8 @@ private struct SpendOrbitContent: View {
         .minimumScaleFactor(0.72)
         .multilineTextAlignment(.center)
         return VStack(spacing: 9) {
-            SpendOrbitDial(sectors: mix.sectors, selection: selected?.id, readout: readout, choose: select)
+            SpendOrbitDial(sectors: mix.sectors, selection: selected?.id, position: pointer,
+                           readout: readout, choose: select)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(title))
                 .accessibilityValue(Text(formatted(amount) + " · " + subtitle))

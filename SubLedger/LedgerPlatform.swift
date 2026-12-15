@@ -333,7 +333,8 @@ enum LedgerSimulatorSmoke {
         return LedgerStorage()
     }
 
-    static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil, date: String? = nil) {
+    static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil,
+                     date: String? = nil, orbitTurn: Double? = nil) {
         guard arguments.contains("--verify-smoke") else { return }
         FileHandle.standardError.write(Data("SubLedger smoke presenting \(route)\n".utf8))
         let fileURL: URL
@@ -355,6 +356,7 @@ enum LedgerSimulatorSmoke {
         value["presentation"] = presentation
         value["subscriptionID"] = subscriptionID?.uuidString
         value["date"] = date
+        if let turn = orbitTurn { value["orbitTurn"] = String(turn) }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(value).write(to: fileURL, options: .atomic)

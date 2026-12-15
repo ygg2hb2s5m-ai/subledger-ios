@@ -19,18 +19,16 @@ extension SubscriptionCategory {
 struct SpendOrbitDial<Readout: View>: View {
     let sectors: [LedgerSpendMix.Sector]
     let selection: SubscriptionCategory?
+    let position: Double
     let readout: Readout
     let choose: (SubscriptionCategory?) -> Void
 
     @Environment(\.layoutDirection) private var direction
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var position = 0.0
 
     private var tint: Color { selection?.orbitInk ?? LedgerPalette.rgb(0xC4D7FC) }
     private var simple: Bool { reduceTransparency || contrast == .increased }
-    private var midpoint: Double { sectors.first { $0.id == selection }?.midpoint ?? 0 }
 
     var body: some View {
         GeometryReader { proxy in
@@ -61,14 +59,6 @@ struct SpendOrbitDial<Readout: View>: View {
         }
         .aspectRatio(1.20, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .onAppear { position = midpoint }
-        .onChange(of: midpoint) { target in
-            let arc = sectors.first { $0.id == selection }
-            let turn = arc?.nearestTurn(to: position) ?? position.rounded()
-            withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.85)) {
-                position = turn
-            }
-        }
     }
 
     private func sky(_ side: CGFloat) -> some View {
@@ -144,8 +134,7 @@ struct SpendOrbitDial<Readout: View>: View {
                 .shadow(color: .white.opacity(0.8), radius: 4)
                 .shadow(color: tint, radius: 9)
         }
-        .offset(y: -side * 0.4)
-        .rotationEffect(.degrees(360 * position))
+        .modifier(SpendStarPosition(turn: position, radius: side * 0.4))
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -163,6 +152,24 @@ struct SpendOrbitDial<Readout: View>: View {
                     choose(category)
                 }
             })
+    }
+}
+
+// Interpolate the angle, not the Cartesian endpoints. The star follows the
+// circumference without cutting through the price or relying on a second
+// state update inside GeometryReader.
+private struct SpendStarPosition: AnimatableModifier {
+    var turn: Double
+    let radius: CGFloat
+
+    var animatableData: Double {
+        get { turn }
+        set { turn = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let angle = turn * 2 * Double.pi
+        return content.offset(x: radius * CGFloat(sin(angle)), y: -radius * CGFloat(cos(angle)))
     }
 }
 
