@@ -21,10 +21,12 @@ struct CardAppearanceEditor: View {
     @Environment(\.displayScale) private var displayScale
     @AppStorage("cardDefaultPreset") private var defaultPreset = ""
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
+    @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardSounds") private var sounds = false
     @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var playback: CardDissolvePreview?
+    @State private var previewReplay = 0
     @State private var draft: CardAppearance
     @State private var group: CardBackgroundGroup?
     @State private var showsFiles = false
@@ -52,6 +54,11 @@ struct CardAppearanceEditor: View {
 
     private var allowsPlayback: Bool {
         scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
+    }
+
+    private var allowsCoverMotion: Bool {
+        dynamicBackgrounds && allowsPlayback && draft.imageData == nil && playback == nil
+            && !importing && !showsPhotos && !showsFiles
     }
 
     private var previewProfile: OrbitDissolve? {
@@ -109,8 +116,8 @@ struct CardAppearanceEditor: View {
 
     private var editor: some View {
         ScrollViewReader { proxy in
-            form.onChange(of: draft.preset) { _ in
-                guard previewProfile != nil else { return }
+            // A second tap on the same tile replays the full-size print too.
+            form.onChange(of: previewReplay) { _ in
                 withAnimation(allowsPlayback ? .easeInOut(duration: 0.27) : nil) {
                     proxy.scrollTo("orbit-preview", anchor: .top)
                 }
@@ -153,6 +160,7 @@ struct CardAppearanceEditor: View {
                         .simultaneousGesture(rotationGesture)
                 } else {
                     previewFace
+                        .modifier(CoverReplayTarget(enabled: allowsCoverMotion, replay: $previewReplay))
                 }
             }
             .frame(maxWidth: 520)
@@ -172,7 +180,8 @@ struct CardAppearanceEditor: View {
     }
 
     private var previewFace: some View {
-        let face = SubscriptionCardFace(subscription: previewCard, presentation: previewPresentation, allowsMotion: true)
+        let face = SubscriptionCardFace(subscription: previewCard, presentation: previewPresentation,
+                                        allowsMotion: allowsCoverMotion, motionReplay: previewReplay)
         return Group {
             if stacksPreviewText {
                 face.fixedSize(horizontal: false, vertical: true)
@@ -338,7 +347,7 @@ struct CardAppearanceEditor: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(Text(preset.isAnimated ? LedgerLocalization.text("动态背景") : LedgerLocalization.text("静态背景")))
+        .accessibilityHint(Text(dynamicBackgrounds && allowsPlayback ? LedgerLocalization.text("动态背景") : LedgerLocalization.text("静态背景")))
     }
 
     @ViewBuilder private func selectionBadge(_ selected: Bool) -> some View {
@@ -455,7 +464,10 @@ struct CardAppearanceEditor: View {
                 Text("深色").tag("dark")
             }
             Button("重置全部外观") {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) { draft = CardAppearance() }
+                withAnimation(allowsPlayback ? .easeInOut(duration: 0.28) : nil) {
+                    draft = CardAppearance()
+                    previewReplay &+= 1
+                }
             }
         }
     }
@@ -534,10 +546,11 @@ struct CardAppearanceEditor: View {
     }
 
     private func updateTheme(to preset: String?) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+        withAnimation(allowsPlayback ? .easeInOut(duration: 0.28) : nil) {
             draft.preset = preset
             draft.imageData = nil
             resetCrop()
+            previewReplay &+= 1
         }
         LedgerPlatform.selectionFeedback()
     }
