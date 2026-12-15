@@ -185,7 +185,8 @@ def smoke_routes(subscription_id, trial_id):
         ('-calendar-payment', 'en', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
         ('-analytics', 'en', *analytics),
-        ('-cards', 'en', *cards),
+        ('-cards', 'en', ['-cardDynamicBackgrounds', 'NO'], cards[1]),
+        ('-cards-live', 'en', ['-cardDynamicBackgrounds', 'YES', '--cover-frame'], cards[1]),
         ('-cards-dark', 'en', ['--launch-smoke'], cards[1]),
         ('-detail', 'en', *detail),
         ('-lifecycle', 'en', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
@@ -359,6 +360,21 @@ def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gut
     if deck_direction and appearance == 'light':
         verify_date_rail(rows, deck_direction)
     return median, variation
+
+
+def verify_focused_cover(screenshot, baseline):
+    # Compare the same deck with motion disabled and with its real animation
+    # held at the ring's left turn. Ignore the status bar and the bottom tabs.
+    with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
+        sample = Path(directory) / 'cover.bmp'
+        still = screenshot_luminance(baseline, sample)
+        live = screenshot_luminance(screenshot, sample)
+    def changed(rows):
+        return sum(abs(still[y][x] - live[y][x]) >= 7 for y in rows for x in range(10, 46))
+    focused, other = changed(range(12, 23)), changed(range(24, 37))
+    if focused < 3 or other > 5:
+        raise RuntimeError(f'Unexpected cover changes with {focused} focused samples and {other} on folded cards')
+    print(f'Cover motion verified on {focused} focused samples with {other} on folded cards')
 
 
 def verify_expanded_search(screenshot, collapsed):
@@ -692,6 +708,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail',
                                              deck_direction=visible['direction'] if route == 'deck' else None)
+                if suffix == '-cards-live':
+                    verify_focused_cover(screenshot, screenshots / 'iPhone-cards.png')
                 if route == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
