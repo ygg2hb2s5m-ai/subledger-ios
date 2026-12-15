@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Track renewals offline, check the week ahead and find your most expensive month.</p>
+  <p>Track renewals offline, see where your money goes and check what’s still due.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -15,6 +15,17 @@
 <p align="center">
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
+
+## Explore this month’s spending
+
+In **Overview**, tap either amount to open **Spending orbit**. The ring shows each category’s share of the total in your Overview currency.
+
+| Tap in Overview | What you’ll see |
+| --- | --- |
+| **Projected total this month** | **Planned** compares this month’s scheduled charges with last month’s. It includes paid bills and excludes trial endings. |
+| **Due through month-end** | **Remaining** shows unpaid balances due from today through the last day of the month, after linked prepayments. |
+
+Tap or slide around the ring, or choose a category from the list to see its bills. Tap the center to see all categories again. Tap a bill to open its subscription or its date to open **Calendar**.
 
 ## Tap a card to see its cover move
 
@@ -47,7 +58,7 @@ Tap **This month’s forecast** on the Orbit timeline to open **Overview**. Both
 
 The display currency follows **Settings → App language**. For example, choose Simplified Chinese for CNY, English for USD or French for EUR. **System default** uses your iPhone’s region. Cards, payments and refunds keep their original prices and currencies.
 
-Orbidue includes offline reference rates dated December 13, 2026, from [Exchange API](https://github.com/fawazahmed0/exchange-api). To refresh them, tap the rate date in Overview and choose **Update rates**. The app downloads the [full table from jsDelivr](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json) without sending any ledger data. All months use the same rates. If a required rate is missing, the affected total appears as unavailable.
+Orbidue includes offline reference rates dated December 13, 2026, from [Exchange API](https://github.com/fawazahmed0/exchange-api). To refresh them, tap the rate date in Overview and choose **Update rates**. The app downloads the [full table from jsDelivr](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json) without sending any ledger data. All months use the same rates. If a required rate is missing, the affected total and category shares are unavailable. You can still review bills in their original currencies.
 
 ## Try the 12 Orbit covers
 
@@ -104,7 +115,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.20.0 (build 39) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.21.0 (build 40) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
