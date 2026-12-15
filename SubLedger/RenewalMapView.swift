@@ -47,6 +47,7 @@ struct RenewalMapButton: View {
 
 struct RenewalMapView: View {
     let snapshot: LedgerSnapshot
+    @State var annual = false
     let onCalendar: (Date) -> Void
     let onSubscription: (Subscription) -> Void
 
@@ -56,7 +57,8 @@ struct RenewalMapView: View {
     var body: some View {
         let calendar = LedgerCalendar.current
         let week = LedgerAnalytics.renewalWeek(snapshot, on: today, calendar: calendar)
-        return RenewalSheet(week: week, calendar: calendar,
+        let year = annual ? LedgerAnalytics.renewalYear(snapshot, on: today, calendar: calendar) : nil
+        return RenewalSheet(week: week, year: year, annual: $annual, calendar: calendar,
                             onCalendar: onCalendar, onSubscription: onSubscription)
             .id(calendar.startOfDay(for: today))
             .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
@@ -69,6 +71,8 @@ struct RenewalMapView: View {
 private struct RenewalSheet: View {
     typealias Day = LedgerRenewalWeek.Day
     let week: LedgerRenewalWeek
+    let year: LedgerRenewalYear?
+    @Binding var annual: Bool
     let calendar: Calendar
     let onCalendar: (Date) -> Void
     let onSubscription: (Subscription) -> Void
@@ -78,6 +82,8 @@ private struct RenewalSheet: View {
     @EnvironmentObject private var rateBook: LedgerRateBook
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var yearTurn = 0
+    @State private var exclusions: Set<UUID> = []
     @State private var trialsOnly = false
     @Environment(\.layoutDirection) private var direction
     @AppStorage("cardHaptics") private var haptics = true
@@ -95,25 +101,38 @@ private struct RenewalSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            Picker("续费星图", selection: $annual) {
+                Text("未来 7 天").tag(false)
+                Text("12 个月").tag(true)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    sky
-                    if isLarge {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
-                            ForEach(week.days) { day in
-                                dayButton(day, compact: false)
+                    if let year = year {
+                        YearOrbitView(year: year, calendar: calendar, turn: $yearTurn, exclusions: $exclusions,
+                                      trialsOnly: $trialsOnly, onCalendar: onCalendar, onSubscription: onSubscription)
+                    } else {
+                        sky
+                        if isLarge {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
+                                ForEach(week.days) { day in
+                                    dayButton(day, compact: false)
+                                }
                             }
                         }
+                        RenewalAgenda(days: visibleDays, annual: false, trialsOnly: $trialsOnly,
+                                      onCalendar: onCalendar, onSubscription: onSubscription)
+                        footnote
                     }
-                    RenewalAgenda(days: visibleDays, annual: false, trialsOnly: $trialsOnly,
-                                  onCalendar: onCalendar, onSubscription: onSubscription)
-                    footnote
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 32)
                 .frame(maxWidth: 600, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .id(annual)
         }
         .foregroundColor(LedgerPalette.ink)
         .background(LedgerPalette.canvas.ignoresSafeArea())
@@ -142,7 +161,7 @@ private struct RenewalSheet: View {
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if selection != nil {
+            if !annual && selection != nil {
                 Button("全部") { select(nil) }
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(LedgerPalette.accent)
