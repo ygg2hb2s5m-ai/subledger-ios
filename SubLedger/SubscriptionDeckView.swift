@@ -332,7 +332,7 @@ struct SubscriptionDeckView: View {
            LedgerSimulatorSmoke.arguments.contains("--corner-swipe-smoke") {
             // Keep the real height transfer in flight long enough for simctl
             // to take a still, including on a contended CI host.
-            animation = .timingCurve(0.08, 0.86, 0.92, 0.14, duration: 24)
+            animation = .timingCurve(0.08, 0.86, 0.92, 0.14, duration: 48)
         }
         #endif
         withAnimation(animation) { spotlight = id }

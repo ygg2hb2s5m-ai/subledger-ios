@@ -142,10 +142,14 @@ private struct SubscriptionPassLabel: View {
             if presentation.tone == .critical || presentation.state.primary == .renewalUnconfirmed {
                 Image(systemName: presentation.symbol).accessibilityHidden(true)
             }
+            // Swap only this line, without cross-fading two strings in the
+            // same space. The containing header still travels with the pass.
             Text(note)
                 .lineLimit(stacksText ? nil : 1)
                 .allowsTightening(true)
                 .minimumScaleFactor(0.78)
+                .id(note)
+                .transition(.identity)
         }
         .font(.footnote.weight(.medium))
         .foregroundColor(statusTint)
