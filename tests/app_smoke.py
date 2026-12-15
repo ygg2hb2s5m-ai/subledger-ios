@@ -250,8 +250,8 @@ def launch_simulator_route(device, bundle_id, arguments, expected, language, mar
     if not pid.isdecimal():
         raise RuntimeError(f'Could not read the launched app PID: {launch}')
     localized = localized_expectations(expected, language, pid)
-    wait_for_route(marker, localized)
-    return localized
+    # Keep the verified view's run-time values, including the selected sector midpoint.
+    return wait_for_route(marker, localized)
 
 
 def simulator_process_running(device, app, pid):
