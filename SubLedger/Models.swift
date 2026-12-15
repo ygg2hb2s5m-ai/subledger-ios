@@ -1224,6 +1224,52 @@ struct LedgerRenewalYear {
         }
     }
 
+    struct Option: Identifiable {
+        let subscription: Subscription
+        let totals: [String: Decimal]
+        var id: UUID { subscription.id }
+    }
+
+    /// A single plan can have reviewed charges in multiple currencies.
+    /// Offer it once, ordered by the first remaining charge.
+    var options: [Option] {
+        var amounts: [UUID: [String: Decimal]] = [:]
+        var plans: [Subscription] = []
+        for month in months {
+            for day in month.days {
+                for item in day.items where item.isRecurringCharge {
+                    guard let balance = item.balance else { continue }
+                    let plan = item.event.subscription
+                    if amounts[plan.id] == nil { plans.append(plan) }
+                    amounts[plan.id, default: [:]][balance.currencyCode, default: 0] += balance.amount
+                }
+            }
+        }
+        return plans.map { Option(subscription: $0, totals: amounts[$0.id] ?? [:]) }
+    }
+
+    var candidates: [Subscription] { options.map(\.subscription) }
+
+    func savings(excluding ids: Set<UUID>) -> [String: Decimal] {
+        guard !ids.isEmpty else { return [:] }
+        var saved: [String: Decimal] = [:]
+        for option in options where ids.contains(option.id) {
+            for (code, amount) in option.totals { saved[code, default: 0] += amount }
+        }
+        return saved
+    }
+
+    func preview(excluding ids: Set<UUID>) -> Self {
+        guard !ids.isEmpty else { return self }
+        return Self(months: months.map { month in
+            let days = month.days.compactMap { day -> LedgerRenewalWeek.Day? in
+                let kept = day.items.filter { !($0.isRecurringCharge && ids.contains($0.event.subscription.id)) }
+                return kept.isEmpty ? nil : LedgerRenewalWeek.Day(date: day.date, items: kept)
+            }
+            return Month(date: month.date, days: days)
+        })
+    }
+
     /// Rank converted monthly balances only when all required quotes are known.
     func peakIndex(convert: ([String: Decimal]) -> Decimal?) -> Int? {
         var highest = Decimal.zero
