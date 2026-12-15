@@ -768,7 +768,10 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     landing = marker.parent / 'SubLedger-launch-landing'
                     landing.unlink(missing_ok=True)
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
-                time.sleep(3 if route == 'detail' else 1)
+                if suffix == '-cards-swipe':
+                    time.sleep(5)
+                else:
+                    time.sleep(3 if route == 'detail' else 1)
                 if release:
                     capture_launch(device, appearance, release, screenshots, record_video=record_video)
                     deadline = time.monotonic() + 12

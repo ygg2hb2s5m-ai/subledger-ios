@@ -264,11 +264,6 @@ struct SubscriptionDeckView: View {
             finishTransition(transitionNumber)
         }
         .onAppear { configureSmoke(visible: base) }
-        #if DEBUG && targetEnvironment(simulator)
-        .onChange(of: opening == nil && scenePhase == .active) { ready in
-            if ready { startCornerSmoke(base) }
-        }
-        #endif
     }
 
     private func deckPage(_ visible: [Subscription], base: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
@@ -1297,30 +1292,19 @@ struct SubscriptionDeckView: View {
         LedgerPlatform.moveAccessibilityFocus()
     }
 
-    #if DEBUG && targetEnvironment(simulator)
-    private func startCornerSmoke(_ visible: [Subscription]) {
-        guard LedgerSimulatorSmoke.arguments.contains("--verify-smoke"),
-              LedgerSimulatorSmoke.arguments.contains("--corner-swipe-smoke"),
-              opening == nil, scenePhase == .active, visible.count > 1 else { return }
-        let next = visible[1].id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            guard spotlight != next else { return }
-            focusCard(next)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                if spotlight == next {
-                    LedgerSimulatorSmoke.mark("deck", presentation: "switching", subscriptionID: next)
-                }
-            }
-        }
-    }
-    #endif
-
     private func configureSmoke(visible: [Subscription]) {
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
         #if targetEnvironment(simulator)
-        if arguments.contains("--corner-swipe-smoke") {
-            startCornerSmoke(visible)
+        if arguments.contains("--verify-smoke"), arguments.contains("--corner-swipe-smoke"), visible.count > 1 {
+            let next = visible[1].id
+            LedgerSimulatorSmoke.mark("deck", presentation: "preparing")
+            // Schedule once from the mounted deck, independently of when
+            // the app becomes active relative to the launch overlay.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                focusCard(next)
+                LedgerSimulatorSmoke.mark("deck", presentation: "switching", subscriptionID: next)
+            }
             return
         }
         #endif
