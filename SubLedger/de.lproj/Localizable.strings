@@ -1009,6 +1009,7 @@
 "汇率已更新。" = "Kurse aktualisiert.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Die Übersicht rechnet alle Budgets um und addiert sie. Die Analyse vergleicht die Ausgaben weiterhin in der jeweiligen Originalwährung.";
 "重播启动动画" = "Startanimation erneut abspielen";
+"重播封面动画" = "Animation des Motivs erneut abspielen";
 
 /* Renewal map */
 "续费星图" = "Abo-Landkarte";

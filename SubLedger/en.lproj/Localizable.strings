@@ -1009,6 +1009,7 @@
 "汇率已更新。" = "Rates updated.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Overview converts and adds your budgets. Analytics still compares spending in each original currency.";
 "重播启动动画" = "Replay launch animation";
+"重播封面动画" = "Replay cover animation";
 
 /* Renewal map */
 "续费星图" = "Renewal map";

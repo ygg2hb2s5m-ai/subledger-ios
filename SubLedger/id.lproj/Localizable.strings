@@ -1009,6 +1009,7 @@
 "汇率已更新。" = "Kurs diperbarui.";
 "概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Ringkasan mengonversi dan menjumlahkan semua anggaran. Analisis tetap membandingkan pengeluaran dalam mata uang asal.";
 "重播启动动画" = "Putar ulang animasi pembuka";
+"重播封面动画" = "Putar ulang animasi sampul";
 
 /* Renewal map */
 "续费星图" = "Peta perpanjangan";
