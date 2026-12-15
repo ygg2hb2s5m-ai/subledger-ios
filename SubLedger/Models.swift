@@ -2095,9 +2095,9 @@ enum LedgerAnalytics {
         return LedgerRenewalYear(months: months)
     }
 
-    // Share payment reconciliation with Overview, without projecting a full
-    // year of bills each time the seven-day map opens.
-    private static func outstandingEvents(
+    // Reconcile the same balances for Overview, its category breakdown
+    // and both renewal maps, regardless of their date range.
+    static func outstandingEvents(
         _ snapshot: LedgerSnapshot, events: [LedgerCalendarEvent], today: Date, calendar: Calendar
     ) -> [LedgerRenewalWeek.Item] {
         let index = billingIndex(snapshot)
