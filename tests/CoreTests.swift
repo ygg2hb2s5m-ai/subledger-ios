@@ -44,6 +44,59 @@ struct CoreTests {
                    OrbitDissolve.duration(for: "immersive") > OrbitDissolve.duration(for: "standard"), "Preview respects speed")
     }
 
+    private static func orbitCoverMotion() throws {
+        // Compare visible paths independently of their colours and layer order.
+        for material in CoverMaterial.allCases {
+            let finish = OrbitScene(material: material, accent: 0xFFEDCC, seed: 97)
+            try expect(!finish.tracks.isEmpty && finish.tracks.allSatisfy {
+                $0.duration > 0 && $0.start + $0.duration <= finish.duration + 1e-6 && $0.points.allSatisfy(\.isFinite)
+            }, "Every material has a bounded, finite highlight")
+        }
+        var signatures = Set<Set<[Int]>>()
+        for profile in OrbitDissolve.allCases {
+            let scene = OrbitScene(profile)
+            let name = profile.rawValue
+            try expect(scene == OrbitScene(profile), "\(name) replays deterministically")
+            try expect(scene.duration > 0 && scene.duration <= 4.8 && (1...80).contains(scene.tracks.count),
+                       "\(name) has a finite playback and bounded layer count")
+            var paths = Set<[Int]>()
+            for track in scene.tracks {
+                let points = track.points
+                try expect(points.count >= 4 && points.count.isMultiple(of: 2) && points.allSatisfy(\.isFinite),
+                           "\(name) contains complete, finite coordinate pairs")
+                try expect(track.start >= 0 && track.duration > 0 && track.start + track.duration <= scene.duration + 1e-6,
+                           "\(name) finishes every track before playback ends")
+                try expect([track.width, track.aspect, track.angle, track.alpha, track.tail].allSatisfy(\.isFinite) &&
+                           track.width > 0 && track.aspect > 0 && (0...1).contains(track.alpha) &&
+                           (track.kind != .trail || track.tail > 0), "\(name) has valid sprite and stroke parameters")
+
+                // A beam illuminates a fixed curve. Only moving lights and
+                // travelling strokes count towards the motion signature.
+                guard track.kind != .beam, track.alpha > 0 else { continue }
+                let segments = points.count / 2 - 1
+                var path: [Int] = []
+                for step in 0...20 {
+                    let t = Double(step) / 20
+                    let sample = Double(segments) * t
+                    let i = min(Int(sample), segments - 1)
+                    let f = sample - Double(i)
+                    let x = points[2 * i] * (1 - f) + points[2 * i + 2] * f
+                    let y = points[2 * i + 1] * (1 - f) + points[2 * i + 3] * f
+                    try expect(x.isFinite && y.isFinite, "\(name) interpolates through its final keyframe")
+                    if (0.15...0.85).contains(t) && (0...900).contains(x) && (0...540).contains(y) {
+                        path.append(Int(x.rounded()))
+                        path.append(Int(y.rounded()))
+                    }
+                }
+                if path.count >= 4 && stride(from: 2, to: path.count, by: 2).contains(where: {
+                    abs(path[$0] - path[0]) + abs(path[$0 + 1] - path[1]) >= 12
+                }) { paths.insert(path) }
+            }
+            try expect(!paths.isEmpty, "\(name) moves across visible artwork beyond a static pulse")
+            try expect(signatures.insert(paths).inserted, "\(name) has distinct on-card motion")
+            _ = try JSONEncoder().encode(scene)
+        }
+    }
 
     private static func orbitEntrance() throws {
         func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
@@ -137,6 +190,7 @@ struct CoreTests {
         try archiveAndDeckOrder()
         try orbitTimeline()
         try orbitDissolves()
+        try orbitCoverMotion()
         try orbitEntrance()
         try paymentsAndFinanceOverview()
         try pendingRenewalsExcludeSettledCharges()
