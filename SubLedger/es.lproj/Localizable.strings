@@ -1035,3 +1035,17 @@
 "暂无到期试用。" = "No termina ningún periodo de prueba.";
 "试算后待扣" = "Pendiente tras el ahorro";
 "%lld 笔待扣" = "Cargos pendientes · %lld";
+
+/* Spending orbit */
+"支出星图" = "Órbita de gastos";
+"本月计划" = "Previsto";
+"尚待支付" = "Pendiente";
+"全部分类" = "Todas las categorías";
+"本月剩余应付" = "Pendiente este mes";
+"沿圆环滑动切换分类，轻点中心查看全部。" = "Desliza el dedo por el anillo para cambiar de categoría. Toca el centro para verlas todas.";
+"本月没有计划扣费" = "No hay cargos programados para este mes";
+"本月没有待扣账单" = "No quedan facturas pendientes este mes";
+"按计划扣费日统计，包含已付账单。" = "Las facturas se agrupan por fecha de cobro prevista, incluidas las ya pagadas.";
+"从今天到月底，仅计入扣除预付款后的未付余额。" = "Saldos pendientes desde hoy hasta fin de mes, descontados los anticipos.";
+"本月占比 %@" = "%@ del total de este mes";
+"按分类查看本月支出" = "Explorar los gastos del mes por categoría";

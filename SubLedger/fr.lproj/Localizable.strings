@@ -1035,3 +1035,17 @@
 "暂无到期试用。" = "Aucun essai ne se termine.";
 "试算后待扣" = "À payer après économies";
 "%lld 笔待扣" = "Prélèvements à venir · %lld";
+
+/* Spending orbit */
+"支出星图" = "Orbite des dépenses";
+"本月计划" = "Prévu";
+"尚待支付" = "Restant";
+"全部分类" = "Toutes les catégories";
+"本月剩余应付" = "Reste à payer ce mois-ci";
+"沿圆环滑动切换分类，轻点中心查看全部。" = "Faites glisser le doigt sur l’anneau pour changer de catégorie. Touchez le centre pour toutes les voir.";
+"本月没有计划扣费" = "Aucun prélèvement prévu ce mois-ci";
+"本月没有待扣账单" = "Plus aucune facture à régler ce mois-ci";
+"按计划扣费日统计，包含已付账单。" = "Les factures, même réglées, sont regroupées par date de prélèvement prévue.";
+"从今天到月底，仅计入扣除预付款后的未付余额。" = "Soldes à régler d’aujourd’hui à la fin du mois, après déduction des acomptes.";
+"本月占比 %@" = "%@ du total du mois";
+"按分类查看本月支出" = "Explorer les dépenses du mois par catégorie";

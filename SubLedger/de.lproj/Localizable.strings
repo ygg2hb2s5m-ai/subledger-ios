@@ -1035,3 +1035,17 @@
 "暂无到期试用。" = "Keine Testphasen enden.";
 "试算后待扣" = "Nach Abzug fällig";
 "%lld 笔待扣" = "Fällige Abbuchungen · %lld";
+
+/* Spending orbit */
+"支出星图" = "Ausgabenkreis";
+"本月计划" = "Geplant";
+"尚待支付" = "Offen";
+"全部分类" = "Alle Kategorien";
+"本月剩余应付" = "Diesen Monat noch fällig";
+"沿圆环滑动切换分类，轻点中心查看全部。" = "Streiche am Ring entlang, um die Kategorie zu wechseln. Tippe in die Mitte, um alle zu sehen.";
+"本月没有计划扣费" = "Keine Abbuchungen für diesen Monat geplant";
+"本月没有待扣账单" = "Diesen Monat sind keine Rechnungen mehr offen";
+"按计划扣费日统计，包含已付账单。" = "Nach geplantem Abbuchungsdatum gruppiert, einschließlich bezahlter Rechnungen.";
+"从今天到月底，仅计入扣除预付款后的未付余额。" = "Offene Beträge von heute bis Monatsende nach Abzug der Vorauszahlungen.";
+"本月占比 %@" = "%@ der Monatssumme";
+"按分类查看本月支出" = "Monatsausgaben nach Kategorie ansehen";

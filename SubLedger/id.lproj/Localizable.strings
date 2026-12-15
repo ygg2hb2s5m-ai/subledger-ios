@@ -1035,3 +1035,17 @@
 "暂无到期试用。" = "Tidak ada masa uji coba yang akan berakhir.";
 "试算后待扣" = "Tagihan setelah hemat";
 "%lld 笔待扣" = "Tagihan terutang · %lld";
+
+/* Spending orbit */
+"支出星图" = "Orbit pengeluaran";
+"本月计划" = "Rencana";
+"尚待支付" = "Sisa";
+"全部分类" = "Semua kategori";
+"本月剩余应付" = "Sisa tagihan bulan ini";
+"沿圆环滑动切换分类，轻点中心查看全部。" = "Geser jari di sepanjang lingkaran untuk beralih kategori. Ketuk bagian tengah untuk melihat semua kategori.";
+"本月没有计划扣费" = "Tidak ada tagihan terjadwal bulan ini";
+"本月没有待扣账单" = "Tidak ada lagi tagihan yang harus dibayar bulan ini";
+"按计划扣费日统计，包含已付账单。" = "Tagihan dikelompokkan menurut jadwal penagihan, termasuk yang sudah dibayar.";
+"从今天到月底，仅计入扣除预付款后的未付余额。" = "Sisa tagihan dari hari ini hingga akhir bulan setelah dikurangi pembayaran di muka.";
+"本月占比 %@" = "%@ dari total bulan ini";
+"按分类查看本月支出" = "Lihat pengeluaran bulan ini per kategori";

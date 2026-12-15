@@ -1035,3 +1035,17 @@
 "暂无到期试用。" = "No trials ending.";
 "试算后待扣" = "Due after savings";
 "%lld 笔待扣" = "Charges due · %lld";
+
+/* Spending orbit */
+"支出星图" = "Spending orbit";
+"本月计划" = "Planned";
+"尚待支付" = "Remaining";
+"全部分类" = "All categories";
+"本月剩余应付" = "Still due this month";
+"沿圆环滑动切换分类，轻点中心查看全部。" = "Slide around the ring to switch categories. Tap the center to see all.";
+"本月没有计划扣费" = "No charges scheduled this month";
+"本月没有待扣账单" = "No upcoming bills left this month";
+"按计划扣费日统计，包含已付账单。" = "Includes paid bills, grouped by scheduled charge date.";
+"从今天到月底，仅计入扣除预付款后的未付余额。" = "Unpaid balances from today through month end, after prepayments.";
+"本月占比 %@" = "%@ of this month’s total";
+"按分类查看本月支出" = "Explore monthly spending by category";
