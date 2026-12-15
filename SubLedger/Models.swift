@@ -1155,6 +1155,7 @@ struct LedgerRenewalWeek {
         let event: LedgerCalendarEvent
         let balance: (currencyCode: String, amount: Decimal)?
         var id: String { event.id }
+        fileprivate var isRecurringCharge: Bool { balance != nil && !event.subscription.renewalMode.stopsRepeating }
     }
 
     struct Day: Identifiable {
@@ -1177,6 +1178,64 @@ struct LedgerRenewalWeek {
         days.reduce(into: [:]) { amounts, day in
             for (code, amount) in day.totals { amounts[code, default: 0] += amount }
         }
+    }
+}
+
+/// Today through the end of the eleventh following month. The first month
+/// can be partial. Empty months keep their position on the dial.
+struct LedgerRenewalYear {
+    struct Month: Identifiable {
+        let date: Date
+        let days: [LedgerRenewalWeek.Day]
+        let totals: [String: Decimal]
+        let chargeCount: Int
+        let trialCount: Int
+        var id: Date { date }
+
+        // Scrubbing the dial should only need the monthly aggregates.
+        init(date: Date, days: [LedgerRenewalWeek.Day]) {
+            self.date = date
+            self.days = days
+            var amounts: [String: Decimal] = [:]
+            var charges = 0
+            var trials = 0
+            for day in days {
+                for item in day.items {
+                    if let balance = item.balance {
+                        charges += 1
+                        amounts[balance.currencyCode, default: 0] += balance.amount
+                    } else {
+                        trials += 1
+                    }
+                }
+            }
+            totals = amounts
+            chargeCount = charges
+            trialCount = trials
+        }
+    }
+
+    let months: [Month]
+    var chargeCount: Int { months.reduce(0) { $0 + $1.chargeCount } }
+    var trialCount: Int { months.reduce(0) { $0 + $1.trialCount } }
+    var totals: [String: Decimal] {
+        months.reduce(into: [:]) { amounts, month in
+            for (code, amount) in month.totals { amounts[code, default: 0] += amount }
+        }
+    }
+
+    /// Rank converted monthly balances only when all required quotes are known.
+    func peakIndex(convert: ([String: Decimal]) -> Decimal?) -> Int? {
+        var highest = Decimal.zero
+        var index: Int?
+        for (offset, month) in months.enumerated() where !month.totals.isEmpty {
+            guard let amount = convert(month.totals), !amount.isNaN else { return nil }
+            if amount > highest {
+                highest = amount
+                index = offset
+            }
+        }
+        return index
     }
 }
 
@@ -1960,6 +2019,34 @@ enum LedgerAnalytics {
         let items = outstandingEvents(snapshot, events: events, today: today, calendar: calendar)
         let grouped = Dictionary(grouping: items) { calendar.startOfDay(for: $0.event.date) }
         return LedgerRenewalWeek(days: dates.map { LedgerRenewalWeek.Day(date: $0, items: grouped[$0] ?? []) })
+    }
+
+    static func renewalYear(
+        _ snapshot: LedgerSnapshot, on date: Date = Date(), calendar: Calendar = LedgerCalendar.current
+    ) -> LedgerRenewalYear {
+        let today = calendar.startOfDay(for: date)
+        var intervals: [DateInterval] = []
+        var cursor = today
+        for _ in 0..<12 {
+            guard let interval = calendar.dateInterval(of: .month, for: cursor) else { return LedgerRenewalYear(months: []) }
+            intervals.append(interval)
+            cursor = interval.end
+        }
+        let events = scheduledEvents(snapshot, from: today, through: cursor.addingTimeInterval(-1), calendar: calendar)
+        // The schedule is already sorted by local day. Partition the reconciled
+        // events in order without rescanning the ledger for each month.
+        var pending = outstandingEvents(snapshot, events: events, today: today, calendar: calendar)[...]
+        let months = intervals.map { interval in
+            var days: [LedgerRenewalWeek.Day] = []
+            while let first = pending.first, first.event.date < interval.end {
+                let date = first.event.date
+                let items = pending.prefix { $0.event.date == date }
+                days.append(LedgerRenewalWeek.Day(date: date, items: Array(items)))
+                pending.removeFirst(items.count)
+            }
+            return LedgerRenewalYear.Month(date: interval.start, days: days)
+        }
+        return LedgerRenewalYear(months: months)
     }
 
     // Share payment reconciliation with Overview, without projecting a full
