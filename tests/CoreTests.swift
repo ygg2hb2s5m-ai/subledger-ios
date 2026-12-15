@@ -179,6 +179,8 @@ struct CoreTests {
         try mixedCurrencyAnalytics()
         try overviewExchangeRates()
         try convertedOverviewTotals()
+        try spendMixBalances()
+        try spendMixRounding()
         try currencyDisplayKeepsLedgerPrecision()
         try monthCalendar()
         try iCalendarExport()
@@ -633,6 +635,120 @@ struct CoreTests {
                    "An unavailable source or target rate must not yield a partial total")
         try expect(rates.total([:], in: "USD") == 0 && rates.total(["GBP": 2, "EUR": 0], in: "GBP") == 2,
                    "Empty, zero and same-currency amounts do not need exchange rates")
+    }
+
+    private static func spendMixBalances() throws {
+        let local = calendar("Pacific/Kiritimati")
+        let today = day(2026, 1, 31, in: local)
+        let now = today.addingTimeInterval(60)
+        let rates = LedgerExchangeRates(date: "2026-01-31", unitsPerUSD: ["USD": 1, "EUR": Decimal(1) / 2])
+        func bill(_ category: SubscriptionCategory, _ amount: Decimal, _ currency: String, _ date: Date,
+                  trial: Date? = nil, archived: Bool = false) -> Subscription {
+            Subscription(name: category.rawValue, amount: amount, currencyCode: currency, category: category, cycle: .once,
+                         renewalDate: date, trialEndDate: trial, archived: archived, calendar: local)
+        }
+        let prior = bill(.storage, 4, "EUR", day(2025, 12, 31, in: local))
+        let earlier = bill(.storage, 6, "USD", day(2026, 1, 1, in: local))
+        let settled = bill(.education, 2, "EUR", today, trial: today)
+        let reviewed = bill(.storage, 10, "USD", today, archived: true)
+        let fresh = bill(.health, 6, "USD", today)
+        let skipped = bill(.other, 50, "USD", today)
+        let next = bill(.other, 70, "GBP", day(2026, 2, 1, in: local), trial: today)
+        let snapshot = LedgerSnapshot(subscriptions: [prior, earlier, settled, reviewed, fresh, skipped, next],
+            payments: [settled, reviewed].map {
+                LedgerPayment(subscriptionID: $0.id, subscriptionName: $0.name, date: today, amount: 2,
+                              currencyCode: "EUR", billingDate: today, calendar: local)
+            }, billingReviews: [
+                LedgerBillingReview(subscriptionID: reviewed.id, date: today, amount: 5, currencyCode: "EUR", calendar: local),
+                LedgerBillingReview(subscriptionID: skipped.id, date: today, amount: 50, currencyCode: "USD",
+                                    state: .skipped, calendar: local)
+            ])
+        guard let overview = LedgerAnalytics.financeOverview(snapshot, on: now, calendar: local) else {
+            throw Failure(message: "Expected a month boundary in the supplied time zone")
+        }
+        let combined = LedgerCombinedOverview(report: overview, snapshot: snapshot, on: now, calendar: local,
+                                              rates: rates, currency: "USD")
+        let plan = LedgerSpendMix(snapshot: snapshot, on: now, calendar: local, rates: rates, currency: "USD", remaining: false)
+        let storage = plan.slices.first { $0.id == .storage }
+        try expect(plan.total == combined.forecast && plan.total == 26 && plan.previous == combined.previous &&
+                   plan.previous == 8 && storage?.amount == 16 && storage?.previousAmount == 8 &&
+                   plan.slices.first { $0.id == .health }?.previousAmount == 0,
+                   "Monthly categories use scheduled prices, compare December to January and retain archived charges")
+        let charges = overview.currentMonth.events.filter { $0.kind == .charge }
+        try expect(plan.entries.count == 4 && Set(plan.entries.map(\.id)) == Set(charges.map(\.id)) &&
+                   plan.slices.flatMap(\.entries).map(\.id).sorted() == plan.entries.map(\.id).sorted() && plan.missing.isEmpty,
+                   "Each charge occurs once, without trials, skipped dates or bills in the next local month")
+
+        let due = LedgerSpendMix(snapshot: snapshot, on: now, calendar: local, rates: rates, currency: "USD", remaining: true)
+        let entry = due.entries.first { $0.event.subscription.id == reviewed.id }
+        try expect(due.total == combined.remaining && due.total == 12 && due.previous == nil && due.entries.count == 2 &&
+                   entry?.currencyCode == "EUR" && entry?.amount == 3 && due.slices.count == 2 &&
+                   due.slices.allSatisfy { $0.amount == 6 && $0.share == 0.5 && $0.previousAmount == nil },
+                   "Remaining balances use the review currency net of linked payments, with no past or fully paid bills")
+
+        let sectors = due.sectors
+        let touches = [0.0, 0.25, 0.4999, 0.5, -0.1, 1, -1].map { LedgerSpendMix.category(at: $0, in: sectors) }
+        try expect(sectors.count == 2 && sectors.first?.start == 0 && sectors.last?.end == 1 &&
+                   touches == [.health, .health, .health, .storage, .storage, .health, .health],
+                   "Noon, half turns and counterclockwise drags use the same boundaries as the dial")
+        try expect(sectors.first?.nearestTurn(to: 0.99) == 1.25 &&
+                   sectors.last?.nearestTurn(to: 0.01) == -0.25 &&
+                   LedgerSpendMix.category(at: .nan, in: sectors) == nil,
+                   "The pointer crosses noon by the shorter path and ignores invalid coordinates")
+
+        let partial = LedgerExchangeRates(date: rates.date, unitsPerUSD: ["USD": 1])
+        let unknown = LedgerSpendMix(snapshot: snapshot, on: now, calendar: local, rates: partial, currency: "USD", remaining: true)
+        try expect(unknown.total == nil && unknown.sectors.isEmpty && unknown.missing == ["EUR"] && unknown.slices.allSatisfy { $0.share == nil } &&
+                   unknown.slices.first { $0.id == .health }?.amount == 6 &&
+                   unknown.entries.contains { $0.currencyCode == "EUR" && $0.amount == 3 },
+                   "A missing quote suppresses shares and the combined total but keeps original bills and known amounts")
+        let current = LedgerSpendMix(snapshot: LedgerSnapshot(subscriptions: [prior, fresh]), on: now, calendar: local,
+                                     rates: partial, currency: "USD", remaining: false)
+        try expect(current.previous == nil && current.total == 6 && current.slices.count == 1 && current.slices.first?.share == 1,
+                   "An unknown previous month cannot invalidate this month's only charge")
+    }
+
+    private static func spendMixRounding() throws {
+        let utc = calendar("UTC")
+        let today = day(2026, 1, 1, in: utc)
+        let rates = LedgerExchangeRates(date: "2026-01-01", unitsPerUSD: ["USD": 1, "JPY": 150, "KWD": Decimal(35) / 100])
+        let categories: [SubscriptionCategory] = [.education, .health, .storage]
+        func mix(_ plans: [Subscription], _ target: String) -> LedgerSpendMix {
+            LedgerSpendMix(snapshot: LedgerSnapshot(subscriptions: plans), on: today, calendar: utc,
+                           rates: rates, currency: target, remaining: false)
+        }
+        // Three equal fractions round up individually, but only two slices can take the extra minor unit.
+        let cent = Decimal(1) / 100
+        let cases: [(String, Decimal, String, Decimal)] = [
+            ("JPY", 1, "USD", cent), ("USD", cent, "JPY", 1), ("USD", cent, "KWD", Decimal(1) / 1000)
+        ]
+        for (source, amount, target, unit) in cases {
+            let plans = categories.map {
+                Subscription(name: $0.rawValue, amount: amount, currencyCode: source, category: $0,
+                             cycle: .once, renewalDate: today, calendar: utc)
+            }
+            let expected = rates.total([source: 3 * amount], in: target)
+            for order in [plans, Array(plans.reversed())] {
+                let mix = mix(order, target)
+                let parts = categories.compactMap { category in mix.slices.first { $0.id == category }?.amount }
+                let shares = mix.slices.compactMap(\.share)
+                try expect(mix.total == expected && parts.count == 3 && parts.reduce(0, +) == expected &&
+                           parts[0] == parts[1] && parts[0] == parts[2] + unit,
+                           "Allocate equal remainders consistently in \(target) regardless of deck order")
+                try expect(shares.count == 3 && shares.allSatisfy { (0...1).contains($0) } && abs(shares.reduce(0, +) - 1) < 1e-9,
+                           "Category shares cover the full total without gaps or double counting")
+            }
+        }
+        let fraction = Decimal(1) / 10_000
+        let native = categories.map {
+            Subscription(name: $0.rawValue, amount: fraction, currencyCode: "USD", category: $0,
+                         cycle: .once, renewalDate: today, calendar: utc)
+        }
+        let exact = mix(native, "USD")
+        try expect(exact.total == 3 * fraction && exact.slices.allSatisfy { $0.amount == fraction },
+                   "Native-only balances retain four-place ledger precision instead of allocating pennies")
+        let empty = mix([], "USD")
+        try expect(empty.total == 0 && empty.entries.isEmpty && empty.slices.isEmpty && empty.sectors.isEmpty, "A quiet month has no category slices")
     }
 
     private static func currencyDisplayKeepsLedgerPrecision() throws {
