@@ -56,7 +56,8 @@ struct RenewalMapView: View {
     var body: some View {
         let calendar = LedgerCalendar.current
         let week = LedgerAnalytics.renewalWeek(snapshot, on: today, calendar: calendar)
-        return WeekSheet(week: week, calendar: calendar, onCalendar: onCalendar, onSubscription: onSubscription)
+        return RenewalSheet(week: week, calendar: calendar,
+                            onCalendar: onCalendar, onSubscription: onSubscription)
             .id(calendar.startOfDay(for: today))
             .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
             .onChange(of: scenePhase) { if $0 == .active { today = Date() } }
@@ -65,7 +66,7 @@ struct RenewalMapView: View {
 
 // Keep scrubbing state inside this view. Moving the light does not recompute
 // billing schedules, refresh rates, or change the user's saved deck order.
-private struct WeekSheet: View {
+private struct RenewalSheet: View {
     typealias Day = LedgerRenewalWeek.Day
     let week: LedgerRenewalWeek
     let calendar: Calendar
@@ -77,8 +78,8 @@ private struct WeekSheet: View {
     @EnvironmentObject private var rateBook: LedgerRateBook
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var trialsOnly = false
     @Environment(\.layoutDirection) private var direction
-    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
     @AppStorage("cardHaptics") private var haptics = true
     @State private var selection: Date?
     @Namespace private var cursor
@@ -104,7 +105,8 @@ private struct WeekSheet: View {
                             }
                         }
                     }
-                    agenda
+                    RenewalAgenda(days: visibleDays, annual: false, trialsOnly: $trialsOnly,
+                                  onCalendar: onCalendar, onSubscription: onSubscription)
                     footnote
                 }
                 .padding(.horizontal, 14)
@@ -135,7 +137,7 @@ private struct WeekSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             Text("续费星图")
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
@@ -146,6 +148,21 @@ private struct WeekSheet: View {
                     .foregroundColor(LedgerPalette.accent)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            Button {
+                if haptics { LedgerPlatform.selectionFeedback() }
+                trialsOnly.toggle()
+            } label: {
+                Image(systemName: "hourglass")
+                    .font(.body.weight(.medium))
+                    .foregroundColor(trialsOnly ? LedgerPalette.heroForeground : LedgerPalette.ink)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(trialsOnly ? LedgerPalette.heroBackground : LedgerPalette.divider))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text("仅看试用结束"))
+            .accessibilityAddTraits(trialsOnly ? .isSelected : [])
             Button { presentation.wrappedValue.dismiss() } label: {
                 Image(systemName: "xmark").font(.subheadline.weight(.semibold))
                     .frame(width: 32, height: 32)
@@ -160,11 +177,7 @@ private struct WeekSheet: View {
     }
 
     private func amount(_ totals: [String: Decimal]) -> String {
-        guard let value = rateBook.rates.total(totals, in: currency) else {
-            return LedgerLocalization.text("总额暂不可用")
-        }
-        let converted = totals.keys.contains { $0 != currency }
-        return (converted ? "≈ " : "") + LedgerFormatting.amount(value, currencyCode: currency)
+        RenewalMoney(rates: rateBook.rates, currency: currency).string(totals)
     }
 
     private var sky: some View {
@@ -274,10 +287,80 @@ private struct WeekSheet: View {
         }
     }
 
-    private var agenda: some View {
+    private var footnote: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if week.totals.keys.contains(where: { $0 != currency }) {
+                Text(LedgerLocalization.format("参考汇率 · %@", rateBook.rates.date))
+            }
+            Text("已扣除关联的预付款。试用结束不计入待扣金额。")
+        }
+        .font(.footnote)
+        .foregroundColor(LedgerPalette.muted)
+        .padding(.horizontal, 4)
+    }
+}
+
+struct RenewalMoney {
+    let rates: LedgerExchangeRates
+    let currency: String
+
+    func value(_ source: [String: Decimal]) -> Decimal? {
+        rates.total(source, in: currency)
+    }
+
+    func string(_ source: [String: Decimal]) -> String {
+        guard let total = value(source) else { return LedgerLocalization.text("总额暂不可用") }
+        let converted = source.contains { $0.key != currency && $0.value != 0 }
+        return (converted ? "≈ " : "") + LedgerFormatting.amount(total, currencyCode: currency)
+    }
+}
+
+struct RenewalAgenda: View {
+    typealias Day = LedgerRenewalWeek.Day
+    let days: [Day]
+    let annual: Bool
+    @Binding var trialsOnly: Bool
+    let onCalendar: (Date) -> Void
+    let onSubscription: (Subscription) -> Void
+    @Environment(\.overviewCurrency) private var currency
+    @EnvironmentObject private var rateBook: LedgerRateBook
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var direction
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+
+    private var isLarge: Bool {
+        sizeCategory.isAccessibilityCategory || [.extraExtraLarge, .extraExtraExtraLarge].contains(sizeCategory)
+    }
+
+    private var visibleDays: [Day] {
+        guard trialsOnly else { return days }
+        return days.compactMap { day in
+            let items = day.items.filter { $0.event.kind == .trialEnd }
+            return items.isEmpty ? nil : Day(date: day.date, items: items)
+        }
+    }
+
+    private var emptyLabel: LocalizedStringKey {
+        if trialsOnly { return "暂无到期试用。" }
+        return annual ? "当月没有计划扣费或试用结束。" : "本周暂无待扣款或试用到期。"
+    }
+
+    var body: some View {
         LazyVStack(alignment: .leading, spacing: 15) {
+            if trialsOnly {
+                Button { trialsOnly = false } label: {
+                    HStack {
+                        Label("仅看试用结束", systemImage: "hourglass")
+                        Spacer()
+                        Text("全部")
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundColor(LedgerPalette.accent)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(LedgerCapsulePressStyle())
+            }
             if visibleDays.isEmpty {
-                Text("本周暂无待扣款或试用到期。")
+                Text(emptyLabel)
                     .foregroundColor(LedgerPalette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 22)
@@ -308,14 +391,14 @@ private struct WeekSheet: View {
 
     private func dateHeader(_ day: Day) -> some View {
         let date = LedgerLocalization.date(day.date, template: "MMMd")
-        let prefix = day.id == week.days.first?.id ? LedgerLocalization.text("今天") :
+        let prefix = LedgerCalendar.current.isDateInToday(day.date) ? LedgerLocalization.text("今天") :
             LedgerLocalization.date(day.date, template: "EEEE")
         return Button { onCalendar(day.date) } label: {
             HStack(spacing: 8) {
                 Text(prefix + " · " + date).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
                 if !day.totals.isEmpty {
-                    Text(verbatim: amount(day.totals))
+                    Text(verbatim: RenewalMoney(rates: rateBook.rates, currency: currency).string(day.totals))
                         .font(.subheadline.weight(.medium).monospacedDigit())
                         .foregroundColor(LedgerPalette.muted)
                 }
@@ -380,18 +463,6 @@ private struct WeekSheet: View {
             Image(systemName: "hourglass").foregroundColor(LedgerPalette.accent)
                 .accessibilityHidden(true)
         }
-    }
-
-    private var footnote: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if week.totals.keys.contains(where: { $0 != currency }) {
-                Text(LedgerLocalization.format("参考汇率 · %@", rateBook.rates.date))
-            }
-            Text("已扣除关联的预付款。试用结束不计入待扣金额。")
-        }
-        .font(.footnote)
-        .foregroundColor(LedgerPalette.muted)
-        .padding(.horizontal, 4)
     }
 }
 
