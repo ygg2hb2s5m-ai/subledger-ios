@@ -44,6 +44,7 @@ struct DashboardView: View {
     let snapshot: LedgerSnapshot
     let onAdd: () -> Void
     let onEdit: (Subscription) -> Void
+    let onYearOrbit: () -> Void
     var onShowAll: (() -> Void)? = nil
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -72,7 +73,7 @@ struct DashboardView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                LedgerScreenHeader(title: LedgerLocalization.text("支出分析"), onAdd: onAdd)
+                LedgerScreenHeader(title: LedgerLocalization.text("支出分析"), onAdd: onAdd, onYearOrbit: onYearOrbit)
 
                 if snapshot.subscriptions.isEmpty && snapshot.budgets.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1122,6 +1123,7 @@ private enum LedgerSubscriptionOrder: CaseIterable {
 private struct LedgerScreenHeader: View {
     let title: String
     let onAdd: () -> Void
+    var onYearOrbit: (() -> Void)? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
 
@@ -1130,17 +1132,34 @@ private struct LedgerScreenHeader: View {
             if sizeCategory.isAccessibilityCategory {
                 VStack(alignment: .leading, spacing: 12) {
                     heading
-                    addButton
+                    tools
                 }
             } else {
                 HStack(spacing: 12) {
                     heading
                     Spacer(minLength: 0)
-                    addButton
+                    tools
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var tools: some View {
+        HStack(spacing: 9) {
+            if let open = onYearOrbit {
+                Button(action: open) {
+                    Label("年轮", systemImage: "circle.grid.cross")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(LedgerPalette.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Capsule().fill(LedgerPalette.accentFill))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(LedgerCapsulePressStyle())
+            }
+            addButton
+        }
     }
 
     private var heading: some View {
