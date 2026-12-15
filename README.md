@@ -16,6 +16,12 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
+## Tap a card to see its cover move
+
+In **Subscriptions**, tap a compact card to expand it. Watch a glint travel along the rings of a planet or city lights appear on its night side. Only the focused card plays. Tap it again to open details, then tap the artwork to replay or swipe across it to switch subscriptions.
+
+[Explore the 12 Orbit covers](#try-the-12-orbit-covers)
+
 ## Explore the Renewal map
 
 Choose **Subscriptions → Next 7 days** or tap **Map** in **Overview**. The map deducts linked prepayments and uses the currency and reference rates from Overview. Each bill keeps its original currency.
@@ -33,7 +39,7 @@ Orbidue brings together *orbit* and *due*. The loop in the icon traces a billing
 
 When Orbidue launches into **Subscriptions**, the star traces the orbital ribbon as it unfolds into the focused card. If the date column is visible, a glint marks the card’s date. Choose **Settings → Replay launch animation** to see the sequence again. With Reduce Motion enabled, the app uses a short crossfade.
 
-Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. Tap a compact card to expand it in place. Tap the expanded card to review the subscription.
+Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. The name and price stay in place while the artwork moves.
 
 ## See one monthly total
 
@@ -45,33 +51,37 @@ Orbidue includes offline reference rates dated December 13, 2026, from [Exchange
 
 ## Try the 12 Orbit covers
 
-Open a card’s details and tap **Preview effect** to see its dissolve. To try another cover, choose **More actions → Change card theme**. Pick an Orbit cover and preview it without saving changes or deleting the card. Try **Comet** for a trailing plume or **Black hole** for a gravity well.
+In card details, choose **More actions → Change card theme**. Pick a cover to play its animation in the preview. Tap the same tile to replay it. At standard speed, each Orbit scene settles within 4.8 seconds.
+
+Light sweeps across metal, ripples over water and drifts through mist. **Dynamic themes** keep their ambient movement. Personal photos stay still. To turn off cover motion, open **Settings → Cards and animations** and switch off **Animated background**.
+
+Tap **Preview effect** to try the cover’s separate dissolve without deleting the card.
 
 By default, **Cover effects** matches the deletion animation to the cover. To change it, go to **Settings → Cards and animations → Deletion animation**. Updating keeps your existing choice.
 
 <details>
-<summary>All 12 covers and their effects</summary>
+<summary>All 12 covers, tap animations and dissolves</summary>
 
 <table>
   <tr>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitComet.imageset/OrbitComet.png" alt="Comet"><br><strong>Comet</strong><br>Comet trail</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSpiral.imageset/OrbitSpiral.png" alt="Spiral galaxy"><br><strong>Spiral galaxy</strong><br>Spiral arms</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSingularity.imageset/OrbitSingularity.png" alt="Black hole"><br><strong>Black hole</strong><br>Gravity well</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitComet.imageset/OrbitComet.png" alt="Comet"><br><strong>Comet</strong><br>A fragment veers off below the comet.<br><em>Dissolve · Comet trail</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSpiral.imageset/OrbitSpiral.png" alt="Spiral galaxy"><br><strong>Spiral galaxy</strong><br>Starlight spirals toward the core.<br><em>Dissolve · Spiral arms</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitSingularity.imageset/OrbitSingularity.png" alt="Black hole"><br><strong>Black hole</strong><br>Light bends over the dark center.<br><em>Dissolve · Gravity well</em></td>
   </tr>
   <tr>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBinary.imageset/OrbitBinary.png" alt="Binary stars"><br><strong>Binary stars</strong><br>Twin streams</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitIce.imageset/OrbitIce.png" alt="Ice world"><br><strong>Ice world</strong><br>Ice crystals</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitEmber.imageset/OrbitEmber.png" alt="Lava world"><br><strong>Lava world</strong><br>Embers</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBinary.imageset/OrbitBinary.png" alt="Binary stars"><br><strong>Binary stars</strong><br>Plasma flows between the stars.<br><em>Dissolve · Twin streams</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitIce.imageset/OrbitIce.png" alt="Ice world"><br><strong>Ice world</strong><br>Frost spreads along branching cracks.<br><em>Dissolve · Ice crystals</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitEmber.imageset/OrbitEmber.png" alt="Lava world"><br><strong>Lava world</strong><br>Sparks arc back into molten rock.<br><em>Dissolve · Embers</em></td>
   </tr>
   <tr>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRings.imageset/OrbitRings.png" alt="Rings"><br><strong>Rings</strong><br>Ring arcs</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBluePlanet.imageset/OrbitBluePlanet.png" alt="Blue Planet"><br><strong>Blue Planet</strong><br>Tidal ripples</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitCorona.imageset/OrbitCorona.png" alt="Solar Corona"><br><strong>Solar Corona</strong><br>Solar flares</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRings.imageset/OrbitRings.png" alt="Rings"><br><strong>Rings</strong><br>A glint loops around the rings.<br><em>Dissolve · Ring arcs</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitBluePlanet.imageset/OrbitBluePlanet.png" alt="Blue Planet"><br><strong>Blue Planet</strong><br>City lights blink on beyond the storm.<br><em>Dissolve · Tidal ripples</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitCorona.imageset/OrbitCorona.png" alt="Solar Corona"><br><strong>Solar Corona</strong><br>Fiery loops rise above the rim.<br><em>Dissolve · Solar flares</em></td>
   </tr>
   <tr>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitNebula.imageset/OrbitNebula.png" alt="Nebula"><br><strong>Nebula</strong><br>Nebula eddies</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRoseMoon.imageset/OrbitRoseMoon.png" alt="Rose Moon"><br><strong>Rose Moon</strong><br>Moon dust</td>
-    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitAurora.imageset/OrbitAurora.png" alt="Aurora"><br><strong>Aurora</strong><br>Aurora curtains</td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitNebula.imageset/OrbitNebula.png" alt="Nebula"><br><strong>Nebula</strong><br>Two cloud bands curl into storms.<br><em>Dissolve · Nebula eddies</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitRoseMoon.imageset/OrbitRoseMoon.png" alt="Rose Moon"><br><strong>Rose Moon</strong><br>Pink dust rises from the sunlit edge.<br><em>Dissolve · Moon dust</em></td>
+    <td width="33%"><img src="SubLedger/Assets.xcassets/OrbitAurora.imageset/OrbitAurora.png" alt="Aurora"><br><strong>Aurora</strong><br>Two curtains of light drift past each other.<br><em>Dissolve · Aurora curtains</em></td>
   </tr>
 </table>
 
@@ -94,7 +104,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.19.0 (build 38) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.20.0 (build 39) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
@@ -111,7 +121,8 @@ Run the core ledger tests from the repository root so they can load `SubLedger/E
 ```sh
 swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
   SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/LedgerExchange.swift \
-  SubLedger/OrbitDissolve.swift SubLedger/OrbitEntrance.swift tests/CoreTests.swift \
+  SubLedger/OrbitDissolve.swift SubLedger/OrbitEntrance.swift \
+  SubLedger/OrbitScene.swift SubLedger/OrbitWeather.swift SubLedger/CoverMaterial.swift tests/CoreTests.swift \
   -o /tmp/subledger-core-tests
 /tmp/subledger-core-tests
 ```

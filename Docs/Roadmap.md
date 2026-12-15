@@ -1,11 +1,12 @@
 # Orbidue roadmap
 
-Orbidue 1.19.0 (build 38) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.20.0 (build 39) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-**Year Orbit** shows what remains due this month and over the next eleven calendar months. Jump to the peak month or choose **Try savings** to see how the totals change if you drop selected recurring plans. The preview leaves your ledger and subscriptions unchanged.
+**Living covers.** Tap a compact card to play its cover, then tap the artwork in details to replay it. Each of the 12 Orbit scenes follows the artwork, from light tracing a planet’s rings to sparks falling back into lava. Other built-in covers respond with a brief light effect. Personal photos stay still.
 
+- **Year Orbit.** See what remains due this month and over the next eleven calendar months. Jump to the peak month or choose **Try savings** to see how the totals change if you drop selected recurring plans. The preview leaves your ledger and subscriptions unchanged.
 - **Renewal map.** Switch between the next seven days and Year Orbit. Filter the list to trial endings, open a subscription or jump to a day in Calendar.
 - **Overview.** Compare the monthly forecast across currencies with your combined budget. The display currency follows the app language or iPhone region. The same offline rates apply to past and future months. You can refresh rates on demand. Original billing amounts stay intact.
 - **Orbit timeline.** Expand a subscription in place, slide along dates to switch cards and tap a date to open Calendar.

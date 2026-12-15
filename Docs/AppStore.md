@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.19.0 (build 38) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.20.0 (build 39) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.19.0 (build 38) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.19.0 |
+| Version | 1.20.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
@@ -21,20 +21,24 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
-- **Organize your cards.** Search, reorder, archive, and customize cards. Choose from 13 languages and light or dark appearance.
+- **Organize your cards.** Search, reorder, and archive cards. Choose an animated cover or use a photo. Choose from 13 languages and light or dark appearance.
 - **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.19.0
+## What's new in 1.20.0
 
-Open Year Orbit in Analytics to find your most expensive month. Tap Try savings to see how much you could save by dropping selected plans. Choose Trials only in the Renewal map to find trial endings in the weekly or monthly view.
+Tap a subscription to bring its cover to life. Each of the 12 Orbit covers has its own animation, from drifting auroras to a flare on the edge of an eclipse. Tap the artwork in card details to replay it. Your photos stay still.
 
 ## App Review notes
 
 No account or purchase is required. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
 
 In **Subscriptions**, use the plus button to add two monthly subscriptions due today, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Both cards retain their original prices.
+
+Open a card and choose **More actions → Change card theme**. Select **Rings** twice to replay the glint, then save with **Done**. In **Subscriptions**, switch between the cards. Check that only the focused card plays, its labels stay legible and swiping across the artwork in details still changes cards. Tap the detail artwork to replay. **Preview effect** previews the separate deletion effect.
+
+Check that a personal photo stays still. Repeat the cover test with **Settings → Cards and animations → Animated background** off, then with it on and iOS Reduce Motion enabled. The artwork should stay still in both cases. Also check Low Power Mode with **Reduce motion in Low Power Mode** enabled.
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available.
 
