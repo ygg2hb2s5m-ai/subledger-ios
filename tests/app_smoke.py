@@ -196,6 +196,9 @@ def smoke_routes(subscription_id, trial_id):
         ('-zh-week', 'zh-Hans', [*overview[0], '--week-smoke'], {'route': 'renewal-map'}),
         ('-zh-week-day', 'zh-Hans', [*overview[0], '--week-smoke', '--select-day-smoke'],
          {'route': 'renewal-map', 'presentation': 'day'}),
+        ('-zh-year', 'zh-Hans', [*overview[0], '--year-smoke'], {'route': 'year-orbit'}),
+        ('-zh-year-preview', 'zh-Hans', [*overview[0], '--year-smoke', '--savings-orbit-smoke'],
+         {'route': 'year-orbit', 'presentation': 'savings'}),
         ('-zh-calendar', 'zh-Hans', *calendar),
         ('-zh-analytics', 'zh-Hans', *analytics),
         ('-zh-savings', 'zh-Hans', ['--savings-smoke'], {'route': 'savings'}),
@@ -657,12 +660,12 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix in ('-zh-cards', '-zh-week') or route == 'settings':
+        if suffix in ('-zh-cards', '-zh-week', '-zh-year') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']
             captured_appearance = appearance
-        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map')
+        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'
