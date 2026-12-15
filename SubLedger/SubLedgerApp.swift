@@ -145,7 +145,8 @@ private struct LedgerRootView: View {
     private var verifiesMap: Bool {
         let arguments = LedgerSimulatorSmoke.arguments
         return arguments.contains("--verify-smoke")
-            && (arguments.contains("--week-smoke") || arguments.contains("--year-smoke"))
+            && (arguments.contains("--week-smoke") || arguments.contains("--year-smoke")
+                || arguments.contains("--spend-smoke"))
     }
 
     private var verifiesSettings: Bool {
@@ -204,16 +205,12 @@ private struct LedgerRootView: View {
         .sheet(item: $sheet, onDismiss: presentReminderIfPossible) { route in
             Group {
                 switch route {
+                case .spendOrbit(let remaining):
+                    SpendOrbitView(snapshot: store.snapshot, remaining: remaining,
+                                   onCalendar: openMapDate, onSubscription: openMapCard)
                 case .renewalMap(let annual):
-                    RenewalMapView(snapshot: store.snapshot, annual: annual, onCalendar: { date in
-                        sheet = nil
-                        openCalendar(on: date)
-                    }, onSubscription: { record in
-                        sheet = nil
-                        showingFilters = false
-                        selectedCard = record.id
-                        selectedTab = .subscriptions
-                    })
+                    RenewalMapView(snapshot: store.snapshot, annual: annual,
+                                   onCalendar: openMapDate, onSubscription: openMapCard)
                 case .subscription(let subscription, let renewalDate, let copy):
                     SubscriptionEditorView(
                         subscription: subscription,
@@ -322,6 +319,7 @@ private struct LedgerRootView: View {
                     onPayments: showCalendarPaymentHistory,
                     onActions: { showingActions = true },
                     onRenewalMap: { sheet = .renewalMap(annual: false) },
+                    onSpendOrbit: { sheet = .spendOrbit(remaining: $0) },
                     actionBackupIssue: store.backupIssue
                 )
                 #if DEBUG
@@ -454,6 +452,18 @@ private struct LedgerRootView: View {
         else { selectedTab = .settings }
     }
 
+    private func openMapDate(_ date: Date) {
+        sheet = nil
+        openCalendar(on: date)
+    }
+
+    private func openMapCard(_ record: Subscription) {
+        sheet = nil
+        showingFilters = false
+        selectedCard = record.id
+        selectedTab = .subscriptions
+    }
+
     private func openCalendar(on date: Date?) {
         showingBills = false
         calendarFocusDate = date
@@ -542,7 +552,9 @@ private struct LedgerRootView: View {
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
         launchedSheetSmoke = true
         DispatchQueue.main.async {
-            if verifiesMap {
+            if LedgerSimulatorSmoke.arguments.contains("--spend-smoke") {
+                sheet = .spendOrbit(remaining: LedgerSimulatorSmoke.arguments.contains("--remaining-smoke"))
+            } else if verifiesMap {
                 sheet = .renewalMap(annual: LedgerSimulatorSmoke.arguments.contains("--year-smoke"))
             } else if LedgerSimulatorSmoke.verifiesAppearance { sheet = .theme(sample) }
             else { showLifecycle(for: sample) }
@@ -565,6 +577,7 @@ private struct LedgerActionError: Identifiable {
 
 private enum LedgerSheet: Identifiable {
     case renewalMap(annual: Bool)
+    case spendOrbit(remaining: Bool)
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
     case payments(Subscription?)
@@ -578,6 +591,7 @@ private enum LedgerSheet: Identifiable {
         case .subscription(let subscription, _, let copy):
             return "\(copy ? "copy" : "subscription")-\(subscription?.id.uuidString ?? "new")"
         case .renewalMap(let annual): return annual ? "year-orbit" : "renewal-map"
+        case .spendOrbit(let remaining): return remaining ? "spending-remaining" : "spending-plan"
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
         case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"

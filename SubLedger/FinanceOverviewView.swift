@@ -9,6 +9,7 @@ struct FinanceOverviewView: View {
     let onPayments: () -> Void
     let onActions: () -> Void
     let onRenewalMap: () -> Void
+    let onSpendOrbit: (Bool) -> Void
     var actionBackupIssue: String? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
@@ -188,18 +189,15 @@ struct FinanceOverviewView: View {
         }
         .buttonStyle(LedgerCapsulePressStyle())
         .accessibilityHint(Text("支付记录"))
-        let remaining = metric("本月从今天起预计扣费", amount: formatted(totals.remaining))
+        let remaining = Button { onSpendOrbit(true) } label: {
+            metric("本月从今天起预计扣费", amount: formatted(totals.remaining), linked: true)
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityHint(Text("本月剩余应付"))
 
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(LedgerLocalization.format("本月预计总支出 · %@", currency))
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(formatted(totals.forecast))
-                    .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
-                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-                    .minimumScaleFactor(0.48)
-                    .fixedSize(horizontal: false, vertical: true)
+                forecastLink(totals.forecast)
                 if let forecast = totals.forecast, let previous = totals.previous {
                     Text(comparison(forecast, previous: previous, currency: currency))
                         .font(.footnote.weight(.medium))
@@ -237,6 +235,46 @@ struct FinanceOverviewView: View {
         .background(LedgerPalette.panel)
         .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
         .shadow(color: Color.black.opacity(0.065), radius: 11, y: 5)
+    }
+
+    private func forecastLink(_ amount: Decimal?) -> some View {
+        let title = Text(LedgerLocalization.format("本月预计总支出 · %@", currency))
+            .font(.subheadline.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+        let link = HStack(spacing: 5) {
+            SpendOrbitMark().frame(width: 19, height: 19)
+            Text("支出星图").font(.footnote.weight(.semibold))
+            Image(systemName: layoutDirection.ledgerForwardChevron).font(.caption2.bold())
+        }
+        .foregroundColor(LedgerPalette.rgb(0xFFE5BE))
+        let price = Text(formatted(amount))
+            .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
+            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+            .minimumScaleFactor(0.48)
+            .fixedSize(horizontal: false, vertical: true)
+        return Button { onSpendOrbit(false) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                if sizeCategory.isAccessibilityCategory {
+                    title
+                    price
+                    link
+                } else {
+                    HStack(spacing: 10) {
+                        title
+                        Spacer(minLength: 0)
+                        link.fixedSize(horizontal: false, vertical: true)
+                    }
+                    price
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(LedgerLocalization.format("本月预计总支出 · %@", currency)))
+        .accessibilityValue(Text(formatted(amount)))
+        .accessibilityHint(Text("按分类查看本月支出"))
     }
 
     private func metric(_ title: LocalizedStringKey, amount: String, linked: Bool = false) -> some View {
@@ -564,6 +602,19 @@ struct FinanceOverviewView: View {
 }
 
 // One static path keeps the fine print independent of the refresh rate.
+private struct SpendOrbitMark: View {
+    var body: some View {
+        ZStack {
+            Circle().trim(from: 0.02, to: 0.42).stroke(SubscriptionCategory.entertainment.orbitInk, lineWidth: 3)
+            Circle().trim(from: 0.48, to: 0.71).stroke(SubscriptionCategory.storage.orbitInk, lineWidth: 3)
+            Circle().trim(from: 0.77, to: 0.97).stroke(SubscriptionCategory.productivity.orbitInk, lineWidth: 3)
+        }
+        .padding(1.5)
+        .rotationEffect(.degrees(-90))
+        .accessibilityHidden(true)
+    }
+}
+
 private struct ForecastPaper: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.colorSchemeContrast) private var contrast
