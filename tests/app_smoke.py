@@ -194,6 +194,12 @@ def smoke_routes(subscription_id, trial_id):
         ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
         ('-zh-overview', 'zh-Hans', [*overview[0], '--launch-smoke'], overview[1]),
+        ('-zh-spend', 'zh-Hans', [*overview[0], '--spend-smoke'],
+         {'route': 'spending-orbit', 'presentation': 'plan'}),
+        ('-zh-spend-category', 'zh-Hans', [*overview[0], '--spend-smoke', '--category-smoke'],
+         {'route': 'spending-orbit', 'presentation': 'category'}),
+        ('-spend-remaining', 'en', [*overview[0], '--spend-smoke', '--remaining-smoke'],
+         {'route': 'spending-orbit', 'presentation': 'remaining'}),
         ('-zh-week', 'zh-Hans', [*overview[0], '--week-smoke'], {'route': 'renewal-map'}),
         ('-zh-week-day', 'zh-Hans', [*overview[0], '--week-smoke', '--select-day-smoke'],
          {'route': 'renewal-map', 'presentation': 'day'}),
@@ -676,12 +682,12 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix in ('-zh-cards', '-zh-week', '-zh-year') or route == 'settings':
+        if suffix in ('-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']
             captured_appearance = appearance
-        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit')
+        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit', 'spending-orbit')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'
