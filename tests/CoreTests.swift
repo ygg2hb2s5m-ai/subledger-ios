@@ -142,6 +142,7 @@ struct CoreTests {
         try pendingRenewalsExcludeSettledCharges()
         try remainingMonthAndWeeklyBalances()
         try renewalWeekLocalDates()
+        try renewalYearForecast()
         try recurringSavingsPreview()
         try lifecycleProjections()
         try billingEligibility()
@@ -1051,6 +1052,75 @@ struct CoreTests {
         try expect(last.items.map { $0.event.kind } == [.trialEnd, .charge] && last.chargeCount == 1 &&
                    last.trialCount == 1 && last.totals == ["EUR": 7],
                    "A trial ending on the billing date is a separate event, never a second charge")
+    }
+
+    private static func renewalYearForecast() throws {
+        let local = calendar("America/Los_Angeles")
+        let today = day(2024, 1, 31, in: local)
+        let leapDay = day(2024, 2, 29, in: local)
+        let last = day(2024, 12, 31, in: local)
+        let monthly = Subscription(name: "Archived", amount: 10, currencyCode: "USD", renewalDate: today,
+                                   trialEndDate: today, archived: true, calendar: local)
+        let annual = Subscription(name: "Annual", amount: 2, currencyCode: "USD", cycle: .yearly,
+                                  renewalDate: day(2024, 11, 3, in: local), calendar: local)
+        let single = Subscription(name: "Once", amount: 5, currencyCode: "USD", cycle: .once, renewalDate: today, calendar: local)
+        let final = Subscription(name: "Last", amount: 5, currencyCode: "USD", renewalDate: last, autoRenew: false, calendar: local)
+        let snapshot = LedgerSnapshot(subscriptions: [
+            monthly, annual, single, final,
+            Subscription(name: "Past", amount: 9, cycle: .once, renewalDate: day(2024, 1, 30, in: local), calendar: local),
+            Subscription(name: "Too late", amount: 9, renewalDate: day(2025, 1, 1, in: local), calendar: local),
+            Subscription(name: "Free", amount: 0, renewalDate: today, calendar: local)
+        ], payments: [
+            LedgerPayment(subscriptionID: monthly.id, subscriptionName: monthly.name, date: today,
+                          amount: 2, currencyCode: "EUR", billingDate: leapDay, calendar: local),
+            LedgerPayment(subscriptionID: monthly.id, subscriptionName: monthly.name, date: today,
+                          amount: 10, currencyCode: "USD", billingDate: day(2024, 4, 30, in: local), calendar: local)
+        ], billingReviews: [
+            LedgerBillingReview(subscriptionID: monthly.id, date: leapDay, amount: 7, currencyCode: "EUR", calendar: local),
+            LedgerBillingReview(subscriptionID: monthly.id, date: day(2024, 3, 31, in: local), amount: 10,
+                                currencyCode: "USD", state: .skipped, calendar: local)
+        ])
+        let year = LedgerAnalytics.renewalYear(snapshot, on: today.addingTimeInterval(82_800), calendar: local)
+        try expect(year.months.map(\.date) == (1...12).map { day(2024, $0, 1, in: local) } &&
+                   year.months[0].days.map(\.date) == [today] && year.months[11].days.map(\.date) == [last],
+                   "Include the rest of today and eleven local calendar months, not a rolling anniversary")
+        try expect(year.months[1].days.map(\.date) == [leapDay] && year.months[1].totals == ["EUR": 5] &&
+                   year.months[2].days.isEmpty && year.months[3].days.isEmpty &&
+                   year.months[10].days.map(\.date) == [day(2024, 11, 3, in: local), day(2024, 11, 30, in: local)],
+                   "Keep a partial reviewed balance, omit skipped and settled dates and preserve local days across DST")
+        try expect(year.totals == ["USD": 102, "EUR": 5] && year.chargeCount == 13 && year.trialCount == 1 &&
+                   year.candidates.count == 2 && Set(year.candidates.map(\.id)) == [monthly.id, annual.id],
+                   "An archived recurring plan with multiple currencies is one candidate, and a trial adds no charge")
+        let rates = LedgerExchangeRates(date: "2024-01-31", unitsPerUSD: ["EUR": 0.25, "USD": 1])
+        try expect(year.peakIndex(convert: { rates.total($0, in: "USD") }) == 1 &&
+                   year.peakIndex(convert: { $0.values.reduce(0, +) }) == 0 &&
+                   year.peakIndex(convert: { $0["USD"] }) == nil,
+                   "Find the largest converted month, prefer the earliest tie and suppress incomplete comparisons")
+        let options = year.options
+        try expect(options.count == 2 && options.allSatisfy { $0.id == $0.subscription.id } &&
+                   options.first(where: { $0.id == monthly.id })?.totals == ["USD": 90, "EUR": 5] &&
+                   options.first(where: { $0.id == annual.id })?.totals == ["USD": 2],
+                   "Each recurring plan groups its outstanding balances under one identity in the original currencies")
+        let excluded: Set<UUID> = [monthly.id, single.id, final.id]
+        let preview = year.preview(excluding: excluded)
+        let savings = year.savings(excluding: excluded)
+        try expect(savings == ["USD": 90, "EUR": 5] && preview.totals.merging(savings, uniquingKeysWith: +) == year.totals &&
+                   year.savings(excluding: [monthly.id, annual.id]) == ["USD": 92, "EUR": 5] &&
+                   year.savings(excluding: [single.id, final.id]).isEmpty,
+                   "Savings and remaining balances reconcile before conversion, without one-time or final payments")
+        try expect(preview.totals == ["USD": 12] && preview.chargeCount == 3 && preview.trialCount == 1 &&
+                   preview.months[0].chargeCount == 1 && preview.months[0].trialCount == 1 && preview.months[1].days.isEmpty,
+                   "Preview removes only selected recurring charges, preserving trials, one-time and final bills")
+        try expect(preview.months.map(\.date) == year.months.map(\.date) &&
+                   year.preview(excluding: []).totals == ["USD": 102, "EUR": 5],
+                   "Empty months stay selectable and reset restores the original projection")
+        let rollover = LedgerAnalytics.renewalYear(snapshot, on: leapDay, calendar: local)
+        try expect(rollover.months.first?.date == day(2024, 2, 1, in: local) &&
+                   rollover.months.last?.days.map(\.date) == [day(2025, 1, 1, in: local), day(2025, 1, 31, in: local)],
+                   "Advancing one month includes the whole of next January, including the new plan")
+        let empty = LedgerAnalytics.renewalYear(LedgerSnapshot(), on: today, calendar: local)
+        try expect(empty.months.count == 12 && empty.totals.isEmpty && empty.peakIndex(convert: { _ in 0 }) == nil,
+                   "An empty year has no peak month")
     }
 
     private static func recurringSavingsPreview() throws {
