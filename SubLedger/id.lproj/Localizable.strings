@@ -1018,3 +1018,19 @@
 "已扣除关联的预付款。试用结束不计入待扣金额。" = "Pembayaran di muka yang ditautkan sudah dikurangkan. Akhir masa uji coba tidak dihitung sebagai tagihan.";
 "点按或滑动选择日期" = "Ketuk atau geser untuk memilih hari";
 "查看当天账单" = "Lihat tagihan pada tanggal ini";
+
+/* Year Orbit */
+"年轮" = "Orbit tahunan";
+"12 个月" = "12 bulan";
+"12 个月待扣" = "Tagihan 12 bulan";
+"最高月份" = "Bulan termahal";
+"试算节省" = "Hitung penghematan";
+"预计可省" = "Potensi penghematan";
+"从今天到 %@，本月只计算剩余日期。" = "Mulai hari ini hingga %@. Untuk bulan ini, hanya sisa hari yang dihitung.";
+"勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。" = "Pilih langganan yang ingin dihentikan untuk melihat berapa banyak yang bisa dihemat. Simulasi ini tidak mengubah catatan atau membatalkan langganan.";
+"没有可试算的周期订阅。" = "Tidak ada langganan berkala untuk disimulasikan.";
+"点按或沿圆环滑动选择月份" = "Ketuk atau geser jari di sepanjang lingkaran untuk memilih bulan";
+"仅看试用结束" = "Hanya masa uji coba";
+"暂无到期试用。" = "Tidak ada masa uji coba yang akan berakhir.";
+"试算后待扣" = "Tagihan setelah hemat";
+"%lld 笔待扣" = "Tagihan terutang · %lld";

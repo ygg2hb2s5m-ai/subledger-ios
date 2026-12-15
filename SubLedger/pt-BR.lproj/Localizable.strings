@@ -1018,3 +1018,19 @@
 "已扣除关联的预付款。试用结束不计入待扣金额。" = "Os pagamentos antecipados vinculados já foram descontados. O fim de um teste não conta como cobrança.";
 "点按或滑动选择日期" = "Toque ou deslize para escolher um dia";
 "查看当天账单" = "Ver faturas deste dia";
+
+/* Year Orbit */
+"年轮" = "Órbita anual";
+"12 个月" = "12 meses";
+"12 个月待扣" = "A pagar nos 12 meses";
+"最高月份" = "Mês de maior gasto";
+"试算节省" = "Simular economia";
+"预计可省" = "Economia possível";
+"从今天到 %@，本月只计算剩余日期。" = "De hoje até %@. Neste mês, só entram no cálculo os dias restantes.";
+"勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。" = "Selecione as assinaturas que pensa em cancelar para ver quanto pode economizar. A simulação não altera seus registros nem cancela assinaturas.";
+"没有可试算的周期订阅。" = "Não há assinaturas recorrentes para simular.";
+"点按或沿圆环滑动选择月份" = "Toque no anel ou deslize o dedo ao longo dele para escolher um mês";
+"仅看试用结束" = "Só testes";
+"暂无到期试用。" = "Nenhum teste está terminando.";
+"试算后待扣" = "A pagar após a economia";
+"%lld 笔待扣" = "Cobranças pendentes · %lld";

@@ -1018,3 +1018,19 @@
 "已扣除关联的预付款。试用结束不计入待扣金额。" = "Linked prepayments are deducted. Trial endings don’t count as charges.";
 "点按或滑动选择日期" = "Tap or slide to select a day";
 "查看当天账单" = "View bills for this day";
+
+/* Year Orbit */
+"年轮" = "Year Orbit";
+"12 个月" = "12 months";
+"12 个月待扣" = "Due over 12 months";
+"最高月份" = "Peak month";
+"试算节省" = "Try savings";
+"预计可省" = "Potential savings";
+"从今天到 %@，本月只计算剩余日期。" = "From today through %@. Only the remaining days count this month.";
+"勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。" = "Select plans to see how much you could save. This preview won’t change your ledger or cancel any subscriptions.";
+"没有可试算的周期订阅。" = "No recurring plans to preview.";
+"点按或沿圆环滑动选择月份" = "Tap or slide around the ring to select a month";
+"仅看试用结束" = "Trials only";
+"暂无到期试用。" = "No trials ending.";
+"试算后待扣" = "Due after savings";
+"%lld 笔待扣" = "Charges due · %lld";

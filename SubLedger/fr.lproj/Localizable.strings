@@ -1018,3 +1018,19 @@
 "已扣除关联的预付款。试用结束不计入待扣金额。" = "Les acomptes associés sont déduits. La fin d’un essai ne compte pas comme un prélèvement.";
 "点按或滑动选择日期" = "Touchez ou faites glisser pour choisir un jour";
 "查看当天账单" = "Voir les factures de ce jour";
+
+/* Year Orbit */
+"年轮" = "Orbite annuelle";
+"12 个月" = "12 mois";
+"12 个月待扣" = "À payer sur 12 mois";
+"最高月份" = "Mois le plus cher";
+"试算节省" = "Estimer les économies";
+"预计可省" = "Économies possibles";
+"从今天到 %@，本月只计算剩余日期。" = "D’aujourd’hui au %@. Seuls les jours restants comptent pour ce mois.";
+"勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。" = "Sélectionnez les abonnements que vous pensez résilier pour estimer vos économies. La simulation ne modifie pas vos comptes et ne résilie aucun abonnement.";
+"没有可试算的周期订阅。" = "Aucun abonnement récurrent à inclure dans la simulation.";
+"点按或沿圆环滑动选择月份" = "Touchez l’anneau ou faites glisser le doigt le long de celui-ci pour choisir un mois";
+"仅看试用结束" = "Essais uniquement";
+"暂无到期试用。" = "Aucun essai ne se termine.";
+"试算后待扣" = "À payer après économies";
+"%lld 笔待扣" = "Prélèvements à venir · %lld";

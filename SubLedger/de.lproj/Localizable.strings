@@ -1018,3 +1018,19 @@
 "已扣除关联的预付款。试用结束不计入待扣金额。" = "Zugeordnete Vorauszahlungen sind abgezogen. Das Ende einer Testphase zählt nicht als Abbuchung.";
 "点按或滑动选择日期" = "Zum Auswählen eines Tages tippen oder streichen";
 "查看当天账单" = "Rechnungen für diesen Tag ansehen";
+
+/* Year Orbit */
+"年轮" = "Jahreskreis";
+"12 个月" = "12 Monate";
+"12 个月待扣" = "Fällig über 12 Monate";
+"最高月份" = "Teuerster Monat";
+"试算节省" = "Ersparnis berechnen";
+"预计可省" = "Mögliche Ersparnis";
+"从今天到 %@，本月只计算剩余日期。" = "Von heute bis %@. Für diesen Monat zählen nur die verbleibenden Tage.";
+"勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。" = "Wähle Abos aus, um zu sehen, wie viel du sparen könntest. Die Vorschau ändert keine Einträge und kündigt keine Abos.";
+"没有可试算的周期订阅。" = "Keine wiederkehrenden Abos für die Vorschau.";
+"点按或沿圆环滑动选择月份" = "Tippe auf den Ring oder streiche daran entlang, um einen Monat auszuwählen";
+"仅看试用结束" = "Nur Testphasen";
+"暂无到期试用。" = "Keine Testphasen enden.";
+"试算后待扣" = "Nach Abzug fällig";
+"%lld 笔待扣" = "Fällige Abbuchungen · %lld";
