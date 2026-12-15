@@ -38,6 +38,7 @@ struct SubscriptionDeckView: View {
     @AppStorage("cardHaptics") private var haptics = true
     @AppStorage("cardSounds") private var sounds = false
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
+    @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardDeleteEffect") private var deletionStyleRaw = LedgerCardShredStyle.shred.rawValue
     @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
     @StateObject private var timelineCache = DeckTimelineCache()
@@ -45,6 +46,7 @@ struct SubscriptionDeckView: View {
     @AppStorage("orbitAutomaticOrder") private var automaticOrder = true
     @AppStorage("orbitArchiveOrder") private var archiveOrder = true
     @State private var spotlight: UUID?
+    @State private var detailReplay = 0
     @GestureState private var pageOffset: CGFloat = 0
     @SceneStorage("subscriptionDeckArchive") private var showsArchive = false
     @State private var query = ""
@@ -98,6 +100,9 @@ struct SubscriptionDeckView: View {
 
     private var limitsMotion: Bool { reduceMotion || (reduceOnLowPower && lowPower) }
     private var allowsMotion: Bool { !limitsMotion && scenePhase == .active }
+    private var allowsCoverMotion: Bool {
+        dynamicBackgrounds && allowsMotion && opening == nil && deletion == nil && lift == nil && reorderFocus == nil
+    }
     private var deletionStyle: LedgerCardShredStyle {
         let style = LedgerCardShredStyle(rawValue: deletionStyleRaw) ?? .shred
         return style != .none && limitsMotion ? .fade : style
@@ -339,7 +344,7 @@ struct SubscriptionDeckView: View {
             if holdsSeat {
                 Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
-                deckCard(record, clipped: clipped, order: order, metrics: metrics)
+                deckCard(record, hero: focused, clipped: clipped, order: order, metrics: metrics)
                     .background(Group {
                         if let opening = opening, focused, expandedID == nil {
                             LedgerLaunchAnchor(targets: opening, role: .card)
@@ -727,7 +732,7 @@ struct SubscriptionDeckView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func deckCard(_ record: Subscription, clipped: Bool, order: [UUID], metrics: DeckMetrics) -> some View {
+    private func deckCard(_ record: Subscription, hero: Bool, clipped: Bool, order: [UUID], metrics: DeckMetrics) -> some View {
         let display = presentation(for: record)
         let selected = expandedID == record.id
         let lifted = lift?.source == record.id
@@ -748,7 +753,10 @@ struct SubscriptionDeckView: View {
                 setExpanded(selected ? nil : record.id)
             }
         } label: {
-            tappableFace(record, display: display, clipped: clipped, metrics: metrics, isSource: !selected)
+            // With accessibility text, every row is full height. Only the
+            // focused card owns a live cover, regardless of its height.
+            matchedFace(record, display: display, metrics: metrics, isSource: !selected,
+                        motion: hero && expandedID == nil, exposedHeight: clipped ? metrics.stripHeight : nil)
                 .opacity(selected || lifted || returningHero == record.id ? 0 : 1)
                 .overlay(liftSlot(record, lifted: lifted, clipped: clipped))
                 .overlay(
@@ -869,13 +877,6 @@ struct SubscriptionDeckView: View {
         }
     }
 
-    private func tappableFace(_ record: Subscription, display: SubscriptionPresentation, clipped: Bool,
-                              metrics: DeckMetrics, isSource: Bool) -> some View {
-        matchedFace(record, display: display, metrics: metrics, isSource: isSource,
-                    motion: !clipped && isSource && expandedID == nil && reorderFocus == nil,
-                    exposedHeight: clipped ? metrics.stripHeight : nil)
-    }
-
     @ViewBuilder private func matchedFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
                                           isSource: Bool, motion: Bool,
                                           exposedHeight: CGFloat? = nil) -> some View {
@@ -892,10 +893,11 @@ struct SubscriptionDeckView: View {
                                        lifted: Bool = false, motion: Bool = false,
                                        exposedHeight: CGFloat? = nil) -> some View {
         let face = SubscriptionCardFace(subscription: record, presentation: display,
-                                        allowsMotion: motion && allowsMotion && deletion?.style != .shred
-                                            && !interaction.transitionsSelection && !isInserting(record.id),
+                                        allowsMotion: motion && allowsCoverMotion && !interaction.transitionsSelection
+                                            && !isInserting(record.id) && record.appearance?.imageData == nil,
                                         exposedHeight: exposedHeight,
-                                        showsDisclosure: metrics.isTimeline && exposedHeight == nil)
+                                        showsDisclosure: metrics.isTimeline && exposedHeight == nil,
+                                        motionReplay: metrics.isTimeline ? 0 : detailReplay)
         if metrics.usesProportionalFace {
             face.frame(height: exposedHeight ?? metrics.faceHeight)
                 .shadow(color: Color.black.opacity(lifted ? 0.18 : 0.12), radius: lifted ? 12 : 6, x: 0, y: lifted ? 7 : 2)
@@ -1085,6 +1087,8 @@ struct SubscriptionDeckView: View {
         if !pinned {
             matchedFace(record, display: display, metrics: metrics, isSource: presented, motion: presented)
                 .background(snapshotLocator(record.id, foreground: true, enabled: presented))
+                .modifier(CoverReplayTarget(enabled: allowsCoverMotion && record.appearance?.imageData == nil,
+                                            replay: $detailReplay))
                 .opacity(presented || returningHero == record.id ? 1 : 0)
         } else {
             cardFace(record, display: display, metrics: metrics)

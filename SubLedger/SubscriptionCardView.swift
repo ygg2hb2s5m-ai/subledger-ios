@@ -9,6 +9,7 @@ struct SubscriptionCardFace: View {
     var allowsMotion = false
     var exposedHeight: CGFloat? = nil
     var showsDisclosure = false
+    var motionReplay = 0
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorSchemeContrast) private var contrast
@@ -29,7 +30,8 @@ struct SubscriptionCardFace: View {
         let surface = CardBackgroundView(preset: preset, appearance: subscription.appearance,
                                          allowsMotion: allowsMotion,
                                          identitySeed: subscription.id.uuidString,
-                                         protectsText: true, softensPrint: stacksText || subscription.name.count > 16)
+                                         protectsText: true, softensPrint: stacksText || subscription.name.count > 16,
+                                         motionReplay: motionReplay)
             .clipShape(outline)
             .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.16),
                                           lineWidth: contrast == .increased ? 1.5 : 0.75))
@@ -39,6 +41,26 @@ struct SubscriptionCardFace: View {
             .foregroundColor(ink.primary)
             .background(surface)
             .accessibilityElement(children: .combine)
+    }
+}
+
+// Only a detail or editor preview opts in. The deck's button, scrolling and
+// page/dismiss drags keep their original gesture ownership.
+struct CoverReplayTarget: ViewModifier {
+    let enabled: Bool
+    @Binding var replay: Int
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .contentShape(Rectangle())
+                .simultaneousGesture(TapGesture().onEnded { _ in replay &+= 1 })
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text("重播封面动画"))
+                .accessibilityAction { replay &+= 1 }
+        } else {
+            content
+        }
     }
 }
 
