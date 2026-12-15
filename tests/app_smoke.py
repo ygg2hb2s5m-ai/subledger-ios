@@ -188,6 +188,8 @@ def smoke_routes(subscription_id, trial_id):
         ('-analytics', 'en', *analytics),
         ('-cards', 'en', ['-cardDynamicBackgrounds', 'NO'], cards[1]),
         ('-cards-live', 'en', ['-cardDynamicBackgrounds', 'YES', '--cover-frame'], cards[1]),
+        ('-cards-swipe', 'en', ['-cardDynamicBackgrounds', 'YES', '--corner-swipe-smoke'],
+         {'route': 'deck', 'presentation': 'switching'}),
         ('-cards-dark', 'en', ['--launch-smoke'], cards[1]),
         ('-detail', 'en', *detail),
         ('-lifecycle', 'en', ['--lifecycle-smoke'], {'route': 'lifecycle', 'subscriptionID': subscription_id}),
@@ -367,6 +369,50 @@ def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gut
     if deck_direction and appearance == 'light':
         verify_date_rail(rows, deck_direction)
     return median, variation
+
+
+def deck_cards(rows):
+    # The two leading cards have dark artwork against the light canvas.
+    # Detect their edges, independent of title height or status bar inset.
+    spans = []
+    start = None
+    for y in range(64, 414):
+        inside = sum(level < 175 for level in rows[y][105:425]) > 135
+        if inside and start is None:
+            start = y
+        if not inside and start is not None:
+            if y - start >= 32:
+                spans.append((start, y - 1))
+            start = None
+    if len(spans) < 2:
+        raise RuntimeError(f'Could not locate both moving cards ({spans})')
+
+    heights = []
+    for top, bottom in spans[:2]:
+        heights.append(bottom - top + 1)
+        # Measure the straight sides away from text and from the corner arcs.
+        belt = rows[top + 14:bottom - 13]
+        edges = [x for x in range(54, 474) if sum(row[x] < 175 for row in belt) > len(belt) / 2]
+        if not edges or edges[-1] - edges[0] < 310:
+            raise RuntimeError(f'Missing sides for card at rows {top} to {bottom}')
+        for x, dx in ((edges[0], 1), (edges[-1], -1)):
+            for y, dy in ((top, 1), (bottom, -1)):
+                # Inside the rectangular bounds but outside the actual 22 pt
+                # curve, a square corner would cover the canvas with artwork.
+                corner = sum(rows[y + dy * j][x + dx * i] for i in range(3, 7) for j in (1, 2)) / 8
+                if corner < 180:
+                    raise RuntimeError(f'Square card corner at ({x}, {y}), luminance {corner:.1f}')
+    return heights
+
+
+def verify_swipe_corners(screenshot, baseline):
+    with tempfile.TemporaryDirectory(dir=screenshot.parent) as folder:
+        sample = Path(folder) / 'corners.bmp'
+        full, strip = deck_cards(screenshot_luminance(baseline, sample, size=480))
+        moving = deck_cards(screenshot_luminance(screenshot, sample, size=480))
+    if not all(strip + 4 < h < full - 4 for h in moving):
+        raise RuntimeError(f'Expected cards in mid-transition, got {moving} vs resting {[full, strip]}')
+    print(f'All eight corners clear mid-swipe, heights {moving} vs resting {[full, strip]}')
 
 
 def verify_focused_cover(screenshot, baseline):
@@ -740,6 +786,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     with tempfile.TemporaryDirectory(dir=screenshots) as folder:
                         rows = screenshot_luminance(screenshot, Path(folder) / 'orbit.bmp', size=384)
                     verify_orbit_beacon(rows, float(visible['orbitTurn']))
+                if suffix == '-cards-swipe':
+                    verify_swipe_corners(screenshot, screenshots / 'iPhone-cards.png')
                 if suffix == '-cards-live':
                     verify_focused_cover(screenshot, screenshots / 'iPhone-cards.png')
                 if route == 'deck-search':

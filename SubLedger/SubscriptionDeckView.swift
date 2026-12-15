@@ -264,6 +264,11 @@ struct SubscriptionDeckView: View {
             finishTransition(transitionNumber)
         }
         .onAppear { configureSmoke(visible: base) }
+        #if DEBUG && targetEnvironment(simulator)
+        .onChange(of: opening == nil && scenePhase == .active) { ready in
+            if ready { startCornerSmoke(base) }
+        }
+        #endif
     }
 
     private func deckPage(_ visible: [Subscription], base: [Subscription], order: [UUID], metrics: DeckMetrics) -> some View {
@@ -326,7 +331,16 @@ struct SubscriptionDeckView: View {
 
     private func focusCard(_ id: UUID) {
         guard expandedID == nil, lift == nil, reorderFocus == nil, spotlight != id else { return }
-        withAnimation(transitionAnimation) { spotlight = id }
+        var animation = transitionAnimation
+        #if DEBUG && targetEnvironment(simulator)
+        if LedgerSimulatorSmoke.arguments.contains("--verify-smoke"),
+           LedgerSimulatorSmoke.arguments.contains("--corner-swipe-smoke") {
+            // Keep the real height transfer in flight long enough for simctl
+            // to take a still, including on a contended CI host.
+            animation = .timingCurve(0.08, 0.86, 0.92, 0.14, duration: 24)
+        }
+        #endif
+        withAnimation(animation) { spotlight = id }
         selectionFeedback()
     }
 
@@ -895,12 +909,12 @@ struct SubscriptionDeckView: View {
         let face = SubscriptionCardFace(subscription: record, presentation: display,
                                         allowsMotion: motion && allowsCoverMotion && !interaction.transitionsSelection
                                             && !isInserting(record.id) && record.appearance?.imageData == nil,
-                                        exposedHeight: exposedHeight,
+                                        compact: exposedHeight != nil,
+                                        faceHeight: metrics.usesProportionalFace ? (exposedHeight ?? metrics.faceHeight) : nil,
                                         showsDisclosure: metrics.isTimeline && exposedHeight == nil,
                                         motionReplay: metrics.isTimeline ? 0 : detailReplay)
         if metrics.usesProportionalFace {
-            face.frame(height: exposedHeight ?? metrics.faceHeight)
-                .shadow(color: Color.black.opacity(lifted ? 0.18 : 0.12), radius: lifted ? 12 : 6, x: 0, y: lifted ? 7 : 2)
+            face.shadow(color: Color.black.opacity(lifted ? 0.18 : 0.12), radius: lifted ? 12 : 6, x: 0, y: lifted ? 7 : 2)
         } else {
             face.fixedSize(horizontal: false, vertical: true)
         }
@@ -1283,9 +1297,33 @@ struct SubscriptionDeckView: View {
         LedgerPlatform.moveAccessibilityFocus()
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private func startCornerSmoke(_ visible: [Subscription]) {
+        guard LedgerSimulatorSmoke.arguments.contains("--verify-smoke"),
+              LedgerSimulatorSmoke.arguments.contains("--corner-swipe-smoke"),
+              opening == nil, scenePhase == .active, visible.count > 1 else { return }
+        let next = visible[1].id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard spotlight != next else { return }
+            focusCard(next)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if spotlight == next {
+                    LedgerSimulatorSmoke.mark("deck", presentation: "switching", subscriptionID: next)
+                }
+            }
+        }
+    }
+    #endif
+
     private func configureSmoke(visible: [Subscription]) {
         #if DEBUG
         let arguments = LedgerSimulatorSmoke.arguments
+        #if targetEnvironment(simulator)
+        if arguments.contains("--corner-swipe-smoke") {
+            startCornerSmoke(visible)
+            return
+        }
+        #endif
         if arguments.contains("--lifecycle-smoke") { return }
         if arguments.contains("--deck-search-smoke") {
             if !showsSearch { DispatchQueue.main.async { setSearch(true) } }
@@ -1395,16 +1433,15 @@ struct SubscriptionDeckView: View {
     private func floatingCard(_ record: Subscription, lift: DeckLift, metrics: DeckMetrics) -> some View {
         let height = lift.originFrame.height
         let landing = lift.landingFrame
-        let visibleHeight = metrics.usesProportionalFace ? landing?.height ?? height : height
-        return cardFace(record, display: presentation(for: record), metrics: metrics, lifted: true,
-                        exposedHeight: metrics.usesProportionalFace && height < metrics.faceHeight - 1 ? height : nil)
-            .frame(width: landing?.width ?? lift.originFrame.width, height: height)
-            .frame(height: visibleHeight, alignment: .top)
-            .clipped()
-            .shadow(color: .black.opacity(landing == nil && !limitsMotion ? 0.17 : 0), radius: 10, x: 0, y: 5)
+        // Reordering moves the subscription's own face. The destination can
+        // still describe a neighbouring strip when a long press ends early.
+        // Use it for placement only, never as a rectangular crop.
+        let compact = metrics.usesProportionalFace && height < metrics.faceHeight - 1
+        return cardFace(record, display: presentation(for: record), metrics: metrics,
+                        lifted: landing == nil && !limitsMotion, exposedHeight: compact ? height : nil)
+            .frame(width: lift.originFrame.width, height: height)
             .scaleEffect(landing == nil && !limitsMotion ? 1.02 : 1, anchor: .top)
-            .modifier(DeckFloatingPosition(motion: lift.motion, origin: lift.originFrame, landing: landing,
-                                           height: visibleHeight))
+            .modifier(DeckFloatingPosition(motion: lift.motion, origin: lift.originFrame, landing: landing))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -1490,7 +1527,7 @@ struct SubscriptionDeckView: View {
               let index = cards.firstIndex(where: { $0.id == record.id }) else { return nil }
         let compact = !position.foreground && position.frame.height < 150
         let face = SubscriptionCardFace(subscription: record, presentation: presentation(for: record),
-                                        allowsMotion: false, exposedHeight: compact ? position.frame.height : nil,
+                                        compact: compact, faceHeight: position.frame.height,
                                         showsDisclosure: !position.foreground && !compact)
             .environment(\.colorScheme, colorScheme)
             .environment(\.layoutDirection, layoutDirection)
@@ -1875,11 +1912,10 @@ private struct DeckFloatingPosition: ViewModifier {
     @ObservedObject var motion: DeckLiftMotion
     let origin: CGRect
     let landing: CGRect?
-    let height: CGFloat
 
     func body(content: Content) -> some View {
         content.position(x: landing?.midX ?? origin.midX + motion.translation.width,
-                         y: (landing?.minY ?? origin.minY + motion.translation.height) + height / 2)
+                         y: (landing?.minY ?? origin.minY + motion.translation.height) + origin.height / 2)
     }
 }
 

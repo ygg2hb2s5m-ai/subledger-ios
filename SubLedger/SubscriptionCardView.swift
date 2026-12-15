@@ -7,7 +7,8 @@ struct SubscriptionCardFace: View {
     let subscription: Subscription
     let presentation: SubscriptionPresentation
     var allowsMotion = false
-    var exposedHeight: CGFloat? = nil
+    var compact = false
+    var faceHeight: CGFloat? = nil
     var showsDisclosure = false
     var motionReplay = 0
 
@@ -32,14 +33,17 @@ struct SubscriptionCardFace: View {
                                          identitySeed: subscription.id.uuidString,
                                          protectsText: true, softensPrint: stacksText || subscription.name.count > 16,
                                          motionReplay: motionReplay)
+        // The print and the live lighting have their own transforms. Clip the
+        // complete, sized pass once, inside the shadow and matched transition.
+        return SubscriptionPassLabel(subscription: subscription, presentation: presentation,
+                                     ink: ink, compact: compact,
+                                     stacksText: stacksText, showsDisclosure: showsDisclosure)
+            .foregroundColor(ink.primary)
+            .frame(height: faceHeight)
+            .background(surface)
             .clipShape(outline)
             .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.16),
                                           lineWidth: contrast == .increased ? 1.5 : 0.75))
-        return SubscriptionPassLabel(subscription: subscription, presentation: presentation,
-                                     ink: ink, compact: exposedHeight != nil,
-                                     stacksText: stacksText, showsDisclosure: showsDisclosure)
-            .foregroundColor(ink.primary)
-            .background(surface)
             .accessibilityElement(children: .combine)
     }
 }
