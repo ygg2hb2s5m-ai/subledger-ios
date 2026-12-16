@@ -493,6 +493,43 @@ struct CoreTests {
                    LedgerDraftSchedule.charges(for: once, on: day(2024, 2, 1, in: utc), calendar: utc).isEmpty,
                    "A one-off appears only once and an overdue bill stays out of the upcoming schedule")
 
+        let february = day(2024, 2, 29, in: utc)
+        let saved = Subscription(name: "Month end", amount: 9, renewalDate: anchor, trialEndDate: anchor, calendar: utc)
+        var trial = LedgerDraftSchedule(charge: anchor, end: anchor)
+        trial.setEnd(february)
+        try expect(trial.charge == anchor && !trial.hasTrialConflict(preserving: saved, mode: .enabled, calendar: utc),
+                   "Correcting a saved trial must not move the recurring anchor or detach past payments")
+        try expect(trial.hasTrialConflict(preserving: nil, mode: .enabled, calendar: utc) &&
+                   trial.hasTrialConflict(preserving: saved, mode: .notApplicable, calendar: utc) &&
+                   trial.hasTrialConflict(preserving: saved, mode: .disabled, calendar: utc),
+                   "A new or nonrepeating charge cannot fall inside its free trial")
+        trial.removeTrial()
+        trial.restoreTrial(starting: midday, calendar: utc)
+        try expect(trial.charge == anchor && trial.end == february,
+                   "Toggling a saved trial off and back on restores its independent deadline")
+        trial.alignCharge()
+        trial.setEnd(day(2024, 3, 2, in: utc))
+        try expect(trial.charge == trial.end, "Explicitly aligned dates stay together")
+        trial.removeTrial()
+        try expect(trial.charge == anchor && trial.end == nil, "Disabling an aligned trial restores the original date")
+        trial.selectTrial(7, starting: anchor, calendar: utc)
+        trial.selectTrial(14, starting: anchor, calendar: utc)
+        trial.updateStart(day(2024, 2, 15, in: utc), calendar: utc)
+        try expect(trial.charge == february && trial.end == february, "A changed start follows the most recent trial length")
+        trial.removeTrial()
+        trial.restoreTrial(starting: day(2024, 2, 15, in: utc), calendar: utc)
+        try expect(trial.length == 14 && trial.end == february && trial.charge == february,
+                   "Restoring a preset keeps the chosen duration and first charge")
+        let manual = day(2024, 4, 1, in: utc)
+        trial.setCharge(manual)
+        trial.updateStart(february, calendar: utc)
+        try expect(trial.charge == manual && trial.end == day(2024, 3, 14, in: utc),
+                   "Changing a trial start preserves a separately chosen later charge")
+        trial.selectTrial(30, starting: anchor, calendar: utc)
+        trial.removeTrial()
+        try expect(trial.charge == manual && trial.end == nil && trial.length == nil,
+                   "Turning off a new preset restores the latest manually entered charge")
+
         let la = calendar("America/Los_Angeles")
         let spring = day(2025, 3, 8, in: la).addingTimeInterval(18 * 3600)
         let fall = day(2025, 11, 1, in: la)

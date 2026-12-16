@@ -11,8 +11,6 @@ struct SubscriptionEditorView: View {
     @State private var copyID = UUID()
     @State private var showsCover = false
     @State private var showsOptions = false
-    @State private var priorCharge: Date?
-    @State private var trialLength: Int?
     @State private var trialReference = LedgerCalendar.current.startOfDay(for: Date())
     private let notificationsDisabled: Bool
     private let original: Subscription?
@@ -26,10 +24,12 @@ struct SubscriptionEditorView: View {
     @State private var currencyCode: String
     @State private var category: SubscriptionCategory
     @State private var cycle: BillingCycle
-    @State private var renewalDate: Date
+    @State private var schedule: LedgerDraftSchedule
+    private var renewalDate: Date { schedule.charge }
+    private var trialEndDate: Date? { schedule.end }
+    private var trialLength: Int? { schedule.length }
     @State private var status: SubscriptionStatus
     @State private var reminderDays: Int?
-    @State private var trialEndDate: Date?
     @State private var startsOn: Date?
     @State private var planName: String
     @State private var paymentMethod: String
@@ -70,10 +70,9 @@ struct SubscriptionEditorView: View {
         _currencyCode = State(initialValue: initial.currencyCode)
         _category = State(initialValue: initial.category)
         _cycle = State(initialValue: initial.cycle)
-        _renewalDate = State(initialValue: initial.renewalDate)
+        _schedule = State(initialValue: LedgerDraftSchedule(charge: initial.renewalDate, end: initial.trialEndDate))
         _status = State(initialValue: initial.status)
         _reminderDays = State(initialValue: initial.reminderDays)
-        _trialEndDate = State(initialValue: initial.trialEndDate)
         _startsOn = State(initialValue: initial.startsOn)
         _planName = State(initialValue: initial.planName ?? "")
         _paymentMethod = State(initialValue: initial.paymentMethod ?? "")
@@ -409,8 +408,10 @@ struct SubscriptionEditorView: View {
                     Text(cycle.title).tag(cycle)
                 }
             }
-            DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
-                .id(EditorField.trial)
+            DatePicker("扣费日期", selection: Binding(
+                get: { renewalDate }, set: { schedule.setCharge($0) }
+            ), displayedComponents: .date)
+            .id(EditorField.trial)
             if let issue = fieldIssue(.trial) {
                 Text(issue).font(.footnote).foregroundColor(LedgerPalette.warning)
             } else {
@@ -579,47 +580,18 @@ struct SubscriptionEditorView: View {
     private var trialStart: Date { savedLifecycle?.trialStartsOn ?? startsOn ?? trialReference }
 
     private func applyTrial(_ days: Int) {
-        guard let end = LedgerDraftSchedule.trialEnd(after: days, starting: trialStart, calendar: LedgerCalendar.current) else { return }
-        if priorCharge == nil { priorCharge = renewalDate }
-        trialLength = days
-        trialEndDate = end
-        renewalDate = end
+        schedule.selectTrial(days, starting: trialStart, calendar: LedgerCalendar.current)
     }
 
     private func enableTrial(_ enabled: Bool) {
-        let calendar = LedgerCalendar.current
-        if enabled {
-            priorCharge = renewalDate
-            if calendar.startOfDay(for: renewalDate) > calendar.startOfDay(for: trialStart) {
-                trialEndDate = renewalDate
-            } else {
-                applyTrial(7)
-            }
-        } else {
-            if let end = trialEndDate, let anchor = priorCharge, calendar.isDate(renewalDate, inSameDayAs: end) {
-                renewalDate = anchor
-            }
-            trialLength = nil
-            priorCharge = nil
-            trialEndDate = nil
-        }
-    }
-
-    private func changeTrialEnd(_ date: Date) {
-        if let end = trialEndDate, LedgerCalendar.current.isDate(renewalDate, inSameDayAs: end) {
-            renewalDate = date
-        }
-        trialLength = nil
-        trialEndDate = date
+        if enabled { schedule.restoreTrial(starting: trialStart, calendar: LedgerCalendar.current) }
+        else { schedule.removeTrial() }
     }
 
     private func changeStart(_ date: Date?) {
-        let wasLinked = trialEndDate.map { LedgerCalendar.current.isDate($0, inSameDayAs: renewalDate) } ?? false
         startsOn = date
-        if let days = trialLength, savedLifecycle?.trialStartsOn == nil {
-            let previous = renewalDate
-            applyTrial(days)
-            if !wasLinked { renewalDate = previous }
+        if savedLifecycle?.trialStartsOn == nil {
+            schedule.updateStart(date ?? trialReference, calendar: LedgerCalendar.current)
         }
     }
 
@@ -651,10 +623,10 @@ struct SubscriptionEditorView: View {
             }
             .padding(.vertical, 4)
             DatePicker("试用结束", selection: Binding(
-                get: { trialEndDate ?? renewalDate }, set: changeTrialEnd
+                get: { trialEndDate ?? renewalDate }, set: { schedule.setEnd($0) }
             ), displayedComponents: .date)
             if !LedgerCalendar.current.isDate(renewalDate, inSameDayAs: end) {
-                Button("将首次扣费设为试用结束日") { renewalDate = end }
+                Button("将首次扣费设为试用结束日") { schedule.alignCharge() }
             }
         }
     }
@@ -693,9 +665,9 @@ struct SubscriptionEditorView: View {
             return LedgerValidation.parseAmount(amountText) == nil
                 ? LedgerLocalization.text("按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。") : nil
         case .trial:
-            // Older recurring records may deliberately use a historical anchor.
-            guard let end = trialEndDate, LedgerCalendar.current.startOfDay(for: renewalDate) < LedgerCalendar.current.startOfDay(for: end),
-                  original == nil || cycle == .once || trialEndDate != initialDraft.trialEndDate else { return nil }
+            guard trialEndDate != nil,
+                  schedule.hasTrialConflict(preserving: isCopying ? nil : original, mode: schedulePreview().renewalMode,
+                                            calendar: LedgerCalendar.current) else { return nil }
             return LedgerLocalization.text("首笔扣费不能早于试用结束日。")
         case .plan:
             return (optionalText(planName)?.count ?? 0) > 100 ? LedgerLocalization.text("将套餐名称缩短至 100 个字符以内。") : nil
@@ -870,7 +842,16 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
     final class Observer: UIViewController {
         var protectsSheet = false
         private weak var presentation: UIViewController?
-        private var wasProtected = false
+        // The subscription and cover editors can share one presentation.
+        // The last dirty editor to leave restores the original sheet policy.
+        private final class Protection {
+            let original: Bool
+            var editors = Set<ObjectIdentifier>()
+
+            init(original: Bool) { self.original = original }
+        }
+
+        private static let protections = NSMapTable<UIViewController, Protection>.weakToStrongObjects()
 
         override func didMove(toParent parent: UIViewController?) {
             super.didMove(toParent: parent)
@@ -883,15 +864,19 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
         }
 
         func applyProtection() {
+            guard protectsSheet else { restorePresentation(); return }
             var ancestor = parent
             while let controller = ancestor {
                 if controller.presentingViewController?.presentedViewController === controller {
                     if presentation !== controller {
                         restorePresentation()
                         presentation = controller
-                        wasProtected = controller.isModalInPresentation
+                        let protection = Self.protections.object(forKey: controller)
+                            ?? Protection(original: controller.isModalInPresentation)
+                        protection.editors.insert(ObjectIdentifier(self))
+                        Self.protections.setObject(protection, forKey: controller)
                     }
-                    controller.isModalInPresentation = wasProtected || protectsSheet
+                    controller.isModalInPresentation = true
                     return
                 }
                 ancestor = controller.parent
@@ -900,8 +885,13 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
         }
 
         func restorePresentation() {
-            presentation?.isModalInPresentation = wasProtected
+            guard let controller = presentation else { return }
             presentation = nil
+            guard let protection = Self.protections.object(forKey: controller) else { return }
+            protection.editors.remove(ObjectIdentifier(self))
+            guard protection.editors.isEmpty else { return }
+            controller.isModalInPresentation = protection.original
+            Self.protections.removeObject(forKey: controller)
         }
     }
 }

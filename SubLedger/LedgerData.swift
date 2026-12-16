@@ -849,7 +849,82 @@ private struct StoredLedger: Codable {
 
 /// A draft follows the same calendar rules as a saved subscription. Always ask
 /// the original schedule for the next date so February cannot shift a 31st anchor.
-enum LedgerDraftSchedule {
+struct LedgerDraftSchedule {
+    private(set) var charge: Date
+    private(set) var end: Date?
+    private(set) var length: Int?
+
+    // Only explicit shortcuts link a charge to a trial. Matching saved dates
+    // alone never imply a link: the anchor may have years of linked payments.
+    private var chargeBeforeLink: Date?
+    private var disabledTrial: (end: Date, length: Int?, linkedCharge: Date?)?
+
+    init(charge: Date, end: Date?) {
+        self.charge = charge
+        self.end = end
+    }
+
+    mutating func setCharge(_ date: Date) {
+        disabledTrial = nil
+        chargeBeforeLink = nil
+        charge = date
+    }
+
+    mutating func setEnd(_ date: Date) {
+        length = nil
+        end = date
+        if chargeBeforeLink != nil { charge = date }
+    }
+
+    mutating func alignCharge() {
+        guard let end = end else { return }
+        if chargeBeforeLink == nil { chargeBeforeLink = charge }
+        charge = end
+    }
+
+    mutating func selectTrial(_ days: Int, starting start: Date, calendar: Calendar) {
+        guard let date = Self.trialEnd(after: days, starting: start, calendar: calendar) else { return }
+        length = days
+        end = date
+        alignCharge()
+    }
+
+    mutating func updateStart(_ date: Date, calendar: Calendar) {
+        guard let days = length, let adjusted = Self.trialEnd(after: days, starting: date, calendar: calendar) else { return }
+        end = adjusted
+        if chargeBeforeLink != nil { charge = adjusted }
+    }
+
+    mutating func restoreTrial(starting date: Date, calendar: Calendar) {
+        guard let previous = disabledTrial else { end = charge; return }
+        disabledTrial = nil
+        end = previous.end
+        length = previous.length
+        if previous.linkedCharge != nil { alignCharge() }
+        updateStart(date, calendar: calendar)
+    }
+
+    mutating func removeTrial() {
+        guard let end = end else { return }
+        disabledTrial = (end, length, chargeBeforeLink)
+        if let prior = chargeBeforeLink { charge = prior }
+        self.end = nil
+        length = nil
+        chargeBeforeLink = nil
+    }
+
+    func hasTrialConflict(preserving original: Subscription?, mode: SubscriptionLifecycle.RenewalMode,
+                          calendar: Calendar) -> Bool {
+        guard let end = end, calendar.startOfDay(for: charge) < calendar.startOfDay(for: end) else { return false }
+        // Historical anchors are allowed for recurring subscriptions, e.g.
+        // a January 31 plan with a trial through February 28.
+        guard let old = original, calendar.isDate(old.renewalDate, inSameDayAs: charge) else { return true }
+        if !mode.stopsRepeating { return false }
+        // An imported one-off with an invalid historical trial should not
+        // prevent unrelated corrections such as a change to its notes.
+        return mode != old.renewalMode || old.trialEndDate.map { calendar.isDate($0, inSameDayAs: end) } != true
+    }
+
     static func charges(for subscription: Subscription, on today: Date, calendar: Calendar) -> [Date] {
         var cursor = calendar.startOfDay(for: today)
         var dates: [Date] = []

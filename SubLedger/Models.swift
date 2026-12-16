@@ -203,7 +203,7 @@ struct SubscriptionLifecycle: Codable, Equatable {
             case .notApplicable: return "不适用"
             }
         }
-        fileprivate var stopsRepeating: Bool { self == .disabled || self == .manual || self == .notApplicable }
+        var stopsRepeating: Bool { self == .disabled || self == .manual || self == .notApplicable }
     }
 
     enum Entitlement: String, Codable, CaseIterable, Identifiable {
