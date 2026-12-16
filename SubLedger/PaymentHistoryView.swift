@@ -143,9 +143,21 @@ struct CalendarPaymentDraft {
     private let quote: Decimal
 
     init?(subscription: Subscription, billing: LedgerBillingSummary, in snapshot: LedgerSnapshot, on today: Date) {
+        guard billing.state != .notDue, billing.dueDate <= LedgerCalendar.current.startOfDay(for: today),
+              let balance = Self.unambiguousBalance(for: subscription, billing: billing, in: snapshot, on: today) else { return nil }
+        self.subscription = subscription
+        date = billing.dueDate
+        quote = billing.quotedAmount
+        amount = balance
+        currencyCode = billing.currencyCode
+    }
+
+    // Details may preview a future balance. Only the initializer above can
+    // turn a due or overdue bill into a payment proposal.
+    static func unambiguousBalance(for subscription: Subscription, billing: LedgerBillingSummary,
+                                   in snapshot: LedgerSnapshot, on today: Date) -> Decimal? {
         let through = LedgerCalendar.current.startOfDay(for: today)
-        guard billing.dueDate <= through,
-              billing.state == .unconfirmed || billing.state == .partiallyPaid,
+        guard billing.state == .notDue || billing.state == .unconfirmed || billing.state == .partiallyPaid,
               billing.review == nil || billing.review?.state == .pending,
               billing.quotedAmount > billing.paid,
               LedgerValidation.currencyCodes.contains(billing.currencyCode) else { return nil }
@@ -159,11 +171,7 @@ struct CalendarPaymentDraft {
             }
             return payment.kind == .paid && payment.date == billing.dueDate
         }) else { return nil }
-        self.subscription = subscription
-        date = billing.dueDate
-        quote = billing.quotedAmount
-        amount = billing.quotedAmount - billing.paid
-        currencyCode = billing.currencyCode
+        return billing.quotedAmount - billing.paid
     }
 
     func validate(_ entry: LedgerPayment, in snapshot: LedgerSnapshot, on today: Date = Date()) throws {
@@ -192,6 +200,18 @@ struct CalendarPaymentDraft {
 }
 
 struct PaymentEntryView: View {
+    // Compare exactly what the form edits, including incomplete amount text.
+    // The date pickers edit calendar days, not the time of day.
+    private struct Draft: Equatable {
+        let subscriptionID: UUID?
+        let kind: LedgerPayment.Kind
+        let date: BillingDay
+        let billingDate: BillingDay?
+        let amount: String
+        let currencyCode: String
+        let method: String
+    }
+
     let payment: LedgerPayment?
     let selected: Subscription?
     let subscriptions: [Subscription]
@@ -210,6 +230,7 @@ struct PaymentEntryView: View {
     @State private var amount: String
     @State private var currencyCode: String
     @State private var method: String
+    @State private var initialDraft: Draft?
     @State private var alert: PaymentEntryAlert?
 
     init(
@@ -243,7 +264,26 @@ struct PaymentEntryView: View {
         _method = State(initialValue: payment == nil ? selected?.paymentMethod ?? "" : payment?.paymentMethod ?? "")
     }
 
+    private var currentDraft: Draft {
+        let calendar = LedgerCalendar.current
+        return Draft(subscriptionID: subscriptionID, kind: kind,
+                     date: BillingDay(date, calendar: calendar),
+                     billingDate: billingDate.map { BillingDay($0, calendar: calendar) },
+                     amount: amount, currencyCode: currencyCode, method: method)
+    }
+
+    private var hasChanges: Bool {
+        guard let initialDraft = initialDraft else { return false }
+        return currentDraft != initialDraft
+    }
+
+    private func requestDismiss() {
+        if hasChanges { alert = .discard }
+        else { presentationMode.wrappedValue.dismiss() }
+    }
+
     var body: some View {
+        let protectsDraft = hasChanges
         Form {
             associationSection
 
@@ -293,10 +333,16 @@ struct PaymentEntryView: View {
         }
         .navigationTitle(editorTitle)
         .ledgerInlineTitle()
+        .onAppear {
+            // Returning from a currency or subscription picker must not rebase the edits.
+            if initialDraft == nil { initialDraft = currentDraft }
+        }
+        .ledgerProtectedEditor(protectsDraft, onClose: requestDismiss)
+        .navigationBarBackButtonHidden(!showsCancel && protectsDraft)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                if showsCancel {
-                    Button("取消") { presentationMode.wrappedValue.dismiss() }
+                if showsCancel || protectsDraft {
+                    Button("取消", action: requestDismiss)
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -429,6 +475,12 @@ struct PaymentEntryView: View {
 
     private func makeAlert(_ item: PaymentEntryAlert) -> Alert {
         switch item {
+        case .discard:
+            return Alert(
+                title: Text("放弃未保存的修改？"),
+                primaryButton: .destructive(Text("放弃修改")) { presentationMode.wrappedValue.dismiss() },
+                secondaryButton: .cancel(Text("继续编辑"))
+            )
         case .delete:
             return Alert(
                 title: Text("删除这笔记录？"),
@@ -442,12 +494,13 @@ struct PaymentEntryView: View {
     }
 
     private enum PaymentEntryAlert: Identifiable {
-        case delete, error(String)
+        case delete, error(String), discard
 
         var id: Int {
             switch self {
             case .delete: return 0
             case .error: return 1
+            case .discard: return 2
             }
         }
     }

@@ -24,6 +24,23 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let planningQueue = DispatchQueue(label: "SubLedger.reminder-planning", qos: .utility)
     private var planning: DispatchWorkItem?
     private var revision = 0
+    private var pendingWrites = DispatchGroup()
+
+    // Reading the pending queue is part of each edit. A serial dispatch queue
+    // alone would release the next read while center.add was still in flight.
+    // Wait asynchronously for the preceding edit, including all add callbacks.
+    private func editPending(_ edit: @escaping ([UNNotificationRequest], @escaping () -> Void) -> Void) {
+        DispatchQueue.main.async {
+            let batch = DispatchGroup()
+            batch.enter()
+            self.pendingWrites.notify(queue: .main) {
+                self.center.getPendingNotificationRequests { pending in
+                    DispatchQueue.main.async { edit(pending) { batch.leave() } }
+                }
+            }
+            self.pendingWrites = batch
+        }
+    }
 
     override init() {
         super.init()
@@ -76,34 +93,38 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         case snoozeAction:
             let source = response.notification.request
             guard let key = eventKey(source) else { completionHandler(); return }
-            center.getPendingNotificationRequests { [weak self] pending in
-                DispatchQueue.main.async {
-                    guard let self = self, let ledger = self.snapshot?(),
-                          LedgerReminderClock.isCurrent(key, in: ledger, snoozing: true) else {
+            editPending { pending, finished in
+                guard let ledger = self.snapshot?(),
+                      LedgerReminderClock.isCurrent(key, in: ledger, snoozing: true) else {
+                    finished()
+                    completionHandler()
+                    return
+                }
+                let identifier = self.snoozePrefix + key
+                if pending.count >= 64, !pending.contains(where: { $0.identifier == identifier }) {
+                    let regular = pending.filter { $0.identifier.hasPrefix(self.prefix) }
+                    guard let latest = regular.max(by: {
+                        (self.fireDate($0) ?? .distantPast) < (self.fireDate($1) ?? .distantPast)
+                    }) else {
+                        finished()
                         completionHandler()
                         return
                     }
-                    let identifier = self.snoozePrefix + key
-                    if pending.count >= 64, !pending.contains(where: { $0.identifier == identifier }) {
-                        let regular = pending.filter { $0.identifier.hasPrefix(self.prefix) }
-                        guard let latest = regular.max(by: {
-                            (self.fireDate($0) ?? .distantPast) < (self.fireDate($1) ?? .distantPast)
-                        }) else { completionHandler(); return }
-                        center.removePendingNotificationRequests(withIdentifiers: [latest.identifier])
-                    }
-                    let content = UNMutableNotificationContent()
-                    self.hideDetails(in: content)
-                    content.categoryIdentifier = self.category
-                    content.sound = .default
-                    content.userInfo["deferredUntil"] = Date().addingTimeInterval(3600).timeIntervalSince1970
-                    let request = UNNotificationRequest(identifier: identifier, content: content,
-                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
-                    center.add(request) { _ in
-                        DispatchQueue.main.async {
-                            // Refill a displaced regular slot even if iOS rejected the snooze.
-                            self.onDelivery?()
-                            completionHandler()
-                        }
+                    center.removePendingNotificationRequests(withIdentifiers: [latest.identifier])
+                }
+                let content = UNMutableNotificationContent()
+                self.hideDetails(in: content)
+                content.categoryIdentifier = self.category
+                content.sound = .default
+                content.userInfo["deferredUntil"] = Date().addingTimeInterval(3600).timeIntervalSince1970
+                let request = UNNotificationRequest(identifier: identifier, content: content,
+                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
+                center.add(request) { _ in
+                    finished()
+                    DispatchQueue.main.async {
+                        // Refill a displaced regular slot even if iOS rejected the snooze.
+                        self.onDelivery?()
+                        completionHandler()
                     }
                 }
             }
@@ -123,7 +144,9 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     private func fireDate(_ request: UNNotificationRequest) -> Date? {
         if request.identifier.hasPrefix(prefix) {
-            return (request.trigger as? UNCalendarNotificationTrigger)?.dateComponents.date
+            guard let trigger = request.trigger as? UNCalendarNotificationTrigger else { return nil }
+            let components = trigger.dateComponents
+            return components.date ?? LedgerCalendar.current.date(from: components)
         }
         if request.identifier.hasPrefix(snoozePrefix), let time = request.content.userInfo["deferredUntil"] as? Double {
             return Date(timeIntervalSince1970: time)
@@ -138,7 +161,12 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     ) {
         let request = notification.request
         let options: UNNotificationPresentationOptions = [.banner, .list, .sound]
-        guard let key = eventKey(request) else { completionHandler(options); return }
+        guard let key = eventKey(request) else {
+            completionHandler(options)
+            // A pending test also consumes a slot while rebuilding a full queue.
+            if request.identifier == testID { DispatchQueue.main.async { self.onDelivery?() } }
+            return
+        }
         DispatchQueue.main.async {
             let hidden = UserDefaults.standard.bool(forKey: "privateReminders")
             let safe = !hidden || request.content.userInfo["masked"] as? Bool == true
@@ -155,13 +183,17 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         func finish(_ success: Bool) { DispatchQueue.main.async { completion(success) } }
         center.getNotificationSettings { settings in
             guard Self.canDeliver(settings.authorizationStatus) else { finish(false); return }
-            self.center.getPendingNotificationRequests { pending in
+            self.editPending { pending, finished in
                 // A test must never displace a real alert.
                 guard pending.count < 64, !pending.contains(where: { $0.identifier == self.testID }) else {
+                    finished()
                     finish(false)
                     return
                 }
-                self.center.add(self.testRequest()) { finish($0 == nil) }
+                self.center.add(self.testRequest()) { error in
+                    finished()
+                    finish(error == nil)
+                }
             }
         }
     }
@@ -195,34 +227,33 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                     guard let self = self else { return }
                     let plan = authorized ? snapshot.map { self.plan(for: $0, privateReminders: privateReminders) } : nil
                     let deferrable = snapshot.map { Set($0.subscriptions.lazy.filter(LedgerReminderClock.canDefer).map(\.id)) }
-                    self.center.getPendingNotificationRequests { pending in
-                        DispatchQueue.main.async {
-                            guard self.revision == currentRevision else { return }
-                            self.planning = nil
-                            let valid = plan?.eligible
-                            let obsolete = pending.filter { request in
-                                if request.identifier == self.testID { return !authorized }
-                                guard request.identifier.hasPrefix(self.snoozePrefix) else { return false }
-                                guard authorized else { return true }
-                                guard let valid = valid else { return false }
-                                guard let id = self.subscriptionID(request.identifier), deferrable?.contains(id) == true else { return true }
-                                return !valid.contains(self.eventKey(request) ?? "")
-                            }
-                            if !obsolete.isEmpty {
-                                self.center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier))
-                            }
-                            self.clearDelivered(authorized: authorized, hidden: privateReminders, valid: valid,
-                                                revision: currentRevision)
-                            guard authorized else {
-                                let ids = pending.filter { $0.identifier.hasPrefix(self.prefix) }.map(\.identifier)
-                                if !ids.isEmpty { self.center.removePendingNotificationRequests(withIdentifiers: ids) }
-                                return
-                            }
-                            let removed = Set(obsolete.map(\.identifier))
-                            let reserved = pending.filter { !$0.identifier.hasPrefix(self.prefix) && !removed.contains($0.identifier) }
-                            let desired = self.regularRequests(plan?.requests ?? self.redactedRequests(pending), reserving: reserved)
-                            self.updatePending(pending, to: desired, revision: currentRevision)
+                    self.editPending { pending, finished in
+                        guard self.revision == currentRevision else { finished(); return }
+                        self.planning = nil
+                        let valid = plan?.eligible
+                        let obsolete = pending.filter { request in
+                            if request.identifier == self.testID { return !authorized }
+                            guard request.identifier.hasPrefix(self.snoozePrefix) else { return false }
+                            guard authorized else { return true }
+                            guard let valid = valid else { return false }
+                            guard let id = self.subscriptionID(request.identifier), deferrable?.contains(id) == true else { return true }
+                            return !valid.contains(self.eventKey(request) ?? "")
                         }
+                        if !obsolete.isEmpty {
+                            self.center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier))
+                        }
+                        self.clearDelivered(authorized: authorized, hidden: privateReminders, valid: valid,
+                                            revision: currentRevision)
+                        guard authorized else {
+                            let ids = pending.filter { $0.identifier.hasPrefix(self.prefix) }.map(\.identifier)
+                            if !ids.isEmpty { self.center.removePendingNotificationRequests(withIdentifiers: ids) }
+                            finished()
+                            return
+                        }
+                        let removed = Set(obsolete.map(\.identifier))
+                        let reserved = pending.filter { !$0.identifier.hasPrefix(self.prefix) && !removed.contains($0.identifier) }
+                        let desired = self.regularRequests(plan?.requests ?? self.redactedRequests(pending), reserving: reserved)
+                        self.updatePending(pending, to: desired, revision: currentRevision, finished: finished)
                     }
                 }
                 self.planning = task
@@ -289,27 +320,37 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         return Array(remaining.prefix(limit))
     }
 
+    private func matches(_ existing: UNNotificationRequest?, _ desired: UNNotificationRequest) -> Bool {
+        guard let existing = existing, let trigger = existing.trigger as? UNCalendarNotificationTrigger,
+              !trigger.repeats, let date = fireDate(existing), date == fireDate(desired) else { return false }
+        let saved = existing.content
+        let wanted = desired.content
+        return saved.title == wanted.title && saved.body == wanted.body &&
+            saved.categoryIdentifier == wanted.categoryIdentifier &&
+            (saved.userInfo["masked"] as? Bool == true) == (wanted.userInfo["masked"] as? Bool == true)
+    }
+
     private func planStatus(for actual: [UNNotificationRequest], desired: [UNNotificationRequest], now: Date) -> PlanStatus {
-        let accepted = Dictionary(uniqueKeysWithValues: actual.map { ($0.identifier, $0.content) })
+        let accepted = Dictionary(uniqueKeysWithValues: actual.map { ($0.identifier, $0) })
         var failed = Set<UUID>()
+        var next: [UUID: Date] = [:]
         for request in desired {
             guard let id = subscriptionID(request.identifier), let time = fireDate(request), time > now else { continue }
-            let saved = accepted[request.identifier]
-            if saved?.title != request.content.title || saved?.body != request.content.body
-                || saved?.categoryIdentifier != request.content.categoryIdentifier {
+            guard matches(accepted[request.identifier], request) else {
                 failed.insert(id)
+                continue
             }
+            next[id] = min(next[id] ?? time, time)
         }
-        var next: [UUID: Date] = [:]
-        let expected = Set(desired.map(\.identifier))
-        for request in actual where expected.contains(request.identifier) || request.identifier.hasPrefix(snoozePrefix) {
+        for request in actual where request.identifier.hasPrefix(snoozePrefix) {
             guard let id = subscriptionID(request.identifier), let time = fireDate(request), time > now else { continue }
             next[id] = min(next[id] ?? time, time)
         }
         return PlanStatus(nextBySubscription: next, failedSubscriptions: failed)
     }
 
-    private func updatePending(_ pending: [UNNotificationRequest], to desired: [UNNotificationRequest], revision: Int) {
+    private func updatePending(_ pending: [UNNotificationRequest], to desired: [UNNotificationRequest],
+                               revision: Int, finished: @escaping () -> Void) {
         let current = Dictionary(uniqueKeysWithValues: pending.filter { $0.identifier.hasPrefix(prefix) }
             .map { ($0.identifier, $0) })
         let desiredIDs = Set(desired.map(\.identifier))
@@ -319,8 +360,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         let writes = DispatchGroup()
         for request in desired {
             let existing = current[request.identifier]
-            if existing?.content.title != request.content.title || existing?.content.body != request.content.body
-                || existing?.content.categoryIdentifier != request.content.categoryIdentifier {
+            if !matches(existing, request) {
                 if let existing = existing, request.content.userInfo["masked"] as? Bool == true,
                    existing.content.userInfo["masked"] as? Bool != true {
                     // A failed replacement must not leave a private name visible.
@@ -333,9 +373,10 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         // Only report what iOS actually accepted. A test notification never
         // contributes to the next reminder time.
         writes.notify(queue: .main) {
-            guard self.revision == revision else { return }
+            guard self.revision == revision else { finished(); return }
             self.center.getPendingNotificationRequests { actual in
                 DispatchQueue.main.async {
+                    defer { finished() }
                     guard self.revision == revision else { return }
                     self.onPlan?(self.planStatus(for: actual, desired: desired, now: Date()))
                 }
@@ -428,6 +469,28 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         precondition(accepted.nextBySubscription == [sample.id: expected] && !accepted.failed)
         let missing = planStatus(for: [test], desired: normal, now: day)
         precondition(missing.next == nil && missing.failedSubscriptions == [sample.id])
+        // An unchanged identifier does not prove the trigger or privacy state survived.
+        var shifted = calendar.dateComponents([.year, .month, .day, .hour, .minute],
+                                              from: expected.addingTimeInterval(86400))
+        shifted.calendar = calendar
+        let drifted = UNNotificationRequest(identifier: normal[0].identifier, content: normal[0].content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: shifted, repeats: false))
+        let mismatch = planStatus(for: [drifted], desired: normal, now: day)
+        precondition(mismatch.next == nil && mismatch.failedSubscriptions == [sample.id])
+        let unmarked = UNMutableNotificationContent()
+        unmarked.title = masked[0].content.title
+        unmarked.body = masked[0].content.body
+        unmarked.categoryIdentifier = category
+        let noFlag = UNNotificationRequest(identifier: masked[0].identifier, content: unmarked, trigger: masked[0].trigger)
+        precondition(!matches(noFlag, masked[0]))
+        let many = (0..<64).map { index in
+            UNNotificationRequest(identifier: prefix + String(index), content: normal[0].content, trigger: trigger)
+        }
+        let occupied = (0..<6).map { index in
+            UNNotificationRequest(identifier: "other." + String(index), content: test.content, trigger: timer)
+        }
+        precondition(regularRequests(many, reserving: []).count == 60)
+        precondition(regularRequests(many, reserving: occupied).count == 58)
         let identifier = snoozePrefix + eventKey(normal[0])!
         func deferred(until time: Date) -> UNNotificationRequest {
             let content = UNMutableNotificationContent()

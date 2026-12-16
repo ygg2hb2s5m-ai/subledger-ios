@@ -10,10 +10,16 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.21.1 (build 41) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.22.0 (build 42) for iPhone · iOS 14.0 or later</p>
 
-    <h2>Updating from Duefold</h2>
-    <p>Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
+    <h2>Add a subscription</h2>
+    <ol>
+      <li>Tap <strong>+</strong> in <strong>Subscriptions</strong> or <strong>Overview</strong>. Enter a name or choose a service to fill in the name and category. Service shortcuts keep your selected billing cycle.</li>
+      <li>Enter the amount and currency from your bill. Check the billing cycle and date. Tap the card preview to change the cover.</li>
+      <li>For a trial, turn on <strong>Includes a trial</strong>. Choose 7, 14 or 30 days to set the first charge to the trial end date. If your provider bills you later, adjust the billing date.</li>
+      <li>Review up to three upcoming charge dates. If you see a matching name, check whether you already track this subscription. Tap <strong>Save</strong> to keep the card.</li>
+    </ol>
+    <p>Changing a price or currency recalculates earlier planned expenses. Recorded payments and refunds keep their original amounts.</p>
 
     <h2>Replay the launch animation</h2>
     <p>Choose <strong>Settings → Replay launch animation</strong>. When the app opens to <strong>Subscriptions</strong>, the star follows the orbital ribbon into the focused card. If the date column is visible, the card’s date lights up briefly. With Reduce Motion enabled, the app uses a short crossfade.</p>
@@ -43,14 +49,9 @@
     <p>Both map views use the currency and reference rates from Overview. Bills keep their original currencies. Choose <strong>Trials only</strong> to focus on trial endings without changing the totals. Tap an event to review the subscription or a day heading to open that date in <strong>Calendar</strong>.</p>
     <p>In Year Orbit, tap <strong>Try savings</strong> and select recurring plans. The preview removes their unpaid charges and recalculates the totals and peak month. Trial endings, one-time charges and recorded payments stay intact. Closing the map clears your choices. The preview never edits your ledger or cancels a service.</p>
 
-    <h2>Add a subscription</h2>
-    <p>Choose the plus button in <strong>Overview</strong> or <strong>Subscriptions</strong>. A template can fill in the service name, category, and monthly billing cycle. Enter the amount, currency, and next charge date from your bill. You can also add the provider's subscription management URL.</p>
-
-    <p>Changing a price or currency recalculates earlier planned expenses. Recorded payments and refunds keep their original amounts.</p>
-
     <h2>Find, arrange, and archive cards</h2>
     <p>Automatic sorting puts payment issues, ending grace periods and unconfirmed renewals first. Subscriptions without a date appear at the end. Tap the dash beside one to see its details.</p>
-    <p>Search by name, notes, or category. Open a card to edit the subscription or visit the provider's management page. Swipe across the artwork in the detail view or use the arrows to move between subscriptions.</p>
+    <p>Search by name, notes, or category. Open a card to edit the subscription or visit the provider’s management page if you added its URL. Swipe across the artwork in the detail view or use the arrows to move between subscriptions.</p>
     <p>Clear the search field and choose <strong>My subscriptions → Reorder</strong>. Drag a handle or use <strong>Move up</strong> and <strong>Move down</strong>. Moving a card turns off <strong>Automatically sort by date</strong>. Turn it back on in the same menu to restore date order.</p>
     <p>Choose <strong>Archive card</strong> to move a record to <strong>Archive</strong>. Use <strong>Unarchive card</strong> to bring it back. An archived subscription still contributes to budgets, calendar entries, and reminders according to its status. You can pause tracking for an individual subscription to stop its reminders and keep its forecast and history. To stop a real renewal, use Apple or the provider's subscription settings.</p>
 
@@ -86,11 +87,14 @@
 
     <h2>Record payments and refunds</h2>
     <p>In <strong>Calendar</strong>, choose a bill due today or earlier. If <strong>Log payment</strong> appears, tap it to prefill the subscription, bill date, currency, and outstanding balance. Check the actual payment date and amount, then tap <strong>Save</strong>. For a partial payment, enter the smaller amount you paid. Saving records a payment in your ledger. It never charges you.</p>
+    <p>To finish a partial payment, return to the original bill date. Paying a later bill leaves the earlier balance open. If you tap <strong>Cancel</strong> after editing a payment or refund, choose <strong>Keep editing</strong> to return to the form or <strong>Discard changes</strong> to leave the ledger unchanged.</p>
     <p>For a refund or a payment without the shortcut, choose the actual transaction date and tap <strong>Record a payment or refund</strong>. Check <strong>Payment history</strong> first to avoid entering a duplicate. You can link the original bill date even if it differs from the payment date. Payment history survives card deletion and can be exported to CSV from Settings.</p>
     <p>Open <strong>Bill review</strong> in <strong>Subscription settings</strong> to mark an expected charge as failed, awaiting a retry, skipped, or void. Orbidue waits for your confirmation after the expected date passes. When you settle a bill or change its status to a dispute or refund request, its old retry and grace dates stay in the review and disappear from upcoming dates on the card.</p>
 
     <h2>Use the renewal calendar</h2>
-    <p>Jump to a month, filter by currency or event type, and review the full month's schedule. Select an event to open the associated subscription. In Settings, export the next 90 days as a calendar file or spreadsheet. Export again after ledger changes to get the updated schedule.</p>
+    <p>Open a subscription card and look under <strong>Billing and reminders</strong>. When <strong>View calendar</strong> appears, tap it to open the exact date shown for the bill or trial ending.</p>
+    <p>In <strong>Calendar</strong>, jump to a month, filter by currency or event type and select an event to open its subscription. Tap the document icon to open <strong>Expected bills</strong>. Choose <strong>Back to calendar</strong> to return to the same day, filters and scroll position.</p>
+    <p>In Settings, export the next 90 days as a calendar file or spreadsheet. Export again after ledger changes to get the updated schedule.</p>
 
     <h2>Check a bill or cancel a subscription</h2>
     <p>For subscriptions purchased through the App Store, choose <strong>Manage Apple subscriptions</strong> in Settings. For subscriptions purchased through other channels, contact the provider. Editing a card, previewing savings, or deleting a record in Orbidue never cancels a subscription. <a href="https://support.apple.com/en-us/118428">Apple subscription help</a></p>
@@ -107,6 +111,7 @@
     <p>Orbidue schedules up to 60 regular reminders locally. It refreshes the schedule when you open the ledger or save changes. Snoozes take priority over later reminders when the queue fills. If the queue is full, try the test again after an alert arrives.</p>
 
     <h2>Back up your ledger and move to a new device</h2>
+    <p>Updating from Duefold? Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
     <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
     <p>You can import v1 through v5 ledgers. Exported v5 backups include any card images saved in the ledger. In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, export password-protected backups, and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>

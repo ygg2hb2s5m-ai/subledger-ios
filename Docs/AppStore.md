@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.21.1 (build 41) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.22.0 (build 42) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,10 +11,11 @@ Orbidue 1.21.1 (build 41) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.21.1 |
+| Version | 1.22.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
+- **Plan a trial.** Choose 7, 14 or 30 days and check when your first payment is due. Preview up to three scheduled charges before saving.
 - **Explore your spending.** See how much each category contributes to this month’s forecast. Tap a category to review its bills or see what’s left to pay.
 - **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
 - **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
@@ -27,13 +28,23 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.21.1
+## What's new in 1.22.0
 
-Subscription cards keep their rounded corners as you switch between cards and move them into place.
+- See your card as you edit it. Pick a service to fill in the name and category while keeping your billing cycle. Orbidue flags possible duplicates.
+- Set a 7-, 14- or 30-day trial and preview up to three charge dates before you save.
+- Jump from a card to the exact day in Calendar. Return from Expected bills with your day and filters intact.
+- See partial balances even after a later bill is paid. Orbidue asks before discarding payment edits.
+- Renewal countdowns now follow the local date when clocks change at midnight. Pending alerts respect your latest choice for Hide notification details, even after several quick changes.
 
 ## App Review notes
 
 No account or purchase is required. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
+
+### Subscription editor and Calendar
+
+In **Subscriptions**, tap **+**. Set **Billing cycle** to **Yearly**, choose a service and check that the cycle stays yearly. Enter a price, tap the card to choose a cover and set a 14-day trial. Check that the first charge falls on the trial end date and the next two charges are a year apart. Save the card. Start a second card with the same name to check the duplicate warning, then discard it.
+
+Open the saved card and tap **View calendar** under **Billing and reminders**. Check the selected day against the date on the card. Apply a currency filter, tap the document icon for **Expected bills**, then choose **Back to calendar**. Check that the selected day and filter are unchanged.
 
 ### Spending orbit and payments
 
@@ -43,7 +54,7 @@ In **Overview**, tap **Projected total this month**. Check the **Planned** total
 
 Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Slide to today and tap today's heading to open **Calendar**. Choose **Log payment** on one bill and save a partial payment. All transactions are manual ledger entries.
 
-Tap **Overview → Due through month-end**. Verify that **Remaining** matches Overview after the partial payment and **Planned** still includes the full bill. Log the rest against the same bill in Calendar. It should disappear from Remaining and stay in Planned. Trial endings should appear in neither mode.
+Tap **Overview → Due through month-end**. Verify that **Remaining** matches Overview after the partial payment and **Planned** still includes the full bill. Edit the payment in **Payment history**, change the amount and tap **Cancel**. Choose **Discard changes** and check that the original amount remains. Log the rest against the same bill in Calendar. It should disappear from Remaining and stay in Planned. Trial endings should appear in neither mode.
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
 

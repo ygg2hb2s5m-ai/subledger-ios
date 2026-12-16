@@ -1469,6 +1469,9 @@ struct SubscriptionLifecycleState {
 
     var primaryTitle: String {
         if primary == .paymentIssue { return billing?.state.title ?? primary.title }
+        if primary == .renewalUnconfirmed, billing?.state == .partiallyPaid {
+            return LedgerBillingSummary.State.partiallyPaid.title
+        }
         if primary == .expired && verification != .userConfirmed { return LedgerLocalization.text("预计已到期") }
         if primary == .autoRenewOff && renewalMode != .disabled { return renewalMode.title }
         if renewalMode == .notApplicable {
@@ -1524,8 +1527,15 @@ extension Subscription {
         let billingIssue = billing?.state.isIssue == true
         let lead = reminderDays ?? 3
 
+        // Midnight can be skipped. Counting complete intervals from 01:00
+        // to the next midnight would incorrectly label tomorrow as today.
+        let todayNumber = calendar.ordinality(of: .day, in: .era, for: today)
         func days(to target: Date?) -> Int? {
-            target.flatMap { calendar.dateComponents([.day], from: today, to: $0).day }
+            guard let target = target else { return nil }
+            if let start = todayNumber, let end = calendar.ordinality(of: .day, in: .era, for: target) {
+                return end - start
+            }
+            return calendar.dateComponents([.day], from: today, to: target).day
         }
         func isNear(_ target: Date?) -> Bool {
             days(to: target).map { (0...lead).contains($0) } ?? false
@@ -1572,6 +1582,10 @@ extension Subscription {
             }
             if entitlement == .grace && isNear(grace) { return (.graceEnding, .graceEnd, grace) }
             if phase == .trial && isNear(trialEnd) { return (.trialEnding, .trialEnd, trialEnd) }
+            if let billing = billing, billing.state == .partiallyPaid, billing.dueDate <= today {
+                if let retryDate = retryDate { return (.renewalUnconfirmed, .retry, retryDate) }
+                return (.renewalUnconfirmed, .charge, billing.dueDate)
+            }
             if let billing = billing, billing.state == .unconfirmed, billing.dueDate < today || billing.review != nil {
                 return (.renewalUnconfirmed, .charge, billing.dueDate)
             }
@@ -1788,10 +1802,14 @@ enum LedgerAnalytics {
 
     private typealias BillingIndex = (reviews: [String: LedgerBillingReview], linked: [String: [LedgerPayment]])
 
-    private static func billingIndex(_ snapshot: LedgerSnapshot) -> BillingIndex {
-        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    private static func billingIndex(_ snapshot: LedgerSnapshot, for subscriptionID: UUID? = nil) -> BillingIndex {
+        var reviews: [String: LedgerBillingReview] = [:]
+        for review in snapshot.billingReviews where subscriptionID == nil || review.subscriptionID == subscriptionID {
+            let id = review.id
+            if reviews[id] == nil { reviews[id] = review }
+        }
         var linked: [String: [LedgerPayment]] = [:]
-        for payment in snapshot.payments {
+        for payment in snapshot.payments where subscriptionID == nil || payment.subscriptionID == subscriptionID {
             guard let day = payment.billingDay else { continue }
             linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
         }
@@ -1848,25 +1866,35 @@ enum LedgerAnalytics {
     static func lifecycleState(for subscription: Subscription, in snapshot: LedgerSnapshot, on date: Date = Date(),
                                calendar: Calendar = LedgerCalendar.current) -> SubscriptionLifecycleState {
         let today = calendar.startOfDay(for: date)
-        let skipped = excludedReviewIDs(in: snapshot)
-        let settled = settledOccurrenceIDs(in: snapshot, for: [subscription], on: today, calendar: calendar)
+        // A long review history should cost one ledger scan, not one per bill.
+        let index = billingIndex(snapshot, for: subscription.id)
+        let skipped = Set(index.reviews.compactMap { $0.value.state.blocksProjection ? $0.key : nil })
+        let settled = settledOccurrenceIDs(in: index, for: [subscription], on: today, calendar: calendar)
         let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped.union(settled), calendar: calendar)
-        let reviewSummaries = snapshot.billingReviews.filter { $0.subscriptionID == subscription.id && !$0.state.blocksProjection }
-            .compactMap { review -> LedgerBillingSummary? in
-                guard let due = review.dueDay.date(in: calendar), due <= today else { return nil }
-                return billingSummary(for: subscription, dueOn: due, in: snapshot, on: today, calendar: calendar)
-            }
-        let issue = reviewSummaries.filter { $0.state.isIssue }.max { $0.dueDate < $1.dueDate }
-        let recentStart = calendar.date(byAdding: .day, value: -30, to: today) ?? today
-        let recentDue = subscription.renewalDates(from: recentStart, through: today, calendar: calendar).last {
-            !skipped.contains(reviewID(for: subscription, on: $0, calendar: calendar))
-        }
-        let lastReview = reviewSummaries.max { $0.dueDate < $1.dueDate }?.dueDate
-        let focusDue = [recentDue, lastReview].compactMap { $0 }.max() ?? next
         func bill(on date: Date) -> LedgerBillingSummary {
-            billingSummary(for: subscription, dueOn: date, in: snapshot, on: today, calendar: calendar)
+            let id = reviewID(for: subscription, on: date, calendar: calendar)
+            return summarizeBill(for: subscription, on: date, through: today, review: index.reviews[id],
+                                 linked: index.linked[id] ?? [], calendar: calendar)
         }
-        let billing = issue ?? focusDue.map(bill)
+        let recentStart = calendar.date(byAdding: .day, value: -30, to: today) ?? today
+        var bills = subscription.renewalDates(from: recentStart, through: today, calendar: calendar)
+            .filter { index.reviews[reviewID(for: subscription, on: $0, calendar: calendar)] == nil }
+            .map(bill)
+        for (id, review) in index.reviews where !review.state.blocksProjection {
+            guard let due = review.dueDay.date(in: calendar), due <= today else { continue }
+            bills.append(summarizeBill(for: subscription, on: due, through: today, review: review,
+                                       linked: index.linked[id] ?? [], calendar: calendar))
+        }
+        // A later installment can be paid while an earlier one is still due.
+        // Keep the closest live retry attached to its original bill.
+        let retry = bills.compactMap { bill -> (date: Date, bill: LedgerBillingSummary)? in
+            guard let date = bill.pendingRetry?.retry?.date(in: calendar), date >= today else { return nil }
+            return (date, bill)
+        }.min { $0.date == $1.date ? $0.bill.dueDate < $1.bill.dueDate : $0.date < $1.date }
+        let issue = bills.filter { $0.state.isIssue }.max { $0.dueDate < $1.dueDate }
+        let partial = bills.filter { $0.state == .partiallyPaid }.max { $0.dueDate < $1.dueDate }
+        let latest = bills.max { $0.dueDate < $1.dueDate }
+        let billing = retry?.bill ?? issue ?? partial ?? latest ?? next.map(bill)
         return subscription.resolveLifecycle(on: today, calendar: calendar, billing: billing, nextCharge: next, lookupBill: bill)
     }
 
@@ -1878,21 +1906,14 @@ enum LedgerAnalytics {
         Set(snapshot.billingReviews.lazy.filter { $0.state.blocksProjection }.map(\.id))
     }
 
-    private static func settledOccurrenceIDs(in snapshot: LedgerSnapshot, for subscriptions: [Subscription],
+    private static func settledOccurrenceIDs(in index: BillingIndex, for subscriptions: [Subscription],
                                              on today: Date, calendar: Calendar) -> Set<String> {
-        guard !snapshot.payments.isEmpty else { return [] }
+        guard !index.linked.isEmpty else { return [] }
         let byID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var linked: [String: [LedgerPayment]] = [:]
-        for payment in snapshot.payments where byID[payment.subscriptionID] != nil {
-            guard let day = payment.billingDay else { continue }
-            linked[LedgerBillingReview.identity(of: payment.subscriptionID, on: day), default: []].append(payment)
-        }
-        guard !linked.isEmpty else { return [] }
-        let reviews = Dictionary(snapshot.billingReviews.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return Set(linked.compactMap { id, payments in
+        return Set(index.linked.compactMap { id, payments in
             guard let payment = payments.first, let subscription = byID[payment.subscriptionID],
                   let due = payment.billingDay?.date(in: calendar) else { return nil }
-            let summary = summarizeBill(for: subscription, on: due, through: today, review: reviews[id],
+            let summary = summarizeBill(for: subscription, on: due, through: today, review: index.reviews[id],
                                         linked: payments, calendar: calendar)
             return summary.isSettled ? id : nil
         })
@@ -1915,8 +1936,9 @@ enum LedgerAnalytics {
     ) -> [UpcomingRenewal] {
         let today = calendar.startOfDay(for: date)
         var excluded = excludedReviewIDs(in: snapshot)
-        if !includingSettled {
-            excluded.formUnion(settledOccurrenceIDs(in: snapshot, for: snapshot.subscriptions, on: today, calendar: calendar))
+        if !includingSettled && !snapshot.payments.isEmpty {
+            excluded.formUnion(settledOccurrenceIDs(in: billingIndex(snapshot), for: snapshot.subscriptions,
+                                                    on: today, calendar: calendar))
         }
         return snapshot.subscriptions.compactMap { subscription in
             guard let next = nextProjectedRenewal(for: subscription, on: today, excluding: excluded, calendar: calendar) else { return nil }

@@ -16,6 +16,14 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
+## Check the first charge before you save
+
+In **Subscriptions**, tap **+**. Choose a service to fill in its name and category, or enter your own. The shortcut keeps the billing cycle you selected. Enter the price and tap the live card preview to try a cover.
+
+For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming charge dates against your provider’s schedule. Orbidue flags a matching subscription name so you can check for a duplicate.
+
+After saving, open the card and tap **View calendar** under **Billing and reminders** to jump to the date shown.
+
 ## Explore this month’s spending
 
 In **Overview**, tap either amount to open **Spending orbit**. The ring shows each category’s share of the total in your Overview currency.
@@ -115,11 +123,11 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.21.1 (build 41) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.22.0 (build 42) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
-3. Add a subscription, open **Calendar** and select its renewal date.
+3. Add a subscription with a future renewal. Open its card and tap **View calendar** to check the renewal date.
 
 The app targets iOS 14.0 and uses iPhone device family 1. See the [release handoff](Docs/AppStore.md) for SDK and hardware verification notes.
 

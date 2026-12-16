@@ -846,3 +846,27 @@ private struct StoredLedger: Codable {
         try metadata.encodeIfPresent(recoveryID, forKey: .recoveryID)
     }
 }
+
+/// A draft follows the same calendar rules as a saved subscription. Always ask
+/// the original schedule for the next date so February cannot shift a 31st anchor.
+enum LedgerDraftSchedule {
+    static func charges(for subscription: Subscription, on today: Date, calendar: Calendar) -> [Date] {
+        var cursor = calendar.startOfDay(for: today)
+        var dates: [Date] = []
+        while dates.count < 3,
+              let date = subscription.nextRenewal(on: cursor, calendar: calendar), date >= cursor {
+            dates.append(date)
+            guard subscription.cycle != .once,
+                  let next = calendar.date(byAdding: .day, value: 1, to: date), next > date else { break }
+            cursor = next
+        }
+        return dates
+    }
+
+    static func trialEnd(after days: Int, starting date: Date, calendar: Calendar) -> Date? {
+        guard days > 0,
+              let end = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: date)),
+              (1...9999).contains(calendar.component(.year, from: end)) else { return nil }
+        return calendar.startOfDay(for: end)
+    }
+}

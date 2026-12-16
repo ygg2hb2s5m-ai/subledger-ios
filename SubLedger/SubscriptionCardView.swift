@@ -114,6 +114,8 @@ private struct SubscriptionPassLabel: View {
             if !compact {
                 Spacer(minLength: 12)
                 footer(price: price)
+                    .transition(.modifier(active: PassFooterTransition(animatableData: 1),
+                                          identity: PassFooterTransition(animatableData: 0)))
             }
         }
         .padding(.horizontal, 15)
@@ -224,6 +226,18 @@ private struct SubscriptionPassLabel: View {
             .padding(.horizontal, 10)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black.opacity(0.66)))
         }
+    }
+}
+
+// The compact header already takes over the price. Move the footer clear of
+// the shrinking edge and fade it within the first eighth of the height change.
+// Following the pass spring also handles interrupted or reversed swipes.
+private struct PassFooterTransition: AnimatableModifier {
+    var animatableData: CGFloat
+
+    func body(content: Content) -> some View {
+        let hidden = min(1, max(0, animatableData * 8))
+        return content.opacity(1 - Double(hidden)).offset(y: -22 * hidden)
     }
 }
 

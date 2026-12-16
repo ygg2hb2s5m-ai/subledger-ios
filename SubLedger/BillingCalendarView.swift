@@ -471,7 +471,8 @@ struct BillingCalendarView: View {
                             .transition(.identity)
                     }
                     Text("\(day)")
-                        .font(.body.weight(selected || isToday ? .semibold : .regular).monospacedDigit())
+                        .font(.system(size: min(dayDiameter / 2, diameter * 0.61),
+                                      weight: selected || isToday ? .semibold : .regular).monospacedDigit())
                         .foregroundColor(selected ? LedgerPalette.panel : (isToday ? LedgerPalette.accent : LedgerPalette.ink))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)

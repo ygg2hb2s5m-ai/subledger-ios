@@ -254,7 +254,7 @@ final class LedgerStore: ObservableObject {
     func setBudget(_ amount: Decimal?, currencyCode: String) throws {
         var updated = snapshot
         updated.budgets[currencyCode] = amount
-        try apply(updated)
+        try apply(updated, updateReminders: false)
     }
 
     func replaceWithBackup(_ backup: LedgerSnapshot, replacing expectedSnapshot: LedgerSnapshot?) throws {

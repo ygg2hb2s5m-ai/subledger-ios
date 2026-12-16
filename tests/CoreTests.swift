@@ -174,6 +174,7 @@ struct CoreTests {
         try reminderEventsAndSnoozes()
         try trialCardAndHistory()
         try recurrences()
+        try draftSchedule()
         try extendedBillingCycles()
         try weeklyRecurrenceYearLimit()
         try mixedCurrencyAnalytics()
@@ -203,6 +204,7 @@ struct CoreTests {
         try lifecycleProjections()
         try billingEligibility()
         try occurrenceReviewsAndTimeline()
+        try outstandingBalanceFocus()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
         try portableCardCover()
@@ -468,6 +470,40 @@ struct CoreTests {
         try expect(try LedgerStorage.decodeBackup(backup) == snapshot, "Version-one backups preserve the added cycle values")
     }
 
+    private static func draftSchedule() throws {
+        let utc = calendar("UTC")
+        let anchor = day(2024, 1, 31, in: utc)
+        let midday = anchor.addingTimeInterval(12 * 3600)
+        var plan = Subscription(name: "Monthly", amount: 9, renewalDate: anchor, calendar: utc)
+        try expect(LedgerDraftSchedule.charges(for: plan, on: midday, calendar: utc) == [
+            anchor, day(2024, 2, 29, in: utc), day(2024, 3, 31, in: utc)
+        ], "The preview includes today and restores the original anchor after a short month")
+        let leap = Subscription(name: "Annual", amount: 29, cycle: .yearly,
+                                renewalDate: day(2024, 2, 29, in: utc), calendar: utc)
+        try expect(LedgerDraftSchedule.charges(for: leap, on: day(2026, 1, 1, in: utc), calendar: utc) == [
+            day(2026, 2, 28, in: utc), day(2027, 2, 28, in: utc), day(2028, 2, 29, in: utc)
+        ], "Annual previews resume leap day without drifting from the saved schedule")
+        for status in [SubscriptionStatus.paused, .cancelled, .completed] {
+            plan.status = status
+            try expect(LedgerDraftSchedule.charges(for: plan, on: anchor, calendar: utc).isEmpty,
+                       "Inactive drafts do not preview future charges")
+        }
+        let once = Subscription(name: "Once", amount: 3, cycle: .once, renewalDate: anchor, calendar: utc)
+        try expect(LedgerDraftSchedule.charges(for: once, on: midday, calendar: utc) == [anchor] &&
+                   LedgerDraftSchedule.charges(for: once, on: day(2024, 2, 1, in: utc), calendar: utc).isEmpty,
+                   "A one-off appears only once and an overdue bill stays out of the upcoming schedule")
+
+        let la = calendar("America/Los_Angeles")
+        let spring = day(2025, 3, 8, in: la).addingTimeInterval(18 * 3600)
+        let fall = day(2025, 11, 1, in: la)
+        try expect(LedgerDraftSchedule.trialEnd(after: 7, starting: spring, calendar: la) == day(2025, 3, 15, in: la) &&
+                   LedgerDraftSchedule.trialEnd(after: 7, starting: fall, calendar: la) == day(2025, 11, 8, in: la),
+                   "Trial shortcuts count local calendar days and return local midnight across both clock changes")
+        try expect(LedgerDraftSchedule.trialEnd(after: 0, starting: spring, calendar: la) == nil &&
+                   LedgerDraftSchedule.trialEnd(after: 1, starting: day(9999, 12, 31, in: utc), calendar: utc) == nil,
+                   "A trial shortcut cannot create an empty trial or a date outside the backup format")
+    }
+
     private static func recurrences() throws {
         let utc = calendar("UTC")
         let anchor = day(2024, 1, 31, in: utc)
@@ -510,6 +546,14 @@ struct CoreTests {
                    "A weekly anchor on a midnight daylight saving gap does not return a past charge")
         try expect(onGapDay.renewalDates(from: gapDay, through: lastSunday, calendar: saoPaulo) == [gapDay, followingSunday, lastSunday],
                    "A midnight daylight saving gap does not truncate weekly forecasts")
+        let afterGapPlan = Subscription(name: "Weekly", amount: 3, cycle: .weekly, renewalDate: afterGap, calendar: saoPaulo)
+        try expect(afterGapPlan.lifecycleState(on: gapDay, calendar: saoPaulo).daysRemaining == 1,
+                   "Tomorrow is one civil day away even when today's first local hour is 01:00")
+        let laterPlan = Subscription(name: "Later", amount: 3, cycle: .weekly,
+                                     renewalDate: day(2018, 11, 8, in: saoPaulo), reminderDays: 3, calendar: saoPaulo)
+        let later = laterPlan.lifecycleState(on: gapDay, calendar: saoPaulo)
+        try expect(later.daysRemaining == 4 && later.primary == .active,
+                   "A short day must not pull a renewal into a three-day warning window early")
 
         let once = Subscription(name: "单次", amount: 10, cycle: .once, renewalDate: anchor, calendar: utc)
         let today = day(2024, 2, 1, in: utc)
@@ -1462,6 +1506,53 @@ struct CoreTests {
         let reviewed = LedgerAnalytics.expectedBills(ledger, from: anchor, through: trial, asOf: trial, calendar: utc)
         try expect(reviewed.map(\.date) == [anchor, trial] && reviewed.first?.isScheduled == false && reviewed.first?.summary.state == .paid,
                    "Removing an ineligible forecast leaves manually reviewed amounts and linked actual payments available")
+    }
+
+    private static func outstandingBalanceFocus() throws {
+        let utc = calendar("UTC")
+        let due = day(2025, 2, 7, in: utc)
+        let second = day(2025, 2, 14, in: utc)
+        let retry = day(2025, 2, 15, in: utc)
+        let third = day(2025, 2, 21, in: utc)
+        let record = Subscription(name: "Weekly", amount: 20, currencyCode: "USD", cycle: .weekly,
+                                  renewalDate: due, calendar: utc)
+        func payment(_ amount: Decimal, for date: Date) -> LedgerPayment {
+            LedgerPayment(subscriptionID: record.id, subscriptionName: record.name, date: date, amount: amount,
+                          currencyCode: "USD", billingDate: date, calendar: utc)
+        }
+        var snapshot = LedgerSnapshot(subscriptions: [record], payments: [payment(8, for: due)])
+        func state(_ date: Date) -> SubscriptionLifecycleState {
+            LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: date, calendar: utc)
+        }
+        let partial = state(day(2025, 2, 8, in: utc))
+        try expect(partial.primary == .renewalUnconfirmed && partial.primaryTitle == LedgerBillingSummary.State.partiallyPaid.title &&
+                   partial.focusDate == due && partial.nextChargeDate == second,
+                   "The card keeps an outstanding partial bill in focus without shifting next week's charge")
+        snapshot.payments.append(payment(20, for: second))
+        snapshot.billingReviews = [LedgerBillingReview(subscriptionID: record.id, date: due, amount: 20, currencyCode: "USD",
+                                                       state: .retrying, retryOn: retry, calendar: utc)]
+        let pending = state(retry)
+        try expect(pending.billing?.state == .partiallyPaid && pending.billing?.dueDate == due &&
+                   pending.focusKind == .retry && pending.focusDate == retry && pending.retryDate == retry &&
+                   pending.daysRemaining == 0 && pending.nextChargeDate == third,
+                   "Paying a later weekly bill cannot hide today's retry for an earlier balance")
+        var overlap = snapshot
+        overlap.payments.removeLast()
+        let secondRetry = day(2025, 2, 17, in: utc)
+        overlap.billingReviews.append(LedgerBillingReview(subscriptionID: record.id, date: second, amount: 20,
+                                                          currencyCode: "USD", state: .failed, retryOn: secondRetry, calendar: utc))
+        let firstAttempt = LedgerAnalytics.lifecycleState(for: record, in: overlap, on: retry, calendar: utc)
+        let nextAttempt = LedgerAnalytics.lifecycleState(for: record, in: overlap, on: secondRetry, calendar: utc)
+        try expect(firstAttempt.focusDate == retry && firstAttempt.billing?.dueDate == due &&
+                   nextAttempt.focusDate == secondRetry && nextAttempt.billing?.dueDate == second,
+                   "Overlapping retries follow the nearest live attempt and its original bill, independent of review order")
+        snapshot.payments.append(payment(12, for: due))
+        let settled = state(retry)
+        try expect(settled.focusDate == third && settled.retryDate == nil && settled.billing?.state == .paid,
+                   "Only paying the remaining balance clears its retry and restores the next charge")
+        snapshot.payments.append(payment(5, for: third))
+        try expect(state(retry).primary == .active && state(retry).focusDate == third,
+                   "A partial prepayment is not an overdue balance")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {

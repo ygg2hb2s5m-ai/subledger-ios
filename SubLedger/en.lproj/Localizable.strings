@@ -1049,3 +1049,18 @@
 "从今天到月底，仅计入扣除预付款后的未付余额。" = "Unpaid balances from today through month end, after prepayments.";
 "本月占比 %@" = "%@ of this month’s total";
 "按分类查看本月支出" = "Explore monthly spending by category";
+
+/* Subscription editor */
+"接下来的扣费日期" = "Upcoming charges";
+"试用时长" = "Trial length";
+"试用从 %@ 开始，结束当天首次扣费。" = "Trial starts %@. The first charge is due when the trial ends.";
+"更多选项" = "More options";
+"选择服务" = "Choose a service";
+"首笔扣费不能早于试用结束日。" = "The first charge can’t precede the trial end date.";
+"已有同名订阅" = "A subscription with this name already exists";
+"点按卡片更换封面" = "Tap the card to change its cover";
+"已填入名称和分类" = "Name and category filled in";
+"填入名称和分类" = "Fills in the name and category";
+"输入金额" = "Enter amount";
+"提醒权限已关闭" = "Notifications are turned off";
+"扣费预览" = "Charge preview";

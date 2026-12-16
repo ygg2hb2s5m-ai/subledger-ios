@@ -5,14 +5,17 @@ struct SubscriptionDetailView: View {
     let subscription: Subscription
     let presentation: SubscriptionPresentation
     let onEdit: () -> Void
+    let onCalendar: (Date) -> Void
     var onPayments: (() -> Void)? = nil
     var onLifecycle: (() -> Void)? = nil
     var canReceiveReminders: Bool? = nil
     var notificationPlan: RenewalNotifications.PlanStatus? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
+        let target = DetailCalendarTarget(subscription: subscription, presentation: presentation, in: snapshot)
         let report = SubscriptionDetailReport(
             snapshot: snapshot, subscription: subscription, phase: presentation.state.phase,
             asOf: presentation.today, calendar: presentation.calendar
@@ -21,6 +24,7 @@ struct SubscriptionDetailView: View {
         return VStack(alignment: .leading, spacing: 16) {
             actions
             panel(LedgerLocalization.text("扣费与提醒"), symbol: "calendar") {
+                if let target = target { calendarLink(target) }
                 if let warning = presentation.state.warningTitle {
                     Label(warning, systemImage: presentation.symbol)
                         .font(.subheadline.weight(.semibold))
@@ -28,7 +32,7 @@ struct SubscriptionDetailView: View {
                         .accessibilityLabel(Text("时间预警"))
                         .accessibilityValue(Text(warning))
                 }
-                ForEach(billing) { fact in
+                ForEach(billing(excluding: target?.date)) { fact in
                     DetailFactRow(title: fact.title, value: fact.value)
                 }
             }
@@ -120,17 +124,46 @@ struct SubscriptionDetailView: View {
         return facts
     }
 
-    private var billing: [SubscriptionDetailFact] {
+    private func calendarLink(_ target: DetailCalendarTarget) -> some View {
+        let date = detailDate(target.date)
+        return Button { onCalendar(target.date) } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(target.title)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                    Text(LedgerLocalization.text("查看日历") + " · " + date)
+                        .font(.footnote)
+                        .foregroundColor(LedgerPalette.accent)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: layoutDirection.ledgerForwardChevron)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(LedgerPalette.accent)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(LedgerPalette.accentFill))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityIdentifier("detail-calendar")
+    }
+
+    private func billing(excluding linkedDate: Date?) -> [SubscriptionDetailFact] {
         let state = presentation.state
         var facts: [SubscriptionDetailFact] = []
-        if let reviewed = presentation.reviewedBillDate {
+        if let reviewed = presentation.reviewedBillDate, reviewed != linkedDate {
             facts.append(.init("账单日期", detailDate(reviewed)))
         }
-        if let date = state.nextChargeDate, date != presentation.reviewedBillDate {
+        if let date = state.nextChargeDate, date != presentation.reviewedBillDate, date != linkedDate {
             let overdue = date < presentation.calendar.startOfDay(for: presentation.today)
             facts.append(.init(overdue ? "已逾期扣费" : "下次预计扣费日", detailDate(date)))
         }
-        if let trialEnd = subscription.trialEndDate, state.phase == .trial {
+        if let trialEnd = subscription.trialEndDate, state.phase == .trial, trialEnd != linkedDate {
             facts.append(.init("试用截止", detailDate(trialEnd)))
         }
         if let billing = state.billing {
@@ -219,12 +252,9 @@ struct SubscriptionDetailView: View {
         } else {
             DetailFactRow(title: LedgerLocalization.text("试用期间已记录净额"), value: LedgerLocalization.text("未登记试用开始日期"))
         }
-        if let charge = presentation.state.trialBalancePreview {
-            DetailFactRow(title: LedgerLocalization.text("试用后下笔待付"), value: detailMoney(charge.amount, currency: charge.currencyCode))
-            DetailFactRow(title: LedgerLocalization.text("预计扣费日"), value: detailDate(charge.date))
-        } else if presentation.state.nextChargeDate == nil {
+        if presentation.state.nextChargeDate == nil {
             DetailFactRow(title: LedgerLocalization.text("试用后下笔待付"), value: LedgerLocalization.text("暂无计划"))
-        } else {
+        } else if presentation.state.trialBalancePreview == nil {
             DetailFactRow(title: LedgerLocalization.text("付费套餐参考价"), value: detailMoney(subscription.amount, currency: subscription.currencyCode))
         }
     }
@@ -403,6 +433,45 @@ struct SubscriptionDetailCompactHeader: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct DetailCalendarTarget {
+    let date: Date
+    let title: String
+
+    init?(subscription: Subscription, presentation: SubscriptionPresentation, in snapshot: LedgerSnapshot) {
+        guard !presentation.isHistorical else { return nil }
+        let state = presentation.state
+        let calendar = presentation.calendar
+        let trialEnd = subscription.trialEnding(in: calendar)
+        let due = state.phase == .trial ? state.trialBalancePreview?.date
+            : presentation.reviewedBillDate ?? state.nextChargeDate
+
+        // A historical review can survive a change of billing cycle. Link
+        // only to a day that still contains this subscription in Calendar.
+        if let day = due, subscription.nextRenewal(on: day, calendar: calendar) == day {
+            let bill = LedgerAnalytics.billingSummary(for: subscription, dueOn: day, in: snapshot,
+                                                        on: presentation.today, calendar: calendar)
+            if let balance = CalendarPaymentDraft.unambiguousBalance(for: subscription, billing: bill,
+                                                                     in: snapshot, on: presentation.today) {
+                let caption: String
+                if state.phase == .trial { caption = LedgerLocalization.text("试用后下笔待付") }
+                else if bill.state == .partiallyPaid { caption = LedgerLocalization.text("尚待支付") }
+                else if bill.state == .unconfirmed { caption = LedgerLocalization.text("账单待核对") }
+                else { caption = LedgerLocalization.text("下次计划扣费") }
+                let money = detailMoney(balance, currency: bill.currencyCode)
+                let value = money.contains(bill.currencyCode) ? money : bill.currencyCode + " " + money
+                date = day
+                title = caption + " · " + value
+                return
+            }
+        }
+
+        guard state.phase == .trial, let end = trialEnd,
+              subscription.shouldProjectTrial(end, calendar: calendar) else { return nil }
+        date = end
+        title = LedgerLocalization.text("试用截止")
     }
 }
 

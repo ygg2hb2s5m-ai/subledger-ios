@@ -195,6 +195,7 @@ private struct LedgerRootView: View {
         .accentColor(LedgerPalette.accent)
         .onChange(of: selectedTab) { tab in
             if tab != .calendar { calendarFocusDate = nil }
+            if tab != .subscriptions { insertedCardID = nil }
         }
         .onReceive(store.$reminderSubscription.compactMap { $0 }.receive(on: RunLoop.main)) { _ in
             presentReminderIfPossible()
@@ -217,6 +218,7 @@ private struct LedgerRootView: View {
                         startsAsCopy: copy,
                         initialRenewalDate: renewalDate,
                         existingSubscriptions: store.snapshot.subscriptions,
+                        notificationsDisabled: store.authorizationStatus == .denied,
                         onSave: saveSubscription,
                         onDelete: store.delete
                     )
@@ -324,7 +326,7 @@ private struct LedgerRootView: View {
                 )
                 #if DEBUG
                 .onAppear { LedgerSimulatorSmoke.mark("finance") }
-                .ledgerSmokeVisibility(verifiesMap || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
+                .ledgerSmokeVisibility(verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
                                        perform: launchSheetSmoke)
                 #endif
             }
@@ -338,16 +340,8 @@ private struct LedgerRootView: View {
             .onAppear { LedgerSimulatorSmoke.mark("analytics") }
             #endif
         case .calendar:
-            if showingBills {
-                ExpectedBillsView(
-                    snapshot: store.snapshot,
-                    onReview: { showLifecycle(for: $0, billingDate: $1) },
-                    onClose: { showingBills = false }
-                )
-                #if DEBUG
-                .onAppear { LedgerSimulatorSmoke.mark("bills") }
-                #endif
-            } else {
+            // Keep the selected day, scroll position and filters while reviewing bills.
+            ZStack {
                 BillingCalendarView(
                     snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
                     onRecordPayment: { openCalendarPayment(on: $0) },
@@ -360,9 +354,22 @@ private struct LedgerRootView: View {
                     onBills: { showingBills = true },
                     focusDate: calendarFocusDate
                 )
+                .opacity(showingBills ? 0 : 1)
+                .allowsHitTesting(!showingBills)
+                .accessibilityHidden(showingBills)
                 #if DEBUG
-                .onAppear { LedgerSimulatorSmoke.mark("calendar") }
+                .onAppear { if !showingBills { LedgerSimulatorSmoke.mark("calendar") } }
                 #endif
+                if showingBills {
+                    ExpectedBillsView(
+                        snapshot: store.snapshot,
+                        onReview: { showLifecycle(for: $0, billingDate: $1) },
+                        onClose: { showingBills = false }
+                    )
+                    #if DEBUG
+                    .onAppear { LedgerSimulatorSmoke.mark("bills") }
+                    #endif
+                }
             }
         case .subscriptions:
             if showingFilters {
@@ -435,7 +442,11 @@ private struct LedgerRootView: View {
     private func saveSubscription(_ record: Subscription) throws {
         let isNew = !store.snapshot.subscriptions.contains { $0.id == record.id }
         try store.save(record)
-        if isNew && selectedTab == .subscriptions { insertedCardID = record.id }
+        guard isNew, selectedTab == .subscriptions || (selectedTab == .home && store.snapshot.subscriptions.count == 1) else { return }
+        showingFilters = false
+        selectedCard = nil
+        insertedCardID = record.id
+        selectedTab = .subscriptions
     }
 
     private func add(renewingOn date: Date?) {
@@ -538,7 +549,7 @@ private struct LedgerRootView: View {
             selectedTab = .settings
             return
         }
-        if verifiesMap || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
+        if verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
             selectedTab = .home
             return
         }
@@ -552,7 +563,9 @@ private struct LedgerRootView: View {
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
         launchedSheetSmoke = true
         DispatchQueue.main.async {
-            if LedgerSimulatorSmoke.arguments.contains("--spend-smoke") {
+            if LedgerSimulatorSmoke.verifiesEditor {
+                add()
+            } else if LedgerSimulatorSmoke.arguments.contains("--spend-smoke") {
                 sheet = .spendOrbit(remaining: LedgerSimulatorSmoke.arguments.contains("--remaining-smoke"))
             } else if verifiesMap {
                 sheet = .renewalMap(annual: LedgerSimulatorSmoke.arguments.contains("--year-smoke"))
@@ -563,6 +576,7 @@ private struct LedgerRootView: View {
     #endif
 
     private func showFilters(_ visible: Bool) {
+        if visible { insertedCardID = nil }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
             showingFilters = visible
         }

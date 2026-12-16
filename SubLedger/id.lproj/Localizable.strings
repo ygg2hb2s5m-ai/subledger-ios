@@ -1049,3 +1049,18 @@
 "从今天到月底，仅计入扣除预付款后的未付余额。" = "Sisa tagihan dari hari ini hingga akhir bulan setelah dikurangi pembayaran di muka.";
 "本月占比 %@" = "%@ dari total bulan ini";
 "按分类查看本月支出" = "Lihat pengeluaran bulan ini per kategori";
+
+/* Subscription editor */
+"接下来的扣费日期" = "Tagihan mendatang";
+"试用时长" = "Durasi uji coba";
+"试用从 %@ 开始，结束当天首次扣费。" = "Uji coba dimulai pada %@. Tagihan pertama jatuh tempo saat masa uji coba berakhir.";
+"更多选项" = "Opsi lainnya";
+"选择服务" = "Pilih layanan";
+"首笔扣费不能早于试用结束日。" = "Tagihan pertama tidak boleh jatuh tempo sebelum masa uji coba berakhir.";
+"已有同名订阅" = "Langganan dengan nama ini sudah ada";
+"点按卡片更换封面" = "Ketuk kartu untuk mengganti sampulnya";
+"已填入名称和分类" = "Nama dan kategori sudah diisi";
+"填入名称和分类" = "Mengisi nama dan kategori";
+"输入金额" = "Masukkan jumlah";
+"提醒权限已关闭" = "Pemberitahuan dinonaktifkan";
+"扣费预览" = "Pratinjau tagihan";

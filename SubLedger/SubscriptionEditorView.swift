@@ -5,6 +5,16 @@ struct SubscriptionEditorView: View {
     @Environment(\.presentationMode) private var presentationMode
     @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @State private var copyID = UUID()
+    @State private var showsCover = false
+    @State private var showsOptions = false
+    @State private var priorCharge: Date?
+    @State private var trialLength: Int?
+    @State private var trialReference = LedgerCalendar.current.startOfDay(for: Date())
+    private let notificationsDisabled: Bool
     private let original: Subscription?
     private let existingSubscriptions: [Subscription]
     private let onSave: (Subscription) throws -> Void
@@ -36,9 +46,11 @@ struct SubscriptionEditorView: View {
         startsAsCopy: Bool = false,
         initialRenewalDate: Date? = nil,
         existingSubscriptions: [Subscription],
+        notificationsDisabled: Bool = false,
         onSave: @escaping (Subscription) throws -> Void,
         onDelete: ((Subscription.ID) throws -> Void)? = nil
     ) {
+        self.notificationsDisabled = notificationsDisabled
         self.original = subscription
         self.existingSubscriptions = existingSubscriptions
         self.onSave = onSave
@@ -74,6 +86,9 @@ struct SubscriptionEditorView: View {
 
     private var subscriptionID: Subscription.ID? { isCopying ? nil : original?.id }
 
+    // Keep the preview's cover seed through typing, navigation and save.
+    private var draftID: Subscription.ID { isCopying ? copyID : initialDraft.id }
+
     private var editorTitle: String {
         if isCopying { return LedgerLocalization.text("新增订阅副本") }
         return subscriptionID == nil ? LedgerLocalization.text("新增订阅") : LedgerLocalization.text("编辑订阅")
@@ -103,20 +118,22 @@ struct SubscriptionEditorView: View {
         LedgerSheetNavigation {
             ScrollViewReader { proxy in
                 Form {
+                    passSection
                     basicsSection
                     scheduleSection
                     estimateSection
-                    trialSection
-                    metadataSection
-                    managementSection
-                    appearanceSection
-
-                    Section(header: Text("备注（选填）")) {
-                        TextEditor(text: $notes)
-                            .frame(minHeight: notesHeight)
-                            .accessibilityLabel(Text("备注"))
-                            .id(EditorField.notes)
-                        fieldIssueRow(.notes)
+                    if original == nil { optionsButton }
+                    if original != nil || showsOptions {
+                        categorySection
+                        metadataSection
+                        managementSection
+                        Section(header: Text("备注（选填）")) {
+                            TextEditor(text: $notes)
+                                .frame(minHeight: notesHeight)
+                                .accessibilityLabel(Text("备注"))
+                                .id(EditorField.notes)
+                            fieldIssueRow(.notes)
+                        }
                     }
 
                     if subscriptionID != nil && onDelete != nil {
@@ -141,16 +158,147 @@ struct SubscriptionEditorView: View {
             }
         }
         .ledgerProtectedEditor(hasUnsavedChanges, onClose: requestDismiss)
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesEditor, perform: verifyEditor)
+        #endif
     }
 
-    private var appearanceSection: some View {
-        Section(header: Text("个性化")) {
-            NavigationLink(destination: CardAppearanceEditor(
-                subscription: appearancePreview,
-                snapshot: LedgerSnapshot(subscriptions: existingSubscriptions),
-                onSave: { appearance = $0 }
-            )) {
-                Label("卡片外观", systemImage: "paintpalette")
+    #if DEBUG
+    private func verifyEditor() {
+        let trial = LedgerSimulatorSmoke.arguments.contains("--trial-editor-smoke")
+        if trial {
+            cycle = .yearly
+            applyPreset(.appleMusic)
+            currencyCode = "CNY"
+            amountText = LedgerAmountInput.format(88)
+            enableTrial(true)
+            applyTrial(14)
+        }
+        DispatchQueue.main.async {
+            if trial {
+                let schedule = schedulePreview()
+                let dates = LedgerDraftSchedule.charges(for: schedule, on: Date(), calendar: LedgerCalendar.current)
+                guard dates.count == 3, dates.first == trialEndDate, schedule.cycle == .yearly,
+                      appearancePreview.id == draftID, appearancePreview.amount == 88 else { return }
+            }
+            LedgerSimulatorSmoke.mark("subscription-editor", presentation: trial ? "trial" : "new")
+        }
+    }
+    #endif
+
+    private var passSection: some View {
+        Section {
+            VStack(spacing: 8) {
+                Button { showsCover = true } label: { draftPass }
+                    .buttonStyle(PlainButtonStyle())
+                    .accessibilityHint(Text("点按卡片更换封面"))
+                    .background(NavigationLink(
+                        destination: CardAppearanceEditor(
+                            subscription: appearancePreview,
+                            snapshot: LedgerSnapshot(subscriptions: existingSubscriptions),
+                            onSave: { appearance = $0 }
+                        ),
+                        isActive: $showsCover, label: { EmptyView() }
+                    ).hidden())
+                if original == nil { shortcuts }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private var draftPass: some View {
+        let preset = CardBackgroundCatalog.resolved(appearance: appearance, defaultID: defaultPreset,
+                                                     category: original?.cardTheme ?? category)
+        let ink = CardBackgroundInk(preset: preset, appearance: appearance)
+        let outline = RoundedRectangle(cornerRadius: SubscriptionCardFace.cornerRadius, style: .continuous)
+        let price = LedgerValidation.parseAmount(amountText)
+        return VStack(alignment: .leading, spacing: 22) {
+            HStack(spacing: 10) {
+                Image(systemName: category.symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(ink.stamp)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(ink.seal))
+                    .accessibilityHidden(true)
+                Text(trimmedName.isEmpty ? LedgerLocalization.text("订阅预览") : trimmedName)
+                    .font(.headline)
+                    .lineLimit(sizeCategory.isAccessibilityCategory ? 2 : 1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image(systemName: "paintpalette")
+                    .font(.body.weight(.medium))
+                    .padding(7)
+                    .background(Circle().fill(ink.primary.opacity(0.14)))
+                    .accessibilityLabel(Text("卡片外观"))
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                if let amount = price {
+                    Text(LedgerFormatting.amount(amount, currencyCode: currencyCode))
+                        .font(.title2.bold().monospacedDigit())
+                        .minimumScaleFactor(0.55)
+                        .layoutPriority(1)
+                } else {
+                    Text("输入金额").font(.headline).foregroundColor(ink.secondary)
+                }
+                Text(cycle.title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(ink.secondary)
+                    .minimumScaleFactor(0.75)
+            }
+            .lineLimit(sizeCategory.isAccessibilityCategory ? 2 : 1)
+        }
+        .padding(18)
+        .foregroundColor(ink.primary)
+        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+        .background(CardBackgroundView(preset: preset, appearance: appearance,
+                                       allowsMotion: !showsCover, identitySeed: draftID.uuidString,
+                                       protectsText: true, softensPrint: sizeCategory.isAccessibilityCategory || trimmedName.count > 16))
+        .clipShape(outline)
+        .overlay(outline.strokeBorder(ink.primary.opacity(0.16), lineWidth: 0.75))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var shortcuts: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                NavigationLink(destination: SubscriptionPresetPicker(onSelect: applyPreset)) {
+                    Label("选择服务", systemImage: "magnifyingglass")
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(LedgerPalette.accentFill))
+                        .frame(minHeight: 44)
+                }
+                ForEach(SubscriptionPreset.shortcuts) { preset in
+                    Button { applyPreset(preset) } label: {
+                        Text(preset.displayName)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 9)
+                            .background(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityHint(Text("填入名称和分类"))
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .buttonStyle(PlainButtonStyle())
+            .font(.subheadline.weight(.medium))
+            .foregroundColor(LedgerPalette.accent)
+        }
+    }
+
+    private var optionsButton: some View {
+        Section {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.21)) { showsOptions.toggle() }
+            } label: {
+                HStack {
+                    Label("更多选项", systemImage: "slider.horizontal.3")
+                    Spacer()
+                    Text(category.title).font(.subheadline).foregroundColor(.secondary)
+                    Image(systemName: showsOptions ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold)).accessibilityHidden(true)
+                }
             }
         }
     }
@@ -166,27 +314,15 @@ struct SubscriptionEditorView: View {
     }
 
     private var basicsSection: some View {
-        Section(header: Text("基本信息")) {
-            if subscriptionID != nil {
-                Button {
-                    isCopying = true
-                } label: {
-                    Label("复制为新订阅", systemImage: "doc.on.doc")
-                }
-                .accessibilityHint(Text("使用当前表单内容新建记录"))
-            }
-
-            if original == nil {
-                NavigationLink(destination: SubscriptionPresetPicker(onSelect: applyPreset)) {
-                    Label("从常用服务添加", systemImage: "list.bullet.rectangle")
-                }
-                .accessibilityHint(Text("填入名称、分类和每月扣费周期"))
-            }
-
+        Section {
             TextField("订阅名称，例如 iCloud+", text: $name)
                 .accessibilityLabel(Text("订阅名称"))
                 .id(EditorField.name)
             fieldIssueRow(.name)
+            if !trimmedName.isEmpty, hasDuplicate(named: trimmedName) {
+                Label("已有同名订阅", systemImage: "square.on.square")
+                    .font(.footnote).foregroundColor(.secondary)
+            }
 
             HStack {
                 Text("金额")
@@ -215,6 +351,26 @@ struct SubscriptionEditorView: View {
                 }
             }
 
+        }
+    }
+
+    private var categorySection: some View {
+        Section {
+            if subscriptionID != nil {
+                Button { isCopying = true } label: {
+                    Label("复制为新订阅", systemImage: "doc.on.doc")
+                }
+                .accessibilityHint(Text("使用当前表单内容新建记录"))
+            }
+            Toggle("记录订阅开始日", isOn: Binding(
+                get: { startsOn != nil },
+                set: { changeStart($0 ? startsOn ?? (trialEndDate == nil ? renewalDate : trialStart) : nil) }
+            ))
+            if startsOn != nil {
+                DatePicker("订阅开始日", selection: Binding(
+                    get: { startsOn ?? renewalDate }, set: { changeStart($0) }
+                ), displayedComponents: .date)
+            }
             Picker("分类", selection: $category) {
                 ForEach(SubscriptionCategory.allCases) { category in
                     Text(category.title).tag(category)
@@ -242,9 +398,8 @@ struct SubscriptionEditorView: View {
     }
 
     private func applyPreset(_ preset: SubscriptionPreset) {
-        name = preset.rawValue
+        name = preset.displayName
         category = preset.category
-        cycle = .monthly
     }
 
     private var scheduleSection: some View {
@@ -255,28 +410,13 @@ struct SubscriptionEditorView: View {
                 }
             }
             DatePicker("扣费日期", selection: $renewalDate, displayedComponents: .date)
-            Toggle("记录订阅开始日", isOn: Binding(
-                get: { startsOn != nil },
-                set: { startsOn = $0 ? startsOn ?? renewalDate : nil }
-            ))
-            if startsOn != nil {
-                DatePicker("订阅开始日", selection: Binding(
-                    get: { startsOn ?? renewalDate },
-                    set: { startsOn = $0 }
-                ), displayedComponents: .date)
+                .id(EditorField.trial)
+            if let issue = fieldIssue(.trial) {
+                Text(issue).font(.footnote).foregroundColor(LedgerPalette.warning)
+            } else {
+                upcomingCharges
             }
-            let now = Date()
-            if let plannedCharge = schedulePreview().nextRenewal(on: now) {
-                let dateLabel = LedgerCalendar.current.startOfDay(for: now) > plannedCharge ? LedgerLocalization.text("已逾期扣费") : LedgerLocalization.text("下次计划扣费")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(dateLabel)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Text(plannedCharge, style: .date)
-                        .font(.body.weight(.medium))
-                }
-                .accessibilityElement(children: .combine)
-            }
+            trialControls
             Picker("到期提醒", selection: $reminderDays) {
                 Text("已关闭").tag(nil as Int?)
                 ForEach(0...30, id: \.self) { day in
@@ -288,7 +428,7 @@ struct SubscriptionEditorView: View {
 
     private func schedulePreview(amount: Decimal = 0) -> Subscription {
         Subscription(
-            id: original?.id ?? UUID(), name: "", amount: amount, currencyCode: currencyCode,
+            id: draftID, name: "", amount: amount, currencyCode: currencyCode,
             cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate,
             startsOn: startsOn, autoRenew: autoRenew, lifecycle: savedLifecycle
         )
@@ -318,7 +458,10 @@ struct SubscriptionEditorView: View {
 
     private var scheduleFooter: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if savedLifecycle?.trackingPaused == true {
+            if notificationsDisabled, reminderDays != nil, status == .active, savedLifecycle?.trackingPaused != true {
+                Label("提醒权限已关闭", systemImage: "bell.slash")
+                    .foregroundColor(LedgerPalette.warning)
+            } else if savedLifecycle?.trackingPaused == true {
                 Text("已暂停提醒")
             } else if status == .cancelled || status == .completed {
                 Text(LedgerLocalization.text("到期提醒") + " · " + LedgerLocalization.text("未开启"))
@@ -328,7 +471,7 @@ struct SubscriptionEditorView: View {
                     ? LedgerLocalization.text("一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。")
                     : LedgerLocalization.text("提醒时间为当地时间上午 9:00。"))
             }
-            if let notice = reminderTimingNotice {
+            if !notificationsDisabled, let notice = reminderTimingNotice {
                 Text(notice)
             }
         }
@@ -391,20 +534,127 @@ struct SubscriptionEditorView: View {
         }
     }
 
-    private var trialSection: some View {
-        Section(header: Text("试用")) {
-            Toggle("包含试用", isOn: Binding(
-                get: { trialEndDate != nil },
-                set: { trialEndDate = $0 ? trialEndDate ?? renewalDate : nil }
-            ))
-            if let trialEnd = trialEndDate {
-                DatePicker("试用结束", selection: Binding(
-                    get: { trialEndDate ?? renewalDate },
-                    set: { trialEndDate = $0 }
-                ), displayedComponents: .date)
-                if !LedgerCalendar.current.isDate(renewalDate, inSameDayAs: trialEnd) {
-                    Button("将首次扣费设为试用结束日") { renewalDate = trialEnd }
+    @ViewBuilder
+    private var upcomingCharges: some View {
+        let calendar = LedgerCalendar.current
+        let now = Date()
+        let draft = schedulePreview()
+        let dates = LedgerDraftSchedule.charges(for: draft, on: now, calendar: calendar)
+        if !dates.isEmpty {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(dates.count == 1 ? LedgerLocalization.text("下次计划扣费") : LedgerLocalization.text("接下来的扣费日期"))
+                    .font(.footnote).foregroundColor(.secondary)
+                if sizeCategory.isAccessibilityCategory {
+                    ForEach(dates, id: \.self) { date in
+                        Text(LedgerLocalization.date(date)).font(.body.weight(.medium))
+                    }
+                } else {
+                    HStack(spacing: 4) {
+                        ForEach(dates, id: \.self) { date in
+                            if date != dates.first {
+                                Rectangle().fill(LedgerPalette.accent.opacity(0.24))
+                                    .frame(minWidth: 6, maxWidth: .infinity)
+                                    .frame(height: 1)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(LedgerLocalization.date(date, template: calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd"))
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundColor(date == dates.first ? LedgerPalette.accent : .primary)
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                                .layoutPriority(1)
+                        }
+                    }
                 }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LedgerLocalization.text("扣费预览")))
+            .accessibilityValue(Text(dates.map { LedgerLocalization.date($0) }.joined(separator: ", ")))
+        } else if cycle == .once, let due = draft.nextRenewal(on: now, calendar: calendar), due < calendar.startOfDay(for: now) {
+            Label(LedgerLocalization.text("已逾期扣费") + " · " + LedgerLocalization.date(due), systemImage: "clock")
+                .font(.footnote).foregroundColor(LedgerPalette.warning)
+        }
+    }
+
+    private var trialStart: Date { savedLifecycle?.trialStartsOn ?? startsOn ?? trialReference }
+
+    private func applyTrial(_ days: Int) {
+        guard let end = LedgerDraftSchedule.trialEnd(after: days, starting: trialStart, calendar: LedgerCalendar.current) else { return }
+        if priorCharge == nil { priorCharge = renewalDate }
+        trialLength = days
+        trialEndDate = end
+        renewalDate = end
+    }
+
+    private func enableTrial(_ enabled: Bool) {
+        let calendar = LedgerCalendar.current
+        if enabled {
+            priorCharge = renewalDate
+            if calendar.startOfDay(for: renewalDate) > calendar.startOfDay(for: trialStart) {
+                trialEndDate = renewalDate
+            } else {
+                applyTrial(7)
+            }
+        } else {
+            if let end = trialEndDate, let anchor = priorCharge, calendar.isDate(renewalDate, inSameDayAs: end) {
+                renewalDate = anchor
+            }
+            trialLength = nil
+            priorCharge = nil
+            trialEndDate = nil
+        }
+    }
+
+    private func changeTrialEnd(_ date: Date) {
+        if let end = trialEndDate, LedgerCalendar.current.isDate(renewalDate, inSameDayAs: end) {
+            renewalDate = date
+        }
+        trialLength = nil
+        trialEndDate = date
+    }
+
+    private func changeStart(_ date: Date?) {
+        let wasLinked = trialEndDate.map { LedgerCalendar.current.isDate($0, inSameDayAs: renewalDate) } ?? false
+        startsOn = date
+        if let days = trialLength, savedLifecycle?.trialStartsOn == nil {
+            let previous = renewalDate
+            applyTrial(days)
+            if !wasLinked { renewalDate = previous }
+        }
+    }
+
+    @ViewBuilder
+    private var trialControls: some View {
+        Toggle("包含试用", isOn: Binding(get: { trialEndDate != nil }, set: enableTrial))
+        if let end = trialEndDate {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("试用时长").font(.footnote).foregroundColor(.secondary)
+                HStack(spacing: 7) {
+                    ForEach([7, 14, 30], id: \.self) { days in
+                        Button { applyTrial(days) } label: {
+                            Text(LedgerLocalization.format("%lld 天", days))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(trialLength == days ? LedgerPalette.panel : LedgerPalette.accent)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(Capsule().fill(trialLength == days ? LedgerPalette.accent : LedgerPalette.accentFill))
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .accessibilityAddTraits(trialLength == days ? .isSelected : [])
+                    }
+                }
+                if trialLength != nil && LedgerCalendar.current.isDate(renewalDate, inSameDayAs: end) {
+                    Text(LedgerLocalization.format("试用从 %@ 开始，结束当天首次扣费。", LedgerLocalization.date(trialStart)))
+                        .font(.footnote).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 4)
+            DatePicker("试用结束", selection: Binding(
+                get: { trialEndDate ?? renewalDate }, set: changeTrialEnd
+            ), displayedComponents: .date)
+            if !LedgerCalendar.current.isDate(renewalDate, inSameDayAs: end) {
+                Button("将首次扣费设为试用结束日") { renewalDate = end }
             }
         }
     }
@@ -442,6 +692,11 @@ struct SubscriptionEditorView: View {
         case .amount:
             return LedgerValidation.parseAmount(amountText) == nil
                 ? LedgerLocalization.text("按系统数字格式输入 0 至 999999999 之间的金额，最多四位小数。") : nil
+        case .trial:
+            // Older recurring records may deliberately use a historical anchor.
+            guard let end = trialEndDate, LedgerCalendar.current.startOfDay(for: renewalDate) < LedgerCalendar.current.startOfDay(for: end),
+                  original == nil || cycle == .once || trialEndDate != initialDraft.trialEndDate else { return nil }
+            return LedgerLocalization.text("首笔扣费不能早于试用结束日。")
         case .plan:
             return (optionalText(planName)?.count ?? 0) > 100 ? LedgerLocalization.text("将套餐名称缩短至 100 个字符以内。") : nil
         case .paymentMethod:
@@ -472,7 +727,8 @@ struct SubscriptionEditorView: View {
     private func save(allowingDuplicate: Bool = false, scrollProxy: ScrollViewProxy? = nil) {
         if let invalid = EditorField.allCases.first(where: { fieldIssue($0) != nil }) {
             showsFieldIssues = true
-            scrollProxy?.scrollTo(invalid, anchor: .center)
+            if [.plan, .paymentMethod, .link, .notes].contains(invalid) { showsOptions = true }
+            DispatchQueue.main.async { scrollProxy?.scrollTo(invalid, anchor: .center) }
             return
         }
         guard let amount = LedgerValidation.parseAmount(amountText) else { return }
@@ -482,7 +738,7 @@ struct SubscriptionEditorView: View {
         }
 
         let subscription = Subscription(
-            id: subscriptionID ?? UUID(),
+            id: draftID,
             name: trimmedName,
             amount: amount,
             currencyCode: currencyCode,
@@ -593,7 +849,7 @@ struct SubscriptionEditorView: View {
     }
 
     private enum EditorField: Hashable, CaseIterable {
-        case name, amount, plan, paymentMethod, link, notes
+        case name, amount, trial, plan, paymentMethod, link, notes
     }
 }
 
@@ -677,7 +933,9 @@ private enum SubscriptionPreset: String, CaseIterable, Identifiable {
     case strava = "Strava"
     case duolingo = "Duolingo"
 
+    static let shortcuts: [Self] = [.iCloud, .appleMusic, .netflix, .spotify, .chatGPT, .youtubePremium]
     var id: Self { self }
+    var displayName: String { LedgerLocalization.text(rawValue) }
 
     var category: SubscriptionCategory {
         switch self {
@@ -701,7 +959,7 @@ private struct SubscriptionPresetPicker: View {
         return SubscriptionPreset.allCases.filter { preset in
             words.allSatisfy { word in
                 preset.rawValue.localizedStandardContains(word) ||
-                    LedgerLocalization.text(preset.rawValue).localizedStandardContains(word) ||
+                    preset.displayName.localizedStandardContains(word) ||
                     preset.category.title.localizedStandardContains(word)
             }
         }
@@ -729,7 +987,7 @@ private struct SubscriptionPresetPicker: View {
                         presentationMode.wrappedValue.dismiss()
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(LedgerLocalization.text(preset.rawValue))
+                            Text(preset.displayName)
                                 .foregroundColor(.primary)
                             Text(preset.category.title)
                                 .font(.caption)

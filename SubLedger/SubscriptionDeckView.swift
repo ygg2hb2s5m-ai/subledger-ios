@@ -291,7 +291,9 @@ struct SubscriptionDeckView: View {
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity)
             }
-            .onChange(of: insertedCardID) { id in
+            // Scroll after the insertion has selected the right deck and
+            // cleared the search, so the lazy stack contains the new row.
+            .onChange(of: lastHandledInsertion) { id in
                 guard let id = id, order.contains(id) else { return }
                 withAnimation(transitionAnimation) { reader.scrollTo(id, anchor: .center) }
             }
@@ -937,6 +939,7 @@ struct SubscriptionDeckView: View {
                     subscription: record,
                     presentation: display,
                     onEdit: { onEdit(record) },
+                    onCalendar: onCalendar,
                     onPayments: onPayments.map { action in { action(record) } },
                     onLifecycle: onLifecycle.map { action in { action(record) } },
                     canReceiveReminders: canReceiveReminders,
@@ -1242,15 +1245,8 @@ struct SubscriptionDeckView: View {
     private func reconcileSelection(_ id: UUID?) {
         if let id = id { spotlight = id }
         guard interaction.selection != id else { return }
-        // A map entry may be archived but still renewing, or outside the
-        // previous search. Match its deck before presenting the detail.
         if let id = id, let record = snapshot.subscriptions.first(where: { $0.id == id }) {
-            if record.isArchived != showsArchive || !searchTokens.isEmpty {
-                query = ""
-                showsSearch = false
-                showsArchive = record.isArchived
-            }
-            exitReordering()
+            revealInDeck(record)
         }
         cancelSelectionWork()
         interaction = id.map(DeckInteraction.expanded) ?? .stacked
@@ -1258,6 +1254,15 @@ struct SubscriptionDeckView: View {
         returningHero = nil
         compactDetailID = nil
         dismissalOffset = .zero
+    }
+
+    private func revealInDeck(_ record: Subscription) {
+        if record.isArchived != showsArchive || showsSearch || !query.isEmpty {
+            query = ""
+            showsSearch = false
+            showsArchive = record.isArchived
+        }
+        exitReordering()
     }
 
     private func updatePress(_ id: UUID, pressed: Bool) {
@@ -1654,8 +1659,13 @@ struct SubscriptionDeckView: View {
 
     private func highlightInsertion(_ id: UUID?, force: Bool = false) {
         guard let id = id, force || lastHandledInsertion != id else { return }
+        // Undo runs before the restored snapshot arrives. It already belongs
+        // to the visible deck, so preserve the user's current search there.
+        if !force {
+            guard let record = snapshot.subscriptions.first(where: { $0.id == id }) else { return }
+            revealInDeck(record)
+        }
         lastHandledInsertion = id
-        guard force || cards.contains(where: { $0.id == id }) else { return }
         spotlight = id
         if limitsMotion { return }
         insertionHighlight = id

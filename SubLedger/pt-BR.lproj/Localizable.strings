@@ -18,7 +18,7 @@
 "%@，%@ 试用到期" = "O teste de %@ termina em %@";
 "%@，本月预计扣费 %@，预算 %@，%@" = "%@, cobranças estimadas deste mês %@, orçamento %@, %@";
 "%lld 个" = "%lld";
-"%lld 天" = "Dias %lld";
+"%lld 天" = "%lld dias";
 "%lld 天后%@" = "%2$@ em %1$lld dias";
 "%lld 天后扣费" = "Cobrança em %lld dias";
 "%lld 年 %@" = "%lld ano %@";
@@ -1049,3 +1049,18 @@
 "从今天到月底，仅计入扣除预付款后的未付余额。" = "Saldos a pagar de hoje até o fim do mês, descontados os pagamentos antecipados.";
 "本月占比 %@" = "%@ do total deste mês";
 "按分类查看本月支出" = "Explorar os gastos do mês por categoria";
+
+/* Subscription editor */
+"接下来的扣费日期" = "Próximas cobranças";
+"试用时长" = "Duração do teste";
+"试用从 %@ 开始，结束当天首次扣费。" = "O teste começa em %@. A primeira cobrança será feita ao final do teste.";
+"更多选项" = "Mais opções";
+"选择服务" = "Escolha um serviço";
+"首笔扣费不能早于试用结束日。" = "A primeira cobrança não pode ocorrer antes do fim do teste.";
+"已有同名订阅" = "Já existe uma assinatura com este nome";
+"点按卡片更换封面" = "Toque no cartão para mudar a capa";
+"已填入名称和分类" = "Nome e categoria preenchidos";
+"填入名称和分类" = "Preenche o nome e a categoria";
+"输入金额" = "Digite o valor";
+"提醒权限已关闭" = "As notificações estão desativadas";
+"扣费预览" = "Prévia da cobrança";

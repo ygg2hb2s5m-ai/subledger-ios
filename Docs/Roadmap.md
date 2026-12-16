@@ -1,10 +1,16 @@
 # Orbidue roadmap
 
-Orbidue 1.21.1 (build 41) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.22.0 (build 42) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-Subscription cards keep their rounded corners when you slide along the date rail or drop a card into a new position.
+- **Subscription editor.** Choose a service to fill in its name and category without changing your billing cycle. Preview the cover, check up to three charge dates and watch for a duplicate name before saving.
+- **Trial dates.** Set a 7-, 14- or 30-day trial and review when the first payment falls due.
+- **Calendar.** Open the exact date from card details. Return from **Expected bills** with your day, filters and scroll position intact.
+- **Payments.** Keep track of a partial balance even after a later bill is paid. Confirm before discarding changes to a payment.
+- **Reminders.** Pending alerts follow your latest privacy choice when you change settings quickly. Renewal countdowns handle local clock changes at midnight.
+
+## Also available
 
 - **Spending orbit.** Tap the forecast or the amount still due in Overview to see this month’s bills by category. Compare the plan with last month or review unpaid balances through month-end. Choose a category on the ring or in the list, then open a subscription or a date in Calendar.
 - **Living covers.** Tap a compact card to play its cover, then tap the artwork in details to replay it. Each of the 12 Orbit scenes follows the artwork, from light tracing a planet’s rings to sparks falling back into lava. Other built-in covers respond with a brief light effect. Personal photos stay still.
