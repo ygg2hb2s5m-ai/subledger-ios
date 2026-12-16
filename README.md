@@ -16,13 +16,19 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
-## Check the first charge before you save
+## Start with a cover
 
-In **Subscriptions**, tap **+**. Choose a service to fill in its name and category, or enter your own. The shortcut keeps the billing cycle you selected. Enter the price and tap the live card preview to try a cover.
+Swipe through 12 animated Orbit covers on the first screen and tap **Add with this cover**. If you already have an Orbidue ledger, choose **Restore from backup** instead. Return to the gallery any time from **My subscriptions ▾ → Cover gallery**.
 
-For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming charge dates against your provider’s schedule. Orbidue flags a matching subscription name so you can check for a duplicate.
+Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
 
-After saving, open the card and tap **View calendar** under **Billing and reminders** to jump to the date shown.
+## Follow a bill from your card to Calendar
+
+Open a card and look under **Billing and reminders**. For eligible bills due today or earlier, **Log payment** opens a draft with the remaining balance. Check the dates, currency and amount, then tap **Save**. Only the ledger changes.
+
+If you pay $5 toward a $12 bill, the original bill still shows $7 due after the month ends or the plan price changes.
+
+Tap **View calendar** to jump to the date on the card. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
 
 ## Explore this month’s spending
 
@@ -111,11 +117,12 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
 - **Compare savings by currency.** Open **Analytics → Savings preview** to estimate savings over a full 12 months from today and check the effect on this month’s budget.
 - **Check your reminders.** See the next alert that iOS has scheduled for each card. Send a private test notification from Settings. Open a subscription from its reminder or snooze that event for an hour.
-- **Close out a bill.** Start with a due charge in Calendar. Check the prefilled amount, currency and date, then save the payment. Orbidue checks the outstanding balance again before recording it.
 
 ## Keep your ledger personal
 
 New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Motion adapts to the display, up to 120 Hz on supported iPhones. Orbidue supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
+
+Turn on **Settings → Ledger → Hide ledger in the App Switcher** to cover the preview with the Orbidue icon. The app stays unlocked. To hide names and dates in alerts, turn on **Hide notification details** separately.
 
 No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
@@ -123,7 +130,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.22.0 (build 42) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.23.0 (build 43) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

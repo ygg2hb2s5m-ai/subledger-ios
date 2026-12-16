@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.22.0 (build 42) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.23.0 (build 43) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.22.0 (build 42) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.22.0 |
+| Version | 1.23.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
@@ -21,30 +21,36 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
 - **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
-- **Record payments.** Log full or partial payments on eligible bills in Calendar. Keep your payment history even after deleting a card.
+- **Record payments.** Start from a card or Calendar. Review the balance, record a full or partial payment and keep the history even after deleting a card.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
-- **Organize your cards.** Search, reorder, and archive cards. Choose an animated cover or use a photo. Choose from 13 languages and light or dark appearance.
+- **Organize your cards.** Swipe through 12 animated Orbit covers or use a photo. Search, reorder and archive cards. Choose from 13 languages and light or dark appearance.
+- **Keep your preview private.** Cover your ledger with the Orbidue icon in the App Switcher. Control notification details separately.
 - **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.22.0
+## What's new in 1.23.0
 
-- See your card as you edit it. Pick a service to fill in the name and category while keeping your billing cycle. Orbidue flags possible duplicates.
-- Set a 7-, 14- or 30-day trial and preview up to three charge dates before you save.
-- Jump from a card to the exact day in Calendar. Return from Expected bills with your day and filters intact.
-- See partial balances even after a later bill is paid. Orbidue asks before discarding payment edits.
-- Renewal countdowns now follow the local date when clocks change at midnight. Pending alerts respect your latest choice for Hide notification details, even after several quick changes.
+- Pick an animated cover for your first subscription or restore a backup from the welcome screen. Open Cover gallery from My subscriptions to add another card.
+- Log a payment directly from an eligible card. Review the remaining balance before saving. Partly paid bills keep their original price when you change your plan.
+- Swipe between months in Calendar. Start on January 31 and swipe twice to reach March 31. Find a bill by its plan currency or the currency you recorded for that bill.
+- Turn on Hide ledger in the App Switcher to replace the preview with the Orbidue icon.
 
 ## App Review notes
 
 No account or purchase is required. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
 
-### Subscription editor and Calendar
+### First launch and subscription editor
 
-In **Subscriptions**, tap **+**. Set **Billing cycle** to **Yearly**, choose a service and check that the cycle stays yearly. Enter a price, tap the card to choose a cover and set a 14-day trial. Check that the first charge falls on the trial end date and the next two charges are a year apart. Save the card. Start a second card with the same name to check the duplicate warning, then discard it.
+On a fresh install, check that **Restore from backup** is available. Swipe through the Orbit covers, choose **Add with this cover** and check the artwork in the editor. Set **Billing cycle** to **Yearly**, choose a service and check that the cycle stays yearly. Enter a price and set a 14-day trial. Check that the first charge falls on the trial end date and the next two charges are a year apart. Save the card.
 
-Open the saved card and tap **View calendar** under **Billing and reminders**. Check the selected day against the date on the card. Apply a currency filter, tap the document icon for **Expected bills**, then choose **Back to calendar**. Check that the selected day and filter are unchanged.
+Choose **My subscriptions ▾ → Cover gallery**, start a second card with the same name and check the duplicate warning. Discard the draft.
+
+### Calendar and privacy
+
+Open the saved card and tap **View calendar** under **Billing and reminders**. Compare the selected day with the card. Select January 31, advance through February and check that March 31 is selected. Repeat in Arabic with the swipe direction reversed. For a USD plan with a bill reviewed in EUR, check that either filter finds the charge. Open **Expected bills** and choose **Back to calendar** to check that the day and filter are unchanged.
+
+Turn on **Settings → Ledger → Hide ledger in the App Switcher**. With a card open, switch apps and inspect Orbidue’s preview for the icon. Repeat with a payment draft open. Return to the app and check that the draft is intact. The switch defaults to off and covers only the preview. It leaves the app unlocked and notification settings unchanged.
 
 ### Spending orbit and payments
 
@@ -52,7 +58,7 @@ In **Subscriptions**, add two monthly subscriptions due today in different categ
 
 In **Overview**, tap **Projected total this month**. Check the **Planned** total and comparison with last month in **Spending orbit**. Select a category on the ring, slide to the other category, then try the list. Tap the center to restore all bills. Tap a bill to open its subscription or its date to open **Calendar**.
 
-Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Slide to today and tap today's heading to open **Calendar**. Choose **Log payment** on one bill and save a partial payment. All transactions are manual ledger entries.
+Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Tap one subscription to open its card. Under **Billing and reminders**, choose **Log payment**. Check the linked date and currency, then save a partial payment. Reopen **Log payment** to check the balance and cancel. All transactions are manual ledger entries.
 
 Tap **Overview → Due through month-end**. Verify that **Remaining** matches Overview after the partial payment and **Planned** still includes the full bill. Edit the payment in **Payment history**, change the amount and tap **Cancel**. Choose **Discard changes** and check that the original amount remains. Log the rest against the same bill in Calendar. It should disappear from Remaining and stay in Planned. Trial endings should appear in neither mode.
 

@@ -76,7 +76,7 @@ final class LedgerStore: ObservableObject {
         } else {
             updated.subscriptions.append(subscription)
         }
-        if updated != snapshot { try apply(updated, reason: reason) }
+        if updated != snapshot { try apply(updated, reason: reason, editing: previous) }
         if subscription.status != .cancelled, subscription.status != .completed,
            subscription.reminderDays != nil, !subscription.isTrackingPaused,
            previous?.reminderDays != subscription.reminderDays || previous?.isTrackingPaused == true
@@ -314,12 +314,16 @@ final class LedgerStore: ObservableObject {
         }
     }
 
-    private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true, reason: String? = nil) throws {
+    private func apply(_ updated: LedgerSnapshot, updateReminders: Bool = true, reason: String? = nil,
+                       editing previous: Subscription? = nil) throws {
         guard loadError == nil else { throw StoreError.unreadable }
         var committed = updated
         let now = Date()
         committed.recentlyDeleted.removeAll { !isRestorable($0, asOf: now) }
-        committed.appendLifecycleEvents(from: snapshot, reason: reason)
+        committed.appendLifecycleEvents(from: snapshot, on: now, reason: reason)
+        // Preserve the historic quote without manufacturing a user review
+        // or payment event. Both changes are committed in one atomic save.
+        if let previous = previous { committed.preserveLinkedQuotes(from: previous, on: now) }
         do {
             try storage.save(committed, replacing: snapshot, discardingRecovery: importRecovery?.id,
                              checkpointRetention: checkpointRetention)

@@ -17,9 +17,10 @@ struct BillingCalendarView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("cardHaptics") private var haptics = true
     @Namespace private var daySelection
     @ScaledMetric(relativeTo: .body) private var dayDiameter: CGFloat = 34
-    @State private var selectedDate = Date()
+    @State private var selection = CalendarSelection()
     @State private var today = Date()
     @State private var selectedCurrency: String?
     @State private var selectedKind: CalendarItemFilter?
@@ -30,6 +31,14 @@ struct BillingCalendarView: View {
     #endif
 
     private static let grid = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
+
+    private var selectedDate: Date {
+        selection.date(asOf: today, calendar: LedgerCalendar.current)
+    }
+
+    private var stacksControls: Bool {
+        sizeCategory.isAccessibilityCategory || sizeCategory == .extraExtraLarge || sizeCategory == .extraExtraExtraLarge
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -61,7 +70,7 @@ struct BillingCalendarView: View {
         guard let date = date else { return }
         selectedCurrency = nil
         selectedKind = nil
-        selectedDate = LedgerCalendar.current.startOfDay(for: date)
+        selection = CalendarSelection(date, calendar: LedgerCalendar.current)
         scroll.scrollTo("calendar-start", anchor: .top)
     }
 
@@ -70,6 +79,10 @@ struct BillingCalendarView: View {
         let month = LedgerAnalytics.month(snapshot, containing: selectedDate, calendar: calendar)
         let activity = monthlyActivity(month, calendar: calendar)
         let totals = (month?.totals ?? [:]).filter { selectedCurrency == nil || $0.key == selectedCurrency }
+        // A reviewed foreign-currency bill may be visible even if no plans
+        // are denominated in this currency. Never count the same plan twice.
+        let showsTotals = (selectedKind == nil || selectedKind == .charge)
+            && (selectedCurrency == nil || !totals.isEmpty)
         let selected = activity[calendar.startOfDay(for: selectedDate)] ?? CalendarDayActivity()
         let wide = width >= 760 && !sizeCategory.isAccessibilityCategory
         let margin: CGFloat = width < 360 ? 6 : (width < 600 ? 16 : 24)
@@ -89,14 +102,14 @@ struct BillingCalendarView: View {
                             .frame(maxWidth: .infinity)
                         VStack(spacing: 16) {
                             dayPanel(selected, calendar: calendar)
-                            if selectedKind == nil || selectedKind == .charge { totalPanel(totals) }
+                            if showsTotals { totalPanel(totals) }
                         }
                         .frame(width: detailWidth)
                     }
                 } else {
                     monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
                     dayPanel(selected, calendar: calendar)
-                    if selectedKind == nil || selectedKind == .charge { totalPanel(totals) }
+                    if showsTotals { totalPanel(totals) }
                 }
 
                 agendaPanel(activity, calendar: calendar, scroll: scroll)
@@ -109,14 +122,27 @@ struct BillingCalendarView: View {
     }
 
     private var currencies: [String] {
-        Set(snapshot.subscriptions.map(\.currencyCode)).union(snapshot.payments.map(\.currencyCode)).sorted()
+        Set(snapshot.subscriptions.map(\.currencyCode))
+            .union(snapshot.payments.map(\.currencyCode))
+            .union(snapshot.billingReviews.map(\.currencyCode)).sorted()
     }
 
     private func monthlyActivity(_ month: LedgerMonth?, calendar: Calendar) -> [Date: CalendarDayActivity] {
         guard let month = month else { return [:] }
         var result: [Date: CalendarDayActivity] = [:]
-        for event in month.events where (selectedCurrency == nil || event.subscription.currencyCode == selectedCurrency)
-            && (selectedKind == nil || selectedKind?.scheduledKind == event.kind) {
+        // Match either the plan or the quote on this exact occurrence. A
+        // review must not leak to other installments or a same-day trial.
+        var matchingBills: [UUID: Set<String>] = [:]
+        if let currency = selectedCurrency, selectedKind == nil || selectedKind == .charge {
+            for review in snapshot.billingReviews where review.currencyCode == currency {
+                matchingBills[review.subscriptionID, default: []].insert(review.dateText)
+            }
+        }
+        for event in month.events where selectedKind == nil || selectedKind?.scheduledKind == event.kind {
+            if let currency = selectedCurrency, currency != event.subscription.currencyCode {
+                guard event.kind == .charge, let dates = matchingBills[event.subscription.id],
+                      dates.contains(BillingDay(event.date, calendar: calendar).isoString) else { continue }
+            }
             result[calendar.startOfDay(for: event.date), default: CalendarDayActivity()].events.append(event)
         }
         if selectedKind == nil || selectedKind == .payment {
@@ -159,7 +185,7 @@ struct BillingCalendarView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if sizeCategory.isAccessibilityCategory {
+            if stacksControls {
                 heading
                 headerActions
             } else {
@@ -197,6 +223,7 @@ struct BillingCalendarView: View {
         Text("日历")
             .font(.largeTitle.weight(.bold))
             .foregroundColor(LedgerPalette.ink)
+            .minimumScaleFactor(stacksControls ? 1 : 0.78)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
@@ -235,8 +262,7 @@ struct BillingCalendarView: View {
         _ month: LedgerMonth?, activity: [Date: CalendarDayActivity], calendar: Calendar, width: CGFloat
     ) -> some View {
         let inset = max(0, min(16, (width - 7 * 44) / 2))
-        let separateControls = width < 336 || sizeCategory.isAccessibilityCategory
-            || sizeCategory == .extraExtraLarge || sizeCategory == .extraExtraExtraLarge
+        let separateControls = width < 336 || stacksControls
         return VStack(alignment: .leading, spacing: 8) {
             monthNavigation(calendar: calendar, separateControls: separateControls)
                 .padding(.leading, 18)
@@ -249,6 +275,10 @@ struct BillingCalendarView: View {
                 }
             } else if let month = month {
                 monthGrid(month.interval, activity: activity, calendar: calendar, width: width - 2 * inset)
+                    .modifier(CalendarMonthSwipe(month: month.interval.start, width: width,
+                                                 direction: selection.direction) { offset in
+                        turnMonth(by: offset, calendar: calendar)
+                    })
                     .padding(.horizontal, inset)
 
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -296,6 +326,8 @@ struct BillingCalendarView: View {
         .accessibilityValue(Text(title))
         .accessibilityHint(Text("选择日期并打开所在月份"))
         .accessibilityAddTraits(.isHeader)
+        .accessibilityAction(named: Text("上个月")) { turnMonth(by: -1, calendar: LedgerCalendar.current) }
+        .accessibilityAction(named: Text("下个月")) { turnMonth(by: 1, calendar: LedgerCalendar.current) }
     }
 
     private func dateJumpSheet(calendar: Calendar) -> some View {
@@ -315,7 +347,7 @@ struct BillingCalendarView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("前往") {
-                        selectedDate = calendar.startOfDay(for: jumpDate)
+                        selection = CalendarSelection(jumpDate, calendar: calendar)
                         isChoosingDate = false
                     }
                 }
@@ -330,7 +362,7 @@ struct BillingCalendarView: View {
             ForEach(activity.keys.sorted(), id: \.self) { date in
                 let day = activity[date] ?? CalendarDayActivity()
                 Button(dayTitle(date) + " · " + daySummary(day)) {
-                    selectedDate = date
+                    selection = CalendarSelection(date, calendar: LedgerCalendar.current)
                 }
             }
         } label: {
@@ -343,10 +375,10 @@ struct BillingCalendarView: View {
 
     @ViewBuilder private func monthNavigation(calendar: Calendar, separateControls: Bool) -> some View {
         let controls = HStack(spacing: 0) {
-            monthButton("上个月", symbol: layoutDirection.ledgerBackChevron, date: nextMonth(-1, calendar: calendar))
+            monthButton("上个月", symbol: layoutDirection.ledgerBackChevron, offset: -1, calendar: calendar)
             Button {
                 today = Date()
-                selectedDate = calendar.startOfDay(for: today)
+                selection = CalendarSelection()
             } label: {
                 Text("今天")
                     .font(.subheadline.weight(.semibold))
@@ -357,7 +389,7 @@ struct BillingCalendarView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .accessibilityLabel(Text("回到今天"))
-            monthButton("下个月", symbol: layoutDirection.ledgerForwardChevron, date: nextMonth(1, calendar: calendar))
+            monthButton("下个月", symbol: layoutDirection.ledgerForwardChevron, offset: 1, calendar: calendar)
         }
         if separateControls {
             VStack(alignment: .leading, spacing: 0) {
@@ -373,27 +405,29 @@ struct BillingCalendarView: View {
         }
     }
 
-    private func monthButton(_ title: LocalizedStringKey, symbol: String, date: Date?) -> some View {
-        Button {
-            if let date = date { selectedDate = date }
+    private func monthButton(_ title: LocalizedStringKey, symbol: String, offset: Int, calendar: Calendar) -> some View {
+        let available = selection.moving(by: offset, asOf: today, calendar: calendar) != nil
+        return Button {
+            turnMonth(by: offset, calendar: calendar)
         } label: {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(date == nil ? LedgerPalette.muted : LedgerPalette.accent)
+                .foregroundColor(available ? LedgerPalette.accent : LedgerPalette.muted)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .disabled(date == nil)
+        .disabled(!available)
         .accessibilityLabel(Text(title))
     }
 
-    private func nextMonth(_ offset: Int, calendar: Calendar) -> Date? {
-        guard let start = calendar.dateInterval(of: .month, for: selectedDate)?.start,
-              let next = calendar.date(byAdding: .month, value: offset, to: start),
-              calendar.component(.era, from: next) == 1,
-              (1...9999).contains(calendar.component(.year, from: next)) else { return nil }
-        return next
+    private func turnMonth(by offset: Int, calendar: Calendar) {
+        guard let next = selection.moving(by: offset, asOf: today, calendar: calendar) else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.91)) {
+            selection = next
+        }
+        if haptics { LedgerPlatform.selectionFeedback() }
+        LedgerPlatform.announce(LedgerLocalization.date(next.date(asOf: today, calendar: calendar), template: "yMMMMd"))
     }
 
     private func monthGrid(
@@ -402,6 +436,7 @@ struct BillingCalendarView: View {
         let slots = gridDays(for: interval, calendar: calendar)
         let weekdays = calendar.veryShortStandaloneWeekdaySymbols
         let diameter = min(max(32, dayDiameter), max(28, width / 7 - 4))
+        let selected = selection.date(asOf: today, calendar: calendar)
         // All cells share the same locale and calendar for this render.
         let titles = DateFormatter()
         titles.locale = calendar.locale
@@ -420,7 +455,7 @@ struct BillingCalendarView: View {
             ForEach(slots.indices, id: \.self) { index in
                 if let date = slots[index] {
                     dayButton(for: date, title: titles.string(from: date), activity: activity[date] ?? CalendarDayActivity(),
-                              calendar: calendar, diameter: diameter)
+                              selected: date == selected, month: interval.start, calendar: calendar, diameter: diameter)
                 } else {
                     Color.clear
                         .frame(height: max(44, diameter + 10))
@@ -447,16 +482,16 @@ struct BillingCalendarView: View {
     }
 
     private func dayButton(
-        for date: Date, title: String, activity: CalendarDayActivity, calendar: Calendar, diameter: CGFloat
+        for date: Date, title: String, activity: CalendarDayActivity, selected: Bool, month: Date,
+        calendar: Calendar, diameter: CGFloat
     ) -> some View {
-        let selected = calendar.isDate(date, inSameDayAs: selectedDate)
         let isToday = calendar.isDate(date, inSameDayAs: today)
         let counts = kindCounts(activity.events)
         let day = calendar.component(.day, from: date)
 
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.87)) {
-                selectedDate = date
+                selection = CalendarSelection(date, calendar: calendar)
             }
         } label: {
             VStack(spacing: 3) {
@@ -467,7 +502,7 @@ struct BillingCalendarView: View {
                     if selected {
                         Circle()
                             .fill(LedgerPalette.accent)
-                            .matchedGeometryEffect(id: "selection", in: daySelection)
+                            .matchedGeometryEffect(id: month, in: daySelection)
                             .transition(.identity)
                     }
                     Text("\(day)")
@@ -559,7 +594,7 @@ struct BillingCalendarView: View {
             .accessibilityAddTraits(.isHeader)
 
         return VStack(alignment: .leading, spacing: 8) {
-            if sizeCategory.isAccessibilityCategory {
+            if stacksControls {
                 heading
                 paymentHistoryButton
             } else {
@@ -643,7 +678,7 @@ struct BillingCalendarView: View {
               let requested = UserDefaults.standard.string(forKey: "calendarPaymentSmokeDate"),
               let date = BillingDay(isoString: requested)?.date(in: LedgerCalendar.current) else { return }
         launchedPaymentSmoke = true
-        selectedDate = date
+        selection = CalendarSelection(date, calendar: LedgerCalendar.current)
         DispatchQueue.main.async { recordSelectedPayment() }
     }
     #endif
@@ -677,7 +712,7 @@ struct BillingCalendarView: View {
                         let selected = calendar.isDate(date, inSameDayAs: selectedDate)
                         VStack(alignment: .leading, spacing: 0) {
                             Button {
-                                selectedDate = date
+                                selection = CalendarSelection(date, calendar: calendar)
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
                                     scroll.scrollTo("calendar-start", anchor: .top)
                                 }
@@ -759,7 +794,7 @@ struct BillingCalendarView: View {
            let draft = CalendarPaymentDraft(subscription: event.subscription, billing: billing, in: snapshot, on: today) {
             VStack(alignment: .leading, spacing: 0) {
                 edit
-                if sizeCategory.isAccessibilityCategory {
+                if stacksControls {
                     recordButton(draft, action: onRecordCharge)
                     if let review = onReview { reviewButton(event, action: review) }
                 } else {
@@ -772,7 +807,7 @@ struct BillingCalendarView: View {
             }
             .padding(.bottom, 6)
         } else if event.kind == .charge, let onReview = onReview {
-            if sizeCategory.isAccessibilityCategory {
+            if stacksControls {
                 VStack(alignment: .leading, spacing: 0) {
                     edit
                     reviewButton(event, action: onReview)
@@ -815,7 +850,7 @@ struct BillingCalendarView: View {
             action(event.subscription, event.date)
         } label: {
             Group {
-                if sizeCategory.isAccessibilityCategory {
+                if stacksControls {
                     Label("核对账单", systemImage: "doc.text")
                 } else {
                     Text("核对")
@@ -849,21 +884,7 @@ struct BillingCalendarView: View {
                         .foregroundColor(LedgerPalette.ink)
 
                     if let billing = billing {
-                        let amount = LedgerFormatting.amount(event.subscription.amount, currencyCode: event.subscription.currencyCode)
-                        Text(eventTitle(event.kind) + " · " + amount)
-                            .font(.subheadline.weight(.medium).monospacedDigit())
-                            .foregroundColor(LedgerPalette.ink)
-
-                        Text(LedgerLocalization.format("这笔账单 · %@", billing.state.title))
-                            .font(.caption)
-                            .foregroundColor(LedgerPalette.muted)
-
-                        if billing.currencyCode != event.subscription.currencyCode || billing.quotedAmount != event.subscription.amount {
-                            let recorded = LedgerFormatting.amount(billing.quotedAmount, currencyCode: billing.currencyCode)
-                            Text(LedgerLocalization.format("已记录金额 · %@ %@", billing.currencyCode, recorded))
-                                .font(.caption)
-                                .foregroundColor(LedgerPalette.muted)
-                        }
+                        chargeDetails(for: event.subscription, billing: billing)
                     } else {
                         Text(eventTitle(event.kind))
                             .font(.subheadline)
@@ -890,6 +911,35 @@ struct BillingCalendarView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityHint(Text("编辑订阅"))
+    }
+
+    @ViewBuilder private func chargeDetails(for subscription: Subscription, billing: LedgerBillingSummary) -> some View {
+        let differs = billing.currencyCode != subscription.currencyCode || billing.quotedAmount != subscription.amount
+        let label = differs ? LedgerLocalization.text("账单报价") : eventTitle(.charge)
+        let amount = LedgerFormatting.amount(billing.quotedAmount, currencyCode: billing.currencyCode)
+        Text(label + " · " + amount)
+            .font(.subheadline.weight(.medium).monospacedDigit())
+            .foregroundColor(LedgerPalette.ink)
+
+        if differs {
+            let plan = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
+            Text(eventTitle(.charge) + " · " + plan)
+                .font(.caption)
+                .foregroundColor(LedgerPalette.muted)
+        }
+
+        if billing.state == .partiallyPaid,
+           let remaining = CalendarPaymentDraft.unambiguousBalance(for: subscription, billing: billing,
+                                                                    in: snapshot, on: today) {
+            let balance = LedgerFormatting.amount(remaining, currencyCode: billing.currencyCode)
+            Text(billing.state.title + " · " + LedgerLocalization.text("尚待支付") + " " + balance)
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundColor(LedgerPalette.accent)
+        } else {
+            Text(LedgerLocalization.format("这笔账单 · %@", billing.state.title))
+                .font(.caption)
+                .foregroundColor(LedgerPalette.muted)
+        }
     }
 
     private func eventTitle(_ kind: LedgerCalendarEvent.Kind) -> String {
@@ -947,6 +997,99 @@ struct BillingCalendarView: View {
             .font(.title3.weight(.semibold).monospacedDigit())
             .foregroundColor(LedgerPalette.accent)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// Follow local midnight until the user chooses a day. An explicit selection
+// represents a calendar day even when the phone moves to another time zone.
+private struct CalendarSelection {
+    private var selectedDay: BillingDay?
+    private var preferredDay: Int?
+    private(set) var direction = 0
+
+    init() {}
+
+    init(_ date: Date, calendar: Calendar) {
+        selectedDay = BillingDay(date, calendar: calendar)
+    }
+
+    func date(asOf now: Date, calendar: Calendar) -> Date {
+        selectedDay?.date(in: calendar) ?? calendar.startOfDay(for: now)
+    }
+
+    func moving(by offset: Int, asOf now: Date, calendar: Calendar) -> Self? {
+        let current = date(asOf: now, calendar: calendar)
+        let preferred = preferredDay ?? calendar.component(.day, from: current)
+        guard let first = calendar.dateInterval(of: .month, for: current)?.start,
+              let target = calendar.date(byAdding: .month, value: offset, to: first),
+              calendar.component(.era, from: target) == 1,
+              (1...9999).contains(calendar.component(.year, from: target)),
+              let days = calendar.range(of: .day, in: .month, for: target) else { return nil }
+        var components = calendar.dateComponents([.year, .month], from: target)
+        components.day = min(preferred, days.count)
+        components.hour = 12 // Midnight can be missing at a daylight saving boundary.
+        guard let date = calendar.date(from: components),
+              calendar.isDate(date, equalTo: target, toGranularity: .month) else { return nil }
+
+        var next = Self(date, calendar: calendar)
+        // Keep 31 through February; an explicit day tap starts a new sequence.
+        next.preferredDay = preferred
+        next.direction = offset
+        return next
+    }
+}
+
+private enum CalendarSwipe {
+    static func horizontal(_ translation: CGSize) -> Bool {
+        abs(translation.width) > abs(translation.height) * 1.6
+    }
+
+    static func step(_ translation: CGSize, projected: CGFloat, width: CGFloat, rtl: Bool) -> Int? {
+        guard width > 0, horizontal(translation), abs(translation.height) < width * 0.20 else { return nil }
+        let dx = translation.width
+        guard abs(dx) >= 22, dx * projected >= 0,
+              abs(dx) > min(90, width * 0.17) || abs(projected) > width * 0.32 else { return nil }
+        return (dx < 0) != rtl ? 1 : -1
+    }
+}
+
+// Keep interactive movement local so finger updates don't rebuild the ledger,
+// regenerate the grid or run the monthly projection on every animation frame.
+private struct CalendarMonthSwipe: ViewModifier {
+    let month: Date
+    let width: CGFloat
+    let direction: Int
+    let turn: (Int) -> Void
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.28, dampingFraction: 0.87)))
+    private var drag: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let rtl = layoutDirection == .rightToLeft
+        let entry = CGFloat(direction) * (rtl ? -1 : 1) * min(58, width * 0.16)
+        let slide = AnyTransition.offset(x: entry, y: 0).combined(with: .opacity)
+        return ZStack(alignment: .top) {
+            content
+                .id(month)
+                .transition(reduceMotion ? .identity : .asymmetric(insertion: slide, removal: .opacity))
+        }
+        .offset(x: reduceMotion ? 0 : drag)
+        .clipped()
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            .updating($drag) { value, state, _ in
+                guard !reduceMotion, CalendarSwipe.horizontal(value.translation) else { state = 0; return }
+                let dx = value.translation.width
+                state = 42 * dx / (abs(dx) + 85)
+            }
+            .onEnded { value in
+                if let step = CalendarSwipe.step(value.translation, projected: value.predictedEndTranslation.width,
+                                                 width: width, rtl: rtl) {
+                    turn(step)
+                }
+            })
     }
 }
 

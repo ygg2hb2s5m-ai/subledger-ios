@@ -856,7 +856,7 @@
 "还没有支付或退款记录。" = "Aún no hay registro de pago ni reembolso.";
 "还没有生命周期变更记录。" = "Aún no hay cambios en el ciclo de vida documentados.";
 "还没有订阅" = "Aún no suscrito";
-"还没有订阅卡片" = "Aún no hay suscripción a la tarjeta";
+"还没有订阅卡片" = "Aún no hay tarjetas de suscripción";
 "这个备份使用了其他版本的账本格式。" = "Esta copia de seguridad utiliza otra versión del formato de libro mayor.";
 "这将从最近删除中移除此订阅。支付历史单独保存。" = "Esto eliminará esta suscripción de Eliminada recientemente. El historial de pagos se mantiene por separado.";
 "这笔账单 · %@" = "Este proyecto de ley · %@";
@@ -1064,3 +1064,16 @@
 "输入金额" = "Introduce el importe";
 "提醒权限已关闭" = "Las notificaciones están desactivadas";
 "扣费预览" = "Vista previa del cobro";
+
+/* App Switcher privacy */
+"在 App 切换器中隐藏账本" = "Ocultar la vista previa en el selector de apps";
+"切换到其他 App 时，用星回图标遮住账本预览。返回后自动显示。" = "Al cambiar de app, el icono de Orbidue oculta la vista previa de tus suscripciones. Al volver, se muestran de nuevo.";
+
+/* First card and cover gallery */
+"封面画廊" = "Galería de portadas";
+"第一张订阅卡" = "Tu primera tarjeta";
+"选一张封面，再填入订阅名称和扣费信息。" = "Elige una portada e introduce el nombre de la suscripción y los datos de facturación.";
+"用此封面添加" = "Añadir con esta portada";
+"左右轻扫选择封面" = "Desliza a la izquierda o a la derecha para elegir una portada";
+"从备份恢复" = "Restaurar desde una copia de seguridad";
+"查看封面画廊" = "Ver portadas";

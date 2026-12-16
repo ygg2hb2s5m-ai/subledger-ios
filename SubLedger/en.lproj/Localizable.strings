@@ -1064,3 +1064,16 @@
 "输入金额" = "Enter amount";
 "提醒权限已关闭" = "Notifications are turned off";
 "扣费预览" = "Charge preview";
+
+/* App Switcher privacy */
+"在 App 切换器中隐藏账本" = "Hide ledger in the App Switcher";
+"切换到其他 App 时，用星回图标遮住账本预览。返回后自动显示。" = "When you switch apps, the Orbidue icon covers your ledger preview. Your ledger reappears when you return.";
+
+/* First card and cover gallery */
+"封面画廊" = "Cover gallery";
+"第一张订阅卡" = "Your first card";
+"选一张封面，再填入订阅名称和扣费信息。" = "Choose a cover, then enter the subscription name and billing details.";
+"用此封面添加" = "Add with this cover";
+"左右轻扫选择封面" = "Swipe left or right to choose a cover";
+"从备份恢复" = "Restore from backup";
+"查看封面画廊" = "Browse covers";

@@ -35,6 +35,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @AppStorage(LedgerLocalization.preferenceKey) private var preferredLanguage = ""
     @AppStorage(LedgerAppearance.preferenceKey) private var appearance = LedgerAppearance.dark
     @AppStorage("privateReminders") private var privateReminders = false
+    @AppStorage(LedgerPrivacyShield.preferenceKey) private var privatePreview = false
     @AppStorage(LedgerReminderClock.preferenceKey) private var reminderMinutes = LedgerReminderClock.defaultMinutes
     @State private var testNotification: TestNotification?
     @State private var showPrivacy = false
@@ -338,7 +339,18 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     )
                 }
                 .buttonStyle(PlainButtonStyle())
+                Divider().padding(.leading, 14)
+                Toggle(isOn: $privatePreview) {
+                    Text("在 App 切换器中隐藏账本")
+                        .font(.body.weight(.medium))
+                        .foregroundColor(LedgerPalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(minHeight: 48)
             }
+            settingsFootnote("切换到其他 App 时，用星回图标遮住账本预览。返回后自动显示。")
         }
     }
 

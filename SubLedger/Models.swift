@@ -915,6 +915,26 @@ struct LedgerSnapshot: Codable, Equatable {
 }
 
 extension LedgerSnapshot {
+    // Scheduled totals follow today's plan. A real payment, including a
+    // prepayment, belongs to the price in force when it was recorded.
+    // Pin that quote only when a change would otherwise reprice the bill.
+    mutating func preserveLinkedQuotes(from old: Subscription, on date: Date,
+                                       calendar: Calendar = LedgerCalendar.current) {
+        guard !payments.isEmpty, let edited = subscriptions.first(where: { $0.id == old.id }),
+              edited.amount != old.amount || edited.currencyCode != old.currencyCode else { return }
+        let today = calendar.startOfDay(for: date)
+        var pinned = Set(billingReviews.lazy.filter { $0.subscriptionID == old.id }.map(\.id))
+        for payment in payments where payment.subscriptionID == old.id && payment.kind == .paid &&
+            payment.amount > 0 && payment.currencyCode == old.currencyCode {
+            guard let day = payment.billingDay,
+                  let paid = payment.transactionDate(in: calendar), paid <= today,
+                  pinned.insert(LedgerBillingReview.identity(of: old.id, on: day)).inserted,
+                  let due = day.date(in: calendar), old.nextRenewal(on: due, calendar: calendar) == due else { continue }
+            billingReviews.append(LedgerBillingReview(subscriptionID: old.id, date: due,
+                                                       amount: old.amount, currencyCode: old.currencyCode, calendar: calendar))
+        }
+    }
+
     mutating func appendLifecycleEvents(from previous: LedgerSnapshot, on date: Date = Date(), reason: String? = nil) {
         let timestamp = LedgerLifecycleEvent.timestamp(date)
         let oldSubscriptions = Dictionary(previous.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1869,17 +1889,26 @@ enum LedgerAnalytics {
         // A long review history should cost one ledger scan, not one per bill.
         let index = billingIndex(snapshot, for: subscription.id)
         let skipped = Set(index.reviews.compactMap { $0.value.state.blocksProjection ? $0.key : nil })
-        let settled = settledOccurrenceIDs(in: index, for: [subscription], on: today, calendar: calendar)
+        let recentStart = calendar.date(byAdding: .day, value: -30, to: today) ?? today
+        // Reuse the settlement pass. A partial payment on an annual bill
+        // must not disappear just because the 30-day forecast window moved.
+        var earlierPartial: LedgerBillingSummary?
+        let settled = settledOccurrenceIDs(in: index, for: [subscription], on: today, calendar: calendar) { summary in
+            guard summary.review == nil, summary.dueDate < recentStart,
+                  earlierPartial.map({ $0.dueDate < summary.dueDate }) ?? true,
+                  subscription.nextRenewal(on: summary.dueDate, calendar: calendar) == summary.dueDate else { return }
+            earlierPartial = summary
+        }
         let next = nextProjectedRenewal(for: subscription, on: today, excluding: skipped.union(settled), calendar: calendar)
         func bill(on date: Date) -> LedgerBillingSummary {
             let id = reviewID(for: subscription, on: date, calendar: calendar)
             return summarizeBill(for: subscription, on: date, through: today, review: index.reviews[id],
                                  linked: index.linked[id] ?? [], calendar: calendar)
         }
-        let recentStart = calendar.date(byAdding: .day, value: -30, to: today) ?? today
         var bills = subscription.renewalDates(from: recentStart, through: today, calendar: calendar)
             .filter { index.reviews[reviewID(for: subscription, on: $0, calendar: calendar)] == nil }
             .map(bill)
+        if let earlierPartial = earlierPartial { bills.append(earlierPartial) }
         for (id, review) in index.reviews where !review.state.blocksProjection {
             guard let due = review.dueDay.date(in: calendar), due <= today else { continue }
             bills.append(summarizeBill(for: subscription, on: due, through: today, review: review,
@@ -1907,7 +1936,8 @@ enum LedgerAnalytics {
     }
 
     private static func settledOccurrenceIDs(in index: BillingIndex, for subscriptions: [Subscription],
-                                             on today: Date, calendar: Calendar) -> Set<String> {
+                                             on today: Date, calendar: Calendar,
+                                             onPartial: ((LedgerBillingSummary) -> Void)? = nil) -> Set<String> {
         guard !index.linked.isEmpty else { return [] }
         let byID = Dictionary(subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return Set(index.linked.compactMap { id, payments in
@@ -1915,6 +1945,7 @@ enum LedgerAnalytics {
                   let due = payment.billingDay?.date(in: calendar) else { return nil }
             let summary = summarizeBill(for: subscription, on: due, through: today, review: index.reviews[id],
                                         linked: payments, calendar: calendar)
+            if summary.state == .partiallyPaid { onPartial?(summary) }
             return summary.isSettled ? id : nil
         })
     }

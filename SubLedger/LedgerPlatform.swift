@@ -116,6 +116,93 @@ struct LedgerSheetNavigation<Content: View>: View {
     }
 }
 
+// A SwiftUI overlay on the root would sit behind presented sheets. Install
+// the cover directly in this scene's window before UIKit takes its snapshot.
+struct LedgerPrivacyShield: UIViewControllerRepresentable {
+    static let preferenceKey = "hideLedgerInAppSwitcher"
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.detach()
+    }
+
+    final class Controller: UIViewController {
+        private weak var host: UIWindow?
+        private var cover: UIView?
+        private let events = [UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification,
+                              UIScene.didActivateNotification, UIScene.didDisconnectNotification]
+
+        override func loadView() {
+            let probe = UIView()
+            probe.isUserInteractionEnabled = false
+            probe.accessibilityElementsHidden = true
+            view = probe
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            // Remember the last host while a full-screen presentation temporarily
+            // takes the underlying view out of the window hierarchy.
+            guard let window = view.window, window !== host, let scene = window.windowScene else { return }
+            detach()
+            host = window
+            for name in events {
+                NotificationCenter.default.addObserver(self, selector: #selector(sceneChanged(_:)), name: name, object: scene)
+            }
+            if scene.activationState == .background { conceal() }
+        }
+
+        @objc private func sceneChanged(_ notification: Notification) {
+            switch notification.name {
+            case UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification: conceal()
+            default: reveal()
+            }
+        }
+
+        private func conceal() {
+            // Read the current setting even if SwiftUI has not rendered the
+            // last switch change yet. Re-front the same cover on background.
+            guard let window = host, UserDefaults.standard.bool(forKey: LedgerPrivacyShield.preferenceKey) else {
+                reveal()
+                return
+            }
+            let surface = cover ?? makeCover(in: window.bounds)
+            cover = surface
+            surface.frame = window.bounds
+            window.addSubview(surface)
+        }
+
+        private func makeCover(in bounds: CGRect) -> UIView {
+            let surface = UIView(frame: bounds)
+            surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            surface.isUserInteractionEnabled = false
+            surface.accessibilityElementsHidden = true
+            surface.isOpaque = true
+            surface.backgroundColor = UIColor(named: "LaunchCanvas") ?? .systemBackground
+            let mark = UIImageView(image: UIImage(named: "LaunchMark"))
+            mark.contentMode = .scaleAspectFit
+            mark.bounds.size = CGSize(width: 160, height: 160)
+            mark.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            mark.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+            surface.addSubview(mark)
+            return surface
+        }
+
+        private func reveal() {
+            cover?.removeFromSuperview()
+            cover = nil
+        }
+
+        func detach() {
+            for name in events { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
+            reveal()
+            host = nil
+        }
+    }
+}
+
 struct LedgerCapsulePressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled

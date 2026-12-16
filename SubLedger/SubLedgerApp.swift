@@ -33,6 +33,7 @@ struct SubLedgerApp: App {
         WindowGroup("订阅账本") {
             LedgerRootView(store: store, language: localization.language, opening: opening,
                            onReplayLaunch: { opening = LedgerLaunchTargets() })
+                .background(LedgerPrivacyShield())
                 .overlay(Group {
                     if let targets = opening {
                         LedgerLaunchTransition(targets: targets) {
@@ -132,6 +133,7 @@ private struct LedgerRootView: View {
     @State private var selectedCard: Subscription.ID?
     @State private var insertedCardID: Subscription.ID?
     @State private var sheet: LedgerSheet?
+    @State private var chosenCover: String?
     @State private var showingFilters = false
     @State private var showingActions = false
     @State private var showingBills = false
@@ -212,6 +214,8 @@ private struct LedgerRootView: View {
                 case .renewalMap(let annual):
                     RenewalMapView(snapshot: store.snapshot, annual: annual,
                                    onCalendar: openMapDate, onSubscription: openMapCard)
+                case .gallery:
+                    gallery
                 case .subscription(let subscription, let renewalDate, let copy):
                     SubscriptionEditorView(
                         subscription: subscription,
@@ -317,6 +321,8 @@ private struct LedgerRootView: View {
                     snapshot: store.snapshot,
                     onTimeline: openCalendar,
                     onAdd: add,
+                    onAddCover: { openGallery($0) },
+                    onRestoreBackup: openBackup,
                     onBudget: { sheet = .budget($0) },
                     onPayments: showCalendarPaymentHistory,
                     onActions: { showingActions = true },
@@ -347,9 +353,7 @@ private struct LedgerRootView: View {
                     onRecordPayment: { openCalendarPayment(on: $0) },
                     onEditPayment: { openCalendarPayment($0, on: $0.date) },
                     onPaymentHistory: { showPayments() },
-                    onRecordCharge: { draft in
-                        if store.loadError == nil { sheet = .scheduledPayment(draft) }
-                    },
+                    onRecordCharge: reviewCharge,
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
                     onBills: { showingBills = true },
                     focusDate: calendarFocusDate
@@ -380,8 +384,11 @@ private struct LedgerRootView: View {
                 .transition(.opacity)
             } else {
                 SubscriptionDeckView(
-                    snapshot: store.snapshot,
+                    snapshot: deckSnapshot,
                     onAdd: add,
+                    onAddCover: { openGallery($0) },
+                    onGallery: { openGallery(nil) },
+                    onRestoreBackup: openBackup,
                     onEdit: edit,
                     onMove: { try store.moveCard($0, to: $1, startingOrder: $2) },
                     onArchive: store.setArchived,
@@ -391,6 +398,7 @@ private struct LedgerRootView: View {
                         selectedTab = .settings
                     },
                     onCalendar: { openCalendar(on: $0) },
+                    onRecordCharge: reviewCharge,
                     onOverview: {
                         showingActions = false
                         selectedTab = .home
@@ -433,6 +441,70 @@ private struct LedgerRootView: View {
         .buttonStyle(PlainButtonStyle())
         .foregroundColor(LedgerPalette.accent)
         .keyboardShortcut(.cancelAction)
+    }
+
+    private var deckSnapshot: LedgerSnapshot {
+        #if DEBUG && targetEnvironment(simulator)
+        // Exercise empty and partially paid decks without ever rewriting the test ledger.
+        let args = LedgerSimulatorSmoke.arguments
+        if args.contains("--verify-smoke") {
+            if args.contains("--first-card-smoke") { return LedgerSnapshot() }
+            if args.contains("--detail-payment-smoke"), var record = store.snapshot.subscriptions.first {
+                let today = LedgerCalendar.current.startOfDay(for: Date())
+                record.renewalDate = today
+                let payment = LedgerPayment(id: record.id, subscriptionID: record.id, subscriptionName: record.name,
+                                            date: today, amount: 4, currencyCode: record.currencyCode, billingDate: today)
+                return LedgerSnapshot(subscriptions: [record], payments: [payment])
+            }
+        }
+        #endif
+        return store.snapshot
+    }
+
+    private func reviewCharge(_ draft: CalendarPaymentDraft) {
+        if store.loadError == nil && sheet == nil { sheet = .scheduledPayment(draft) }
+    }
+
+    private func openBackup() {
+        showingBackup = true
+        selectedTab = .settings
+    }
+
+    private func openGallery(_ cover: String?) {
+        guard store.loadError == nil else { openBackup(); return }
+        chosenCover = cover
+        sheet = .gallery
+    }
+
+    @ViewBuilder private var gallery: some View {
+        if let cover = chosenCover {
+            SubscriptionEditorView(
+                initialCover: cover,
+                existingSubscriptions: store.snapshot.subscriptions,
+                notificationsDisabled: store.authorizationStatus == .denied,
+                onSave: saveSubscription
+            )
+            .transition(.opacity)
+        } else {
+            LedgerSheetNavigation {
+                ScrollView {
+                    OrbitCoverGallery(onAdd: { preset in
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { chosenCover = preset }
+                    })
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 28)
+                }
+                .background(LedgerCanvas().ignoresSafeArea())
+                .navigationTitle("封面画廊")
+                .ledgerInlineTitle()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { sheet = nil }
+                    }
+                }
+            }
+            .transition(.opacity)
+        }
     }
 
     private func add() {
@@ -590,6 +662,7 @@ private struct LedgerActionError: Identifiable {
 
 
 private enum LedgerSheet: Identifiable {
+    case gallery
     case renewalMap(annual: Bool)
     case spendOrbit(remaining: Bool)
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
@@ -602,6 +675,7 @@ private enum LedgerSheet: Identifiable {
 
     var id: String {
         switch self {
+        case .gallery: return "gallery"
         case .subscription(let subscription, _, let copy):
             return "\(copy ? "copy" : "subscription")-\(subscription?.id.uuidString ?? "new")"
         case .renewalMap(let annual): return annual ? "year-orbit" : "renewal-map"

@@ -5,6 +5,8 @@ struct FinanceOverviewView: View {
     let snapshot: LedgerSnapshot
     let onTimeline: (Date?) -> Void
     let onAdd: () -> Void
+    let onAddCover: (String) -> Void
+    let onRestoreBackup: () -> Void
     let onBudget: (String) -> Void
     let onPayments: () -> Void
     let onActions: () -> Void
@@ -48,7 +50,7 @@ struct FinanceOverviewView: View {
                 if let report = report, !snapshot.subscriptions.isEmpty || !snapshot.payments.isEmpty || !snapshot.budgets.isEmpty {
                     overview(report, calendar: calendar, wide: wide)
                 } else {
-                    welcome
+                    OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup)
                 }
             }
             .frame(maxWidth: 1080, alignment: .leading)
@@ -57,40 +59,6 @@ struct FinanceOverviewView: View {
             .padding(.bottom, 40)
             .frame(maxWidth: .infinity)
         }
-    }
-
-    private var welcome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(LedgerPalette.rgb(0xCF7448)).frame(width: 94, height: 58)
-                    .rotationEffect(.degrees(-11)).offset(x: -5, y: -14)
-                ForecastPaper().frame(width: 100, height: 62)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Image(systemName: "calendar").foregroundColor(.white).padding(12)
-            }
-            .padding(.top, 34).padding(.bottom, 12)
-            .accessibilityHidden(true)
-
-            Text("开始记录订阅").font(.title2.bold())
-            Text("添加订阅后，可查看预计扣费和最近的续费安排。")
-                .foregroundColor(LedgerPalette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(action: onAdd) {
-                Label("添加订阅", systemImage: "plus")
-                    .font(.headline)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 48)
-                    .foregroundColor(LedgerPalette.heroForeground)
-                    .background(Capsule().fill(LedgerPalette.heroBackground))
-            }
-            .buttonStyle(LedgerCapsulePressStyle())
-            .padding(.top, 6)
-        }
-        .padding(10)
-        .financePanel()
-        .frame(maxWidth: 520)
     }
 
     private func header(actions: LedgerActionOverview) -> some View {

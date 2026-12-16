@@ -844,3 +844,218 @@ private struct CardPhotoPicker: UIViewControllerRepresentable {
         }
     }
 }
+
+// The welcome screen and the gallery use the same prints, sizing and motion
+// as saved passes. Merely browsing never modifies the ledger or default cover.
+struct OrbitCoverGallery: View {
+    let onAdd: (String) -> Void
+    var onRestore: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.sizeCategory) private var sizeCategory
+    @AppStorage("cardHaptics") private var haptics = true
+    @State private var selected = 0
+    @State private var replay = 0
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.36, dampingFraction: 0.86)))
+    private var translation: CGFloat = 0
+
+    private static let covers = CardBackgroundCatalog.presets.filter { $0.orbitAssetName != nil }
+    private var cover: CardBackgroundPreset { Self.covers[selected] }
+    private var sign: CGFloat { direction == .rightToLeft ? -1 : 1 }
+    private var spring: Animation? { reduceMotion ? nil : .spring(response: 0.41, dampingFraction: 0.84) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                fan(width: geometry.size.width)
+            }
+            .aspectRatio(1.68, contentMode: .fit)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("封面画廊"))
+            .accessibilityValue(Text(cover.title))
+            .accessibilityHint(Text("左右轻扫选择封面"))
+            .accessibilityAdjustableAction { step in
+                switch step {
+                case .increment: select(selected + 1)
+                case .decrement: select(selected - 1)
+                @unknown default: break
+                }
+            }
+            .accessibilityAction(named: Text("重播封面动画")) { replay &+= 1 }
+            chooser
+                .padding(.top, 6)
+
+            if onRestore != nil {
+                Text("第一张订阅卡")
+                    .font(.title2.bold())
+                    .foregroundColor(LedgerPalette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 24)
+                Text("选一张封面，再填入订阅名称和扣费信息。")
+                    .font(.subheadline)
+                    .foregroundColor(LedgerPalette.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 305)
+                    .padding(.top, 7)
+            }
+            Button { onAdd(cover.id) } label: {
+                Label("用此封面添加", systemImage: "plus")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 21)
+                    .padding(.vertical, 13)
+                    .frame(maxWidth: 328, minHeight: 50)
+                    .foregroundColor(LedgerPalette.canvas)
+                    .background(Capsule().fill(LedgerPalette.ink))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityValue(Text(cover.title))
+            .padding(.top, 24)
+            if let restore = onRestore {
+                Button(action: restore) {
+                    Label("从备份恢复", systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(LedgerPalette.accent)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(LedgerCapsulePressStyle())
+                .padding(.top, 6)
+            }
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: 510)
+        .frame(maxWidth: .infinity)
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--first-card-smoke")) {
+            if Self.covers.count == 12 && onRestore != nil { LedgerSimulatorSmoke.mark("first-card") }
+        }
+        #endif
+    }
+
+    private func select(_ slot: Int) {
+        let count = Self.covers.count
+        let next = (slot % count + count) % count
+        guard next != selected else { replay &+= 1; return }
+        if haptics { UISelectionFeedbackGenerator().selectionChanged() }
+        withAnimation(spring) { selected = next }
+    }
+
+    private func position(of slot: Int) -> Int {
+        let delta = slot - selected
+        let count = Self.covers.count
+        if delta > count / 2 { return delta - count }
+        if delta < -count / 2 { return delta + count }
+        return delta
+    }
+
+    private func fan(width: CGFloat) -> some View {
+        let slots = Self.covers.indices.filter { abs(position(of: $0)) <= 2 }
+        let shift = reduceMotion ? 0 : min(0.86, max(-0.86, translation * sign / max(1, width * 0.38)))
+        return ZStack {
+            ForEach(slots, id: \.self) { slot in
+                pass(slot, width: width, offset: CGFloat(position(of: slot)) + shift)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(flick(width: width))
+    }
+
+    private func flick(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($translation) { value, displacement, transaction in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.25 else { return }
+                transaction.disablesAnimations = true
+                displacement = value.translation.width
+            }
+            .onEnded { value in
+                let dx = value.translation.width * sign
+                let projected = value.predictedEndTranslation.width * sign
+                guard abs(dx) > abs(value.translation.height) * 1.25,
+                      abs(dx) > width * 0.16 || (abs(dx) > 18 && abs(projected) > width * 0.31 && projected * dx > 0)
+                else { return }
+                select(selected + (dx < 0 ? 1 : -1))
+            }
+    }
+
+    private func pass(_ slot: Int, width: CGFloat, offset: CGFloat) -> some View {
+        let preset = Self.covers[slot]
+        let active = selected == slot
+        let depth = min(1, abs(offset))
+        let cardWidth = width * 0.785
+        let shape = RoundedRectangle(cornerRadius: min(24, cardWidth * 0.075), style: .continuous)
+        return Button { select(slot) } label: {
+            ZStack(alignment: .bottomLeading) {
+                CardBackgroundView(preset: preset, allowsMotion: active, identitySeed: preset.id,
+                                   protectsText: true, motionReplay: replay)
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundColor(preset.orbitAccent)
+                    Spacer()
+                    Text(String(format: "%02d / %02d", slot + 1, Self.covers.count))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(preset.orbitAccent)
+                    Text(preset.title)
+                        .font(.system(size: sizeCategory.isAccessibilityCategory ? 31 : 26, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .foregroundColor(.white)
+                }
+                .padding(max(14, cardWidth * 0.065))
+                .opacity(Double(max(0, 1 - depth * 2)))
+            }
+            .frame(width: cardWidth, height: cardWidth / SubscriptionCardFace.aspectRatio)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.19), lineWidth: 0.7))
+            .contentShape(shape)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .shadow(color: Color.black.opacity(active ? 0.20 : 0.12), radius: active ? 10 : 6, x: 0, y: 6)
+        .scaleEffect(1 - depth * 0.09)
+        .rotationEffect(.degrees(Double(sign * offset) * 8))
+        .offset(x: sign * offset * width * 0.136, y: width * (0.026 * depth - 0.012))
+        .opacity(Double(max(0, min(1, 2 - abs(offset)))))
+        .zIndex(active ? 3 : Double(2 - abs(offset)))
+        .allowsHitTesting(abs(position(of: slot)) <= 1)
+        .transition(.identity)
+    }
+
+    private var chooser: some View {
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(Self.covers.indices, id: \.self) { slot in
+                        thumbnail(slot).id(slot)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 5)
+            }
+            .onChange(of: selected) { slot in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { scroll.scrollTo(slot, anchor: .center) }
+            }
+        }
+    }
+
+    private func thumbnail(_ slot: Int) -> some View {
+        let preset = Self.covers[slot]
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return Button { select(slot) } label: {
+            Image(preset.orbitAssetName ?? "")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 56, height: 37)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(3)
+                .overlay(shape.strokeBorder(LedgerPalette.ink.opacity(slot == selected ? 1 : 0), lineWidth: 2))
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(preset.title))
+        .accessibilityAddTraits(slot == selected ? .isSelected : [])
+    }
+}

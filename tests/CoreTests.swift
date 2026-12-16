@@ -205,6 +205,8 @@ struct CoreTests {
         try billingEligibility()
         try occurrenceReviewsAndTimeline()
         try outstandingBalanceFocus()
+        try historicalBalanceFocus()
+        try linkedQuotePreservation()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
         try portableCardCover()
@@ -1590,6 +1592,89 @@ struct CoreTests {
         snapshot.payments.append(payment(5, for: third))
         try expect(state(retry).primary == .active && state(retry).focusDate == third,
                    "A partial prepayment is not an overdue balance")
+    }
+
+    private static func historicalBalanceFocus() throws {
+        let utc = calendar("UTC")
+        let due = day(2025, 10, 1, in: utc)
+        let next = day(2026, 10, 1, in: utc)
+        let later = day(2025, 12, 20, in: utc)
+        let plan = Subscription(name: "Annual", amount: 120, currencyCode: "USD", cycle: .yearly, renewalDate: due, calendar: utc)
+        func linked(_ amount: Decimal, _ kind: LedgerPayment.Kind = .paid) -> LedgerPayment {
+            LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: due, amount: amount,
+                          currencyCode: "USD", kind: kind, billingDate: due, calendar: utc)
+        }
+        let partial = linked(50)
+        func state(_ record: Subscription, payments: [LedgerPayment]) -> SubscriptionLifecycleState {
+            let ledger = LedgerSnapshot(subscriptions: [record], payments: payments)
+            return LedgerAnalytics.lifecycleState(for: record, in: ledger, on: later, calendar: utc)
+        }
+        let open = state(plan, payments: [partial])
+        try expect(open.billing?.state == .partiallyPaid && open.focusDate == due &&
+                   open.billing?.paid == 50 && open.nextChargeDate == next,
+                   "A linked annual balance survives the 30-day forecast window without changing the next renewal")
+        try expect(state(plan, payments: [partial, linked(70)]).focusDate == next && state(plan, payments: []).focusDate == next,
+                   "A settled bill or an old forecast alone never creates a balance")
+        try expect(state(plan, payments: [partial, linked(50, .refund)]).focusDate == next,
+                   "A recorded refund cannot reopen an old paid bill")
+        var moved = plan
+        moved.cycle = .once
+        moved.renewalDate = day(2026, 10, 1, in: LedgerCalendar.current)
+        try expect(state(moved, payments: [partial]).focusDate == next, "A stale payment link cannot revive an obsolete schedule")
+        for status in [SubscriptionStatus.paused, .cancelled, .completed] {
+            var stopped = plan
+            stopped.status = status
+            try expect(state(stopped, payments: [partial]).focusDate != due, "No inferred past charge for an inactive plan")
+        }
+    }
+
+    private static func linkedQuotePreservation() throws {
+        let local = calendar("America/Los_Angeles")
+        let dates = (1...9).map { day(2026, $0, 1, in: local) }
+        let today = day(2026, 2, 15, in: local)
+        let plan = Subscription(name: "Studio", amount: 50, currencyCode: "USD", renewalDate: dates[0], calendar: local)
+        func payment(_ amount: Decimal, _ due: Date?, _ currency: String = "USD",
+                     _ kind: LedgerPayment.Kind = .paid, on date: Date? = nil) -> LedgerPayment {
+            LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: date ?? today, amount: amount,
+                          currencyCode: currency, kind: kind, billingDate: due, calendar: local)
+        }
+        let reviewed = LedgerBillingReview(subscriptionID: plan.id, date: dates[3], amount: 33, currencyCode: "CAD",
+                                           state: .disputed, calendar: local)
+        let base = LedgerSnapshot(subscriptions: [plan], payments: [
+            payment(20, dates[0]), payment(30, dates[0]), payment(15, dates[1]), payment(50, dates[2]),
+            payment(33, dates[3], "USD"), payment(50, dates[4], "EUR"), payment(50, dates[5], "USD", .refund),
+            payment(50, dates[6], on: dates[6]), payment(50, nil), payment(50, today),
+            payment(50, dates[7]), payment(50, dates[7], "USD", .refund)
+        ], billingReviews: [reviewed])
+        var edited = base
+        edited.preserveLinkedQuotes(from: plan, on: today, calendar: local)
+        try expect(edited == base, "Ordinary edits leave the ledger untouched")
+        edited.subscriptions[0].amount = 120
+        edited.appendLifecycleEvents(from: base, on: today)
+        edited.preserveLinkedQuotes(from: plan, on: today, calendar: local)
+        let raised = edited
+        edited.subscriptions[0].currencyCode = "EUR"
+        edited.appendLifecycleEvents(from: raised, on: today)
+        edited.preserveLinkedQuotes(from: raised.subscriptions[0], on: today, calendar: local)
+        let updated = edited.subscriptions[0]
+        func bill(_ i: Int) -> LedgerBillingSummary {
+            LedgerAnalytics.billingSummary(for: updated, dueOn: dates[i], in: edited, on: today, calendar: local)
+        }
+        try expect(edited.billingReviews.count == 5 && edited.billingReviews.first == reviewed &&
+                   edited.payments == base.payments && edited.lifecycleEvents.map(\.kind) == [.priceChanged, .priceChanged],
+                   "Pin one quote per paid occurrence without overwriting explicit reviews or fabricating review events")
+        try expect(bill(0).state == .paid && bill(0).quotedAmount == 50 && bill(1).state == .partiallyPaid &&
+                   bill(1).currencyCode == "USD" && bill(1).quotedAmount - bill(1).paid == 35 &&
+                   bill(2).state == .paid && bill(7).state == .refunded,
+                   "Preserve the original currency on split payments, partial balances, prepayments and paid refunds")
+        try expect(bill(4).review == nil && bill(5).review == nil && bill(6).review == nil &&
+                   bill(8).currencyCode == "EUR" && bill(8).quotedAmount == 120,
+                   "Mismatched currencies, standalone refunds and future entries do not create quotes for the old plan")
+        let march = LedgerAnalytics.financeOverview(edited, on: dates[2], calendar: local)
+        try expect(march?.currentMonth.totals == ["EUR": 120] && march?.remainingMonth.isEmpty == true,
+                   "The forecast follows the new plan while a prepaid bill stays settled")
+        let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(edited))
+        try expect(restored == edited && restored.version == 5, "Preserved quotes use the existing portable backup format")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {

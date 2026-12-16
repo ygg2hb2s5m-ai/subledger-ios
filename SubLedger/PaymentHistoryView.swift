@@ -105,7 +105,7 @@ struct PaymentHistoryRow: View {
             Text(payment.subscriptionName)
                 .font(.headline)
                 .foregroundColor(.primary)
-            Text("\(payment.kind.title) · \(payment.currencyCode) \(LedgerFormatting.amount(payment.amount, currencyCode: payment.currencyCode))")
+            Text("\(payment.kind.title) · \(LedgerFormatting.amount(payment.amount, currencyCode: payment.currencyCode))")
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundColor(payment.kind == .refund ? LedgerPalette.accent : .primary)
             if showsDate {
@@ -132,21 +132,27 @@ struct PaymentHistoryRow: View {
     }
 }
 
-// A calendar shortcut is a proposal, never a saved payment. The due date and
-// currency identify the bill, even if the user edits the transaction date.
+// The card and calendar both open a proposal. The scheduled date and currency
+// identify the bill even when the actual transaction happened on another day.
 struct CalendarPaymentDraft {
     let id = UUID()
     let subscription: Subscription
     let date: Date
+    let transactionDate: Date
     let amount: Decimal
     let currencyCode: String
     private let quote: Decimal
+    var alreadyPaid: Decimal { quote - amount }
 
-    init?(subscription: Subscription, billing: LedgerBillingSummary, in snapshot: LedgerSnapshot, on today: Date) {
-        guard billing.state != .notDue, billing.dueDate <= LedgerCalendar.current.startOfDay(for: today),
+    init?(subscription: Subscription, billing: LedgerBillingSummary, in snapshot: LedgerSnapshot, on today: Date,
+          useToday: Bool = false) {
+        let day = LedgerCalendar.current.startOfDay(for: today)
+        guard billing.state != .notDue, billing.dueDate <= day,
+              subscription.nextRenewal(on: billing.dueDate) == billing.dueDate,
               let balance = Self.unambiguousBalance(for: subscription, billing: billing, in: snapshot, on: today) else { return nil }
         self.subscription = subscription
         date = billing.dueDate
+        transactionDate = useToday ? day : billing.dueDate
         quote = billing.quotedAmount
         amount = balance
         currencyCode = billing.currencyCode
@@ -156,7 +162,8 @@ struct CalendarPaymentDraft {
     // turn a due or overdue bill into a payment proposal.
     static func unambiguousBalance(for subscription: Subscription, billing: LedgerBillingSummary,
                                    in snapshot: LedgerSnapshot, on today: Date) -> Decimal? {
-        let through = LedgerCalendar.current.startOfDay(for: today)
+        let calendar = LedgerCalendar.current
+        let through = calendar.startOfDay(for: today)
         guard billing.state == .notDue || billing.state == .unconfirmed || billing.state == .partiallyPaid,
               billing.review == nil || billing.review?.state == .pending,
               billing.quotedAmount > billing.paid,
@@ -164,12 +171,21 @@ struct CalendarPaymentDraft {
 
         // The summary ignores other currencies, future transactions and
         // unlinked payments. Leave ambiguous cases to the regular review flow.
+        lazy var nextBill: Date? = {
+            guard subscription.cycle != .once,
+                  let nextDay = calendar.date(byAdding: .day, value: 1, to: billing.dueDate) else { return nil }
+            return subscription.nextRenewal(on: nextDay, calendar: calendar)
+        }()
         guard !snapshot.payments.contains(where: { payment in
             guard payment.subscriptionID == subscription.id else { return false }
             if let bill = payment.billingDate {
                 return bill == billing.dueDate && (payment.currencyCode != billing.currencyCode || payment.date > through)
             }
-            return payment.kind == .paid && payment.date == billing.dueDate
+            // An unlinked payment or refund later in this billing period may
+            // already cover the balance. Keep adjacent periods independent.
+            if payment.date == billing.dueDate { return true }
+            guard payment.date > billing.dueDate, payment.date <= through else { return false }
+            return nextBill.map { payment.date < $0 } ?? true
         }) else { return nil }
         return billing.quotedAmount - billing.paid
     }
@@ -178,7 +194,9 @@ struct CalendarPaymentDraft {
         guard entry.id == id, entry.subscriptionID == subscription.id, entry.kind == .paid,
               entry.billingDate == date, entry.currencyCode == currencyCode,
               entry.date <= LedgerCalendar.current.startOfDay(for: today),
-              !snapshot.payments.contains(where: { $0.id == id }),
+              !snapshot.payments.contains(where: {
+                  $0.id == id || ($0.subscriptionID == subscription.id && $0.billingDate == nil && $0.date == entry.date)
+              }),
               let current = snapshot.subscriptions.first(where: { $0.id == subscription.id }),
               current.nextRenewal(on: date) == date else { throw Issue.changed }
 
@@ -232,6 +250,7 @@ struct PaymentEntryView: View {
     @State private var method: String
     @State private var initialDraft: Draft?
     @State private var alert: PaymentEntryAlert?
+    @State private var didSubmit = false
 
     init(
         payment: LedgerPayment?, selected: Subscription?, subscriptions: [Subscription],
@@ -256,7 +275,7 @@ struct PaymentEntryView: View {
         _subscriptionID = State(initialValue: payment?.subscriptionID ?? selected?.id)
         _suggestedSubscriptionID = State(initialValue: selected?.id)
         _kind = State(initialValue: payment?.kind ?? .paid)
-        _date = State(initialValue: payment?.date ?? initialDate)
+        _date = State(initialValue: payment?.date ?? calendarDraft?.transactionDate ?? initialDate)
         _billingDate = State(initialValue: payment?.billingDate ?? calendarDraft?.date)
         let initialAmount = payment?.amount ?? calendarDraft?.amount
         _amount = State(initialValue: initialAmount.map { LedgerAmountInput.format($0) } ?? "")
@@ -285,7 +304,11 @@ struct PaymentEntryView: View {
     var body: some View {
         let protectsDraft = hasChanges
         Form {
-            associationSection
+            if let draft = calendarDraft {
+                billSection(draft)
+            } else {
+                associationSection
+            }
 
             Section(header: Text("账单内容"), footer: Text("按已确认的账单填写实际金额和日期。")) {
                 if calendarDraft == nil {
@@ -295,12 +318,25 @@ struct PaymentEntryView: View {
                     }
                 }
                 paymentDateField
-                TextField("实际金额", text: $amount)
-                    .ledgerDecimalInput()
-                    .accessibilityLabel(Text("实际金额"))
-                if calendarDraft != nil {
+                if let draft = calendarDraft {
+                    HStack {
+                        Text("实际金额").accessibilityHidden(true)
+                        TextField(LedgerAmountInput.format(0), text: $amount)
+                            .ledgerDecimalInput()
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityLabel(Text("实际金额"))
+                    }
+                    if let entered = LedgerValidation.parseAmount(amount), entered <= 0 || entered > draft.amount {
+                        Text("金额必须大于零且不能超过账单未付余额。")
+                            .font(.footnote)
+                            .foregroundColor(LedgerPalette.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     currencyRow
                 } else {
+                    TextField("实际金额", text: $amount)
+                        .ledgerDecimalInput()
+                        .accessibilityLabel(Text("实际金额"))
                     NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                         currencyRow
                     }
@@ -312,14 +348,8 @@ struct PaymentEntryView: View {
                     .accessibilityLabel(Text("支付方式简称"))
             }
 
-            Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
-                if let draft = calendarDraft {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("计划扣费日期").font(.subheadline).foregroundColor(.secondary)
-                        Text(draft.date, style: .date)
-                    }
-                    .accessibilityElement(children: .combine)
-                } else {
+            if calendarDraft == nil {
+                Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
                     LifecycleDateField("计划扣费日期", date: $billingDate, defaultDate: date)
                 }
             }
@@ -335,7 +365,10 @@ struct PaymentEntryView: View {
         .ledgerInlineTitle()
         .onAppear {
             // Returning from a currency or subscription picker must not rebase the edits.
-            if initialDraft == nil { initialDraft = currentDraft }
+            if initialDraft == nil || didSubmit {
+                didSubmit = false
+                initialDraft = currentDraft
+            }
         }
         .ledgerProtectedEditor(protectsDraft, onClose: requestDismiss)
         .navigationBarBackButtonHidden(!showsCancel && protectsDraft)
@@ -347,6 +380,7 @@ struct PaymentEntryView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存", action: save)
+                    .disabled(didSubmit)
             }
         }
         .alert(item: $alert, content: makeAlert)
@@ -361,6 +395,27 @@ struct PaymentEntryView: View {
     private var editorTitle: String {
         if calendarDraft != nil { return LedgerLocalization.text("记录支付") }
         return payment == nil ? LedgerLocalization.text("新增支付记录") : LedgerLocalization.text("编辑支付记录")
+    }
+
+    private func billSection(_ draft: CalendarPaymentDraft) -> some View {
+        let balance = LedgerFormatting.amount(draft.amount, currencyCode: draft.currencyCode)
+        return Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(draft.subscription.name, systemImage: draft.subscription.category.symbol)
+                    .font(.headline)
+                Text(LedgerLocalization.text("计划扣费日期") + " · " + LedgerLocalization.date(draft.date))
+                    .font(.subheadline).foregroundColor(.secondary)
+                if draft.alreadyPaid > 0 {
+                    Text(LedgerLocalization.format("已记付款 %@", LedgerFormatting.amount(draft.alreadyPaid, currencyCode: draft.currencyCode)))
+                        .font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
+                }
+                Text(LedgerLocalization.text("尚待支付") + " · " + balance)
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundColor(LedgerPalette.accent)
+            }
+            .padding(.vertical, 5)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var currencyRow: some View {
@@ -427,10 +482,13 @@ struct PaymentEntryView: View {
     private func subscriptionChoice(_ record: Subscription) -> String {
         let description = record.planName ?? record.cycle.title
         let price = LedgerFormatting.amount(record.amount, currencyCode: record.currencyCode)
-        return "\(record.name) · \(description) · \(record.currencyCode) \(price)"
+        return "\(record.name) · \(description) · \(price)"
     }
 
     private func save() {
+        // Ignore a second tap during dismissal, especially for a new manual
+        // transaction which would otherwise be assigned another UUID.
+        guard !didSubmit else { return }
         let associated = selected ?? subscriptions.first { $0.id == subscriptionID }
         guard let id = payment?.subscriptionID ?? associated?.id,
               let name = payment?.subscriptionName ?? associated?.name else {
@@ -455,9 +513,11 @@ struct PaymentEntryView: View {
 
         do {
             try LedgerValidation.validate(entry)
+            didSubmit = true
             try onSave(entry)
             presentationMode.wrappedValue.dismiss()
         } catch {
+            didSubmit = false
             alert = .error(error.localizedDescription)
         }
     }

@@ -1,17 +1,17 @@
 # Orbidue roadmap
 
-Orbidue 1.22.0 (build 42) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.23.0 (build 43) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-- **Subscription editor.** Choose a service to fill in its name and category without changing your billing cycle. Preview the cover, check up to three charge dates and watch for a duplicate name before saving.
-- **Trial dates.** Set a 7-, 14- or 30-day trial and review when the first payment falls due.
-- **Calendar.** Open the exact date from card details. Return from **Expected bills** with your day, filters and scroll position intact.
-- **Payments.** Keep track of a partial balance even after a later bill is paid. Confirm before discarding changes to a payment.
-- **Reminders.** Pending alerts follow your latest privacy choice when you change settings quickly. Renewal countdowns handle local clock changes at midnight.
+- **First card.** Swipe through 12 animated Orbit covers or choose **Restore from backup** on first launch. Revisit **My subscriptions ▾ → Cover gallery** to add a new card.
+- **Calendar.** Swipe between months in either reading direction. Calendar remembers the day you chose across shorter months. Find a reviewed bill by its currency or the subscription’s plan currency.
+- **Payments.** Open an eligible card and choose **Log payment**. Review the remaining balance before saving. A partial payment stays linked to its original bill when the month ends or the plan price changes.
+- **App Switcher privacy.** Opt in to cover the ledger preview with the Orbidue icon. The app stays unlocked and reminder details remain a separate preference.
 
 ## Also available
 
+- **Subscription editor.** Choose a service, set a trial length and review up to three upcoming charge dates before saving. A matching name prompts a duplicate check.
 - **Spending orbit.** Tap the forecast or the amount still due in Overview to see this month’s bills by category. Compare the plan with last month or review unpaid balances through month-end. Choose a category on the ring or in the list, then open a subscription or a date in Calendar.
 - **Living covers.** Tap a compact card to play its cover, then tap the artwork in details to replay it. Each of the 12 Orbit scenes follows the artwork, from light tracing a planet’s rings to sparks falling back into lava. Other built-in covers respond with a brief light effect. Personal photos stay still.
 - **Year Orbit.** See what remains due this month and over the next eleven calendar months. Jump to the peak month or choose **Try savings** to see how the totals change if you drop selected recurring plans. The preview leaves your ledger and subscriptions unchanged.

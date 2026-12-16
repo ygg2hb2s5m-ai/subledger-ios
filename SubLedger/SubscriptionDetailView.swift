@@ -6,6 +6,7 @@ struct SubscriptionDetailView: View {
     let presentation: SubscriptionPresentation
     let onEdit: () -> Void
     let onCalendar: (Date) -> Void
+    let onRecordCharge: (CalendarPaymentDraft) -> Void
     var onPayments: (() -> Void)? = nil
     var onLifecycle: (() -> Void)? = nil
     var canReceiveReminders: Bool? = nil
@@ -23,7 +24,9 @@ struct SubscriptionDetailView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             actions
-            panel(LedgerLocalization.text("扣费与提醒"), symbol: "calendar") {
+            panel(LedgerLocalization.text("扣费与提醒"), symbol: "calendar", accessory: {
+                if let draft = target?.draft { recordPaymentButton(draft) }
+            }) {
                 if let target = target { calendarLink(target) }
                 if let warning = presentation.state.warningTitle {
                     Label(warning, systemImage: presentation.symbol)
@@ -124,6 +127,36 @@ struct SubscriptionDetailView: View {
         return facts
     }
 
+    private func recordPaymentButton(_ draft: CalendarPaymentDraft) -> some View {
+        let amount = LedgerFormatting.amount(draft.amount, currencyCode: draft.currencyCode)
+        return Button {
+            guard draft.date <= LedgerCalendar.current.startOfDay(for: Date()) else { return }
+            onRecordCharge(draft)
+        } label: {
+            Label("记录支付", systemImage: "plus.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(LedgerPalette.heroForeground)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(LedgerPalette.heroBackground))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityIdentifier("detail-record-payment")
+        .accessibilityValue(Text("\(subscription.name) · \(detailDate(draft.date)) · \(draft.currencyCode) \(amount)"))
+        .accessibilityHint(Text("按已确认的账单填写实际金额和日期。"))
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--verify-smoke")
+                               && LedgerSimulatorSmoke.arguments.contains("--detail-payment-smoke")) {
+            guard draft.currencyCode == "USD", draft.amount == Decimal(699) / 100,
+                  LedgerCalendar.current.isDate(draft.date, inSameDayAs: presentation.today) else { return }
+            LedgerSimulatorSmoke.mark("detail-payment", subscriptionID: subscription.id)
+        }
+        #endif
+    }
+
     private func calendarLink(_ target: DetailCalendarTarget) -> some View {
         let date = detailDate(target.date)
         return Button { onCalendar(target.date) } label: {
@@ -167,7 +200,12 @@ struct SubscriptionDetailView: View {
             facts.append(.init("试用截止", detailDate(trialEnd)))
         }
         if let billing = state.billing {
-            if billing.state.title != state.warningTitle { facts.append(.init("账单状态", billing.state.title)) }
+            if billing.state.title != state.warningTitle {
+                // A new charge can be coming up even though the last one was paid.
+                let value = billing.dueDate == linkedDate || billing.dueDate == presentation.reviewedBillDate || billing.dueDate == state.nextChargeDate
+                    ? billing.state.title : detailDate(billing.dueDate) + " · " + billing.state.title
+                facts.append(.init("账单状态", value))
+            }
             if let retry = state.retryDate { facts.append(.init("预计重试", detailDate(retry))) }
         }
         if let grace = state.graceEndDate {
@@ -266,7 +304,7 @@ struct SubscriptionDetailView: View {
             } else {
                 ForEach(payments.prefix(3)) { payment in
                     let title = "\(payment.kind.title) · \(detailDate(payment.date))"
-                    let amount = "\(payment.currencyCode) \(detailMoney(payment.amount, currency: payment.currencyCode))"
+                    let amount = detailMoney(payment.amount, currency: payment.currencyCode)
                     DetailFactRow(title: title, value: amount)
                 }
             }
@@ -309,6 +347,15 @@ struct SubscriptionDetailView: View {
         _ title: String, symbol: String, actionTitle: String? = nil, action: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
+        panel(title, symbol: symbol, accessory: {
+            if let action = action, let actionTitle = actionTitle { sectionLink(actionTitle, action: action) }
+        }, content: content)
+    }
+
+    private func panel<Accessory: View, Content: View>(
+        _ title: String, symbol: String, @ViewBuilder accessory: () -> Accessory,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         let heading = HStack(spacing: 8) {
             Image(systemName: symbol)
                 .foregroundColor(LedgerPalette.accent)
@@ -322,13 +369,13 @@ struct SubscriptionDetailView: View {
             if sizeCategory.isAccessibilityCategory {
                 VStack(alignment: .leading, spacing: 2) {
                     heading
-                    if let action = action, let actionTitle = actionTitle { sectionLink(actionTitle, action: action) }
+                    accessory()
                 }
             } else {
                 HStack(spacing: 8) {
                     heading
                     Spacer(minLength: 0)
-                    if let action = action, let actionTitle = actionTitle { sectionLink(actionTitle, action: action) }
+                    accessory()
                 }
             }
             content()
@@ -439,6 +486,7 @@ struct SubscriptionDetailCompactHeader: View {
 private struct DetailCalendarTarget {
     let date: Date
     let title: String
+    let draft: CalendarPaymentDraft?
 
     init?(subscription: Subscription, presentation: SubscriptionPresentation, in snapshot: LedgerSnapshot) {
         guard !presentation.isHistorical else { return nil }
@@ -453,17 +501,23 @@ private struct DetailCalendarTarget {
         if let day = due, subscription.nextRenewal(on: day, calendar: calendar) == day {
             let bill = LedgerAnalytics.billingSummary(for: subscription, dueOn: day, in: snapshot,
                                                         on: presentation.today, calendar: calendar)
-            if let balance = CalendarPaymentDraft.unambiguousBalance(for: subscription, billing: bill,
-                                                                     in: snapshot, on: presentation.today) {
+            // Both buttons refer to the same occurrence. A trial ending today
+            // can still show a calendar preview without suggesting a payment.
+            let proposal = state.phase == .active
+                ? CalendarPaymentDraft(subscription: subscription, billing: bill, in: snapshot, on: presentation.today,
+                                       useToday: true)
+                : nil
+            if let balance = proposal?.amount ?? CalendarPaymentDraft.unambiguousBalance(
+                for: subscription, billing: bill, in: snapshot, on: presentation.today
+            ) {
                 let caption: String
                 if state.phase == .trial { caption = LedgerLocalization.text("试用后下笔待付") }
                 else if bill.state == .partiallyPaid { caption = LedgerLocalization.text("尚待支付") }
                 else if bill.state == .unconfirmed { caption = LedgerLocalization.text("账单待核对") }
                 else { caption = LedgerLocalization.text("下次计划扣费") }
-                let money = detailMoney(balance, currency: bill.currencyCode)
-                let value = money.contains(bill.currencyCode) ? money : bill.currencyCode + " " + money
                 date = day
-                title = caption + " · " + value
+                title = caption + " · " + detailMoney(balance, currency: bill.currencyCode)
+                draft = proposal
                 return
             }
         }
@@ -472,6 +526,7 @@ private struct DetailCalendarTarget {
               subscription.shouldProjectTrial(end, calendar: calendar) else { return nil }
         date = end
         title = LedgerLocalization.text("试用截止")
+        draft = nil
     }
 }
 

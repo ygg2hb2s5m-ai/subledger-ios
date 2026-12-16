@@ -45,6 +45,7 @@ struct SubscriptionEditorView: View {
         subscription: Subscription? = nil,
         startsAsCopy: Bool = false,
         initialRenewalDate: Date? = nil,
+        initialCover: String? = nil,
         existingSubscriptions: [Subscription],
         notificationsDisabled: Bool = false,
         onSave: @escaping (Subscription) throws -> Void,
@@ -62,7 +63,8 @@ struct SubscriptionEditorView: View {
             currencyCode: Locale.current.currencyCode.flatMap { code in
                 LedgerValidation.currencyCodes.contains(code) ? code : nil
             } ?? "CNY",
-            renewalDate: initialRenewalDate ?? Date()
+            renewalDate: initialRenewalDate ?? Date(),
+            appearance: initialCover.map { CardAppearance(preset: $0) }
         )
         _initialDraft = State(initialValue: initial)
         _name = State(initialValue: initial.name)

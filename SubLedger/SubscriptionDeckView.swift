@@ -4,12 +4,16 @@ import SwiftUI
 struct SubscriptionDeckView: View {
     let snapshot: LedgerSnapshot
     let onAdd: () -> Void
+    let onAddCover: (String) -> Void
+    let onGallery: () -> Void
+    let onRestoreBackup: () -> Void
     let onEdit: (Subscription) -> Void
     let onMove: (UUID, UUID, [UUID]?) throws -> Void
     let onArchive: (UUID, Bool) throws -> Void
     let onDelete: (UUID) throws -> Void
     let onSettings: () -> Void
     let onCalendar: (Date) -> Void
+    let onRecordCharge: (CalendarPaymentDraft) -> Void
     let onOverview: () -> Void
     let onRenewalMap: () -> Void
     var onFilters: (() -> Void)? = nil
@@ -272,7 +276,9 @@ struct SubscriptionDeckView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header(base)
-                    if visible.isEmpty {
+                    if visible.isEmpty && snapshot.subscriptions.isEmpty && !showsArchive && !showsSearch && searchTokens.isEmpty {
+                        OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup)
+                    } else if visible.isEmpty {
                         emptyState
                     } else {
                         LazyVStack(spacing: metrics.rowSpacing) {
@@ -462,6 +468,7 @@ struct SubscriptionDeckView: View {
                     Button { switchArchive(!showsArchive) } label: {
                         Label(showsArchive ? LedgerLocalization.text("返回卡片") : LedgerLocalization.text("归档"), systemImage: "archivebox")
                     }
+                    Button(action: onGallery) { Label("封面画廊", systemImage: "rectangle.stack") }
                     if let onFilters = onFilters {
                         Button(action: onFilters) { Label("高级筛选", systemImage: "line.horizontal.3.decrease.circle") }
                     }
@@ -940,6 +947,7 @@ struct SubscriptionDeckView: View {
                     presentation: display,
                     onEdit: { onEdit(record) },
                     onCalendar: onCalendar,
+                    onRecordCharge: onRecordCharge,
                     onPayments: onPayments.map { action in { action(record) } },
                     onLifecycle: onLifecycle.map { action in { action(record) } },
                     canReceiveReminders: canReceiveReminders,
@@ -1313,7 +1321,7 @@ struct SubscriptionDeckView: View {
             return
         }
         #endif
-        if arguments.contains("--lifecycle-smoke") { return }
+        if arguments.contains("--lifecycle-smoke") || arguments.contains("--first-card-smoke") { return }
         if arguments.contains("--deck-search-smoke") {
             if !showsSearch { DispatchQueue.main.async { setSearch(true) } }
             return
@@ -1360,7 +1368,8 @@ struct SubscriptionDeckView: View {
 
     private func markDetail(_ id: UUID) {
         #if DEBUG
-        if LedgerSimulatorSmoke.arguments.contains("--detail-smoke") {
+        if LedgerSimulatorSmoke.arguments.contains("--detail-smoke"),
+           !LedgerSimulatorSmoke.arguments.contains("--detail-payment-smoke") {
             LedgerSimulatorSmoke.mark("detail", presentation: "fullScreen", subscriptionID: id)
         }
         #endif
