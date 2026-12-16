@@ -72,9 +72,13 @@ Conversion works offline. The optional **Update rates** button in Overview downl
 
 Use sample data. For one subscription, record a $12 payment last month and a $3 refund today. Give both transactions the same payment method label. In **Overview**, tap **Net paid this month**. Search for the label and confirm that the refund appears this month and the payment appears last month. The refund reduces this month’s net spending even when it links to last month’s bill.
 
-Choose an earlier month in the six-month trend. Check that **Calendar → Payment history** opens the month selected in Calendar. Open **Payment history** from a card to see only that subscription across all months. Edit an entry and confirm the totals update.
+Choose an earlier month in the six-month trend. Check that **Calendar → Payment history** opens the month selected in Calendar. Open a card and tap **View all** under **Payment history** to see only that subscription across all months.
 
-Filter for refunds, tap **Export PDF** and save a copy to Files. Check that only matching refunds appear with their original amounts and currencies. The PDF should omit the payment method label, search text, notes and subscription IDs. Cancel a second export and check that the ledger stays unchanged.
+Tap the Share icon (**Export PDF**) and save a copy to Files. Check that the single-subscription PDF says **Showing matching transactions only** even without additional filters. Search for the payment method label, filter for refunds and edit a refund amount. Confirm the totals update and the search and filter stay in place.
+
+Export again and check that only matching refunds appear with their original amounts and currencies. The PDF should omit the payment method label, search text, notes and subscription IDs. Cancel another export and check that the ledger stays unchanged.
+
+For a month with foreign currency transactions, check that Orbidue rounds the converted payment and refund totals independently. If payments minus refunds differ from the rounded net amount, verify that the monthly statement and PDF show the same **FX rounding adjustment**.
 
 ### Renewal map and savings
 

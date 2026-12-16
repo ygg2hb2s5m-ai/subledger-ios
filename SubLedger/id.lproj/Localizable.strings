@@ -1094,6 +1094,7 @@
 "生成账单失败，请重试。" = "Laporan tidak dapat dibuat. Coba lagi.";
 "已按交易日期汇总，保留原始币种。" = "Transaksi dikelompokkan berdasarkan tanggal. Jumlah ditampilkan dalam mata uang asli.";
 "上月" = "Bulan lalu";
+"汇率换算舍入差额 %@" = "Selisih pembulatan kurs %@";
 
 /* Price adjustment */
 "调整前" = "Sebelum";

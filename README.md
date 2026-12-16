@@ -22,7 +22,9 @@ Tap **Overview → Net paid this month** to see what you spent after refunds. Ch
 
 If you paid $12 in March and received a $3 refund in April, the refund reduces April’s net spending. Statements use transaction dates, even when both entries link to the same bill.
 
-Search by service, currency code or payment method. Filter for payments or refunds, then choose **Export PDF** to save or share just the matching entries. Orbidue creates the PDF on your iPhone and leaves out payment method labels, notes and subscription IDs.
+To review one subscription across all months, open its card and tap **View all** under **Payment history**. Search by service, currency code or payment method, or filter for payments or refunds. Editing a transaction keeps your filters in place.
+
+Tap the Share icon (**Export PDF**) to save or share the matching entries. Orbidue creates the PDF on your iPhone and leaves out payment method labels, notes and subscription IDs. A PDF for one subscription is marked **Showing matching transactions only**.
 
 ## Start with a cover
 

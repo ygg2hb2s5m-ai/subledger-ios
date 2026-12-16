@@ -41,27 +41,29 @@ struct PaymentHistoryView: View {
 
     private var calendar: Calendar { LedgerCalendar.current }
     private var period: Date? { month?.date(in: calendar) }
-    private var scope: [LedgerPayment] {
-        guard let id = selected?.id else { return payments }
-        return payments.filter { $0.subscriptionID == id }
-    }
 
     var body: some View {
-        let source = scope
-        let report = LedgerStatement(payments: source, month: period, today: today, calendar: calendar,
-                                     rates: rateBook.rates, currency: currency, query: query, kind: kind)
+        let report = LedgerStatement(payments: payments, month: period, today: today, calendar: calendar,
+                                     rates: rateBook.rates, currency: currency, query: query, kind: kind,
+                                     subscriptionID: selected?.id)
         return LedgerSheetNavigation {
             ScrollView {
                 VStack(spacing: 14) {
-                    monthBar(source)
+                    monthBar(payments)
                     StatementReceipt(statement: report, scope: selected?.name, onStep: step)
                     conversionNote(report)
+                    if let adjustment = report.adjustmentText(localization: .current) {
+                        Text(adjustment)
+                            .font(.footnote.monospacedDigit()).foregroundColor(LedgerPalette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
                     filters
                     if searching { searchField }
                     if report.isFiltered { filterNote }
-                    if report.rows.isEmpty {
+                    if !report.hasEntries {
                         noEntries(report)
-                    } else {
+                    } else if !report.rows.isEmpty {
                         transactionList(report.rows)
                     }
                     if !report.futureRows.isEmpty {
@@ -95,7 +97,7 @@ struct PaymentHistoryView: View {
                     }
                     .accessibilityLabel(Text("导出 PDF"))
                     .disabled(report.rows.isEmpty || preparing)
-                    if selected != nil || !snapshot.subscriptions.isEmpty {
+                    if !report.isFutureMonth && (selected != nil || !snapshot.subscriptions.isEmpty) {
                         Button { openEntry(nil) } label: { Image(systemName: "plus") }
                             .accessibilityLabel(Text("记录支付或退款"))
                     }
@@ -128,7 +130,8 @@ struct PaymentHistoryView: View {
         NavigationLink(destination: Group {
             if showsEditor {
                 PaymentEntryView(payment: editing, selected: selected, subscriptions: snapshot.subscriptions,
-                                 initialDate: suggestedDate, onSave: savePayment, onDelete: deletePayment)
+                                 initialDate: suggestedDate, initialKind: kind ?? .paid,
+                                 onSave: savePayment, onDelete: deletePayment)
                     #if DEBUG
                     .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesStatement && LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke")) {
                         if editing != nil { LedgerSimulatorSmoke.mark("statement-entry") }
@@ -190,6 +193,7 @@ struct PaymentHistoryView: View {
         guard let now = LedgerStatement.month(byAdding: 0, to: today, calendar: cal) else { return [] }
         let current = BillingDay(now, calendar: cal)
         let keys = Set(source.compactMap { payment -> Int? in
+            if let id = selected?.id, payment.subscriptionID != id { return nil }
             let day = payment.transactionDay
             guard (day.year, day.month) < (current.year, current.month) else { return nil }
             return day.year * 100 + day.month
@@ -315,7 +319,7 @@ struct PaymentHistoryView: View {
                   systemImage: "exclamationmark.triangle")
                 .font(.footnote)
                 .foregroundColor(LedgerPalette.warning)
-        } else if report.converted {
+        } else if report.showsRateDate {
             Label(LedgerLocalization.format("参考汇率 · %@", report.rateDate), systemImage: "info.circle")
                 .font(.footnote.monospacedDigit()).foregroundColor(LedgerPalette.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,7 +336,11 @@ struct PaymentHistoryView: View {
                 Text("没有匹配的交易")
             } else {
                 Text(report.month == nil ? LedgerLocalization.text("还没有支付或退款记录。") : LedgerLocalization.text("这个月还没有支付或退款记录。"))
-                if selected != nil || !snapshot.subscriptions.isEmpty {
+                if report.isFutureMonth {
+                    Button("查看本月") { selectMonth(today) }
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                } else if selected != nil || !snapshot.subscriptions.isEmpty {
                     Button("记录支付或退款") { openEntry(nil) }
                         .font(.headline)
                         .frame(minHeight: 44)
@@ -368,9 +376,9 @@ struct PaymentHistoryView: View {
         if let index = payments.firstIndex(where: { $0.id == payment.id }) {
             payments[index] = payment
         } else { payments.append(payment) }
-        if period != nil { month = BillingDay(payment.date, calendar: calendar) }
-        if kind != nil && kind != payment.kind { kind = nil }
-        if !query.isEmpty { query = "" }
+        // Never widen the next export after an edit. A record that no longer
+        // matches the active period or filters simply leaves these results.
+        if editing == nil && period != nil { month = BillingDay(payment.date, calendar: calendar) }
     }
 
     private func deletePayment(_ id: UUID) throws {
@@ -627,7 +635,8 @@ struct PaymentEntryView: View {
 
     init(
         payment: LedgerPayment?, selected: Subscription?, subscriptions: [Subscription],
-        initialDate: Date = Date(), showsCancel: Bool = false, calendarDraft: CalendarPaymentDraft? = nil,
+        initialDate: Date = Date(), initialKind: LedgerPayment.Kind = .paid,
+        showsCancel: Bool = false, calendarDraft: CalendarPaymentDraft? = nil,
         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void
     ) {
         self.payment = payment
@@ -647,7 +656,7 @@ struct PaymentEntryView: View {
         self.defaultCurrency = defaultCurrency
         _subscriptionID = State(initialValue: payment?.subscriptionID ?? selected?.id)
         _suggestedSubscriptionID = State(initialValue: selected?.id)
-        _kind = State(initialValue: payment?.kind ?? .paid)
+        _kind = State(initialValue: payment?.kind ?? initialKind)
         _date = State(initialValue: payment?.date ?? calendarDraft?.transactionDate ?? initialDate)
         _billingDate = State(initialValue: payment?.billingDate ?? calendarDraft?.date)
         let initialAmount = payment?.amount ?? calendarDraft?.amount

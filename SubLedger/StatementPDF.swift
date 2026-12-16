@@ -88,9 +88,12 @@ private struct StatementPrinter {
 
     private var note: String {
         var lines: [String] = []
-        if statement.isFiltered { lines.append(t("仅显示符合筛选条件的记录")) }
+        if statement.isPartial { lines.append(t("仅显示符合筛选条件的记录")) }
         if statement.converted {
             lines.append(String(format: t("参考汇率 · %@"), locale: localization.locale, statement.rateDate))
+        }
+        if let adjustment = statement.adjustmentText(localization: localization) {
+            lines.append(adjustment)
         }
         if !statement.missing.isEmpty {
             let codes = statement.missing.joined(separator: ", ")

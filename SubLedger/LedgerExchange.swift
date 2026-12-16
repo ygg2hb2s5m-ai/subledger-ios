@@ -296,9 +296,31 @@ struct LedgerStatement {
     let missing: [String]
     let converted: Bool
     let isFiltered: Bool
+    let isScoped: Bool
+    let isFutureMonth: Bool
+
+    var isPartial: Bool { isScoped || isFiltered }
+    var hasEntries: Bool { !rows.isEmpty || !futureRows.isEmpty }
+    var showsRateDate: Bool { !sources.isEmpty && missing.isEmpty }
+
+    // Paid and refunded must not change when switching filters. The net
+    // matches Overview, which converts the difference and rounds once.
+    var roundingAdjustment: Decimal? {
+        guard let paid = paid, let refunded = refunded, let net = net else { return nil }
+        let difference = net - (paid - refunded)
+        return difference == 0 ? nil : difference
+    }
+
+    func adjustmentText(localization: LedgerLocalization) -> String? {
+        guard let delta = roundingAdjustment else { return nil }
+        let amount = LedgerFormatting.amount(delta, currencyCode: currency, locale: localization.locale)
+        let label = LedgerLocalization.text("汇率换算舍入差额 %@", language: localization.language)
+        return String(format: label, locale: localization.locale, (delta > 0 ? "+" : "") + amount)
+    }
 
     init(payments: [LedgerPayment], month: Date?, today: Date, calendar: Calendar,
-         rates: LedgerExchangeRates, currency: String, query: String = "", kind: LedgerPayment.Kind? = nil) {
+         rates: LedgerExchangeRates, currency: String, query: String = "", kind: LedgerPayment.Kind? = nil,
+         subscriptionID: UUID? = nil) {
         let cutoff = calendar.startOfDay(for: today)
         let start = month.flatMap { Self.month(byAdding: 0, to: $0, calendar: calendar) }
         let previous = start.flatMap { Self.month(byAdding: -1, to: $0, calendar: calendar) }
@@ -309,6 +331,8 @@ struct LedgerStatement {
         self.currency = currency
         rateDate = rates.date
         isFiltered = !terms.isEmpty || kind != nil
+        isScoped = subscriptionID != nil
+        isFutureMonth = start.map { $0 > cutoff } ?? false
 
         typealias Entry = (day: Date, payment: LedgerPayment)
         var current: [Entry] = []
@@ -319,6 +343,7 @@ struct LedgerStatement {
         // calendar work, then resolve each distinct civil day just once.
         var resolved: [BillingDay: Date] = [:]
         for payment in payments {
+            if let id = subscriptionID, payment.subscriptionID != id { continue }
             guard kind == nil || payment.kind == kind else { continue }
             let key = payment.transactionDay
             if month != nil {
@@ -369,20 +394,8 @@ struct LedgerStatement {
         }
         sources = codes.sorted()
 
-        // Round only after aggregating each currency. Independently rounding
-        // the two sides can leave a cent of drift against Overview's net.
-        // Absorb it in a converted side, never in a native-only subtotal.
-        var gross = current.isEmpty ? nil : rates.total(totals.mapValues(\.paid), in: currency)
-        var credits = current.isEmpty ? nil : rates.total(totals.mapValues(\.refunded), in: currency)
-        if let net = balance, let p = gross, let r = credits, p - r != net {
-            if totals.contains(where: { $0.key != currency && $0.value.paid != 0 }), net + r >= 0 {
-                gross = net + r
-            } else if totals.contains(where: { $0.key != currency && $0.value.refunded != 0 }), p >= net {
-                credits = p - net
-            }
-        }
-        paid = gross
-        refunded = credits
+        paid = current.isEmpty ? nil : rates.total(totals.mapValues(\.paid), in: currency)
+        refunded = current.isEmpty ? nil : rates.total(totals.mapValues(\.refunded), in: currency)
     }
 
     static func month(byAdding offset: Int, to date: Date, calendar: Calendar) -> Date? {

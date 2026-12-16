@@ -53,7 +53,7 @@ struct StatementReceipt: View {
                     .minimumScaleFactor(0.45)
                     .shadow(color: .black.opacity(0.26), radius: 5)
             } else {
-                Text(statement.rows.isEmpty ? LedgerLocalization.text("暂无记录") : LedgerLocalization.text("总额暂不可用"))
+                Text(statement.hasEntries ? LedgerLocalization.text("总额暂不可用") : LedgerLocalization.text("暂无记录"))
                     .font(.title2.bold())
                     .padding(.vertical, 6)
             }

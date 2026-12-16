@@ -1094,6 +1094,7 @@
 "生成账单失败，请重试。" = "Der Auszug konnte nicht erstellt werden. Versuch es erneut.";
 "已按交易日期汇总，保留原始币种。" = "Nach Transaktionsdatum gruppiert. Beträge in Originalwährung.";
 "上月" = "Vormonat";
+"汇率换算舍入差额 %@" = "Rundungsdifferenz beim Umrechnen %@";
 
 /* Price adjustment */
 "调整前" = "Vorher";

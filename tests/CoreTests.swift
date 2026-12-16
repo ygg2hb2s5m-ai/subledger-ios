@@ -778,6 +778,14 @@ struct CoreTests {
         try expect(current.amounts == report.currentMonthActual && current.net == overview.paid &&
                    current.previousNet == overview.trend.dropLast().last?.net,
                    "Statement and Overview include exactly the same transaction days and FX amounts")
+        let single = LedgerStatement(payments: payments, month: today, today: today, calendar: local,
+                                     rates: rates, currency: "USD", subscriptionID: deleted)
+        try expect(single.isPartial && !single.isFiltered && single.rows == ordered && !current.isPartial,
+                   "Per-subscription exports disclose a partial report without exposing a resettable filter")
+        let futureOnly = statement(nil, query: "GBP")
+        try expect(futureOnly.hasEntries && futureOnly.rows.isEmpty && futureOnly.futureRows == [tomorrow] &&
+                   statement(day(2024, 4, 1, in: local)).isFutureMonth && !current.isFutureMonth && !futureOnly.isFutureMonth,
+                   "Imported future payments remain discoverable, but later months cannot record payments")
         let filtered = statement(today, query: "  ｃＡｆＥ   北极  ＥＵＲ  CARD 工作 \n")
         try expect(filtered.isFiltered && filtered.rows == Array(ordered.prefix(2)) &&
                    filtered.net == -2 && filtered.previousNet == 10,
@@ -817,11 +825,26 @@ struct CoreTests {
         let credit = record(1, "EUR", .refund, today)
         let payment = record(2, "EUR", .paid, today)
         let rounded = statement([credit, payment])
-        try expect(rounded.net == 0.33 && rounded.paid == 0.66 && rounded.refunded == 0.33 &&
-                   rounded.amounts["EUR"]?.paid == 2 && rounded.amounts["EUR"]?.refunded == 1,
-                   "Converted subtotals reconcile to the net rounded once without changing original amounts")
+        try expect(rounded.net == 0.33 && rounded.paid == 0.67 && rounded.refunded == 0.33 &&
+                   rounded.amounts["EUR"]?.paid == 2 && rounded.amounts["EUR"]?.refunded == 1 &&
+                   rounded.roundingAdjustment == -0.01 && rounded.paid == statement([payment]).paid,
+                   "Converted subtotals do not change under filtering and the separate rounding line reconciles the net")
+        let scoped = LedgerStatement(payments: [credit, payment], month: today, today: today, calendar: utc,
+                                     rates: rates, currency: "USD", subscriptionID: credit.subscriptionID)
+        try expect(scoped.rows == [credit] && scoped.net == -0.33 && scoped.roundingAdjustment == nil,
+                   "Two identically named services retain distinct transaction scopes")
+        let fractional = LedgerStatement(payments: [record(100.9, "JPY", .paid, today), record(0.001, "USD", .refund, today)],
+                                         month: today, today: today, calendar: utc,
+                                         rates: LedgerExchangeRates(date: rates.date, unitsPerUSD: ["USD": 1, "JPY": 150]),
+                                         currency: "JPY")
+        try expect(fractional.paid == 100.9 && fractional.refunded == 0 && fractional.net == 101 &&
+                   fractional.roundingAdjustment == 0.1,
+                   "A fractional domestic amount and a sub-yen refund never produce a negative refund")
         let precise = record(6.7891, "USD", .paid, today)
         let native = statement([precise])
+        let priorFX = statement([precise, record(6, "EUR", .paid, day(2024, 9, 30, in: utc))])
+        try expect(priorFX.previousNet == 2 && priorFX.showsRateDate && !priorFX.converted && !native.showsRateDate,
+                   "Only the screen shows a rate note when conversion was confined to the prior month")
         try expect(native.net == 6.7891 && native.net == native.paid && !native.converted && native.sources.isEmpty,
                    "Domestic amounts retain all four ledger decimals")
         let invalid = record(10, "CNY", .paid, today)

@@ -655,7 +655,7 @@ struct BillingCalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
-        .accessibilityHint(Text("查看全部"))
+        .accessibilityHint(Text("月度账单"))
     }
 
     private func paymentNote(_ key: LocalizedStringKey) -> some View {
