@@ -399,6 +399,9 @@ enum LedgerSimulatorSmoke {
     static var verifiesAppearance: Bool {
         arguments.contains("--verify-smoke") && arguments.contains("--appearance-smoke")
     }
+    static var verifiesStatement: Bool {
+        arguments.contains("--verify-smoke") && arguments.contains("--statement-smoke")
+    }
     static var verifiesEditor: Bool {
         arguments.contains("--verify-smoke") && arguments.contains("--editor-smoke")
     }

@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Track renewals offline, see where your money goes and check what’s still due.</p>
+  <p>Track renewals offline, check what’s still due and save a monthly statement as a PDF.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -16,11 +16,21 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
+## Review a month of payments
+
+Tap **Overview → Net paid this month** to see what you spent after refunds. Choose a month in the six-month trend to open an earlier statement. Each transaction keeps its original currency, and the net total uses your Overview currency.
+
+If you paid $12 in March and received a $3 refund in April, the refund reduces April’s net spending. Statements use transaction dates, even when both entries link to the same bill.
+
+Search by service, currency code or payment method. Filter for payments or refunds, then choose **Export PDF** to save or share just the matching entries. Orbidue creates the PDF on your iPhone and leaves out payment method labels, notes and subscription IDs.
+
 ## Start with a cover
 
 Swipe through 12 animated Orbit covers on the first screen and tap **Add with this cover**. If you already have an Orbidue ledger, choose **Restore from backup** instead. Return to the gallery any time from **My subscriptions ▾ → Cover gallery**.
 
 Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
+
+When you edit an active recurring plan, change the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
 
 ## Follow a bill from your card to Calendar
 
@@ -32,7 +42,7 @@ Tap **View calendar** to jump to the date on the card. Swipe across the month gr
 
 ## Explore this month’s spending
 
-In **Overview**, tap either amount to open **Spending orbit**. The ring shows each category’s share of the total in your Overview currency.
+Alongside your recorded payments, **Overview** shows two ways to explore scheduled bills in **Spending orbit**. The ring shows each category’s share in your Overview currency.
 
 | Tap in Overview | What you’ll see |
 | --- | --- |
@@ -130,7 +140,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.23.0 (build 43) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.24.0 (build 44) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

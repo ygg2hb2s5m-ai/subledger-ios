@@ -1077,3 +1077,25 @@
 "左右轻扫选择封面" = "Desliza a la izquierda o a la derecha para elegir una portada";
 "从备份恢复" = "Restaurar desde una copia de seguridad";
 "查看封面画廊" = "Ver portadas";
+
+/* Monthly statement */
+"月度账单" = "Resumen mensual";
+"全部时间" = "Todo el historial";
+"搜索订阅、币种或支付方式" = "Buscar suscripción, moneda o método de pago";
+"导出 PDF" = "Exportar PDF";
+"净支出" = "Gasto neto";
+"共 %lld 笔" = "Transacciones · %lld";
+"仅显示符合筛选条件的记录" = "Solo se muestran las transacciones que coinciden";
+"这个月还没有支付或退款记录。" = "No hay pagos ni reembolsos registrados este mes.";
+"没有匹配的交易" = "No hay transacciones que coincidan";
+"查看本月" = "Este mes";
+"上月净支出" = "Gasto neto del mes anterior";
+"未来交易不计入合计" = "Los totales excluyen las transacciones futuras";
+"生成账单失败，请重试。" = "No se pudo crear el resumen. Inténtalo de nuevo.";
+"已按交易日期汇总，保留原始币种。" = "Transacciones agrupadas por fecha. Los importes conservan su moneda original.";
+"上月" = "Mes anterior";
+
+/* Price adjustment */
+"调整前" = "Antes";
+"调整后" = "Después";
+"年均费用变化" = "Cambio en el costo anual";

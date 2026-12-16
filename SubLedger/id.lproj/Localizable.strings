@@ -1077,3 +1077,25 @@
 "左右轻扫选择封面" = "Gesek ke kiri atau kanan untuk memilih sampul";
 "从备份恢复" = "Pulihkan dari cadangan";
 "查看封面画廊" = "Lihat sampul";
+
+/* Monthly statement */
+"月度账单" = "Laporan bulanan";
+"全部时间" = "Semua waktu";
+"搜索订阅、币种或支付方式" = "Cari langganan, mata uang, atau metode pembayaran";
+"导出 PDF" = "Ekspor PDF";
+"净支出" = "Pengeluaran bersih";
+"共 %lld 笔" = "%lld transaksi";
+"仅显示符合筛选条件的记录" = "Hanya transaksi yang cocok yang ditampilkan";
+"这个月还没有支付或退款记录。" = "Belum ada pembayaran atau pengembalian dana yang tercatat bulan ini.";
+"没有匹配的交易" = "Tidak ada transaksi yang cocok";
+"查看本月" = "Bulan ini";
+"上月净支出" = "Pengeluaran bersih bulan lalu";
+"未来交易不计入合计" = "Transaksi mendatang tidak termasuk dalam total";
+"生成账单失败，请重试。" = "Laporan tidak dapat dibuat. Coba lagi.";
+"已按交易日期汇总，保留原始币种。" = "Transaksi dikelompokkan berdasarkan tanggal. Jumlah ditampilkan dalam mata uang asli.";
+"上月" = "Bulan lalu";
+
+/* Price adjustment */
+"调整前" = "Sebelum";
+"调整后" = "Sesudah";
+"年均费用变化" = "Perubahan biaya tahunan";

@@ -10,7 +10,7 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.23.0 (build 43) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.24.0 (build 44) for iPhone · iOS 14.0 or later</p>
 
     <h2>Choose your first card</h2>
     <p>On first launch, swipe through the 12 animated Orbit covers and tap <strong>Add with this cover</strong>. If you have an existing ledger, tap <strong>Restore from backup</strong> and review the backup before confirming.</p>
@@ -23,7 +23,9 @@
       <li>For a trial, turn on <strong>Includes a trial</strong>. Choose 7, 14 or 30 days to set the first charge to the trial end date. If your provider bills you later, adjust the billing date.</li>
       <li>Review up to three upcoming charge dates. If you see a matching name, check whether you already track this subscription. Tap <strong>Save</strong> to keep the card.</li>
     </ol>
-    <p>Changing a price or currency recalculates planned expenses. Bills with linked payments keep their original quotes. Recorded payments and refunds keep their original amounts.</p>
+    <h2>Compare monthly and yearly prices</h2>
+    <p>Edit an active recurring subscription and change its price or billing cycle. The editor updates the annual cost as you type. For example, $10 a month works out to $120 a year. Switching to $96 a year would save $24 at those rates. Orbidue shows a difference only for prices in the same currency.</p>
+    <p>The comparison assumes each price and cycle stays in effect for a full year. Actual charges depend on the billing dates, trials and pauses you record. Saving a price or currency change recalculates planned expenses. Bills with linked payments keep their original quotes. Recorded payments and refunds keep their original amounts.</p>
 
     <h2>Replay the launch animation</h2>
     <p>Choose <strong>Settings → Replay launch animation</strong>. When the app opens to <strong>Subscriptions</strong>, the star follows the orbital ribbon into the focused card. If the date column is visible, the card’s date lights up briefly. With Reduce Motion enabled, the app uses a short crossfade.</p>
@@ -34,7 +36,7 @@
     <p>At accessibility text sizes, full cards take the place of the date column and compact cards. Change the space between cards in <strong>My subscriptions → Card spacing</strong>.</p>
 
     <h2>See this month’s bills by category</h2>
-    <p>Open <strong>Spending orbit</strong> from either amount in <strong>Overview</strong>. The ring uses the same totals and currency as Overview.</p>
+    <p>Open <strong>Spending orbit</strong> from the forecast or remaining balance in <strong>Overview</strong>. The ring uses the same totals and currency as Overview.</p>
     <ul>
       <li>Tap <strong>Projected total this month</strong> for <strong>Planned</strong>. Compare this month’s scheduled charges with last month’s. Paid bills count toward the plan. Trial endings do not.</li>
       <li>Tap <strong>Due through month-end</strong> for <strong>Remaining</strong>. This shows only unpaid balances due from today through the last day of this month.</li>
@@ -76,8 +78,21 @@
 
     <h2>Review spending and upcoming charges</h2>
     <p><strong>Overview</strong> and the Orbit timeline show one forecast for all charges in this month’s subscription plan. Overview converts each budget to the same currency and adds them together. Edit individual limits in <strong>Settings → Monthly budget</strong> and compare them by currency in <strong>Analytics</strong>.</p>
-    <p><strong>Net paid this month</strong> shows recorded payments less refunds through today. Tap it to review payment history. The six-month trend also uses payments less refunds.</p>
+    <p><strong>Net paid this month</strong> shows recorded payments less refunds through today. Tap it to open your <a href="#statements">monthly statement</a>. The six-month trend also uses payments less refunds.</p>
     <p>Choose any of the next seven dates or a specific charge to open that day in Calendar. The bell opens <strong>Tasks</strong>. In <strong>Analytics</strong>, pick a currency and forecast charges for the next 7, 14, 30, or 90 days. Expand the charges below the chart to review dates or edit a subscription.</p>
+
+    <h2 id="statements">Find a payment or refund</h2>
+    <ul>
+      <li>In <strong>Overview</strong>, tap <strong>Net paid this month</strong> or choose a month in the six-month trend.</li>
+      <li>In <strong>Calendar</strong>, select a month and tap <strong>Payment history</strong>.</li>
+      <li>Open a card and choose <strong>Payment history</strong> for that subscription across all months.</li>
+    </ul>
+    <p>Browse by month or choose <strong>All time</strong>. Search by service name, currency code or payment method. You can also filter for payments or refunds. The totals reflect the matching transactions. Tap a transaction to edit it.</p>
+    <p>Statements group entries by the date money changed hands. A $12 payment in March and a $3 refund in April appear on separate statements even if they link to the same bill. Net spending can be negative when refunds exceed payments. Scheduled bills and future transactions stay out of the totals.</p>
+
+    <h2>Save or share a statement</h2>
+    <p>Check the period, filters and entries, then choose <strong>Export PDF</strong>. In the iOS share sheet, select <strong>Save to Files</strong> or a recipient. The PDF includes the matching transactions in their original currencies and shows the combined total in your Overview currency when all required rates are available.</p>
+    <p>The PDF leaves out payment method labels, notes and subscription IDs. Service names and spending amounts are visible, so check the recipient before sharing. To save a complete copy of your ledger for later recovery, use <strong>Settings → Data and backups</strong>.</p>
 
     <h2>How currency conversion works</h2>
     <p>Choose <strong>Settings → App language</strong> to change the currency used for totals. Simplified Chinese uses CNY, Traditional Chinese uses TWD, English uses USD, and French, German and Spanish use EUR. Choose <strong>System default</strong> to use your iPhone’s region. Cards, calendar entries and payment history keep their original currencies.</p>

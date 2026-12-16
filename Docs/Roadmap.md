@@ -1,16 +1,20 @@
 # Orbidue roadmap
 
-Orbidue 1.23.0 (build 43) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.24.0 (build 44) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
+
+- **Monthly statements.** Open a month from Overview or Calendar to review payments and refunds and compare net spending with the previous month. Open a card’s payment history to see just that subscription across all months.
+- **Transaction search.** Find a service, currency code or payment method and narrow the results to payments or refunds. Tap an entry to correct it.
+- **PDF export.** Save or share the matching transactions from your iPhone. Each line keeps the original amount and currency. Payment method labels, notes and subscription IDs stay out of the PDF.
+- **Plan comparison.** Preview the annualized cost as you change an active recurring plan’s price or cycle. The editor calculates the difference only when the currencies match.
+
+## Also available
 
 - **First card.** Swipe through 12 animated Orbit covers or choose **Restore from backup** on first launch. Revisit **My subscriptions ▾ → Cover gallery** to add a new card.
 - **Calendar.** Swipe between months in either reading direction. Calendar remembers the day you chose across shorter months. Find a reviewed bill by its currency or the subscription’s plan currency.
 - **Payments.** Open an eligible card and choose **Log payment**. Review the remaining balance before saving. A partial payment stays linked to its original bill when the month ends or the plan price changes.
 - **App Switcher privacy.** Opt in to cover the ledger preview with the Orbidue icon. The app stays unlocked and reminder details remain a separate preference.
-
-## Also available
-
 - **Subscription editor.** Choose a service, set a trial length and review up to three upcoming charge dates before saving. A matching name prompts a duplicate check.
 - **Spending orbit.** Tap the forecast or the amount still due in Overview to see this month’s bills by category. Compare the plan with last month or review unpaid balances through month-end. Choose a category on the ring or in the list, then open a subscription or a date in Calendar.
 - **Living covers.** Tap a compact card to play its cover, then tap the artwork in details to replay it. Each of the 12 Orbit scenes follows the artwork, from light tracing a planet’s rings to sparks falling back into lava. Other built-in covers respond with a brief light effect. Personal photos stay still.
@@ -32,7 +36,7 @@ Orbidue 1.23.0 (build 43) targets iPhone with a configured deployment target of 
 ## Under consideration
 
 - Support promotional prices, scheduled plan changes, custom billing cycles, and separate subscription periods.
-- Add payment accounts, category budgets, tags, and filters for historical transactions.
+- Add payment accounts, category budgets and transaction tags.
 - Explore widgets and Shortcuts for reviewing upcoming renewals.
 
 Orbidue records the dates and prices the user supplies. Apple or the service provider handles real plan changes and cancellations.

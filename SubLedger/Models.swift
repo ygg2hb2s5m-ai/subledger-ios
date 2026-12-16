@@ -23,17 +23,27 @@ struct LedgerReminderClock {
     // an old banner. Recheck just its subscription and original event day.
     static func isCurrent(_ key: String, in snapshot: LedgerSnapshot, snoozing: Bool,
                           allowOvernight: Bool = false, now: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Bool {
+        currentEvent(key, in: snapshot, snoozing: snoozing, allowOvernight: allowOvernight,
+                     now: now, calendar: calendar) != nil
+    }
+
+    static func currentEvent(_ key: String, in snapshot: LedgerSnapshot, snoozing: Bool,
+                             allowOvernight: Bool = false, now: Date = Date(), calendar: Calendar = LedgerCalendar.current,
+                             clock: LedgerReminderClock = .preferred) -> LedgerReminderEvent? {
         let parts = key.split(separator: ".")
         let earliest = allowOvernight ? now.addingTimeInterval(-3600) : now
         guard parts.count >= 3, let id = UUID(uuidString: String(parts[0])),
               let day = BillingDay(isoString: String(parts[1]))?.date(in: calendar),
               day >= calendar.startOfDay(for: earliest),
               let plan = snapshot.subscriptions.first(where: { $0.id == id }),
-              !snoozing || canDefer(plan) else { return false }
+              !snoozing || canDefer(plan) else { return nil }
+        // Late-entered retries use their creation time to choose the lead.
+        // Revalidation at delivery must reproduce the planner's decision.
         let scoped = LedgerSnapshot(subscriptions: [plan], payments: snapshot.payments.filter { $0.subscriptionID == id },
-                                    billingReviews: snapshot.billingReviews.filter { $0.subscriptionID == id })
-        return LedgerAnalytics.reminderEvents(scoped, from: day, through: day, asOf: now, calendar: calendar)
-            .contains { $0.id == key }
+                                    billingReviews: snapshot.billingReviews.filter { $0.subscriptionID == id },
+                                    lifecycleEvents: snapshot.lifecycleEvents.filter { $0.subscriptionID == id && $0.kind == .reviewed })
+        return LedgerAnalytics.reminderEvents(scoped, from: day, through: day, asOf: now, calendar: calendar, clock: clock)
+            .first { $0.id == key }
     }
 
     func date(for event: Date, lead: Int, calendar: Calendar) -> Date? {
@@ -147,7 +157,7 @@ enum LedgerCalendar {
 }
 
 // Billing dates are local calendar days and retain the same day when exported or moved across time zones.
-struct BillingDay: Codable, Equatable {
+struct BillingDay: Codable, Hashable {
     let year: Int
     let month: Int
     let day: Int
@@ -622,7 +632,7 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     var kind: Kind
     var paymentMethod: String?
 
-    private var transactionDay: BillingDay
+    private(set) var transactionDay: BillingDay
     fileprivate var billingDay: BillingDay?
 
     var date: Date {
@@ -638,7 +648,7 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     var hasValidDate: Bool { transactionDay.isValid && (billingDay?.isValid ?? true) }
     var dateText: String { transactionDay.isoString }
 
-    fileprivate func transactionDate(in calendar: Calendar) -> Date? {
+    func transactionDate(in calendar: Calendar) -> Date? {
         transactionDay.date(in: calendar)
     }
 
@@ -1160,6 +1170,17 @@ struct LedgerActualAmounts: Equatable {
     fileprivate(set) var refundCount = 0
 
     var net: Decimal { paid - refunded }
+
+    mutating func record(_ payment: LedgerPayment) {
+        switch payment.kind {
+        case .paid:
+            paid += payment.amount
+            paidCount += 1
+        case .refund:
+            refunded += payment.amount
+            refundCount += 1
+        }
+    }
 }
 
 struct LedgerMonthlyActual: Identifiable {
@@ -2005,16 +2026,7 @@ enum LedgerAnalytics {
         var totals: [String: LedgerActualAmounts] = [:]
         for payment in snapshot.payments {
             guard let date = payment.transactionDate(in: calendar), (firstDay...lastDay).contains(date) else { continue }
-            var amounts = totals[payment.currencyCode, default: LedgerActualAmounts()]
-            switch payment.kind {
-            case .paid:
-                amounts.paid += payment.amount
-                amounts.paidCount += 1
-            case .refund:
-                amounts.refunded += payment.amount
-                amounts.refundCount += 1
-            }
-            totals[payment.currencyCode] = amounts
+            totals[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
         }
         return totals
     }

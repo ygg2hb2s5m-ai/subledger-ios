@@ -180,6 +180,8 @@ struct CoreTests {
         try mixedCurrencyAnalytics()
         try overviewExchangeRates()
         try convertedOverviewTotals()
+        try paymentStatements()
+        try statementCurrencyAndDates()
         try spendMixBalances()
         try spendMixRounding()
         try currencyDisplayKeepsLedgerPrecision()
@@ -315,6 +317,12 @@ struct CoreTests {
         }
         guard let original = events().first else { throw Failure(message: "Missing charge reminder") }
         try expect(original.date == later && original.lead == 1 && canDefer(original), "A pending charge supports deferral")
+        ledger.subscriptions[0].name = "Updated · household"
+        ledger.subscriptions[0].reminderDays = 0
+        let revised = LedgerReminderClock.currentEvent(original.id, in: ledger, snoozing: false, now: today, calendar: zone)
+        try expect(revised?.name == "Updated · household" && revised?.lead == 0,
+                   "A foreground banner rechecks the current service name and lead even when event identity is unchanged")
+        ledger.subscriptions = [plan]
         let tokyo = calendar("Asia/Tokyo")
         try expect(LedgerReminderClock.isCurrent(original.id, in: ledger, snoozing: true,
                                                  now: day(2026, 3, 9, in: tokyo), calendar: tokyo),
@@ -395,6 +403,10 @@ struct CoreTests {
         let late = retryEvents()
         try expect(late.count == 2 && late.allSatisfy { $0.lead == 0 },
                    "A late first entry can still schedule the upcoming retry and grace day")
+        try expect(late.allSatisfy {
+            LedgerReminderClock.currentEvent($0.id, in: ledger, snoozing: false, now: noon, calendar: zone,
+                                             clock: LedgerReminderClock(minutes: 540))?.lead == 0
+        }, "Foreground delivery preserves the event-day fallback for a retry first logged after its reminder time")
         ledger.lifecycleEvents = []
         ledger.appendLifecycleEvents(from: base, on: day(2026, 3, 5, in: zone).addingTimeInterval(10 * 3600))
         let mixed = retryEvents()
@@ -718,6 +730,123 @@ struct CoreTests {
                    "An unavailable source or target rate must not yield a partial total")
         try expect(rates.total([:], in: "USD") == 0 && rates.total(["GBP": 2, "EUR": 0], in: "GBP") == 2,
                    "Empty, zero and same-currency amounts do not need exchange rates")
+    }
+
+    private static func paymentStatements() throws {
+        let local = calendar("America/Los_Angeles")
+        let rates = LedgerExchangeRates(date: "2024-03-10", unitsPerUSD: ["USD": 1, "EUR": 0.5, "CNY": 7])
+        let today = day(2024, 3, 10, in: local).addingTimeInterval(15 * 3600)
+        let leapDay = day(2024, 2, 29, in: local)
+        let deleted = UUID()
+        func record(_ date: Date, _ amount: Decimal, _ code: String, _ kind: LedgerPayment.Kind = .paid,
+                    _ name: String = "Café 北极星", method: String? = "工作 Card") -> LedgerPayment {
+            LedgerPayment(subscriptionID: deleted, subscriptionName: name, date: date,
+                          amount: amount, currencyCode: code, kind: kind, paymentMethod: method,
+                          billingDate: leapDay, calendar: local)
+        }
+        // All records outlive their original subscription. Several entries
+        // share a billing day but have different transaction dates.
+        let earlier = record(day(2024, 1, 31, in: local), 20, "USD")
+        let previous = record(leapDay, 5, "EUR")
+        let priorRefund = record(day(2024, 2, 1, in: local), 1, "USD", .refund, "Other")
+        let first = record(day(2024, 3, 1, in: local), 6, "USD", .paid, "Other", method: nil)
+        let payment = record(today, 3, "EUR")
+        let refund = record(today, 4, "EUR", .refund)
+        let zero = record(day(2024, 3, 9, in: local), 0, "USD", .paid, "Free", method: nil)
+        let tomorrow = record(day(2024, 3, 11, in: local), 8, "GBP")
+        let next = record(day(2024, 4, 1, in: local), 2, "EUR")
+        let payments = [tomorrow, refund, previous, zero, payment, first, next, earlier, priorRefund]
+        func statement(_ month: Date?, query: String = "", kind: LedgerPayment.Kind? = nil) -> LedgerStatement {
+            LedgerStatement(payments: payments, month: month, today: today, calendar: local,
+                            rates: rates, currency: "USD", query: query, kind: kind)
+        }
+        let current = statement(today)
+        let ordered = [payment, refund].sorted { $0.id.uuidString < $1.id.uuidString } + [zero, first]
+        try expect(current.month == day(2024, 3, 1, in: local) && current.rows == ordered &&
+                   current.futureRows.isEmpty && current.paidCount == 3 && current.refundCount == 1,
+                   "A DST month includes today's payments in stable order, even for a deleted subscription")
+        try expect(current.net == 4 && current.paid == 12 && current.refunded == 8 && current.previousNet == 9 &&
+                   current.sources == ["EUR"] && current.converted && current.rateDate == rates.date &&
+                   current.missing.isEmpty && !current.isFiltered,
+                   "The current month stops at today but comparison includes the whole previous leap month")
+        let snapshot = LedgerSnapshot(payments: payments)
+        guard let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: local) else {
+            throw Failure(message: "Expected an Overview with retained payments")
+        }
+        let overview = LedgerCombinedOverview(report: report, snapshot: snapshot, on: today, calendar: local,
+                                             rates: rates, currency: "USD")
+        try expect(current.amounts == report.currentMonthActual && current.net == overview.paid &&
+                   current.previousNet == overview.trend.dropLast().last?.net,
+                   "Statement and Overview include exactly the same transaction days and FX amounts")
+        let filtered = statement(today, query: "  ｃＡｆＥ   北极  ＥＵＲ  CARD 工作 \n")
+        try expect(filtered.isFiltered && filtered.rows == Array(ordered.prefix(2)) &&
+                   filtered.net == -2 && filtered.previousNet == 10,
+                   "Whole and partial search words span service, currency and payment method in both months")
+        let refunds = statement(today, kind: .refund)
+        try expect(refunds.isFiltered && refunds.rows == [refund] && refunds.net == -8 && refunds.previousNet == -1 &&
+                   refunds.paid == 0 && refunds.refunded == 8 && refunds.paidCount == 0 && refunds.refundCount == 1,
+                   "Refund filters keep the original record and compare like-for-like, preserving the sign")
+        let absent = statement(today, query: "card", kind: .paid)
+        try expect(absent.rows == [payment] && absent.net == 6, "A missing payment method is safe during filtering")
+        let blank = statement(today, query: "\n    ")
+        let empty = statement(today, query: "No match")
+        let free = statement(today, query: "Free")
+        try expect(!blank.isFiltered && blank.rows == current.rows && empty.net == nil && empty.paid == nil &&
+                   empty.refunded == nil && empty.previousNet == nil && free.rows == [zero] &&
+                   free.paidCount == 1 && free.net == 0 && free.previousNet == nil,
+                   "A zero transaction is distinct from no recorded activity")
+        let all = statement(nil)
+        try expect(all.month == nil && all.previousNet == nil && all.rows.count == 7 && all.net == 33 &&
+                   all.futureRows == [next, tomorrow] && all.missing.isEmpty &&
+                   statement(nil, query: "GBP").futureRows == [tomorrow] &&
+                   statement(day(2024, 4, 1, in: local)).rows.isEmpty,
+                   "Only All exposes future records for editing, never in totals or statement rows")
+    }
+
+    private static func statementCurrencyAndDates() throws {
+        let utc = calendar("UTC")
+        let today = day(2024, 10, 31, in: utc)
+        let rates = LedgerExchangeRates(date: "2024-10-31", unitsPerUSD: ["USD": 1, "EUR": 3])
+        func record(_ amount: Decimal, _ code: String, _ kind: LedgerPayment.Kind, _ date: Date) -> LedgerPayment {
+            LedgerPayment(subscriptionID: UUID(), subscriptionName: "Test", date: date, amount: amount,
+                          currencyCode: code, kind: kind, calendar: utc)
+        }
+        func statement(_ entries: [LedgerPayment]) -> LedgerStatement {
+            LedgerStatement(payments: entries, month: today, today: today, calendar: utc, rates: rates, currency: "USD")
+        }
+        let credit = record(1, "EUR", .refund, today)
+        let payment = record(2, "EUR", .paid, today)
+        let rounded = statement([credit, payment])
+        try expect(rounded.net == 0.33 && rounded.paid == 0.66 && rounded.refunded == 0.33 &&
+                   rounded.amounts["EUR"]?.paid == 2 && rounded.amounts["EUR"]?.refunded == 1,
+                   "Converted subtotals reconcile to the net rounded once without changing original amounts")
+        let precise = record(6.7891, "USD", .paid, today)
+        let native = statement([precise])
+        try expect(native.net == 6.7891 && native.net == native.paid && !native.converted && native.sources.isEmpty,
+                   "Domestic amounts retain all four ledger decimals")
+        let invalid = record(10, "CNY", .paid, today)
+        let missing = statement([credit, precise, invalid])
+        try expect(missing.paid == nil && missing.net == nil && missing.refunded == 0.33 &&
+                   missing.rows.count == 3 && missing.missing == ["CNY"] && missing.sources == ["CNY", "EUR"],
+                   "An unavailable FX quote suppresses only affected totals, never the recorded rows")
+        let priorMissing = statement([precise, record(12, "CNY", .paid, day(2024, 9, 30, in: utc))])
+        try expect(priorMissing.previousNet == nil && priorMissing.net == precise.amount &&
+                   priorMissing.sources.isEmpty && priorMissing.missing.isEmpty,
+                   "Unconvertible prior activity cannot distort this month's net or create a false comparison")
+        for zone in ["UTC", "Pacific/Kiritimati", "America/Santiago", "Australia/Lord_Howe"] {
+            let local = calendar(zone)
+            let end = day(2024, 3, 31, in: local)
+            try expect(LedgerStatement.month(byAdding: -1, to: end, calendar: local) == day(2024, 2, 1, in: local) &&
+                       LedgerStatement.month(byAdding: 1, to: end, calendar: local) == day(2024, 4, 1, in: local) &&
+                       LedgerStatement.month(byAdding: 10, to: end, calendar: local) == day(2025, 1, 1, in: local) &&
+                       LedgerStatement.month(byAdding: 0, to: end, calendar: local) == day(2024, 3, 1, in: local),
+                       "Month navigation lands on the first local day across short months, years and DST")
+            try expect(LedgerStatement.month(byAdding: -1, to: day(1, 1, 1, in: local), calendar: local) == nil &&
+                       LedgerStatement.month(byAdding: 1, to: day(9999, 12, 31, in: local), calendar: local) == nil &&
+                       LedgerStatement.month(byAdding: .min, to: end, calendar: local) == nil &&
+                       LedgerStatement.month(byAdding: .max, to: end, calendar: local) == nil,
+                       "Navigation remains within supported ledger years even for extreme offsets")
+        }
     }
 
     private static func spendMixBalances() throws {

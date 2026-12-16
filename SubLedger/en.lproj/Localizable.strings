@@ -1077,3 +1077,25 @@
 "左右轻扫选择封面" = "Swipe left or right to choose a cover";
 "从备份恢复" = "Restore from backup";
 "查看封面画廊" = "Browse covers";
+
+/* Monthly statement */
+"月度账单" = "Monthly statement";
+"全部时间" = "All time";
+"搜索订阅、币种或支付方式" = "Search subscriptions, currencies or payment methods";
+"导出 PDF" = "Export PDF";
+"净支出" = "Net spending";
+"共 %lld 笔" = "Transactions · %lld";
+"仅显示符合筛选条件的记录" = "Showing matching transactions only";
+"这个月还没有支付或退款记录。" = "No payments or refunds recorded this month.";
+"没有匹配的交易" = "No matching transactions";
+"查看本月" = "This month";
+"上月净支出" = "Last month’s net spending";
+"未来交易不计入合计" = "Future transactions are excluded from totals";
+"生成账单失败，请重试。" = "Couldn’t create the statement. Try again.";
+"已按交易日期汇总，保留原始币种。" = "Grouped by transaction date. Original currencies are shown.";
+"上月" = "Last month";
+
+/* Price adjustment */
+"调整前" = "Before";
+"调整后" = "After";
+"年均费用变化" = "Annual cost change";

@@ -7,7 +7,7 @@ struct BillingCalendarView: View {
     let onAdd: (Date) -> Void
     let onRecordPayment: (Date) -> Void
     let onEditPayment: (LedgerPayment) -> Void
-    let onPaymentHistory: () -> Void
+    let onPaymentHistory: (Date) -> Void
     var onRecordCharge: ((CalendarPaymentDraft) -> Void)? = nil
     var onReview: ((Subscription, Date) -> Void)? = nil
     var onBills: (() -> Void)? = nil
@@ -641,7 +641,7 @@ struct BillingCalendarView: View {
     }
 
     private var paymentHistoryButton: some View {
-        Button(action: onPaymentHistory) {
+        Button { onPaymentHistory(selectedDate) } label: {
             HStack(spacing: 5) {
                 Text("支付记录")
                     .fixedSize(horizontal: false, vertical: true)

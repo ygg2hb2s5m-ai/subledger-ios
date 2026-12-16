@@ -144,6 +144,11 @@ private struct LedgerRootView: View {
     @State private var configuredLaunch = false
     @State private var launchedSheetSmoke = false
 
+    private var verifiesSheet: Bool {
+        verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesStatement
+            || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance
+    }
+
     private var verifiesMap: Bool {
         let arguments = LedgerSimulatorSmoke.arguments
         return arguments.contains("--verify-smoke")
@@ -228,9 +233,9 @@ private struct LedgerRootView: View {
                     )
                 case .budget(let code):
                     BudgetEditorView(initialCode: code, store: store)
-                case .payments(let selected):
+                case .payments(let selected, let month):
                     PaymentHistoryView(
-                        snapshot: store.snapshot, selected: selected,
+                        snapshot: store.snapshot, selected: selected, month: month,
                         onSave: store.savePayment, onDelete: store.deletePayment
                     )
                 case .paymentEntry(let payment, let date):
@@ -324,7 +329,7 @@ private struct LedgerRootView: View {
                     onAddCover: { openGallery($0) },
                     onRestoreBackup: openBackup,
                     onBudget: { sheet = .budget($0) },
-                    onPayments: showCalendarPaymentHistory,
+                    onPayments: { showPayments(month: $0) },
                     onActions: { showingActions = true },
                     onRenewalMap: { sheet = .renewalMap(annual: false) },
                     onSpendOrbit: { sheet = .spendOrbit(remaining: $0) },
@@ -332,7 +337,7 @@ private struct LedgerRootView: View {
                 )
                 #if DEBUG
                 .onAppear { LedgerSimulatorSmoke.mark("finance") }
-                .ledgerSmokeVisibility(verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance,
+                .ledgerSmokeVisibility(verifiesSheet,
                                        perform: launchSheetSmoke)
                 #endif
             }
@@ -352,7 +357,7 @@ private struct LedgerRootView: View {
                     snapshot: store.snapshot, onEdit: edit, onAdd: { add(renewingOn: $0) },
                     onRecordPayment: { openCalendarPayment(on: $0) },
                     onEditPayment: { openCalendarPayment($0, on: $0.date) },
-                    onPaymentHistory: { showPayments() },
+                    onPaymentHistory: { showPayments(month: $0) },
                     onRecordCharge: reviewCharge,
                     onReview: { showLifecycle(for: $0, billingDate: $1) },
                     onBills: { showingBills = true },
@@ -530,8 +535,8 @@ private struct LedgerRootView: View {
         sheet = .subscription(subscription, renewalDate: nil, copy: false)
     }
 
-    private func showPayments(for subscription: Subscription? = nil) {
-        if store.loadError == nil { sheet = .payments(subscription) }
+    private func showPayments(for subscription: Subscription? = nil, month: Date? = nil) {
+        if store.loadError == nil { sheet = .payments(subscription, month: month) }
         else { selectedTab = .settings }
     }
 
@@ -551,11 +556,6 @@ private struct LedgerRootView: View {
         showingBills = false
         calendarFocusDate = date
         selectedTab = .calendar
-    }
-
-    private func showCalendarPaymentHistory() {
-        openCalendar(on: nil)
-        showPayments()
     }
 
     private func openCalendarPayment(_ payment: LedgerPayment? = nil, on date: Date) {
@@ -621,7 +621,7 @@ private struct LedgerRootView: View {
             selectedTab = .settings
             return
         }
-        if verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance {
+        if verifiesSheet {
             selectedTab = .home
             return
         }
@@ -635,8 +635,11 @@ private struct LedgerRootView: View {
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
         launchedSheetSmoke = true
         DispatchQueue.main.async {
-            if LedgerSimulatorSmoke.verifiesEditor {
-                add()
+            if LedgerSimulatorSmoke.verifiesStatement {
+                showPayments(month: Date())
+            } else if LedgerSimulatorSmoke.verifiesEditor {
+                if LedgerSimulatorSmoke.arguments.contains("--reprice-smoke") { edit(sample) }
+                else { add() }
             } else if LedgerSimulatorSmoke.arguments.contains("--spend-smoke") {
                 sheet = .spendOrbit(remaining: LedgerSimulatorSmoke.arguments.contains("--remaining-smoke"))
             } else if verifiesMap {
@@ -667,7 +670,7 @@ private enum LedgerSheet: Identifiable {
     case spendOrbit(remaining: Bool)
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
-    case payments(Subscription?)
+    case payments(Subscription?, month: Date?)
     case paymentEntry(LedgerPayment?, date: Date)
     case scheduledPayment(CalendarPaymentDraft)
     case lifecycle(Subscription, billingDate: Date?)
@@ -681,7 +684,7 @@ private enum LedgerSheet: Identifiable {
         case .renewalMap(let annual): return annual ? "year-orbit" : "renewal-map"
         case .spendOrbit(let remaining): return remaining ? "spending-remaining" : "spending-plan"
         case .budget(let code): return "budget-\(code ?? "default")"
-        case .payments(let subscription): return "payments-\(subscription?.id.uuidString ?? "all")"
+        case .payments(let subscription, _): return "payments-\(subscription?.id.uuidString ?? "all")"
         case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"
         case .scheduledPayment(let draft): return "scheduled-payment-\(draft.id.uuidString)"
         case .lifecycle(let subscription, _): return "lifecycle-\(subscription.id.uuidString)"

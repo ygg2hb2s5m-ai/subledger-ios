@@ -42,6 +42,25 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    // A banner can outlive permission, and a test can wait behind a long
+    // schedule refresh. Check again inside the serialized edit before either
+    // action can reserve a slot or displace a regular alert.
+    private func editAuthorized(onBlocked: @escaping () -> Void,
+                                _ edit: @escaping ([UNNotificationRequest], @escaping () -> Void) -> Void) {
+        editPending { pending, finished in
+            self.center.getNotificationSettings { settings in
+                DispatchQueue.main.async {
+                    guard Self.canDeliver(settings.authorizationStatus) else {
+                        finished()
+                        onBlocked()
+                        return
+                    }
+                    edit(pending, finished)
+                }
+            }
+        }
+    }
+
     override init() {
         super.init()
         center.delegate = self
@@ -93,7 +112,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         case snoozeAction:
             let source = response.notification.request
             guard let key = eventKey(source) else { completionHandler(); return }
-            editPending { pending, finished in
+            editAuthorized(onBlocked: completionHandler) { pending, finished in
                 guard let ledger = self.snapshot?(),
                       LedgerReminderClock.isCurrent(key, in: ledger, snoozing: true) else {
                     finished()
@@ -154,6 +173,35 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         return nil
     }
 
+    private func hasCurrentName(_ content: UNNotificationContent, name: String) -> Bool {
+        if content.userInfo["masked"] as? Bool == true { return true }
+        // Use the last separator because a service name may include one.
+        guard let separator = content.body.range(of: " · ", options: .backwards) else { return false }
+        return content.body[..<separator.lowerBound] == name
+    }
+
+    private func canPresent(_ request: UNNotificationRequest, key: String, hidden: Bool,
+                            ledger: LedgerSnapshot?) -> Bool {
+        let masked = request.content.userInfo["masked"] as? Bool == true
+        guard !hidden || masked else { return false }
+        guard let ledger = ledger else { return masked }
+        let deferred = request.identifier.hasPrefix(snoozePrefix)
+        let calendar = LedgerCalendar.current
+        let clock = LedgerReminderClock.preferred
+        guard let event = LedgerReminderClock.currentEvent(key, in: ledger, snoozing: deferred,
+                                                          allowOvernight: deferred, calendar: calendar, clock: clock),
+              hasCurrentName(request.content, name: event.name) else { return false }
+        if deferred { return true }
+        // The same event can be rescheduled while its old banner is in
+        // flight. Compare civil components so a change of zone alone is safe.
+        guard let trigger = request.trigger as? UNCalendarNotificationTrigger,
+              let date = clock.date(for: event.date, lead: event.lead, calendar: calendar) else { return false }
+        let actual = trigger.dateComponents
+        let expected = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        return actual.year == expected.year && actual.month == expected.month && actual.day == expected.day
+            && actual.hour == expected.hour && actual.minute == expected.minute
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
@@ -169,31 +217,23 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
         DispatchQueue.main.async {
             let hidden = UserDefaults.standard.bool(forKey: "privateReminders")
-            let safe = !hidden || request.content.userInfo["masked"] as? Bool == true
-            let deferred = request.identifier.hasPrefix(self.snoozePrefix)
-            let valid = self.snapshot?().map {
-                LedgerReminderClock.isCurrent(key, in: $0, snoozing: deferred, allowOvernight: deferred)
-            } ?? true
-            completionHandler(safe && valid ? options : [])
+            completionHandler(self.canPresent(request, key: key, hidden: hidden, ledger: self.snapshot?()) ? options : [])
             self.onDelivery?()
         }
     }
 
     func sendTestNotification(completion: @escaping (Bool) -> Void) {
         func finish(_ success: Bool) { DispatchQueue.main.async { completion(success) } }
-        center.getNotificationSettings { settings in
-            guard Self.canDeliver(settings.authorizationStatus) else { finish(false); return }
-            self.editPending { pending, finished in
-                // A test must never displace a real alert.
-                guard pending.count < 64, !pending.contains(where: { $0.identifier == self.testID }) else {
-                    finished()
-                    finish(false)
-                    return
-                }
-                self.center.add(self.testRequest()) { error in
-                    finished()
-                    finish(error == nil)
-                }
+        editAuthorized(onBlocked: { finish(false) }) { pending, finished in
+            // A test must never displace a real alert.
+            guard pending.count < 64, !pending.contains(where: { $0.identifier == self.testID }) else {
+                finished()
+                finish(false)
+                return
+            }
+            self.center.add(self.testRequest()) { error in
+                finished()
+                finish(error == nil)
             }
         }
     }
@@ -221,7 +261,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                 onStatus(status)
                 let authorized = Self.canDeliver(status)
                 if !authorized || snapshot == nil { self.onPlan?(nil) }
-                guard status == .denied || (authorized && (snapshot != nil || privateReminders)) else { return }
+                guard !authorized || snapshot != nil || privateReminders else { return }
 
                 let task = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
@@ -237,12 +277,12 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                             guard authorized else { return true }
                             guard let valid = valid else { return false }
                             guard let id = self.subscriptionID(request.identifier), deferrable?.contains(id) == true else { return true }
-                            return !valid.contains(self.eventKey(request) ?? "")
+                            return valid[self.eventKey(request) ?? ""] == nil
                         }
                         if !obsolete.isEmpty {
                             self.center.removePendingNotificationRequests(withIdentifiers: obsolete.map(\.identifier))
                         }
-                        self.clearDelivered(authorized: authorized, hidden: privateReminders, valid: valid,
+                        self.clearDelivered(authorized: authorized, hidden: privateReminders, plan: plan,
                                             revision: currentRevision)
                         guard authorized else {
                             let ids = pending.filter { $0.identifier.hasPrefix(self.prefix) }.map(\.identifier)
@@ -288,7 +328,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         return LedgerLocalization.date(date, dateStyle: .none, timeStyle: .short)
     }
 
-    private func clearDelivered(authorized: Bool, hidden: Bool, valid: Set<String>?, revision: Int) {
+    private func clearDelivered(authorized: Bool, hidden: Bool, plan: Plan?, revision: Int) {
         center.getDeliveredNotifications { notifications in
             DispatchQueue.main.async {
                 guard self.revision == revision else { return }
@@ -296,7 +336,12 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                     let request = notification.request
                     guard let key = self.eventKey(request) else { return nil }
                     let exposed = hidden && request.content.userInfo["masked"] as? Bool != true
-                    return !authorized || exposed || valid?.contains(key) == false ? request.identifier : nil
+                    if !authorized || exposed { return request.identifier }
+                    guard let plan = plan else { return nil }
+                    guard let name = plan.eligible[key], self.hasCurrentName(request.content, name: name) else {
+                        return request.identifier
+                    }
+                    return nil
                 }
                 if !obsolete.isEmpty { self.center.removeDeliveredNotifications(withIdentifiers: obsolete) }
             }
@@ -361,9 +406,9 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         for request in desired {
             let existing = current[request.identifier]
             if !matches(existing, request) {
-                if let existing = existing, request.content.userInfo["masked"] as? Bool == true,
-                   existing.content.userInfo["masked"] as? Bool != true {
-                    // A failed replacement must not leave a private name visible.
+                if let existing = existing, existing.content.userInfo["masked"] as? Bool != true,
+                   request.content.userInfo["masked"] as? Bool == true || existing.content.body != request.content.body {
+                    // A failed replacement must not keep a former name visible.
                     center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
                 }
                 writes.enter()
@@ -403,7 +448,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private struct Plan {
-        let eligible: Set<String>
+        let eligible: [String: String]
         let requests: [UNNotificationRequest]
     }
 
@@ -443,7 +488,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             let id = prefix + event.id + "." + String(Int(time.timeIntervalSince1970))
             return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         }
-        return Plan(eligible: Set(events.map(\.id)), requests: requests)
+        return Plan(eligible: Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0.name) }), requests: requests)
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -459,6 +504,22 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         precondition(normal.count == 1 && masked.count == 1)
         precondition(normal[0].identifier == masked[0].identifier && normal[0].content.categoryIdentifier == category)
         precondition(normal[0].content.body.contains(sample.name) && !masked[0].content.body.contains(sample.name))
+        let key = eventKey(normal[0])!
+        precondition(canPresent(normal[0], key: key, hidden: false, ledger: ledger))
+        precondition(!canPresent(normal[0], key: key, hidden: true, ledger: ledger))
+        precondition(!canPresent(normal[0], key: key, hidden: false, ledger: nil))
+        precondition(canPresent(masked[0], key: key, hidden: true, ledger: nil))
+        var changed = ledger
+        changed.subscriptions[0].name += " · Family"
+        precondition(!canPresent(normal[0], key: key, hidden: false, ledger: changed))
+        precondition(canPresent(masked[0], key: key, hidden: true, ledger: changed))
+        let renamed = plan(for: changed, privateReminders: false).requests[0]
+        precondition(canPresent(renamed, key: key, hidden: false, ledger: changed))
+        precondition(!canPresent(renamed, key: key, hidden: false, ledger: ledger))
+        changed = ledger
+        changed.subscriptions[0].reminderDays = 1
+        precondition(!canPresent(normal[0], key: key, hidden: false, ledger: changed))
+        precondition(!canPresent(masked[0], key: key, hidden: true, ledger: changed))
         let trigger = normal[0].trigger as! UNCalendarNotificationTrigger
         let expected = LedgerReminderClock.preferred.date(for: due, lead: 2, calendar: calendar)!
         precondition(!trigger.repeats && calendar.isDate(trigger.nextTriggerDate()!, equalTo: expected, toGranularity: .minute))
@@ -491,7 +552,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
         precondition(regularRequests(many, reserving: []).count == 60)
         precondition(regularRequests(many, reserving: occupied).count == 58)
-        let identifier = snoozePrefix + eventKey(normal[0])!
+        let identifier = snoozePrefix + key
         func deferred(until time: Date) -> UNNotificationRequest {
             let content = UNMutableNotificationContent()
             content.userInfo["deferredUntil"] = time.timeIntervalSince1970
@@ -506,6 +567,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         ledger.payments = [LedgerPayment(subscriptionID: sample.id, subscriptionName: sample.name, date: day,
                                         amount: sample.amount, currencyCode: sample.currencyCode, billingDate: due)]
         precondition(plan(for: ledger, privateReminders: false).requests.isEmpty)
+        precondition(!canPresent(normal[0], key: key, hidden: false, ledger: ledger))
     }
     #endif
 }

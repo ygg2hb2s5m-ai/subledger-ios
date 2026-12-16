@@ -125,7 +125,7 @@ struct LedgerExchangeRates {
         return allocated
     }
 
-    private static func minorUnits(_ currency: String) -> Int {
+    static func minorUnits(_ currency: String) -> Int {
         switch currency {
         case "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF",
              "UGX", "VND", "VUV", "XAF", "XOF", "XPF": return 0
@@ -274,6 +274,130 @@ struct LedgerCombinedOverview {
         }
         sources = codes.sorted()
         missing = sources.filter { rates.quote(from: $0, to: currency) == nil }
+    }
+}
+
+/// Cash flow by local transaction day. The receipt, the PDF and Overview
+/// use the same amounts even if the subscription was repriced or deleted.
+struct LedgerStatement {
+    let month: Date?
+    let currency: String
+    let rateDate: String
+    let rows: [LedgerPayment]
+    let futureRows: [LedgerPayment]
+    let amounts: [String: LedgerActualAmounts]
+    let paidCount: Int
+    let refundCount: Int
+    let paid: Decimal?
+    let refunded: Decimal?
+    let net: Decimal?
+    let previousNet: Decimal?
+    let sources: [String]
+    let missing: [String]
+    let converted: Bool
+    let isFiltered: Bool
+
+    init(payments: [LedgerPayment], month: Date?, today: Date, calendar: Calendar,
+         rates: LedgerExchangeRates, currency: String, query: String = "", kind: LedgerPayment.Kind? = nil) {
+        let cutoff = calendar.startOfDay(for: today)
+        let start = month.flatMap { Self.month(byAdding: 0, to: $0, calendar: calendar) }
+        let previous = start.flatMap { Self.month(byAdding: -1, to: $0, calendar: calendar) }
+        let firstMonth = (previous ?? start).map { BillingDay($0, calendar: calendar) }
+        let lastMonth = start.map { BillingDay($0, calendar: calendar) }
+        let terms = Self.normalized(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        self.month = start
+        self.currency = currency
+        rateDate = rates.date
+        isFiltered = !terms.isEmpty || kind != nil
+
+        typealias Entry = (day: Date, payment: LedgerPayment)
+        var current: [Entry] = []
+        var future: [Entry] = []
+        var totals: [String: LedgerActualAmounts] = [:]
+        var prior: [String: LedgerActualAmounts] = [:]
+        // Search runs while typing. Discard unrelated months before doing
+        // calendar work, then resolve each distinct civil day just once.
+        var resolved: [BillingDay: Date] = [:]
+        for payment in payments {
+            guard kind == nil || payment.kind == kind else { continue }
+            let key = payment.transactionDay
+            if month != nil {
+                guard let first = firstMonth, let last = lastMonth,
+                      (key.year, key.month) >= (first.year, first.month),
+                      (key.year, key.month) <= (last.year, last.month) else { continue }
+            }
+            if !terms.isEmpty {
+                let text = Self.normalized([payment.subscriptionName, payment.currencyCode,
+                                            payment.paymentMethod ?? ""].joined(separator: " "))
+                guard terms.allSatisfy({ text.contains($0) }) else { continue }
+            }
+            guard let day = resolved[key] ?? key.date(in: calendar) else { continue }
+            resolved[key] = day
+            if day > cutoff {
+                // Future entries may be present in backups. Keep them editable
+                // under All but outside statements, comparisons and exports.
+                if month == nil { future.append((day, payment)) }
+            } else if let start = start, day < start {
+                prior[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
+            } else {
+                current.append((day, payment))
+                totals[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
+            }
+        }
+        func newest(_ a: Entry, _ b: Entry) -> Bool {
+            if a.day != b.day { return a.day > b.day }
+            return a.payment.id.uuidString < b.payment.id.uuidString
+        }
+        rows = current.sorted(by: newest).map(\.payment)
+        futureRows = future.sorted(by: newest).map(\.payment)
+        amounts = totals
+        paidCount = totals.values.reduce(0) { $0 + $1.paidCount }
+        refundCount = totals.values.reduce(0) { $0 + $1.refundCount }
+
+        let balance = current.isEmpty ? nil : rates.total(totals.mapValues(\.net), in: currency)
+        let comparison = balance == nil || prior.isEmpty ? nil : rates.total(prior.mapValues(\.net), in: currency)
+        net = balance
+        previousNet = comparison
+        var codes = Set(totals.compactMap { code, value in
+            code != currency && (value.paid != 0 || value.refunded != 0) ? code : nil
+        })
+        let unavailable = codes.filter { rates.quote(from: $0, to: currency) == nil }
+        converted = codes.count > unavailable.count
+        missing = unavailable.sorted()
+        if comparison != nil {
+            for (code, value) in prior where code != currency && value.net != 0 { codes.insert(code) }
+        }
+        sources = codes.sorted()
+
+        // Round only after aggregating each currency. Independently rounding
+        // the two sides can leave a cent of drift against Overview's net.
+        // Absorb it in a converted side, never in a native-only subtotal.
+        var gross = current.isEmpty ? nil : rates.total(totals.mapValues(\.paid), in: currency)
+        var credits = current.isEmpty ? nil : rates.total(totals.mapValues(\.refunded), in: currency)
+        if let net = balance, let p = gross, let r = credits, p - r != net {
+            if totals.contains(where: { $0.key != currency && $0.value.paid != 0 }), net + r >= 0 {
+                gross = net + r
+            } else if totals.contains(where: { $0.key != currency && $0.value.refunded != 0 }), p >= net {
+                credits = p - net
+            }
+        }
+        paid = gross
+        refunded = credits
+    }
+
+    static func month(byAdding offset: Int, to date: Date, calendar: Calendar) -> Date? {
+        let day = BillingDay(date, calendar: calendar)
+        guard (1...9999).contains(day.year) else { return nil }
+        let index = (day.year - 1) * 12 + day.month - 1
+        guard offset >= -index, offset < 9999 * 12 - index else { return nil }
+        let target = index + offset
+        let first = DateComponents(era: 1, year: target / 12 + 1, month: target % 12 + 1, day: 1, hour: 12)
+        return calendar.date(from: first).map { calendar.startOfDay(for: $0) }
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "en_US_POSIX"))
     }
 }
 

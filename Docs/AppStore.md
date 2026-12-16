@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.23.0 (build 43) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.24.0 (build 44) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,17 +11,19 @@ Orbidue 1.23.0 (build 43) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.23.0 |
+| Version | 1.24.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
 - **Plan a trial.** Choose 7, 14 or 30 days and check when your first payment is due. Preview up to three scheduled charges before saving.
+- **Compare plans.** Edit the price or billing cycle of a recurring plan to see how its annual cost would change before you save.
 - **Explore your spending.** See how much each category contributes to this month’s forecast. Tap a category to review its bills or see what’s left to pay.
 - **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
 - **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
 - **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Start from a card or Calendar. Review the balance, record a full or partial payment and keep the history even after deleting a card.
+- **Review monthly statements.** Compare net spending with last month, filter for refunds and save a PDF of the matching transactions.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
 - **Organize your cards.** Swipe through 12 animated Orbit covers or use a photo. Search, reorder and archive cards. Choose from 13 languages and light or dark appearance.
 - **Keep your preview private.** Cover your ledger with the Orbidue icon in the App Switcher. Control notification details separately.
@@ -29,12 +31,12 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.23.0
+## What's new in 1.24.0
 
-- Pick an animated cover for your first subscription or restore a backup from the welcome screen. Open Cover gallery from My subscriptions to add another card.
-- Log a payment directly from an eligible card. Review the remaining balance before saving. Partly paid bills keep their original price when you change your plan.
-- Swipe between months in Calendar. Start on January 31 and swipe twice to reach March 31. Find a bill by its plan currency or the currency you recorded for that bill.
-- Turn on Hide ledger in the App Switcher to replace the preview with the Orbidue icon.
+- Open a monthly statement from Overview or Calendar. See what you paid, what came back as refunds and how your net spending changed.
+- Search your history by service, currency or payment method, then filter for payments or refunds.
+- Save or share a PDF of the matching entries. Orbidue creates it on your iPhone and leaves out payment method labels, notes and subscription IDs.
+- Compare annual costs as you edit an active subscription’s price or billing cycle.
 
 ## App Review notes
 
@@ -45,6 +47,8 @@ No account or purchase is required. Choose **Settings → Replay launch animatio
 On a fresh install, check that **Restore from backup** is available. Swipe through the Orbit covers, choose **Add with this cover** and check the artwork in the editor. Set **Billing cycle** to **Yearly**, choose a service and check that the cycle stays yearly. Enter a price and set a 14-day trial. Check that the first charge falls on the trial end date and the next two charges are a year apart. Save the card.
 
 Choose **My subscriptions ▾ → Cover gallery**, start a second card with the same name and check the duplicate warning. Discard the draft.
+
+Edit an active recurring plan priced at $10 a month. Enter $96 and switch to yearly billing. Check the annualized costs of $120 and $96 and the $24 decrease. Change the new currency to EUR and check that the editor no longer shows a difference between the two currencies. Discard the draft.
 
 ### Calendar and privacy
 
@@ -63,6 +67,14 @@ Choose **Subscriptions → Next 7 days**. Check that both bills appear with thei
 Tap **Overview → Due through month-end**. Verify that **Remaining** matches Overview after the partial payment and **Planned** still includes the full bill. Edit the payment in **Payment history**, change the amount and tap **Cancel**. Choose **Discard changes** and check that the original amount remains. Log the rest against the same bill in Calendar. It should disappear from Remaining and stay in Planned. Trial endings should appear in neither mode.
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
+
+### Monthly statements and PDF export
+
+Use sample data. For one subscription, record a $12 payment last month and a $3 refund today. Give both transactions the same payment method label. In **Overview**, tap **Net paid this month**. Search for the label and confirm that the refund appears this month and the payment appears last month. The refund reduces this month’s net spending even when it links to last month’s bill.
+
+Choose an earlier month in the six-month trend. Check that **Calendar → Payment history** opens the month selected in Calendar. Open **Payment history** from a card to see only that subscription across all months. Edit an entry and confirm the totals update.
+
+Filter for refunds, tap **Export PDF** and save a copy to Files. Check that only matching refunds appear with their original amounts and currencies. The PDF should omit the payment method label, search text, notes and subscription IDs. Cancel a second export and check that the ledger stays unchanged.
 
 ### Renewal map and savings
 

@@ -166,6 +166,15 @@ struct SubscriptionEditorView: View {
 
     #if DEBUG
     private func verifyEditor() {
+        if LedgerSimulatorSmoke.arguments.contains("--reprice-smoke"), let saved = original {
+            amountText = LedgerAmountInput.format(saved.amount + 2)
+            DispatchQueue.main.async {
+                if LedgerValidation.parseAmount(amountText) == saved.amount + 2 {
+                    LedgerSimulatorSmoke.mark("subscription-editor", presentation: "price")
+                }
+            }
+            return
+        }
         let trial = LedgerSimulatorSmoke.arguments.contains("--trial-editor-smoke")
         if trial {
             cycle = .yearly
@@ -335,12 +344,17 @@ struct SubscriptionEditorView: View {
             }
             .id(EditorField.amount)
             fieldIssueRow(.amount)
-            if subscriptionID != nil, let price = LedgerValidation.parseAmount(amountText),
-               price != initialDraft.amount || currencyCode != initialDraft.currencyCode {
-                Text("修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if subscriptionID != nil, let price = LedgerValidation.parseAmount(amountText) {
+                if fieldIssue(.trial) == nil,
+                   let change = DraftAnnualCostChange(from: initialDraft, to: schedulePreview(amount: price)) {
+                    priceComparison(change)
+                }
+                if price != initialDraft.amount || currencyCode != initialDraft.currencyCode {
+                    Text("修改金额或币种会重新计算以往的计划支出，已记录的付款和退款保持不变。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
@@ -352,6 +366,48 @@ struct SubscriptionEditorView: View {
                 }
             }
 
+        }
+    }
+
+    private func priceComparison(_ change: DraftAnnualCostChange) -> some View {
+        let difference = change.difference.map { value in
+            (value > 0 ? "+" : "") + LedgerFormatting.amount(value, currencyCode: change.after.currencyCode)
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            comparisonLine(LedgerLocalization.text("年均费用变化"), value: difference)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundColor(LedgerPalette.accent)
+            comparisonLine(LedgerLocalization.text("调整前") + " · " + change.before.currencyCode,
+                           value: LedgerFormatting.amount(change.before.yearly, currencyCode: change.before.currencyCode))
+                .foregroundColor(LedgerPalette.muted)
+            comparisonLine(LedgerLocalization.text("调整后") + " · " + change.after.currencyCode,
+                           value: LedgerFormatting.amount(change.after.yearly, currencyCode: change.after.currencyCode))
+                .foregroundColor(LedgerPalette.ink)
+        }
+        .font(.footnote.monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func comparisonLine(_ title: String, value: String?) -> some View {
+        if let value = value {
+            let money = Text(value)
+            if sizeCategory.isAccessibilityCategory || value.count > 16 {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    money
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                    Spacer(minLength: 0)
+                    money.lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+                }
+            }
+        } else {
+            Text(title)
         }
     }
 
@@ -824,6 +880,38 @@ struct SubscriptionEditorView: View {
 
     private enum EditorField: Hashable, CaseIterable {
         case name, amount, trial, plan, paymentMethod, link, notes
+    }
+}
+
+private struct DraftAnnualCostChange {
+    let before: CurrencyTotals
+    let after: CurrencyTotals
+
+    // Keep each side in its original currency. A cross-currency subtraction
+    // would misrepresent a change of billing currency as a price change.
+    var difference: Decimal? {
+        before.currencyCode == after.currencyCode ? after.yearly - before.yearly : nil
+    }
+
+    init?(from original: Subscription, to draft: Subscription, on today: Date = Date(),
+          calendar: Calendar = LedgerCalendar.current) {
+        guard original.id == draft.id,
+              original.amount != draft.amount || original.currencyCode != draft.currencyCode || original.cycle != draft.cycle
+        else { return nil }
+
+        func estimate(_ subscription: Subscription) -> CurrencyTotals? {
+            guard subscription.status == .active, !subscription.renewalMode.stopsRepeating else { return nil }
+            let state = subscription.lifecycleState(on: today, calendar: calendar)
+            // A final installment before termination is not a recurring rate.
+            guard state.phase == .active || state.phase == .scheduled || state.phase == .trial,
+                  let first = state.nextChargeDate,
+                  let followingDay = calendar.date(byAdding: .day, value: 1, to: first),
+                  subscription.nextRenewal(on: followingDay, calendar: calendar) != nil else { return nil }
+            return LedgerAnalytics.totals(LedgerSnapshot(subscriptions: [subscription]), on: today, calendar: calendar).first
+        }
+        guard let old = estimate(original), let new = estimate(draft) else { return nil }
+        before = old
+        after = new
     }
 }
 

@@ -7,92 +7,465 @@ struct PaymentHistoryView: View {
     let onDelete: (UUID) throws -> Void
 
     @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.overviewCurrency) private var currency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.layoutDirection) private var direction
+    @EnvironmentObject private var rateBook: LedgerRateBook
+    @AppStorage("cardHaptics") private var haptics = true
     @State private var payments: [LedgerPayment]
+    @State private var month: BillingDay?
+    @State private var today = Date()
+    @State private var kind: LedgerPayment.Kind?
+    @State private var query = ""
+    @State private var searching = false
+    @State private var editing: LedgerPayment?
+    @State private var showsEditor = false
+    @State private var preparing = false
+    @State private var export: StatementPDF?
+    @State private var exportFailed = false
+    #if DEBUG
+    @State private var pdfPreview: UIImage?
+    #endif
 
-    init(
-        snapshot: LedgerSnapshot,
-        selected: Subscription?,
-        onSave: @escaping (LedgerPayment) throws -> Void,
-        onDelete: @escaping (UUID) throws -> Void
-    ) {
+    init(snapshot: LedgerSnapshot, selected: Subscription?, month: Date? = nil,
+         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void) {
         self.snapshot = snapshot
         self.selected = selected
         self.onSave = onSave
         self.onDelete = onDelete
+        let calendar = LedgerCalendar.current
         _payments = State(initialValue: snapshot.payments)
+        _month = State(initialValue: month.map { BillingDay($0, calendar: calendar) })
     }
 
-    private var visiblePayments: [LedgerPayment] {
-        payments.filter { selected == nil || $0.subscriptionID == selected?.id }
-            .sorted { lhs, rhs in
-                if lhs.date != rhs.date { return lhs.date > rhs.date }
-                return lhs.id.uuidString < rhs.id.uuidString
-            }
+    private var calendar: Calendar { LedgerCalendar.current }
+    private var period: Date? { month?.date(in: calendar) }
+    private var scope: [LedgerPayment] {
+        guard let id = selected?.id else { return payments }
+        return payments.filter { $0.subscriptionID == id }
     }
 
     var body: some View {
-        LedgerSheetNavigation {
-            List {
-                Section(header: Text(selected?.name ?? LedgerLocalization.text("全部订阅")), footer: Text("实际支出来自你确认的支付和退款记录。")) {
-                    if selected != nil || !snapshot.subscriptions.isEmpty {
-                        NavigationLink(destination: editor()) {
-                            Label("记录支付或退款", systemImage: "plus.circle")
-                                .foregroundColor(LedgerPalette.accent)
-                        }
+        let source = scope
+        let report = LedgerStatement(payments: source, month: period, today: today, calendar: calendar,
+                                     rates: rateBook.rates, currency: currency, query: query, kind: kind)
+        return LedgerSheetNavigation {
+            ScrollView {
+                VStack(spacing: 14) {
+                    monthBar(source)
+                    StatementReceipt(statement: report, scope: selected?.name, onStep: step)
+                    conversionNote(report)
+                    filters
+                    if searching { searchField }
+                    if report.isFiltered { filterNote }
+                    if report.rows.isEmpty {
+                        noEntries(report)
                     } else {
-                        Text("添加订阅后即可记录新支付或退款。")
-                            .foregroundColor(.secondary)
+                        transactionList(report.rows)
                     }
-                }
-
-                Section(header: Text("记录")) {
-                    let visible = visiblePayments
-                    if visible.isEmpty {
-                        Text("还没有支付或退款记录。")
-                            .foregroundColor(.secondary)
-                    } else {
-                        ForEach(visible) { payment in
-                            NavigationLink(destination: editor(payment)) {
-                                PaymentHistoryRow(payment: payment)
-                            }
-                        }
+                    if !report.futureRows.isEmpty {
+                        Text("未来交易不计入合计").font(.footnote).foregroundColor(.secondary)
+                        transactionList(report.futureRows)
                     }
+                    Text("已按交易日期汇总，保留原始币种。")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(LedgerPalette.muted)
+                        .padding(.vertical, 4)
                 }
+                .frame(maxWidth: 530)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
             }
-            .ledgerGroupedList()
-            .navigationTitle("支付记录")
+            .background(LedgerPalette.canvas.ignoresSafeArea())
+            .background(entryLink)
+            .navigationTitle(month == nil ? LedgerLocalization.text("支付记录") : LedgerLocalization.text("月度账单"))
             .ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { presentationMode.wrappedValue.dismiss() }
+                    Button { presentationMode.wrappedValue.dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(Text("关闭"))
                 }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button { share(report) } label: {
+                        if preparing { ProgressView() }
+                        else { Image(systemName: "square.and.arrow.up") }
+                    }
+                    .accessibilityLabel(Text("导出 PDF"))
+                    .disabled(report.rows.isEmpty || preparing)
+                    if selected != nil || !snapshot.subscriptions.isEmpty {
+                        Button { openEntry(nil) } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(Text("记录支付或退款"))
+                    }
+                }
+            }
+            .sheet(item: $export) { file in
+                StatementPDFShare(document: file) { export = nil }
+            }
+            .alert(isPresented: $exportFailed) {
+                Alert(title: Text("生成账单失败，请重试。"), dismissButton: .default(Text("好")))
             }
         }
         .onChange(of: snapshot.payments) { payments = $0 }
+        .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesStatement) { checkStatement(report) }
+        .overlay(Group {
+            if let image = pdfPreview {
+                ZStack {
+                    Color(UIColor.systemGray5).ignoresSafeArea()
+                    Image(uiImage: image).resizable().scaledToFit().padding(8)
+                }
+                .ledgerSmokeVisibility(true) { LedgerSimulatorSmoke.mark("statement-pdf") }
+            }
+        })
+        #endif
     }
 
-    private func editor(_ payment: LedgerPayment? = nil) -> some View {
-        PaymentEntryView(
-            payment: payment,
-            selected: selected,
-            subscriptions: snapshot.subscriptions,
-            onSave: savePayment,
-            onDelete: deletePayment
-        )
+    private var entryLink: some View {
+        NavigationLink(destination: Group {
+            if showsEditor {
+                PaymentEntryView(payment: editing, selected: selected, subscriptions: snapshot.subscriptions,
+                                 initialDate: suggestedDate, onSave: savePayment, onDelete: deletePayment)
+                    #if DEBUG
+                    .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesStatement && LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke")) {
+                        if editing != nil { LedgerSimulatorSmoke.mark("statement-entry") }
+                    }
+                    #endif
+            }
+        }, isActive: $showsEditor) { EmptyView() }.hidden()
+    }
+
+    private var suggestedDate: Date {
+        guard let period = period, period < today,
+              !calendar.isDate(period, equalTo: today, toGranularity: .month) else { return today }
+        return period
+    }
+
+    private func openEntry(_ payment: LedgerPayment?) {
+        editing = payment
+        showsEditor = true
+    }
+
+    private func share(_ report: LedgerStatement) {
+        guard !preparing, !report.rows.isEmpty else { return }
+        preparing = true
+        StatementPDF.make(statement: report) { result in
+            preparing = false
+            if let document = result { export = document } else { exportFailed = true }
+        }
+    }
+
+    private func monthBar(_ source: [LedgerPayment]) -> some View {
+        HStack(spacing: 6) {
+            monthArrow(-1)
+            Spacer(minLength: 0)
+            Menu {
+                Button("查看本月") { selectMonth(today) }
+                Button("全部时间") { selectMonth(nil) }
+                Divider()
+                ForEach(recordedMonths(source), id: \.self) { date in
+                    Button(LedgerLocalization.date(date, template: "yMMMM")) { selectMonth(date) }
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    Text(period.map { LedgerLocalization.date($0, template: "yMMMM") } ?? LedgerLocalization.text("全部时间"))
+                        .font(.title3.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                }
+                .foregroundColor(LedgerPalette.ink)
+                .frame(minHeight: 44)
+            }
+            .accessibilityHint(Text("跳到日期"))
+            Spacer(minLength: 0)
+            monthArrow(1)
+        }
+    }
+
+    private func recordedMonths(_ source: [LedgerPayment]) -> [Date] {
+        let cal = calendar
+        guard let now = LedgerStatement.month(byAdding: 0, to: today, calendar: cal) else { return [] }
+        let current = BillingDay(now, calendar: cal)
+        let keys = Set(source.compactMap { payment -> Int? in
+            let day = payment.transactionDay
+            guard (day.year, day.month) < (current.year, current.month) else { return nil }
+            return day.year * 100 + day.month
+        })
+        return keys.sorted(by: >).prefix(24).compactMap { value in
+            cal.date(from: DateComponents(year: value / 100, month: value % 100, day: 1))
+        }
+    }
+
+    private func monthArrow(_ offset: Int) -> some View {
+        let enabled = destination(offset) != nil
+        return Button { step(offset) } label: {
+            Image(systemName: offset < 0 ? direction.ledgerBackChevron : direction.ledgerForwardChevron)
+                .font(.body.weight(.semibold))
+                .foregroundColor(enabled ? LedgerPalette.ink : LedgerPalette.muted.opacity(0.38))
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(LedgerPalette.panel))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(offset < 0 ? LedgerLocalization.text("上个月") : LedgerLocalization.text("下个月")))
+        .disabled(!enabled)
+        .opacity(month == nil ? 0 : 1)
+        .accessibilityHidden(month == nil)
+    }
+
+    private func destination(_ offset: Int) -> Date? {
+        guard let date = period,
+              let next = LedgerStatement.month(byAdding: offset, to: date, calendar: calendar),
+              next <= today || offset < 0 else { return nil }
+        return next
+    }
+
+    private func step(_ offset: Int) {
+        if let next = destination(offset) { selectMonth(next) }
+    }
+
+    private func selectMonth(_ date: Date?) {
+        if haptics { LedgerPlatform.selectionFeedback() }
+        let next = date.map { BillingDay($0, calendar: calendar) }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { month = next }
+        LedgerPlatform.announce(date.map { LedgerLocalization.date($0, template: "yMMMM") } ?? LedgerLocalization.text("全部时间"))
+    }
+
+    private var filters: some View {
+        HStack(spacing: 10) {
+            if sizeCategory.isAccessibilityCategory {
+                Menu {
+                    transactionPicker
+                } label: {
+                    Label(kind?.title ?? LedgerLocalization.text("全部"), systemImage: "line.horizontal.3.decrease.circle")
+                }
+                Spacer()
+            } else {
+                transactionPicker.pickerStyle(SegmentedPickerStyle())
+            }
+            Button {
+                if searching { query = "" }
+                searching.toggle()
+            } label: {
+                Image(systemName: searching ? "xmark" : "magnifyingglass")
+                    .font(.body.weight(.medium))
+                    .foregroundColor(LedgerPalette.ink)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(LedgerPalette.panel))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text(searching ? LedgerLocalization.text("清除搜索") : LedgerLocalization.text("搜索订阅、币种或支付方式")))
+        }
+    }
+
+    private var transactionPicker: some View {
+        Picker("支付与退款", selection: $kind) {
+            Text("全部").tag(nil as LedgerPayment.Kind?)
+            ForEach(LedgerPayment.Kind.allCases) { item in
+                Text(item.title).tag(Optional(item))
+            }
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").accessibilityHidden(true)
+            LedgerCapsuleSearchEntry(text: $query, placeholder: LedgerLocalization.text("搜索订阅"))
+                .foregroundColor(LedgerPalette.ink)
+                .accessibilityLabel(Text("搜索订阅、币种或支付方式"))
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Text("清除搜索"))
+            }
+        }
+        .foregroundColor(LedgerPalette.muted)
+        .padding(.leading, 15)
+        .frame(minHeight: 46)
+        .background(Capsule().fill(LedgerPalette.panel))
+    }
+
+    private var filterNote: some View {
+        HStack(spacing: 12) {
+            Text("仅显示符合筛选条件的记录")
+                .font(.footnote).foregroundColor(LedgerPalette.muted)
+            Spacer(minLength: 0)
+            Button("重置") { clearFilters() }
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+        }
+    }
+
+    private func clearFilters() {
+        query = ""
+        kind = nil
+        searching = false
+    }
+
+    @ViewBuilder private func conversionNote(_ report: LedgerStatement) -> some View {
+        if !report.missing.isEmpty {
+            Label(LedgerLocalization.format("缺少汇率 · %@", report.missing.joined(separator: ", ")),
+                  systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundColor(LedgerPalette.warning)
+        } else if report.converted {
+            Label(LedgerLocalization.format("参考汇率 · %@", report.rateDate), systemImage: "info.circle")
+                .font(.footnote.monospacedDigit()).foregroundColor(LedgerPalette.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func noEntries(_ report: LedgerStatement) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: report.isFiltered ? "magnifyingglass" : "doc.text")
+                .font(.title).foregroundColor(LedgerPalette.accent)
+                .accessibilityHidden(true)
+            if report.isFiltered {
+                Text("没有匹配的交易")
+            } else {
+                Text(report.month == nil ? LedgerLocalization.text("还没有支付或退款记录。") : LedgerLocalization.text("这个月还没有支付或退款记录。"))
+                if selected != nil || !snapshot.subscriptions.isEmpty {
+                    Button("记录支付或退款") { openEntry(nil) }
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                } else {
+                    Text("添加订阅后即可记录新支付或退款。")
+                }
+            }
+        }
+        .foregroundColor(LedgerPalette.muted)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 26)
+    }
+
+    private func transactionList(_ entries: [LedgerPayment]) -> some View {
+        let records = Dictionary(snapshot.subscriptions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LazyVStack(spacing: 0) {
+            ForEach(entries) { entry in
+                Button { openEntry(entry) } label: {
+                    StatementTransactionRow(payment: entry, subscription: records[entry.subscriptionID], showYear: month == nil)
+                }
+                .buttonStyle(PlainButtonStyle())
+                if entry.id != entries.last?.id {
+                    Divider().padding(.leading, 65)
+                }
+            }
+        }
+        .background(LedgerPalette.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func savePayment(_ payment: LedgerPayment) throws {
         try onSave(payment)
         if let index = payments.firstIndex(where: { $0.id == payment.id }) {
             payments[index] = payment
-        } else {
-            payments.append(payment)
-        }
+        } else { payments.append(payment) }
+        if period != nil { month = BillingDay(payment.date, calendar: calendar) }
+        if kind != nil && kind != payment.kind { kind = nil }
+        if !query.isEmpty { query = "" }
     }
 
     private func deletePayment(_ id: UUID) throws {
         try onDelete(id)
         payments.removeAll { $0.id == id }
+    }
+
+    #if DEBUG
+    private func checkStatement(_ statement: LedgerStatement) {
+        guard statement.net != nil, statement.paidCount > 0, statement.refundCount > 0 else { return }
+        if LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke") {
+            if editing == nil, let refund = statement.rows.first(where: { $0.kind == .refund }) {
+                DispatchQueue.main.async { openEntry(refund) }
+            }
+        } else if LedgerSimulatorSmoke.arguments.contains("--statement-pdf-smoke") {
+            guard StatementPDF.verify(statement: statement) else { return }
+            pdfPreview = StatementPDF.preview(statement: statement)
+        } else {
+            LedgerSimulatorSmoke.mark("statement")
+        }
+    }
+    #endif
+}
+
+private struct StatementTransactionRow: View {
+    let payment: LedgerPayment
+    let subscription: Subscription?
+    let showYear: Bool
+    @Environment(\.sizeCategory) private var sizeCategory
+    @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+
+    var body: some View {
+        HStack(spacing: 12) {
+            thumbnail.accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                if sizeCategory.isAccessibilityCategory {
+                    name
+                    price
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        name
+                        Spacer(minLength: 0)
+                        price.layoutPriority(1)
+                    }
+                }
+                Text(subtitle)
+                    .foregroundColor(LedgerPalette.muted)
+                    .font(.footnote)
+                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+                if let billed = payment.billingDate, !LedgerCalendar.current.isDate(billed, inSameDayAs: payment.date) {
+                    Text(LedgerLocalization.text("关联账单") + " · " + LedgerLocalization.date(billed))
+                        .font(.caption).foregroundColor(LedgerPalette.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var thumbnail: some View {
+        let category = subscription?.cardTheme ?? subscription?.category ?? .other
+        let preset = CardBackgroundCatalog.resolved(appearance: subscription?.appearance, defaultID: defaultPreset, category: category)
+        return Group {
+            if let image = preset.orbitAssetName, subscription?.appearance?.imageData == nil, subscription != nil {
+                Image(image).resizable().scaledToFill()
+            } else {
+                Image(systemName: category.symbol).foregroundColor(LedgerPalette.accent)
+            }
+        }
+        .frame(width: 39, height: 39)
+        .background(LedgerPalette.accentFill)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var name: some View {
+        Text(payment.subscriptionName)
+            .font(.body.weight(.semibold))
+            .foregroundColor(LedgerPalette.ink)
+            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+    }
+
+    private var price: some View {
+        Text(LedgerFormatting.amount(payment.amount, currencyCode: payment.currencyCode))
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundColor(payment.kind == .refund ? LedgerPalette.accent : LedgerPalette.ink)
+            .minimumScaleFactor(0.65)
+            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+    }
+
+    private var subtitle: String {
+        let date = LedgerLocalization.date(payment.date, template: showYear ? "yMMMd" : "MMMd")
+        return [date, payment.kind.title, payment.paymentMethod].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

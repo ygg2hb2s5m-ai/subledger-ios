@@ -8,7 +8,7 @@ struct FinanceOverviewView: View {
     let onAddCover: (String) -> Void
     let onRestoreBackup: () -> Void
     let onBudget: (String) -> Void
-    let onPayments: () -> Void
+    let onPayments: (Date) -> Void
     let onActions: () -> Void
     let onRenewalMap: () -> Void
     let onSpendOrbit: (Bool) -> Void
@@ -152,11 +152,11 @@ struct FinanceOverviewView: View {
 
     private func monthSummary(_ totals: LedgerCombinedOverview, hasPayments: Bool) -> some View {
         let net = hasPayments ? formatted(totals.paid) : LedgerLocalization.text("暂无记录")
-        let paid = Button(action: onPayments) {
+        let paid = Button { onPayments(today) } label: {
             metric("本月已确认净支付", amount: net, linked: true)
         }
         .buttonStyle(LedgerCapsulePressStyle())
-        .accessibilityHint(Text("支付记录"))
+        .accessibilityHint(Text("月度账单"))
         let remaining = Button { onSpendOrbit(true) } label: {
             metric("本月从今天起预计扣费", amount: formatted(totals.remaining), linked: true)
         }
@@ -548,13 +548,20 @@ struct FinanceOverviewView: View {
                 .accessibilityAddTraits(.isHeader)
             if points.contains(where: { $0.hasRecords && $0.net == nil }) {
                 Text("总额暂不可用").foregroundColor(LedgerPalette.muted)
-            } else if points.contains(where: { $0.net != nil }) {
+            }
+            if points.contains(where: { $0.hasRecords }) {
                 if sizeCategory.isAccessibilityCategory {
                     ForEach(points) { point in
-                        FinanceMetric(label: trendTitle(point.date, calendar: calendar), value: trendValue(point, currency: currency))
+                        Button { onPayments(point.date) } label: {
+                            FinanceMetric(label: trendTitle(point.date, calendar: calendar), value: trendValue(point, currency: currency))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(LedgerCapsulePressStyle())
+                        .accessibilityHint(Text("月度账单"))
                     }
                 } else {
-                    FinanceTrend(points: points, currency: currency, calendar: calendar)
+                    FinanceTrend(points: points, currency: currency, calendar: calendar, onSelect: onPayments)
                 }
                 Text("按录入的付款减去退款。— 表示没有记录。")
                     .font(.footnote)
@@ -666,6 +673,7 @@ private struct FinanceTrend: View {
     let points: [LedgerCombinedOverview.Month]
     let currency: String
     let calendar: Calendar
+    let onSelect: (Date) -> Void
 
     var body: some View {
         let amounts = points.compactMap(\.net)
@@ -674,18 +682,23 @@ private struct FinanceTrend: View {
 
         HStack(alignment: .top, spacing: 6) {
             ForEach(points) { point in
-                VStack(spacing: 6) {
-                    column(point, maxMagnitude: maxMagnitude, hasNegative: hasNegative)
-                    Text(LedgerLocalization.date(point.date, template: "MMM"))
-                        .font(.caption)
-                        .foregroundColor(LedgerPalette.muted)
-                    Text(point.net.map { money($0, currency: currency) } ?? "—")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(LedgerPalette.muted)
-                        .minimumScaleFactor(0.65)
-                        .lineLimit(1)
+                Button { onSelect(point.date) } label: {
+                    VStack(spacing: 6) {
+                        column(point, maxMagnitude: maxMagnitude, hasNegative: hasNegative)
+                        Text(LedgerLocalization.date(point.date, template: "MMM"))
+                            .font(.caption)
+                            .foregroundColor(LedgerPalette.muted)
+                        Text(point.net.map { money($0, currency: currency) } ?? (point.hasRecords ? "···" : "—"))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(LedgerPalette.muted)
+                            .minimumScaleFactor(0.65)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
+                .buttonStyle(LedgerCapsulePressStyle())
+                .accessibilityHint(Text("月度账单"))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("\(trendTitle(point.date, calendar: calendar)) · \(trendValue(point, currency: currency))"))
             }
@@ -736,7 +749,7 @@ private func trendTitle(_ date: Date, calendar: Calendar) -> String {
 }
 
 private func trendValue(_ point: LedgerCombinedOverview.Month, currency: String) -> String {
-    point.net.map { money($0, currency: currency) } ?? LedgerLocalization.text("暂无记录")
+    point.net.map { money($0, currency: currency) } ?? LedgerLocalization.text(point.hasRecords ? "总额暂不可用" : "暂无记录")
 }
 
 private extension View {
