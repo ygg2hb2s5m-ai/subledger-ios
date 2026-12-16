@@ -1500,7 +1500,9 @@ private struct LedgerSubscriptionRow: View {
     private var dateLabel: String {
         guard let renewal = renewal else { return subscription.status.title }
         let calendar = LedgerCalendar.current
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: renewal.date)).day ?? 0
+        guard let days = LedgerCalendar.civilDays(from: today, to: renewal.date, calendar: calendar) else {
+            return LedgerLocalization.date(renewal.date)
+        }
 
         if renewal.isOverdue { return LedgerLocalization.format("逾期 %lld 天", max(1, -days)) }
         if days == 0 { return LedgerLocalization.text("今天扣费") }

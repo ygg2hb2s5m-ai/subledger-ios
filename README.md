@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Review upcoming bills, match refunds to payments and save monthly statements on your iPhone.</p>
+  <p>See what changed in your spending, review upcoming bills and track refunds on your iPhone.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -16,6 +16,14 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
+## See why spending changed
+
+Open **Overview → Net paid this month → Compare months**. On April 15, for example, the chart compares April 1–15 with March 1–15. A payment recorded on March 28 stays out of that comparison. Choose **All of last month** to include the rest of March.
+
+Slide across the chart to compare running totals on a particular day. Under **By subscription**, the largest changes come first. Tap a subscription to see the payments and refunds behind its change, each on the date the money moved.
+
+The same search and filters apply to both periods. Orbidue shows an overall difference only when both have matching entries. Exploring the chart leaves your ledger and statement PDF unchanged.
+
 ## Match a refund to its payment
 
 Say you paid $12 in March and got $3 back in April. Orbidue keeps the $12 payment in March, subtracts the refund from April’s spending and shows $9 left on the original payment.
@@ -28,9 +36,9 @@ Already recorded the refund? Open that entry and use **Choose original payment**
 
 ## Review a month of payments
 
-Tap **Overview → Net paid this month** to see what you spent after refunds. Choose a month in the six-month trend to open an earlier statement. Each transaction keeps its original currency, and the net total uses your Overview currency.
+Choose a month in the six-month trend in **Overview** or open **Calendar → Payment history**. Each transaction keeps its original currency, and the net total uses your Overview currency. **Compare months** opens with two full months when you select a completed month.
 
-To review one subscription across all months, open its card and tap **View all** under **Payment history**. Search by service, currency code or payment method, or filter for payments or refunds. Editing a transaction keeps your filters in place.
+To review one subscription across all months, open its card and tap **View all** under **Payment history**. Choose a month to compare just that subscription with the month before. Search by service, currency code or payment method, or filter for payments or refunds. Editing a transaction keeps your filters in place.
 
 Tap the Share icon (**Export PDF**) to save or share the matching entries. Orbidue creates the PDF on your iPhone and leaves out payment method labels, notes and subscription IDs. A PDF for one subscription is marked **Showing matching transactions only**.
 
@@ -150,7 +158,7 @@ Subscriptions are entered manually or imported from a backup. Apple and each pro
 
 ## Run on iPhone
 
-Orbidue 1.25.0 (build 45) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.26.0 (build 46) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

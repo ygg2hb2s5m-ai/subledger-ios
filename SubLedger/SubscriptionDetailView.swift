@@ -244,8 +244,8 @@ struct SubscriptionDetailView: View {
     private func entitlementEnd(_ date: Date) -> String {
         let value = detailDate(date)
         let calendar = presentation.calendar
-        let from = calendar.startOfDay(for: presentation.today)
-        guard let days = calendar.dateComponents([.day], from: from, to: date).day, days >= 0 else { return value }
+        guard let days = LedgerCalendar.civilDays(from: presentation.today, to: date, calendar: calendar),
+              days >= 0 else { return value }
         if presentation.state.verification == .userConfirmed {
             return days == 0 ? LedgerLocalization.format("%@ · 今天结束", value)
                 : LedgerLocalization.format("%@ · 剩余 %lld 天", value, days)

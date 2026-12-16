@@ -1129,3 +1129,21 @@
 /* Duplicate transaction warning */
 "可能重复记账" = "Möglicher Doppeleintrag";
 "同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "Für dieses Abo gibt es an diesem Tag bereits eine Transaktion mit demselben Typ und Betrag. Prüfen Sie, ob dies eine andere Transaktion ist.";
+
+/* Compare monthly statements */
+"月度对比" = "Monatsvergleich";
+"净支出变化" = "Änderung der Nettoausgaben";
+"上月同期" = "Gleiche Tage";
+"上月整月" = "Ganzer Vormonat";
+"按订阅查看" = "Nach Abo";
+"截至 %@" = "Bis %@";
+"横向拖动查看每天的累计净支出。" = "Streiche über das Diagramm, um die Nettoausgaben bis zum jeweiligen Tag zu vergleichen.";
+"两段日期都有记录后才会显示差额。" = "Die Differenz erscheint, sobald es in beiden Zeiträumen Buchungen gibt.";
+"仅此期间有记录" = "Nur in diesem Zeitraum gebucht";
+"仅上期有记录" = "Nur im vorigen Zeitraum gebucht";
+"支出持平" = "Unverändert";
+"沿用月度账单的筛选条件。" = "Die Filter des Monatsauszugs gelten auch hier.";
+"回到期末" = "Zum Ende des Zeitraums";
+"累计净支出" = "Kumulierte Nettoausgaben";
+"按金额变化排序，点开可看原始记录。" = "Größte Änderungen zuerst. Tippe auf ein Abo, um die Buchungen zu sehen.";
+"上月整月净支出" = "Nettoausgaben im gesamten Vormonat";

@@ -154,6 +154,17 @@ enum SubscriptionStatus: String, Codable, CaseIterable, Identifiable {
 
 enum LedgerCalendar {
     static var current: Calendar { LedgerLocalization.current.calendar }
+
+    // Count local dates, not complete 24-hour intervals. A day that starts
+    // at 01:00 still has exactly one tomorrow, at the following midnight.
+    static func civilDays(from start: Date, to end: Date, calendar: Calendar) -> Int? {
+        if let first = calendar.ordinality(of: .day, in: .era, for: start),
+           let last = calendar.ordinality(of: .day, in: .era, for: end) {
+            return last - first
+        }
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                       to: calendar.startOfDay(for: end)).day
+    }
 }
 
 // Billing dates are local calendar days and retain the same day when exported or moved across time zones.
@@ -1657,15 +1668,8 @@ extension Subscription {
         let billingIssue = billing?.state.isIssue == true
         let lead = reminderDays ?? 3
 
-        // Midnight can be skipped. Counting complete intervals from 01:00
-        // to the next midnight would incorrectly label tomorrow as today.
-        let todayNumber = calendar.ordinality(of: .day, in: .era, for: today)
         func days(to target: Date?) -> Int? {
-            guard let target = target else { return nil }
-            if let start = todayNumber, let end = calendar.ordinality(of: .day, in: .era, for: target) {
-                return end - start
-            }
-            return calendar.dateComponents([.day], from: today, to: target).day
+            target.flatMap { LedgerCalendar.civilDays(from: today, to: $0, calendar: calendar) }
         }
         func isNear(_ target: Date?) -> Bool {
             days(to: target).map { (0...lead).contains($0) } ?? false
@@ -1985,6 +1989,24 @@ enum LedgerAnalytics {
                   date <= lastDay, date >= firstDay || includeEarlierOpenReviews else { continue }
             let reviewed = bill(for: subscription, date: date, id: review.id, scheduled: false)
             if date >= firstDay || reviewed.summary.state.isOpenReview { bills[review.id] = reviewed }
+        }
+        if includeEarlierOpenReviews {
+            // A linked installment is evidence of an open bill even without a
+            // review. Only carry a balance forward if that due day still exists.
+            for (id, payments) in linked where reviews[id] == nil && bills[id] == nil {
+                // Skip date conversion for ordinary full payments. A partial
+                // balance requires at least one smaller payment in this currency.
+                guard let payment = payments.first, let subscription = subscriptions[payment.subscriptionID],
+                      payments.contains(where: {
+                          $0.kind == .paid && $0.currencyCode == subscription.currencyCode
+                              && $0.amount > 0 && $0.amount < subscription.amount
+                      }),
+                      let date = payment.billingDay?.date(in: calendar), date < firstDay else { continue }
+                let earlier = bill(for: subscription, date: date, id: id, scheduled: true)
+                guard earlier.summary.state == .partiallyPaid,
+                      subscription.nextRenewal(on: date, calendar: calendar) == date else { continue }
+                bills[id] = earlier
+            }
         }
 
         return bills.values.sorted { left, right in

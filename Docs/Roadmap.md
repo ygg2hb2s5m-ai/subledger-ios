@@ -1,17 +1,19 @@
 # Orbidue roadmap
 
-Orbidue 1.25.0 (build 45) targets iPhone with a configured deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.26.0 (build 46) targets iPhone with a minimum deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-- Record a full or partial refund against its original payment. Check how much remains before saving. Previously recorded refunds stay independent until you choose a matching payment.
-- Keep linked refunds with their payments in backups. Orbidue blocks changes that would leave a refund without a valid payment or exceed the amount paid.
-- Filter **Expected bills** to see which charges need review. Use **Log payment** when the remaining amount for a due bill is clear.
-- Open a current bill reminder to review the original charge date. This also works for retry and grace period reminders tied to a specific bill.
+- Choose **Compare months** in a monthly statement to compare net spending through the same day of the previous month or against that entire month. A completed month opens with a full-month comparison.
+- Slide across the chart to check daily running totals. Expand a subscription to see its payments and refunds in each period. Both periods use the same filters and reference rates as the statement.
+- Find older, partially paid bills in **Tasks** even after the lookback period for unconfirmed charges, provided the payment is linked to a bill still on the schedule.
+- Renewal countdowns use local calendar days when daylight saving time changes at midnight.
 
 ## Also available
 
-- **Monthly statements.** Open a month from Overview or Calendar to review payments and refunds and compare net spending with the previous month. Open a card’s payment history to see just that subscription across all months.
+- **Monthly statements.** Open a month from Overview or Calendar to review payments and refunds. Open a card’s payment history to see just that subscription across all months.
+- **Linked refunds.** Record a full or partial refund against its original payment and check the balance before saving. Older refunds stay independent until you choose a matching payment. Backups preserve these links.
+- **Bill review.** Filter **Expected bills** to see which charges need attention. Tap a current bill reminder to see the original charge date, including reminders for a retry or grace period. Use **Log payment** when the remaining amount for a due bill is clear.
 - **Transaction search.** Find a service, currency code or payment method and narrow the results to payments or refunds. Tap an entry to correct it.
 - **PDF export.** Save or share the matching transactions from your iPhone. Each line keeps the original amount and currency. Payment method labels, notes and subscription IDs stay out of the PDF.
 - **Plan comparison.** Preview the annualized cost as you change an active recurring plan’s price or cycle. The editor calculates the difference only when the currencies match.

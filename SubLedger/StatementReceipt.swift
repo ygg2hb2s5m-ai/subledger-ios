@@ -6,6 +6,7 @@ struct StatementReceipt: View {
     let statement: LedgerStatement
     let scope: String?
     let onStep: (Int) -> Void
+    let onCompare: () -> Void
     @Environment(\.layoutDirection) private var direction
     @Environment(\.sizeCategory) private var sizeCategory
     @ScaledMetric(relativeTo: .largeTitle) private var priceSize: CGFloat = 42
@@ -28,6 +29,22 @@ struct StatementReceipt: View {
             subtotals
                 .padding(.vertical, 15)
                 .padding(.horizontal, 20)
+            if statement.canCompare {
+                Button(action: onCompare) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chart.bar.fill").accessibilityHidden(true)
+                        Text("月度对比")
+                        Image(systemName: direction.ledgerForwardChevron).font(.caption2.bold()).accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(LedgerPalette.rgb(0xE3E9FF))
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color.white.opacity(0.08))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
         }
         .foregroundColor(.white)
         .background(LedgerPalette.rgb(0x191F3A))
@@ -61,7 +78,7 @@ struct StatementReceipt: View {
                     .padding(.vertical, 6)
             }
             if let prior = statement.previousNet {
-                Text(LedgerLocalization.text("上月净支出") + "  " + money(prior))
+                Text(LedgerLocalization.text("上月整月净支出") + "  " + money(prior))
                     .font(.footnote.monospacedDigit())
                     .foregroundColor(LedgerPalette.rgb(0xD5DCF8))
             } else {

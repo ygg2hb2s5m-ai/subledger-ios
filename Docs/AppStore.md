@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.25.0 (build 45) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.26.0 (build 46) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.25.0 (build 45) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.25.0 |
+| Version | 1.26.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
@@ -24,7 +24,8 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Start from a card or Calendar. Review the balance, record a full or partial payment and keep the history even after deleting a card.
 - **Track refunds.** Match each refund to the original payment. See how much you’ve received back and how much remains.
-- **Review monthly statements.** Compare net spending with last month, filter for refunds and save a PDF of the matching transactions.
+- **Compare months.** Slide across a chart to compare spending through the same day last month. Tap a subscription to see which payments or refunds explain the change.
+- **Save monthly statements.** Search your payment history, filter for refunds and export a PDF of the matching transactions.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
 - **Organize your cards.** Swipe through 12 animated Orbit covers or use a photo. Search, reorder and archive cards. Choose from 13 languages and light or dark appearance.
 - **Keep your preview private.** Cover your ledger with the Orbidue icon in the App Switcher. Control notification details separately.
@@ -32,12 +33,12 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.25.0
+## What's new in 1.26.0
 
-- Open a payment to record a refund you’ve received. Check the balance before saving, even if the refund came in several parts.
-- Link an existing refund to its payment without entering it again. Each transaction keeps its own date.
-- Filter Expected bills to see which charges need attention. Record the remaining payment directly from the list when the balance is clear.
-- Tap a current bill reminder to see the charge it belongs to, including the original due date for a retry.
+- Compare your spending so far this month with the same days last month or with the full previous month.
+- See which subscriptions changed the most. Tap one to review each payment and refund by date.
+- Find older, partially paid bills with linked payments in Tasks.
+- Fixed renewal countdowns in places where the clocks change at midnight.
 
 ## App Review notes
 
@@ -73,6 +74,8 @@ Conversion works offline. The optional **Update rates** button in Overview downl
 
 Using sample data, open **Calendar → Expected bills**, choose **Upcoming** and tap **Bills to review**. Find an unconfirmed $12 bill due today. Tap **Log payment**, enter $5 and save. Reopen the draft to check the $7 balance. Record the remaining $7. The bill should leave the filtered list and remain in the full list.
 
+Create a $120 yearly subscription with a charge due 60 days ago. Link a $50 payment to that bill and keep the default 30-day lookback for unconfirmed bills. Open **Tasks** from the bell in Overview and check that the bill still appears. Record the remaining $70 against the same date and check that the task clears.
+
 For another subscription, record a $12 payment last month. Open it in **Payment history** and tap **Log refund**. Enter $3 with today's date. Check the $9 remaining balance and save. Try to log another $10 against the same payment. Verify that Orbidue blocks the excess and protects the original payment from deletion. Discard the draft.
 
 From Calendar, record a separate $2 refund today for that service in the same currency. Leave **Choose original payment** set to **Don’t link**. Check that the original payment still has $9 left. Edit the $2 refund, select the original payment and save. Confirm the balance falls to $7 without duplicating either refund. Export and restore a test backup, then check that the links and balance survive. These actions never contact the provider.
@@ -80,6 +83,10 @@ From Calendar, record a separate $2 refund today for that service in the same cu
 ### Monthly statements and PDF export
 
 In **Overview**, tap **Net paid this month**. Search for the service above and confirm that both refunds appear this month and the $12 payment appears last month. Verify that this month’s net spending for the service is −$5 if it has no other transactions and Overview uses USD. Give both refunds the same payment method label.
+
+Keep the service search active and choose **Compare months**. Choose **Same period** and check that the previous month’s cutoff is the same day number as today or its last day, whichever comes first. Select **All of last month**. With just those three entries, confirm that net spending changed by −$17, from $12 to −$5. Tap the subscription to verify the dates and original amounts. Tap a refund to open the editor, then cancel. Return to the statement and filter for refunds. Compare again and check that the overall difference disappears when the previous period has no matching entries.
+
+Open a completed month with entries in both periods and check that the chart starts with two full months. Choose **Same period** and slide to an earlier day. Verify that later transactions drop out of the breakdown. Check **Show last day**, VoiceOver date adjustment and Arabic layout. Return to the statement and verify that its month, filters and PDF entries are unchanged.
 
 Choose an earlier month in the six-month trend. Check that **Calendar → Payment history** opens the month selected in Calendar. Open a card and tap **View all** under **Payment history** to see only that subscription across all months.
 
@@ -109,7 +116,7 @@ On a physical iPhone, tap a current charge reminder and check **Selected bill** 
 
 ## Build and device compatibility
 
-The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encryption tests, builds the simulator app, and checks the unsigned archive. It verifies the version, deployment target, iPhone device family, and 13 localizations. Download `SubLedger-unsigned-archive` for release handoff and `SubLedger-iPhone-screenshot` for simulator captures.
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encryption tests, builds the simulator app, and checks the unsigned archive. It verifies the version, deployment target, iPhone device family, and 13 localizations. Download `SubLedger-unsigned-archive` for release handoff and `SubLedger-iPhone-screenshot` for simulator captures. The workflow checks **Compare months** in Simplified Chinese and expands a subscription in Arabic. Automatic runs capture still images only.
 
 - **Device family.** The `SubLedger` scheme sets `TARGETED_DEVICE_FAMILY = 1`. An iPhone app can still run on iPad in compatibility mode. Test that experience before submission. [App Review Guidelines §2.4.1](https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility)
 - **Existing listing.** Check the device families of the last published build in App Store Connect. If it supported iPad natively, Apple may reject an update that removes that family. Resolve this with the publisher before uploading. [Apple's archived QA1623](https://developer.apple.com/library/archive/qa/qa1623/_index.html) · [View build metadata](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata/)

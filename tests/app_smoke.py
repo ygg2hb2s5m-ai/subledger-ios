@@ -199,6 +199,10 @@ def smoke_routes(subscription_id, trial_id):
         ('-zh-bills', 'zh-Hans', ['--bills-smoke', '--past-bills-smoke'], {'route': 'bills'}),
         ('-zh-statement', 'zh-Hans', [*overview[0], '--statement-smoke'], {'route': 'statement'}),
         ('-ar-statement', 'ar', [*overview[0], '--statement-smoke'], {'route': 'statement'}),
+        ('-zh-compare', 'zh-Hans', [*overview[0], '--statement-smoke', '--compare-smoke'],
+         {'route': 'compare'}),
+        ('-ar-compare', 'ar', [*overview[0], '--statement-smoke', '--compare-smoke', '--compare-detail-smoke'],
+         {'route': 'compare', 'presentation': 'expanded'}),
         ('-zh-pdf', 'zh-Hans', [*overview[0], '--statement-smoke', '--statement-pdf-smoke'], {'route': 'statement-pdf'}),
         ('-statement-entry', 'en', [*overview[0], '--statement-smoke', '--statement-entry-smoke'],
          {'route': 'statement-entry'}),
@@ -794,7 +798,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix in ('-ar-statement', '-ar-refund', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
+        if suffix in ('-ar-compare', '-ar-statement', '-ar-refund', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']

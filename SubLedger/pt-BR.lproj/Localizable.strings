@@ -1129,3 +1129,21 @@
 /* Duplicate transaction warning */
 "可能重复记账" = "Possível duplicidade";
 "同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "Já existe uma transação do mesmo tipo e valor para esta assinatura nessa data. Confira se esta é outra transação.";
+
+/* Compare monthly statements */
+"月度对比" = "Comparar meses";
+"净支出变化" = "Variação dos gastos líquidos";
+"上月同期" = "Mesmo período";
+"上月整月" = "Mês completo";
+"按订阅查看" = "Por assinatura";
+"截至 %@" = "Até %@";
+"横向拖动查看每天的累计净支出。" = "Deslize o dedo pelo gráfico para comparar os gastos líquidos acumulados até cada dia.";
+"两段日期都有记录后才会显示差额。" = "A diferença aparece quando há transações nos dois períodos.";
+"仅此期间有记录" = "Transações só neste período";
+"仅上期有记录" = "Transações só no período anterior";
+"支出持平" = "Sem alteração";
+"沿用月度账单的筛选条件。" = "Os filtros do extrato mensal também se aplicam aqui.";
+"回到期末" = "Voltar ao fim do período";
+"累计净支出" = "Gastos líquidos acumulados";
+"按金额变化排序，点开可看原始记录。" = "As maiores variações aparecem primeiro. Toque em uma assinatura para ver as transações.";
+"上月整月净支出" = "Gastos líquidos de todo o mês anterior";

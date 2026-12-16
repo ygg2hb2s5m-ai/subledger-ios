@@ -10,7 +10,7 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.25.0 (build 45) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.26.0 (build 46) for iPhone · iOS 14.0 or later</p>
 
     <h2>Choose your first card</h2>
     <p>On first launch, swipe through the 12 animated Orbit covers and tap <strong>Add with this cover</strong>. If you have an existing ledger, tap <strong>Restore from backup</strong> and review the backup before confirming.</p>
@@ -78,7 +78,7 @@
 
     <h2>Review spending and upcoming charges</h2>
     <p><strong>Overview</strong> and the Orbit timeline show one forecast for all charges in this month’s subscription plan. Overview converts each budget to the same currency and adds them together. Edit individual limits in <strong>Settings → Monthly budget</strong> and compare them by currency in <strong>Analytics</strong>.</p>
-    <p><strong>Net paid this month</strong> shows recorded payments less refunds through today. Tap it to open your <a href="#statements">monthly statement</a>. The six-month trend also uses payments less refunds.</p>
+    <p><strong>Net paid this month</strong> shows recorded payments less refunds through today. Tap it to open your <a href="#statements">monthly statement</a> and <a href="#compare">compare spending by day</a>. The six-month trend also uses payments less refunds.</p>
     <p>Choose any of the next seven dates or a specific charge to open that day in Calendar. The bell opens <strong>Tasks</strong>. In <strong>Analytics</strong>, pick a currency and forecast charges for the next 7, 14, 30, or 90 days. Expand the charges below the chart to review dates or edit a subscription.</p>
 
     <h2 id="statements">Find a payment or refund</h2>
@@ -89,6 +89,16 @@
     </ul>
     <p>Browse by month or choose <strong>All time</strong>. Search by service name, currency code or payment method. You can also filter for payments or refunds. Tap a transaction to edit it. Saving keeps your search and filters in place. If the entry no longer matches, it drops out of the results and totals.</p>
     <p>Statements group entries by the date money changed hands. A $12 payment in March and a $3 refund in April appear on separate statements even if they link to the same bill. Net spending can be negative when refunds exceed payments. Scheduled bills and future transactions stay out of the totals.</p>
+
+    <h2 id="compare">What changed since last month?</h2>
+    <p>Open a <a href="#statements">monthly statement</a> and tap <strong>Compare months</strong> below the summary. Your search, transaction filter and choice of subscription apply to both months. To compare a single subscription, open its history and switch from <strong>All time</strong> to a month.</p>
+    <ul>
+      <li><strong>Same period</strong> compares spending from the first of each month through the selected day. This is the default while the current month is still in progress. If the previous month was shorter, the comparison stops at its last day.</li>
+      <li><strong>All of last month</strong> keeps the entire previous month in view as you slide. It’s the default for completed months and on the last day of the current month.</li>
+    </ul>
+    <p>Slide across the chart to see running totals through an earlier day. Tap the curved arrow at the top (<strong>Show last day</strong>) to return to today or the end of the selected month. Moving through the chart leaves your payment history and PDF export unchanged.</p>
+    <p>Under <strong>By subscription</strong>, tap a row to see the dated payments and refunds for each period. The largest changes appear first. Two subscription cards with the same name stay separate. A refund counts on the day you received it, even if you paid in an earlier month. Tap a transaction to correct it.</p>
+    <p>Orbidue shows the overall difference only when both periods have matching entries. If you can’t find <strong>Compare months</strong>, check that you’ve selected a current or past month and that at least one of the two months has matching entries. Both periods use the same reference rates as Overview.</p>
 
     <h2 id="refunds">Record a refund you received</h2>
     <ol>
@@ -121,6 +131,7 @@
     <h2>Record a payment</h2>
     <p>Open your card and find <strong>Billing and reminders</strong>, or select a bill due today or earlier in <strong>Calendar</strong>. When <strong>Log payment</strong> appears, tap it to review the bill date, currency and outstanding balance. Enter the amount you actually paid, check the payment date and tap <strong>Save</strong>. This adds a ledger entry. Orbidue never charges you.</p>
     <p>For example, if you pay $5 of a $12 bill, link that payment to the bill date. The remaining $7 stays with that bill even after the month ends, you pay a later bill or the plan price changes. To record the final $7, return to the original bill date and check the balance before saving.</p>
+    <p>For an older balance, tap the bell in <strong>Overview</strong> to open <strong>Tasks</strong>. A partially paid bill with a linked payment can still appear beyond the usual window for unconfirmed bills if its date remains on the subscription’s schedule.</p>
     <p>If you tap <strong>Cancel</strong> after editing a payment or refund, choose <strong>Keep editing</strong> to return to the form or <strong>Discard changes</strong> to leave the ledger unchanged.</p>
     <p>If the shortcut is unavailable, check <strong>Payment history</strong> for an existing entry. In Calendar, choose the actual transaction date and tap <strong>Record a payment or refund</strong>. You can link the original bill date even if it differs from the payment date. For refunds, you can also <a href="#refunds">start from the original payment</a>. Payment history survives card deletion and can be exported to CSV from Settings.</p>
     <p>Open <strong>Bill review</strong> in <strong>Subscription settings</strong> to mark an expected charge as failed, awaiting a retry, skipped, or void. Orbidue waits for your confirmation after the expected date passes. When you settle a bill or change its status to a dispute or refund request, its old retry and grace dates stay in the review and disappear from upcoming dates on the card.</p>

@@ -21,6 +21,7 @@ struct PaymentHistoryView: View {
     @State private var searching = false
     @State private var editing: LedgerPayment?
     @State private var showsEditor = false
+    @State private var showsComparison = false
     @State private var preparing = false
     @State private var export: StatementPDF?
     @State private var exportFailed = false
@@ -50,7 +51,10 @@ struct PaymentHistoryView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     monthBar(payments)
-                    StatementReceipt(statement: report, scope: selected?.name, onStep: step)
+                    StatementReceipt(statement: report, scope: selected?.name, onStep: step) {
+                        if haptics { LedgerPlatform.selectionFeedback() }
+                        showsComparison = true
+                    }
                     conversionNote(report)
                     if let adjustment = report.adjustmentText(localization: .current) {
                         Text(adjustment)
@@ -83,6 +87,7 @@ struct PaymentHistoryView: View {
             }
             .background(LedgerPalette.canvas.ignoresSafeArea())
             .background(entryLink)
+            .background(comparisonLink(report))
             .navigationTitle(month == nil ? LedgerLocalization.text("支付记录") : LedgerLocalization.text("月度账单"))
             .ledgerInlineTitle()
             .toolbar {
@@ -124,6 +129,22 @@ struct PaymentHistoryView: View {
             }
         })
         #endif
+    }
+
+    // Build the day index only when the user opens the comparison, never
+    // while typing a search or swiping through statement months.
+    private func comparisonLink(_ report: LedgerStatement) -> some View {
+        NavigationLink(destination: Group {
+            if showsComparison {
+                if let index = LedgerMonthComparison(statement: report, today: today, calendar: calendar, rates: rateBook.rates) {
+                    MonthComparisonView(index: index, statement: report, scope: selected?.name,
+                                        subscriptions: snapshot.subscriptions, payments: payments,
+                                        onSave: savePayment, onDelete: deletePayment)
+                } else {
+                    Text("暂无支付或退款记录").foregroundColor(LedgerPalette.muted)
+                }
+            }
+        }, isActive: $showsComparison) { EmptyView() }.hidden()
     }
 
     private var entryLink: some View {
@@ -378,7 +399,7 @@ struct PaymentHistoryView: View {
         } else { payments.append(payment) }
         // Never widen the next export after an edit. A record that no longer
         // matches the active period or filters simply leaves these results.
-        if editing == nil && period != nil { month = BillingDay(payment.date, calendar: calendar) }
+        if !showsComparison && editing == nil && period != nil { month = BillingDay(payment.date, calendar: calendar) }
     }
 
     private func deletePayment(_ id: UUID) throws {
@@ -389,7 +410,9 @@ struct PaymentHistoryView: View {
     #if DEBUG
     private func checkStatement(_ statement: LedgerStatement) {
         guard statement.net != nil, statement.paidCount > 0, statement.refundCount > 0 else { return }
-        if LedgerSimulatorSmoke.arguments.contains("--refund-smoke") || LedgerSimulatorSmoke.arguments.contains("--original-smoke") {
+        if LedgerSimulatorSmoke.arguments.contains("--compare-smoke") {
+            DispatchQueue.main.async { showsComparison = true }
+        } else if LedgerSimulatorSmoke.arguments.contains("--refund-smoke") || LedgerSimulatorSmoke.arguments.contains("--original-smoke") {
             if editing == nil, let paid = statement.rows.first(where: { $0.kind == .paid && $0.id.uuidString.hasSuffix("0101") }) {
                 DispatchQueue.main.async { openEntry(paid) }
             }
@@ -407,7 +430,7 @@ struct PaymentHistoryView: View {
     #endif
 }
 
-private struct StatementTransactionRow: View {
+struct StatementTransactionRow: View {
     let payment: LedgerPayment
     let subscription: Subscription?
     let showYear: Bool

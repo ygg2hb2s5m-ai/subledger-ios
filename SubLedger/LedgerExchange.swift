@@ -284,6 +284,7 @@ struct LedgerStatement {
     let currency: String
     let rateDate: String
     let rows: [LedgerPayment]
+    let previousRows: [LedgerPayment]
     let futureRows: [LedgerPayment]
     let amounts: [String: LedgerActualAmounts]
     let paidCount: Int
@@ -298,6 +299,7 @@ struct LedgerStatement {
     let isFiltered: Bool
     let isScoped: Bool
     let isFutureMonth: Bool
+    let canCompare: Bool
 
     var isPartial: Bool { isScoped || isFiltered }
     var hasEntries: Bool { !rows.isEmpty || !futureRows.isEmpty }
@@ -334,8 +336,9 @@ struct LedgerStatement {
         isScoped = subscriptionID != nil
         isFutureMonth = start.map { $0 > cutoff } ?? false
 
-        typealias Entry = (day: Date, payment: LedgerPayment)
+        typealias Entry = (day: Date, id: String, payment: LedgerPayment)
         var current: [Entry] = []
+        var earlier: [Entry] = []
         var future: [Entry] = []
         var totals: [String: LedgerActualAmounts] = [:]
         var prior: [String: LedgerActualAmounts] = [:]
@@ -358,22 +361,28 @@ struct LedgerStatement {
             }
             guard let day = resolved[key] ?? key.date(in: calendar) else { continue }
             resolved[key] = day
+            // Generate the stable tie-breaker once, even when a large import
+            // puts thousands of transactions on the same local day.
+            let entry = (day, payment.id.uuidString, payment)
             if day > cutoff {
                 // Future entries may be present in backups. Keep them editable
                 // under All but outside statements, comparisons and exports.
-                if month == nil { future.append((day, payment)) }
+                if month == nil { future.append(entry) }
             } else if let start = start, day < start {
+                earlier.append(entry)
                 prior[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
             } else {
-                current.append((day, payment))
+                current.append(entry)
                 totals[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
             }
         }
         func newest(_ a: Entry, _ b: Entry) -> Bool {
             if a.day != b.day { return a.day > b.day }
-            return a.payment.id.uuidString < b.payment.id.uuidString
+            return a.id < b.id
         }
         rows = current.sorted(by: newest).map(\.payment)
+        previousRows = earlier.sorted(by: newest).map(\.payment)
+        canCompare = previous != nil && !isFutureMonth && (!current.isEmpty || !earlier.isEmpty)
         futureRows = future.sorted(by: newest).map(\.payment)
         amounts = totals
         paidCount = totals.values.reduce(0) { $0 + $1.paidCount }
@@ -411,6 +420,179 @@ struct LedgerStatement {
     private static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: Locale(identifier: "en_US_POSIX"))
+    }
+}
+
+/// Two adjacent periods from the same statement, including its search,
+/// payment type and subscription filters. Only real transaction dates count.
+struct LedgerMonthComparison {
+    struct Point {
+        let day: Int
+        let current: Decimal?
+        let previous: Decimal?
+        let currentCount: Int
+        let previousCount: Int
+    }
+
+    struct Change: Identifiable {
+        let id: UUID
+        let name: String
+        let current: Decimal?
+        let previous: Decimal?
+        let delta: Decimal?
+        fileprivate let magnitude: Decimal
+
+        // Scrubbing only moves slice boundaries. Materialize a transaction
+        // list when the user actually opens a subscription.
+        fileprivate let recent: ArraySlice<LedgerPayment>
+        fileprivate let earlier: ArraySlice<LedgerPayment>
+        var currentCount: Int { recent.count }
+        var previousCount: Int { earlier.count }
+        var currentRows: [LedgerPayment] { Array(recent) }
+        var previousRows: [LedgerPayment] { Array(earlier) }
+    }
+
+    struct Breakdown {
+        let current: Decimal?
+        let previous: Decimal?
+        let delta: Decimal?
+        let currentDay: Int
+        let previousDay: Int
+        let currentCount: Int
+        let previousCount: Int
+        let changes: [Change]
+        let missing: [String]
+        let roundingAdjustment: Decimal?
+    }
+
+    let currentMonth: Date
+    let previousMonth: Date
+    let currency: String
+    let lastDay: Int
+    let currentLength: Int
+    let priorLength: Int
+    let points: [Point]
+    let priorSeries: [Decimal?]
+
+    private let current: History
+    private let previous: History
+    private let services: [(id: UUID, current: History, previous: History)]
+
+    init?(statement: LedgerStatement, today: Date, calendar: Calendar, rates: LedgerExchangeRates) {
+        guard statement.canCompare, let start = statement.month, start <= today,
+              let prior = LedgerStatement.month(byAdding: -1, to: start, calendar: calendar),
+              let length = calendar.range(of: .day, in: .month, for: start)?.last,
+              let priorLength = calendar.range(of: .day, in: .month, for: prior)?.last else { return nil }
+        currentMonth = start
+        previousMonth = prior
+        currentLength = length
+        self.priorLength = priorLength
+        currency = statement.currency
+        let isThisMonth = calendar.isDate(start, equalTo: today, toGranularity: .month)
+        lastDay = isThisMonth ? calendar.component(.day, from: today) : length
+
+        func history(_ rows: [LedgerPayment]) -> History {
+            History(rows, rates: rates, currency: statement.currency)
+        }
+        let recent = history(statement.rows)
+        let earlier = history(statement.previousRows)
+        current = recent
+        previous = earlier
+        points = (1...lastDay).map { day in
+            let a = recent.total(through: day)
+            let b = earlier.total(through: min(priorLength, day))
+            return Point(day: day, current: a.amount, previous: b.amount,
+                         currentCount: a.count, previousCount: b.count)
+        }
+        priorSeries = (1...priorLength).map { earlier.total(through: $0).amount }
+
+        // Group by stable identity. Two accounts may share a label, and
+        // older entries may use a different name for the same service.
+        let a = Dictionary(grouping: statement.rows, by: \.subscriptionID)
+        let b = Dictionary(grouping: statement.previousRows, by: \.subscriptionID)
+        let ids = Set(a.keys).union(b.keys).map { (key: $0.uuidString, id: $0) }.sorted { $0.key < $1.key }
+        services = ids.map { ($0.id, history(a[$0.id] ?? []), history(b[$0.id] ?? [])) }
+    }
+
+    func breakdown(through day: Int?, fullPrevious: Bool) -> Breakdown {
+        let end = max(1, min(day ?? lastDay, lastDay))
+        let priorEnd = fullPrevious ? priorLength : min(end, priorLength)
+        let a = current.total(through: end)
+        let b = previous.total(through: priorEnd)
+        // A missing month is not proof that spending rose or fell. In
+        // contrast, a payment followed by an equal refund is a real zero.
+        let delta = a.count > 0 && b.count > 0 ? a.difference(from: b) : nil
+        var remainder = delta
+        var changes: [Change] = []
+        changes.reserveCapacity(services.count)
+        for service in services {
+            let now = service.current.total(through: end)
+            let then = service.previous.total(through: priorEnd)
+            let recent = service.current.rows.suffix(now.count)
+            let earlier = service.previous.rows.suffix(then.count)
+            guard let entry = recent.first ?? earlier.first else { continue }
+            let change = now.difference(from: then)
+            if let amount = change, let balance = remainder {
+                remainder = balance - amount
+            } else {
+                remainder = nil
+            }
+            changes.append(Change(id: service.id, name: entry.subscriptionName,
+                                  current: now.amount, previous: then.amount, delta: change,
+                                  magnitude: change.map(abs) ?? -1,
+                                  recent: recent, earlier: earlier))
+        }
+        // Equal absolute changes retain the stable ID ordering above.
+        changes.sort { $0.magnitude > $1.magnitude }
+        return Breakdown(current: a.amount, previous: b.amount, delta: delta,
+                         currentDay: end, previousDay: priorEnd, currentCount: a.count, previousCount: b.count,
+                         changes: changes, missing: a.missing.union(b.missing).sorted(),
+                         roundingAdjustment: remainder == 0 ? nil : remainder)
+    }
+
+    private struct Total {
+        static let empty = Total(day: 0, count: 0, amount: 0, missing: [])
+        let day: Int
+        let count: Int
+        let amount: Decimal?
+        let missing: Set<String>
+
+        func difference(from other: Total) -> Decimal? {
+            guard let lhs = amount, let rhs = other.amount else { return nil }
+            return lhs - rhs
+        }
+    }
+
+    /// Statement rows are newest first. Walk them in reverse once, saving
+    /// a cumulative balance only on days with activity. Both the combined
+    /// and per-service totals round once after netting each source currency.
+    private struct History {
+        let rows: [LedgerPayment]
+        private var totals: [Total] = []
+
+        init(_ rows: [LedgerPayment], rates: LedgerExchangeRates, currency: String) {
+            self.rows = rows
+            var amounts: [String: LedgerActualAmounts] = [:]
+            var missing: Set<String> = []
+            var checked: Set<String> = [currency]
+            for index in rows.indices.reversed() {
+                let entry = rows[index]
+                let code = entry.currencyCode
+                let day = entry.transactionDay.day
+                if entry.amount != 0 && checked.insert(code).inserted && rates.quote(from: code, to: currency) == nil {
+                    missing.insert(code)
+                }
+                amounts[code, default: LedgerActualAmounts()].record(entry)
+                if index == 0 || rows[index - 1].transactionDay.day != day {
+                    let amount = rates.total(amounts.mapValues(\.net), in: currency)
+                    totals.append(Total(day: day, count: rows.count - index, amount: amount, missing: missing))
+                }
+            }
+        }
+
+        func total(through day: Int) -> Total {
+            totals.last { $0.day <= day } ?? .empty
+        }
     }
 }
 

@@ -181,6 +181,8 @@ struct CoreTests {
         try overviewExchangeRates()
         try convertedOverviewTotals()
         try paymentStatements()
+        try statementComparisons()
+        try comparisonCurrencies()
         try linkedRefunds()
         try linkedRefundStorage()
         try statementCurrencyAndDates()
@@ -210,6 +212,7 @@ struct CoreTests {
         try occurrenceReviewsAndTimeline()
         try outstandingBalanceFocus()
         try historicalBalanceFocus()
+        try historicalActionsAndCivilDays()
         try linkedQuotePreservation()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
@@ -920,6 +923,119 @@ struct CoreTests {
                    statement(nil, query: "GBP").futureRows == [tomorrow] &&
                    statement(day(2024, 4, 1, in: local)).rows.isEmpty,
                    "Only All exposes future records for editing, never in totals or statement rows")
+
+        func compare(_ report: LedgerStatement) -> LedgerMonthComparison? {
+            LedgerMonthComparison(statement: report, today: today, calendar: local, rates: rates)
+        }
+        let future = statement(day(2024, 4, 1, in: local))
+        try expect(compare(all) == nil && compare(empty) == nil && compare(future) == nil && all.previousRows.isEmpty,
+                   "An all-time, two-empty-month or future report offers no comparison")
+        guard let comparison = compare(current) else { throw Failure(message: "Expected a monthly comparison") }
+        let sameDay = comparison.breakdown(through: nil, fullPrevious: false)
+        let full = comparison.breakdown(through: nil, fullPrevious: true)
+        try expect(comparison.lastDay == 10 && comparison.priorLength == 29 && comparison.currentLength == 31 &&
+                   comparison.points.count == 10 && comparison.priorSeries.count == 29 &&
+                   comparison.points[8].current == 6 && comparison.points[8].currentCount == 2 &&
+                   comparison.points[9].current == 4 && comparison.points[9].previous == -1 &&
+                   comparison.points[9].previousCount == 1 && comparison.priorSeries[28] == 9,
+                   "The chart ends today across DST and keeps the full prior month separate")
+        try expect(current.previousRows == [previous, priorRefund] && sameDay.delta == 5 && sameDay.previousDay == 10 &&
+                   full.current == current.net && full.previous == current.previousNet && full.delta == -5 &&
+                   full.changes.first?.previousRows == current.previousRows && full.changes.first?.currentRows == ordered,
+                   "The statement, chart and drill-down agree even when the leap-day payment reverses the change")
+        let match = compare(filtered)?.breakdown(through: nil, fullPrevious: true)
+        let credits = compare(refunds)?.breakdown(through: nil, fullPrevious: false)
+        try expect(match?.delta == -12 && match?.changes.first?.previousRows == [previous] &&
+                   credits?.delta == -7 && credits?.changes.first?.previousRows == [priorRefund],
+                   "Normalized search and refund filters restrict both months and their transaction lists")
+        let oneSide = compare(free)?.breakdown(through: nil, fullPrevious: true)
+        let otherSide = compare(statement(today, query: "USD", kind: .refund))?.breakdown(through: nil, fullPrevious: true)
+        try expect(oneSide?.currentCount == 1 && oneSide?.previousCount == 0 && oneSide?.delta == nil &&
+                   otherSide?.currentCount == 0 && otherSide?.previous == -1 && otherSide?.delta == nil,
+                   "A single month of records never implies a change, even if its net was zero")
+    }
+
+    private static func statementComparisons() throws {
+        let rates = LedgerExchangeRates(date: "2024-04-20", unitsPerUSD: ["USD": 1])
+        for zone in ["UTC", "Pacific/Kiritimati", "America/Los_Angeles", "Australia/Lord_Howe"] {
+            let local = calendar(zone)
+            let today = day(2024, 4, 20, in: local)
+            let first = UUID(), second = UUID()
+            func paid(_ date: Date, _ amount: Decimal, _ id: UUID) -> LedgerPayment {
+                LedgerPayment(subscriptionID: id, subscriptionName: "Radio", date: date, amount: amount,
+                              currencyCode: "USD", calendar: local)
+            }
+            let original = paid(day(2024, 2, 29, in: local), 12, first)
+            let refund = LedgerPayment(subscriptionID: first, subscriptionName: "Renamed", date: day(2024, 3, 4, in: local),
+                                       amount: 3, currencyCode: "USD", kind: .refund, refundOf: original.id, calendar: local)
+            let sameName = paid(day(2024, 3, 2, in: local), 4, second)
+            let unchanged = paid(day(2024, 2, 28, in: local), 4, second)
+            let payments = [original, sameName, unchanged, refund, paid(day(2024, 1, 31, in: local), 5, first),
+                            paid(day(2023, 12, 1, in: local), 0, first)]
+            func compare(_ date: Date, scope: UUID? = nil) throws -> LedgerMonthComparison {
+                let report = LedgerStatement(payments: payments, month: date, today: today, calendar: local,
+                                             rates: rates, currency: "USD", subscriptionID: scope)
+                guard let comparison = LedgerMonthComparison(statement: report, today: today, calendar: local, rates: rates)
+                else { throw Failure(message: "Missing historical comparison in " + zone) }
+                return comparison
+            }
+            let march = try compare(day(2024, 3, 2, in: local))
+            let final = march.breakdown(through: .max, fullPrevious: false)
+            let start = march.breakdown(through: .min, fullPrevious: false)
+            try expect(start.currentDay == 1 && start.changes.isEmpty && start.delta == nil &&
+                       final.currentDay == 31 && final.previousDay == 29 && final.previous == 16 &&
+                       march.points[27].previous == 4 && march.points[30].previous == 16,
+                       "Out-of-range selections clamp to the local month and shorter February stops at leap day")
+            try expect(final.delta == -15 && final.changes.map(\.id) == [first, second] &&
+                       final.changes.map(\.delta) == [-15, 0] && final.changes.first?.name == "Renamed" &&
+                       final.changes.first?.previousRows == [original] && final.changes.first?.currentRows == [refund],
+                       "Linked credits stay in their actual month. Renamed and same-name subscriptions retain identity")
+            let february = try compare(day(2024, 2, 29, in: local), scope: first)
+            let january = try compare(day(2024, 1, 1, in: local))
+            try expect(february.breakdown(through: nil, fullPrevious: false).previousCount == 0 &&
+                       february.breakdown(through: nil, fullPrevious: true).delta == 7 &&
+                       january.previousMonth == day(2023, 12, 1, in: local) &&
+                       january.breakdown(through: nil, fullPrevious: false).delta == 5,
+                       "Scope, a longer prior month and a real zero payment survive civil year boundaries")
+            let firstDay = day(1, 1, 1, in: local)
+            let earliest = LedgerStatement(payments: [paid(firstDay, 1, first)], month: firstDay, today: today,
+                                           calendar: local, rates: rates, currency: "USD")
+            try expect(LedgerMonthComparison(statement: earliest, today: today, calendar: local, rates: rates) == nil,
+                       "Do not compare to dates before supported ledger years")
+        }
+    }
+
+    private static func comparisonCurrencies() throws {
+        let local = calendar("UTC")
+        let today = day(2024, 6, 15, in: local)
+        let rates = LedgerExchangeRates(date: "2024-06-15", unitsPerUSD: ["USD": 1, "EUR": 3])
+        func entry(_ date: Date, _ code: String, _ amount: Decimal = 1) -> LedgerPayment {
+            LedgerPayment(subscriptionID: UUID(), subscriptionName: "Radio", date: date, amount: amount,
+                          currencyCode: code, calendar: local)
+        }
+        func compare(_ rows: [LedgerPayment]) throws -> LedgerMonthComparison {
+            let report = LedgerStatement(payments: rows, month: today, today: today, calendar: local, rates: rates, currency: "USD")
+            guard let result = LedgerMonthComparison(statement: report, today: today, calendar: local, rates: rates)
+            else { throw Failure(message: "Missing currency comparison") }
+            return result
+        }
+        let first = entry(day(2024, 6, 1, in: local), "EUR")
+        let second = entry(day(2024, 6, 2, in: local), "EUR")
+        let prior = entry(day(2024, 5, 1, in: local), "USD", 1.2345)
+        let result = try compare([first, second, prior]).breakdown(through: nil, fullPrevious: false)
+        let tie = [first.subscriptionID, second.subscriptionID].sorted { $0.uuidString < $1.uuidString }
+        try expect(result.current == 0.67 && result.previous == 1.2345 && result.delta == -0.5645 &&
+                   result.changes.map(\.id) == [prior.subscriptionID] + tie && result.roundingAdjustment == 0.01,
+                   "Round the combined currency net once and reconcile equal contributions in stable ID order")
+        let missing = try compare([first, prior, entry(today, "GBP"), entry(day(2024, 5, 31, in: local), "CNY")])
+        let before = missing.breakdown(through: 14, fullPrevious: false)
+        let after = missing.breakdown(through: nil, fullPrevious: false)
+        let both = missing.breakdown(through: nil, fullPrevious: true)
+        try expect(before.missing.isEmpty && before.current == 0.33 && missing.points[14].current == nil &&
+                   after.missing == ["GBP"] && after.current == nil && after.previous == 1.2345 &&
+                   after.delta == nil && after.changes.last?.delta == nil && after.changes.first?.delta == -1.2345 &&
+                   both.missing == ["CNY", "GBP"] && both.previous == nil && both.roundingAdjustment == nil,
+                   "Unquoted activity suppresses only affected totals on or after its transaction day")
     }
 
     private static func statementCurrencyAndDates() throws {
@@ -1855,6 +1971,52 @@ struct CoreTests {
         snapshot.payments.append(payment(5, for: third))
         try expect(state(retry).primary == .active && state(retry).focusDate == third,
                    "A partial prepayment is not an overdue balance")
+    }
+
+    private static func historicalActionsAndCivilDays() throws {
+        let zone = calendar("America/Sao_Paulo")
+        let gap = zone.startOfDay(for: day(2018, 11, 4, in: zone))
+        let next = day(2018, 11, 5, in: zone)
+        try expect(LedgerCalendar.civilDays(from: gap, to: next, calendar: zone) == 1 &&
+                   LedgerCalendar.civilDays(from: next, to: gap, calendar: zone) == -1 &&
+                   LedgerCalendar.civilDays(from: gap.addingTimeInterval(3600), to: gap, calendar: zone) == 0,
+                   "Countdowns use local days in both directions across a skipped midnight")
+
+        let due = day(2025, 10, 1, in: zone)
+        let today = day(2025, 12, 20, in: zone)
+        let plan = Subscription(name: "Annual", amount: 120, currencyCode: "USD", cycle: .yearly,
+                                renewalDate: due, calendar: zone)
+        let partial = LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: due,
+                                    amount: 50, currencyCode: "USD", billingDate: due, calendar: zone)
+        var snapshot = LedgerSnapshot(subscriptions: [plan], payments: [partial])
+        func actions() -> [LedgerActionTask] {
+            LedgerActions.overview(snapshot, settings: LedgerActionSettings(), on: today, calendar: zone).bills
+        }
+        let open = actions()
+        try expect(open.count == 1 && open.first?.date == due &&
+                   LedgerAnalytics.expectedBills(snapshot, from: today, through: today, asOf: today, calendar: zone).isEmpty,
+                   "A partial installment survives the task lookback without leaking into a selected calendar range")
+        snapshot.billingReviews = [LedgerBillingReview(subscriptionID: plan.id, date: due, amount: 120,
+                                                        currencyCode: "USD", calendar: zone)]
+        try expect(actions().map(\.id) == open.map(\.id), "A pinned price does not add a second task")
+        snapshot.billingReviews = []
+        snapshot.payments.append(LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: today,
+                                                amount: 70, currencyCode: "USD", billingDate: due, calendar: zone))
+        try expect(actions().isEmpty, "The last installment settles an older task")
+        var other = partial
+        other.currencyCode = "EUR"
+        let second = snapshot.payments[1]
+        snapshot.payments = [other, second]
+        try expect(actions().count == 1, "An unrelated currency before the partial payment cannot hide it")
+        snapshot.payments = [other]
+        try expect(actions().isEmpty, "A different currency alone cannot infer an old balance")
+        other.kind = .refund
+        other.currencyCode = "USD"
+        snapshot.payments = [second, other]
+        try expect(actions().isEmpty, "A recorded refund keeps the old bill out of inferred partial tasks")
+        snapshot.payments = [partial]
+        snapshot.subscriptions[0].status = .cancelled
+        try expect(actions().isEmpty, "A stale payment link cannot create an inferred bill for a cancelled plan")
     }
 
     private static func historicalBalanceFocus() throws {
