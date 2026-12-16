@@ -10,7 +10,7 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.24.0 (build 44) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.25.0 (build 45) for iPhone · iOS 14.0 or later</p>
 
     <h2>Choose your first card</h2>
     <p>On first launch, swipe through the 12 animated Orbit covers and tap <strong>Add with this cover</strong>. If you have an existing ledger, tap <strong>Restore from backup</strong> and review the backup before confirming.</p>
@@ -90,6 +90,17 @@
     <p>Browse by month or choose <strong>All time</strong>. Search by service name, currency code or payment method. You can also filter for payments or refunds. Tap a transaction to edit it. Saving keeps your search and filters in place. If the entry no longer matches, it drops out of the results and totals.</p>
     <p>Statements group entries by the date money changed hands. A $12 payment in March and a $3 refund in April appear on separate statements even if they link to the same bill. Net spending can be negative when refunds exceed payments. Scheduled bills and future transactions stay out of the totals.</p>
 
+    <h2 id="refunds">Record a refund you received</h2>
+    <ol>
+      <li>Find the original payment in <a href="#statements">Payment history</a> or select its date in <strong>Calendar</strong>. Check past months if you paid before the current month.</li>
+      <li>Open the payment and tap <strong>Log refund</strong>. Enter the amount you received and the date the money came back. The refund must be in the payment’s currency and dated on or after the payment.</li>
+      <li>Check the balance and tap <strong>Save</strong>. Orbidue records the refund in your ledger. To request money back, contact Apple or your provider.</li>
+    </ol>
+    <p>For a $12 payment, a linked $3 refund leaves a <strong>Refundable balance</strong> of $9. You can record another refund of up to $9. The balance reflects your records. Only the provider can confirm what it will refund.</p>
+    <p>Already entered the refund? Open that entry, use <strong>Choose original payment</strong> to match it and save. Older refunds count toward net spending even when unlinked. Only linked refunds reduce the balance of a specific payment.</p>
+    <p>If you can’t find the payment, check the subscription, currency and any scheduled bill date on the refund. Only payments with a balance left can accept another refund. If <strong>Log refund</strong> is disabled, finish editing the payment first.</p>
+    <p>Open the payment to see <strong>Linked refunds</strong>. To correct a refund, edit it in <strong>Payment history</strong>. While refunds are linked, the original payment’s currency and scheduled bill date are locked. Before deleting the payment, delete its linked refunds. Deleting entries changes your spending totals, so keep a backup if you may need them later.</p>
+
     <h2>Save or share a statement</h2>
     <p>Check the period, filters and entries, then tap the Share icon (<strong>Export PDF</strong>). In the iOS share sheet, select <strong>Save to Files</strong> or a recipient. A PDF for one subscription says <strong>Showing matching transactions only</strong> even when you haven’t applied any other filters.</p>
     <p>The PDF lists matching transactions in their original currencies and shows the combined total in your Overview currency when all required rates are available.</p>
@@ -106,18 +117,20 @@
     <p>Open <strong>Analytics → Savings preview</strong> and select one or more recurring subscriptions. Choose a currency to see the total you could save over a full 12 months from today. For example, on January 29 this estimate runs through January 28 of the following year. It excludes one-time charges, settled bills, and skipped or voided charges.</p>
     <p><strong>Due this month after changes</strong> shows the balance that would remain this month. The preview uses the monthly plan and budget for the selected currency. Selecting a bill subtracts its unpaid portion up to the scheduled price in that currency. Refunds stay in payment history and do not change the plan. Tap <strong>Reset</strong> to clear the selection for this currency. Closing the preview leaves your ledger and subscriptions unchanged.</p>
 
-    <h2>Record payments and refunds</h2>
+    <h2>Record a payment</h2>
     <p>Open your card and find <strong>Billing and reminders</strong>, or select a bill due today or earlier in <strong>Calendar</strong>. When <strong>Log payment</strong> appears, tap it to review the bill date, currency and outstanding balance. Enter the amount you actually paid, check the payment date and tap <strong>Save</strong>. This adds a ledger entry. Orbidue never charges you.</p>
     <p>For example, if you pay $5 of a $12 bill, link that payment to the bill date. The remaining $7 stays with that bill even after the month ends, you pay a later bill or the plan price changes. To record the final $7, return to the original bill date and check the balance before saving.</p>
     <p>If you tap <strong>Cancel</strong> after editing a payment or refund, choose <strong>Keep editing</strong> to return to the form or <strong>Discard changes</strong> to leave the ledger unchanged.</p>
-    <p>For a refund or a payment without the shortcut, choose the actual transaction date and tap <strong>Record a payment or refund</strong>. Check <strong>Payment history</strong> first to avoid entering a duplicate. You can link the original bill date even if it differs from the payment date. Payment history survives card deletion and can be exported to CSV from Settings.</p>
+    <p>If the shortcut is unavailable, check <strong>Payment history</strong> for an existing entry. In Calendar, choose the actual transaction date and tap <strong>Record a payment or refund</strong>. You can link the original bill date even if it differs from the payment date. For refunds, you can also <a href="#refunds">start from the original payment</a>. Payment history survives card deletion and can be exported to CSV from Settings.</p>
     <p>Open <strong>Bill review</strong> in <strong>Subscription settings</strong> to mark an expected charge as failed, awaiting a retry, skipped, or void. Orbidue waits for your confirmation after the expected date passes. When you settle a bill or change its status to a dispute or refund request, its old retry and grace dates stay in the review and disappear from upcoming dates on the card.</p>
 
     <h2>Use the renewal calendar</h2>
     <p>Open a subscription card and look under <strong>Billing and reminders</strong>. When <strong>View calendar</strong> appears, tap it to open the exact date shown for the bill or trial ending.</p>
     <p>Swipe left across the calendar grid to advance a month, or right to go back. In Arabic the directions reverse. You can also use the arrows. Calendar remembers your chosen day. Starting on January 31, you’ll see the last day of February, then March 31.</p>
     <p>Filter by event type or currency. If a USD plan has a bill you reviewed in EUR, either currency finds that charge. The monthly forecast counts the plan once in USD.</p>
-    <p>Tap the document icon to open <strong>Expected bills</strong>. Choose <strong>Back to calendar</strong> to return to the same day, filters and scroll position.</p>
+    <p>Tap the document icon to open <strong>Expected bills</strong>. Choose <strong>Upcoming</strong> for today onward or <strong>Past bills</strong> for earlier dates. Select a 30, 90 or 180-day window.</p>
+    <p>Tap <strong>Bills to review</strong> to show only charges that need attention. These include unconfirmed or partially paid bills due by today, failed charges, retries, disputes and pending refunds. A partial prepayment alone doesn’t put a future bill in this list.</p>
+    <p>Tap a bill to review it. If the due date has arrived and the unpaid balance is clear, use <strong>Log payment</strong> to record what you paid. Check the transaction date before saving. Tap the filter again to see all bills, or choose <strong>Back to calendar</strong> to return to the same day, filters and scroll position.</p>
     <p>In Settings, export the next 90 days as a calendar file or spreadsheet. Export again after ledger changes to get the updated schedule.</p>
 
     <h2>Check a bill or cancel a subscription</h2>
@@ -129,7 +142,9 @@
     <h2>Set renewal and trial reminders</h2>
     <p>The trial window in <strong>Task rules</strong> changes when a task appears in the list. It does not schedule a notification.</p>
     <p>When editing a subscription, use <strong>Due date reminder</strong> to choose how many days ahead to receive a notification. In <strong>Settings → Renewal reminders</strong>, choose <strong>Reminder time</strong>. The default is 9 a.m. local time. Turn on <strong>Hide notification details</strong> to keep subscription names and dates out of upcoming notifications.</p>
-    <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged. If you change the time during that hour, the snooze takes priority over any overlapping alert for the same event.</p>
+    <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. For a current bill, check the date and amount under <strong>Selected bill</strong>. When <strong>Log payment</strong> appears, you can record what you paid without leaving the bill. Finish any edits to the subscription first.</p>
+    <p>Retry and grace period reminders linked to a bill show its original due date. A trial reminder or an alert that no longer matches a bill leaves the bill unselected.</p>
+    <p>Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged. If you change the time during that hour, the snooze takes priority over any overlapping alert for the same event.</p>
     <p>Each snooze follows one event. Paying a bill in full, skipping it, or changing its date clears the old bill reminder and its snooze. An independent trial reminder can still be active. When deadlines coincide, Orbidue schedules one alert per subscription for that event date. Snoozes from older versions without a linked event are cleared on the first schedule refresh.</p>
     <p>Retry and bill grace reminders use the event day when the usual advance warning would fall on or before the original bill date. The same applies if you first record the bill review after the warning time. If that time has passed, Orbidue leaves the expired alert out.</p>
     <h2>Check notification delivery</h2>
@@ -140,7 +155,7 @@
     <h2>Back up your ledger and move to a new device</h2>
     <p>Updating from Duefold? Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
     <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
-    <p>You can import v1 through v5 ledgers. Exported v5 backups include any card images saved in the ledger. In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, export password-protected backups, and recover cards deleted within the past 30 days.</p>
+    <p>You can import v1 through v5 ledgers. JSON and password-protected backups preserve your card images and the links between payments and refunds. A payment CSV or statement PDF leaves out these links. In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>
 
     <p><a href="privacy.html">Privacy policy</a></p>

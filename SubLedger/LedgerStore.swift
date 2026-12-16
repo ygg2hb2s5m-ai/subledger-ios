@@ -11,7 +11,7 @@ final class LedgerStore: ObservableObject {
     @Published private(set) var notificationPlan: RenewalNotifications.PlanStatus?
     @Published private(set) var requestingNotifications = false
     @Published private(set) var backupIssue: String?
-    @Published var reminderSubscription: UUID?
+    @Published var reminderSubscription: RenewalNotifications.OpenTarget?
 
     var backupStorage: LedgerStorage { storage }
 
@@ -34,7 +34,7 @@ final class LedgerStore: ObservableObject {
 
     init(storage: LedgerStorage = LedgerStorage()) {
         self.storage = storage
-        reminders.openSubscription = { [weak self] id in self?.reminderSubscription = id }
+        reminders.openSubscription = { [weak self] target in self?.reminderSubscription = target }
         reminders.snapshot = { [weak self] in self?.readableSnapshot }
         reminders.onPlan = { [weak self] plan in
             if self?.notificationPlan != plan { self?.notificationPlan = plan }
@@ -217,6 +217,11 @@ final class LedgerStore: ObservableObject {
     func savePayment(_ payment: LedgerPayment) throws {
         var updated = snapshot
         if let index = updated.payments.firstIndex(where: { $0.id == payment.id }) {
+            // A stale editor must not silently release an already recorded
+            // refund. A standalone refund may be linked for the first time.
+            if let source = updated.payments[index].refundOf, payment.refundOf != source {
+                throw StoreError.changedSincePreview
+            }
             updated.payments[index] = payment
         } else {
             updated.payments.append(payment)

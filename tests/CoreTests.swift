@@ -181,6 +181,8 @@ struct CoreTests {
         try overviewExchangeRates()
         try convertedOverviewTotals()
         try paymentStatements()
+        try linkedRefunds()
+        try linkedRefundStorage()
         try statementCurrencyAndDates()
         try spendMixBalances()
         try spendMixRounding()
@@ -730,6 +732,97 @@ struct CoreTests {
                    "An unavailable source or target rate must not yield a partial total")
         try expect(rates.total([:], in: "USD") == 0 && rates.total(["GBP": 2, "EUR": 0], in: "GBP") == 2,
                    "Empty, zero and same-currency amounts do not need exchange rates")
+    }
+
+    private static func linkedRefunds() throws {
+        for zone in ["America/Los_Angeles", "Pacific/Kiritimati", "Asia/Kathmandu"] {
+            let cal = calendar(zone)
+            let paidOn = day(2024, 2, 29, in: cal), returnedOn = day(2024, 3, 10, in: cal)
+            let due = day(2024, 3, 1, in: cal)
+            let plan = Subscription(name: "Radio", amount: 10, currencyCode: "USD", renewalDate: due, calendar: cal)
+            let paid = LedgerPayment(subscriptionID: plan.id, subscriptionName: "Radio", date: paidOn,
+                                     amount: 10, currencyCode: "USD", billingDate: due, calendar: cal)
+            let other = LedgerPayment(subscriptionID: plan.id, subscriptionName: "Radio", date: paidOn,
+                                      amount: 10, currencyCode: "USD", billingDate: due, calendar: cal)
+            let small = Decimal(1) / 10_000
+            func refund(_ amount: Decimal, on date: Date, for payment: LedgerPayment) -> LedgerPayment {
+                LedgerPayment(subscriptionID: plan.id, subscriptionName: "Renamed", date: date,
+                              amount: amount, currencyCode: "USD", kind: .refund,
+                              billingDate: due, refundOf: payment.id, calendar: cal)
+            }
+            let first = refund(small, on: paidOn, for: paid)
+            let last = refund(10 - small, on: returnedOn, for: paid)
+            let separate = refund(3, on: returnedOn, for: other)
+            let rows = [last, first, other, separate, paid]
+            let index = LedgerRefundIndex(payments: rows)
+            try expect(index.source(for: last) == paid && index.refunds(for: paid) == [last, first] &&
+                       index.remaining(for: paid) == 0 && index.remaining(for: paid, excluding: first.id) == small &&
+                       index.remaining(for: paid, excluding: separate.id) == 0 && index.remaining(for: other) == 7 &&
+                       index.remaining(for: last) == 0, "Only refunds explicitly tied to the payment consume its balance")
+            let snapshot = LedgerSnapshot(payments: rows)
+            try expect(try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(snapshot)) == snapshot,
+                       "A detached payment keeps its refunds across backup even when the original comes last")
+            let bill = LedgerSnapshot(subscriptions: [plan], payments: [first, paid, last])
+            try expect(LedgerAnalytics.billingSummary(for: plan, dueOn: due, in: bill, on: due, calendar: cal).state == .partiallyRefunded &&
+                       LedgerAnalytics.billingSummary(for: plan, dueOn: due, in: bill, on: returnedOn, calendar: cal).state == .refunded &&
+                       LedgerAnalytics.actualExpenses(bill, from: due, through: returnedOn, calendar: cal)["USD"]?.net == -last.amount,
+                       "A refund applies to its bill but reduces spending only in its transaction month")
+            try rejects { try LedgerValidation.validatePayments(rows + [refund(small, on: returnedOn, for: paid)]) }
+            try rejects { try LedgerValidation.validatePayments([paid, refund(1, on: day(2024, 2, 28, in: cal), for: paid)]) }
+            try rejects { try LedgerValidation.validatePayments([paid, last, refund(1, on: returnedOn, for: last)]) }
+            try rejects { try LedgerValidation.validatePayments([paid, refund(0, on: returnedOn, for: paid)]) }
+            var changed = paid
+            changed.amount -= small
+            try rejects { try LedgerValidation.validatePayments([changed, first, last]) }
+            changed = paid
+            changed.billingDate = nil
+            try rejects { try LedgerValidation.validatePayments([changed, last]) }
+            var broken = last
+            broken.refundOf = last.id
+            try rejects { try LedgerValidation.validatePayments([paid, broken]) }
+            broken = last
+            broken.kind = .paid
+            try rejects { try LedgerValidation.validatePayments([paid, broken]) }
+            broken = last
+            broken.currencyCode = "EUR"
+            try rejects { try LedgerValidation.validatePayments([paid, broken]) }
+            let unrelated = LedgerPayment(subscriptionID: UUID(), subscriptionName: "Radio", date: paidOn,
+                                           amount: 10, currencyCode: "USD", billingDate: due, calendar: cal)
+            try rejects { try LedgerValidation.validatePayments([unrelated, refund(1, on: due, for: unrelated)]) }
+        }
+    }
+
+    private static func linkedRefundStorage() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("ledger.json")
+        let storage = LedgerStorage(fileURL: url)
+        let paid = LedgerPayment(subscriptionID: UUID(), subscriptionName: "Cloud", amount: 12, currencyCode: "USD")
+        var credit = LedgerPayment(subscriptionID: paid.subscriptionID, subscriptionName: "Cloud", date: paid.date,
+                                   amount: 4, currencyCode: "USD", kind: .refund)
+        let legacy = LedgerSnapshot(payments: [paid, credit])
+        let data = try LedgerStorage.encodeBackup(legacy)
+        try expect(!String(decoding: data, as: UTF8.self).contains("refundOf") &&
+                   LedgerRefundIndex(payments: legacy.payments).remaining(for: paid) == 12,
+                   "Unlinked refunds never acquire a guessed association")
+        try storage.save(legacy)
+        credit.refundOf = paid.id
+        let linked = LedgerSnapshot(payments: [paid, credit])
+        try storage.save(linked, replacing: legacy)
+        let checkpoint = try storage.createCheckpoint(retaining: .seven)
+        try expect(try storage.checkpointSnapshot(checkpoint) == linked,
+                   "Linking an existing refund keeps its identity and survives a checkpoint")
+        let orphan = LedgerSnapshot(payments: [credit])
+        try rejects { try storage.save(orphan, replacing: linked) }
+        try rejects { _ = try storage.restoreBackup(orphan, replacing: linked) }
+        try expect(try storage.load() == linked, "Deleting a referenced payment leaves the original ledger intact")
+        let invalidData = try JSONEncoder().encode(orphan)
+        try rejects { _ = try LedgerStorage.decodeBackup(invalidData) }
+        try invalidData.write(to: url)
+        try rejects { _ = try storage.load() }
+        let csv = String(decoding: LedgerStorage.exportPaymentCSV(linked), as: UTF8.self)
+        try expect(!csv.contains(paid.id.uuidString) && !csv.contains(credit.id.uuidString),
+                   "Refund links stay in ledger backups, never in transaction CSV")
     }
 
     private static func paymentStatements() throws {

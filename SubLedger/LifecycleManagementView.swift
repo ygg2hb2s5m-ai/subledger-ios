@@ -7,6 +7,7 @@ struct LifecycleManagementView: View {
     let onSaveReview: (LedgerBillingReview) throws -> Void
     let onDeleteReview: (LedgerBillingReview) throws -> Void
     let billingDate: Date?
+    let onRecord: (CalendarPaymentDraft, LedgerPayment) throws -> Void
 
     @Environment(\.presentationMode) private var presentationMode
     @State private var lifecycle: SubscriptionLifecycle
@@ -21,7 +22,8 @@ struct LifecycleManagementView: View {
         onSave: @escaping (Subscription, String?) throws -> Void,
         onSaveReview: @escaping (LedgerBillingReview) throws -> Void,
         onDeleteReview: @escaping (LedgerBillingReview) throws -> Void,
-        billingDate: Date? = nil
+        billingDate: Date? = nil,
+        onRecord: @escaping (CalendarPaymentDraft, LedgerPayment) throws -> Void
     ) {
         self.snapshot = snapshot
         self.subscription = subscription
@@ -29,6 +31,7 @@ struct LifecycleManagementView: View {
         self.onSaveReview = onSaveReview
         self.onDeleteReview = onDeleteReview
         self.billingDate = billingDate
+        self.onRecord = onRecord
         _lifecycle = State(initialValue: subscription.lifecycle ?? SubscriptionLifecycle())
         _trialEndDate = State(initialValue: subscription.trialEndDate)
         _reviews = State(initialValue: snapshot.billingReviews)
@@ -181,16 +184,33 @@ struct LifecycleManagementView: View {
 
     private func focusedReviewSection(_ billDate: Date) -> some View {
         let calendar = LedgerCalendar.current
+        let now = Date()
+        let bill = LedgerAnalytics.billingSummary(for: subscription, dueOn: billDate, in: snapshot, on: now)
         let review = reviews.first { $0.subscriptionID == subscription.id && calendar.isDate($0.date, inSameDayAs: billDate) }
         return Section(header: Text("所选账单")) {
             NavigationLink(destination: reviewEditor(review, requestedDate: billDate)) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(billDate, style: .date).font(.body.weight(.medium))
-                    Text(review?.state.title ?? LedgerLocalization.text("登记账单核对"))
+                    Text(bill.state.title + " · " + LedgerFormatting.amount(bill.quotedAmount, currencyCode: bill.currencyCode))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if let draft = CalendarPaymentDraft(subscription: subscription, billing: bill, in: snapshot, on: now, useToday: true) {
+                NavigationLink(destination: PaymentEntryView(
+                    payment: nil, selected: subscription, subscriptions: snapshot.subscriptions,
+                    calendarDraft: draft, onSave: { try onRecord(draft, $0) }, onDelete: { _ in }
+                )) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("记录支付", systemImage: "plus.circle.fill").foregroundColor(LedgerPalette.accent)
+                        Text(LedgerLocalization.text("尚待支付") + " · " +
+                             LedgerFormatting.amount(draft.amount, currencyCode: draft.currencyCode))
+                            .font(.footnote.monospacedDigit()).foregroundColor(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                .disabled(hasChanges)
             }
         }
     }

@@ -9,7 +9,34 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     private let reviewAction = "subledger.review"
     private let snoozeAction = "subledger.snooze"
     private var registeredLanguage: LedgerLanguage?
-    var openSubscription: ((UUID) -> Void)?
+    var openSubscription: ((OpenTarget) -> Void)?
+    // Keep identity only while the app starts or an unsaved editor is open.
+    // Resolve the bill against the latest ledger when the destination appears.
+    struct OpenTarget {
+        let id: UUID
+        fileprivate let eventKey: String?
+        fileprivate let deferred: Bool
+
+        func billingDate(in snapshot: LedgerSnapshot, now: Date = Date(),
+                         calendar: Calendar = LedgerCalendar.current) -> Date? {
+            guard let key = eventKey, key.hasPrefix(id.uuidString + "."),
+                  let event = LedgerReminderClock.currentEvent(key, in: snapshot, snoozing: deferred,
+                                                             allowOvernight: deferred, now: now, calendar: calendar)
+            else { return nil }
+            switch event.kind {
+            case .charge:
+                return event.date
+            case .retry, .graceEnd:
+                // Review reminders carry the *original* due day after the
+                // event kind. A subscription-level grace period has no bill.
+                let parts = event.id.split(separator: ".")
+                guard parts.count == 4 else { return nil }
+                return BillingDay(isoString: String(parts[3]))?.date(in: calendar)
+            case .entitlementEnd, .trial:
+                return nil
+            }
+        }
+    }
     private let testID = "subledger.test"
     struct PlanStatus: Equatable {
         let nextBySubscription: [UUID: Date]
@@ -94,27 +121,32 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         return nil
     }
 
+    private func openTarget(for request: UNNotificationRequest) -> OpenTarget? {
+        guard let id = subscriptionID(request.identifier) else { return nil }
+        return OpenTarget(id: id, eventKey: eventKey(request), deferred: request.identifier.hasPrefix(snoozePrefix))
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        guard let id = subscriptionID(response.notification.request.identifier) else {
+        let source = response.notification.request
+        guard let target = openTarget(for: source) else {
             completionHandler()
             return
         }
         switch response.actionIdentifier {
         case UNNotificationDefaultActionIdentifier, reviewAction:
             DispatchQueue.main.async { [weak self] in
-                self?.openSubscription?(id)
+                self?.openSubscription?(target)
                 completionHandler()
             }
         case snoozeAction:
-            let source = response.notification.request
             guard let key = eventKey(source) else { completionHandler(); return }
             editAuthorized(onBlocked: completionHandler) { pending, finished in
                 guard let ledger = self.snapshot?(),
-                      LedgerReminderClock.isCurrent(key, in: ledger, snoozing: true) else {
+                      self.matchesEvent(source, key: key, in: ledger, snoozing: true, allowOvernight: false) else {
                     finished()
                     completionHandler()
                     return
@@ -186,12 +218,23 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard !hidden || masked else { return false }
         guard let ledger = ledger else { return masked }
         let deferred = request.identifier.hasPrefix(snoozePrefix)
+        return matchesEvent(request, key: key, in: ledger, snoozing: deferred, allowOvernight: deferred)
+    }
+
+    private func matchesEvent(_ request: UNNotificationRequest, key: String, in ledger: LedgerSnapshot,
+                              snoozing: Bool, allowOvernight: Bool) -> Bool {
         let calendar = LedgerCalendar.current
         let clock = LedgerReminderClock.preferred
-        guard let event = LedgerReminderClock.currentEvent(key, in: ledger, snoozing: deferred,
-                                                          allowOvernight: deferred, calendar: calendar, clock: clock),
-              hasCurrentName(request.content, name: event.name) else { return false }
-        if deferred { return true }
+        guard let event = LedgerReminderClock.currentEvent(key, in: ledger, snoozing: snoozing,
+                                                          allowOvernight: allowOvernight, calendar: calendar,
+                                                          clock: clock) else { return false }
+        return matchesEvent(request, event: event, calendar: calendar, clock: clock)
+    }
+
+    private func matchesEvent(_ request: UNNotificationRequest, event: LedgerReminderEvent,
+                              calendar: Calendar, clock: LedgerReminderClock) -> Bool {
+        guard hasCurrentName(request.content, name: event.name) else { return false }
+        if request.identifier.hasPrefix(snoozePrefix) { return true }
         // The same event can be rescheduled while its old banner is in
         // flight. Compare civil components so a change of zone alone is safe.
         guard let trigger = request.trigger as? UNCalendarNotificationTrigger,
@@ -332,13 +375,16 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         center.getDeliveredNotifications { notifications in
             DispatchQueue.main.async {
                 guard self.revision == revision else { return }
+                let calendar = LedgerCalendar.current
+                let clock = LedgerReminderClock.preferred
                 let obsolete = notifications.compactMap { notification -> String? in
                     let request = notification.request
                     guard let key = self.eventKey(request) else { return nil }
                     let exposed = hidden && request.content.userInfo["masked"] as? Bool != true
                     if !authorized || exposed { return request.identifier }
                     guard let plan = plan else { return nil }
-                    guard let name = plan.eligible[key], self.hasCurrentName(request.content, name: name) else {
+                    guard let event = plan.eligible[key],
+                          self.matchesEvent(request, event: event, calendar: calendar, clock: clock) else {
                         return request.identifier
                     }
                     return nil
@@ -448,7 +494,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private struct Plan {
-        let eligible: [String: String]
+        let eligible: [String: LedgerReminderEvent]
         let requests: [UNNotificationRequest]
     }
 
@@ -488,7 +534,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
             let id = prefix + event.id + "." + String(Int(time.timeIntervalSince1970))
             return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         }
-        return Plan(eligible: Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0.name) }), requests: requests)
+        return Plan(eligible: Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) }), requests: requests)
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -502,6 +548,9 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         let normal = plan(for: ledger, privateReminders: false).requests
         let masked = plan(for: ledger, privateReminders: true).requests
         precondition(normal.count == 1 && masked.count == 1)
+        let target = openTarget(for: masked[0])!
+        precondition(target.id == sample.id && target.billingDate(in: ledger) == calendar.startOfDay(for: due))
+        precondition(openTarget(for: testRequest()) == nil)
         precondition(normal[0].identifier == masked[0].identifier && normal[0].content.categoryIdentifier == category)
         precondition(normal[0].content.body.contains(sample.name) && !masked[0].content.body.contains(sample.name))
         let key = eventKey(normal[0])!
@@ -520,6 +569,9 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
         changed.subscriptions[0].reminderDays = 1
         precondition(!canPresent(normal[0], key: key, hidden: false, ledger: changed))
         precondition(!canPresent(masked[0], key: key, hidden: true, ledger: changed))
+        precondition(!matchesEvent(masked[0], key: key, in: changed, snoozing: true, allowOvernight: false))
+        changed.subscriptions[0].renewalDate = day
+        precondition(target.billingDate(in: changed) == nil)
         let trigger = normal[0].trigger as! UNCalendarNotificationTrigger
         let expected = LedgerReminderClock.preferred.date(for: due, lead: 2, calendar: calendar)!
         precondition(!trigger.repeats && calendar.isDate(trigger.nextTriggerDate()!, equalTo: expected, toGranularity: .minute))
@@ -560,6 +612,7 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
         }
         let snooze = deferred(until: expected)
+        precondition(openTarget(for: snooze)?.billingDate(in: ledger) == calendar.startOfDay(for: due))
         precondition(regularRequests(normal, reserving: [snooze]).isEmpty)
         precondition(regularRequests(normal, reserving: [deferred(until: expected.addingTimeInterval(60))]).isEmpty)
         precondition(regularRequests(normal, reserving: [deferred(until: expected.addingTimeInterval(-60))]).count == 1)
@@ -568,6 +621,26 @@ final class RenewalNotifications: NSObject, UNUserNotificationCenterDelegate {
                                         amount: sample.amount, currencyCode: sample.currencyCode, billingDate: due)]
         precondition(plan(for: ledger, privateReminders: false).requests.isEmpty)
         precondition(!canPresent(normal[0], key: key, hidden: false, ledger: ledger))
+        precondition(target.billingDate(in: ledger) == nil)
+        ledger.payments[0].amount = 1
+        precondition(target.billingDate(in: ledger) == calendar.startOfDay(for: due))
+
+        // A retry and its grace deadline lead back to the original overdue
+        // bill, while a trial on the very same day must never create one.
+        let original = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -2, to: day)!)
+        let grace = calendar.date(byAdding: .day, value: 2, to: due)!
+        var failed = LedgerSnapshot(subscriptions: [sample])
+        failed.subscriptions[0].renewalDate = original
+        failed.billingReviews = [LedgerBillingReview(subscriptionID: sample.id, date: original, amount: 15,
+                                                     currencyCode: sample.currencyCode, state: .failed,
+                                                     retryOn: due, graceEndsOn: grace)]
+        let notices = plan(for: failed, privateReminders: true).requests
+        precondition(notices.count == 2 && notices.allSatisfy { openTarget(for: $0)?.billingDate(in: failed) == original })
+        failed.billingReviews[0].state = .voided
+        precondition(notices.allSatisfy { openTarget(for: $0)?.billingDate(in: failed) == nil })
+        ledger.subscriptions[0].trialEndDate = due
+        let trial = plan(for: ledger, privateReminders: false).requests
+        precondition(trial.count == 1 && openTarget(for: trial[0])?.billingDate(in: ledger) == nil)
     }
     #endif
 }

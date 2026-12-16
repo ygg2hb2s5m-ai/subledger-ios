@@ -631,9 +631,12 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     var currencyCode: String
     var kind: Kind
     var paymentMethod: String?
+    // Explicit links only. A matching date, service or currency is not
+    // enough to identify a particular payment in an older ledger.
+    var refundOf: UUID?
 
     private(set) var transactionDay: BillingDay
-    fileprivate var billingDay: BillingDay?
+    private(set) var billingDay: BillingDay?
 
     var date: Date {
         get { transactionDate(in: LedgerCalendar.current) ?? .distantPast }
@@ -653,7 +656,7 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, subscriptionID, subscriptionName, amount, currencyCode, kind, paymentMethod
+        case id, subscriptionID, subscriptionName, amount, currencyCode, kind, paymentMethod, refundOf
         case transactionDay = "date"
         case billingDay = "billingDate"
     }
@@ -661,7 +664,7 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     init(
         id: UUID = UUID(), subscriptionID: UUID, subscriptionName: String, date: Date = Date(),
         amount: Decimal, currencyCode: String, kind: Kind = .paid, paymentMethod: String? = nil,
-        billingDate: Date? = nil,
+        billingDate: Date? = nil, refundOf: UUID? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -671,8 +674,58 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
         self.currencyCode = currencyCode
         self.kind = kind
         self.paymentMethod = paymentMethod
+        self.refundOf = refundOf
         transactionDay = BillingDay(date, calendar: calendar)
         billingDay = billingDate.map { BillingDay($0, calendar: calendar) }
+    }
+}
+
+/// Build from the full ledger, including other months and filtered-out rows.
+/// References are offsets into an immutable snapshot so editing a draft never
+/// consumes more credit or changes what the original payment was worth.
+struct LedgerRefundIndex {
+    private let payments: [LedgerPayment]
+    private var positions: [UUID: Int] = [:]
+    private var credits: [UUID: [Int]] = [:]
+    private var totals: [UUID: Decimal] = [:]
+
+    init(payments: [LedgerPayment]) {
+        self.payments = payments
+        positions.reserveCapacity(payments.count)
+        for (index, payment) in payments.enumerated() {
+            positions[payment.id] = index
+            if payment.kind == .refund, let id = payment.refundOf {
+                credits[id, default: []].append(index)
+                totals[id, default: 0] += payment.amount
+            }
+        }
+    }
+
+    var hasDuplicateIDs: Bool { positions.count != payments.count }
+
+    func source(for refund: LedgerPayment) -> LedgerPayment? {
+        guard refund.kind == .refund, let id = refund.refundOf, let i = positions[id],
+              payments[i].kind == .paid else { return nil }
+        return payments[i]
+    }
+
+    func remaining(for payment: LedgerPayment, excluding refundID: UUID? = nil) -> Decimal {
+        guard payment.kind == .paid, let i = positions[payment.id], payments[i].kind == .paid else { return 0 }
+        var spent = totals[payment.id] ?? 0
+        if let id = refundID, let row = positions[id], payments[row].kind == .refund,
+           payments[row].refundOf == payment.id {
+            spent -= payments[row].amount
+        }
+        return max(0, payments[i].amount - spent)
+    }
+
+    func refunds(for payment: LedgerPayment) -> [LedgerPayment] {
+        guard payment.kind == .paid, let rows = credits[payment.id] else { return [] }
+        return rows.map { payments[$0] }.sorted {
+            let lhs = $0.transactionDay, rhs = $1.transactionDay
+            if lhs == rhs { return $0.id.uuidString < $1.id.uuidString }
+            return (lhs.year, lhs.month, lhs.day) > (rhs.year, rhs.month, rhs.day)
+        }
     }
 }
 

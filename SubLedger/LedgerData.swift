@@ -55,6 +55,38 @@ enum LedgerValidation {
         }
         try validateAmount(payment.amount, currencyCode: payment.currencyCode)
         try validatePaymentMethod(payment.paymentMethod)
+        if let sourceID = payment.refundOf {
+            guard payment.kind == .refund, sourceID != payment.id else {
+                throw LedgerIssue("找不到对应的原付款，请先处理关联退款。")
+            }
+            guard payment.amount > 0 else {
+                throw LedgerIssue("退款金额必须大于零且不能超过可退余额。")
+            }
+        }
+    }
+
+    // Validate the final ledger, irrespective of row order. This also catches
+    // edits to an original payment and deletion while a refund still refers to it.
+    static func validatePayments(_ payments: [LedgerPayment]) throws {
+        for payment in payments { try validate(payment) }
+        let index = LedgerRefundIndex(payments: payments)
+        guard !index.hasDuplicateIDs else { throw LedgerIssue("备份含有重复的支付记录。") }
+        for refund in payments where refund.refundOf != nil {
+            guard let paid = index.source(for: refund) else {
+                throw LedgerIssue("找不到对应的原付款，请先处理关联退款。")
+            }
+            guard refund.subscriptionID == paid.subscriptionID, refund.currencyCode == paid.currencyCode,
+                  refund.billingDay == paid.billingDay else {
+                throw LedgerIssue("退款必须与原付款的订阅、币种和账单日期一致。")
+            }
+            let day = refund.transactionDay, original = paid.transactionDay
+            guard (day.year, day.month, day.day) >= (original.year, original.month, original.day) else {
+                throw LedgerIssue("退款日期不能早于原付款日期。")
+            }
+            guard refund.amount <= index.remaining(for: paid, excluding: refund.id) else {
+                throw LedgerIssue("退款金额必须大于零且不能超过可退余额。")
+            }
+        }
     }
 
     static func validate(_ review: LedgerBillingReview) throws {
@@ -732,13 +764,7 @@ struct LedgerStorage {
         guard snapshot.actionCenter?.hasValidPreferences ?? true else {
             throw LedgerIssue("备份含有无效的待办中心设置。")
         }
-        let paymentIDs = Set(snapshot.payments.map(\.id))
-        guard paymentIDs.count == snapshot.payments.count else {
-            throw LedgerIssue("备份含有重复的支付记录。")
-        }
-        for payment in snapshot.payments {
-            try LedgerValidation.validate(payment)
-        }
+        try LedgerValidation.validatePayments(snapshot.payments)
         let reviewIDs = Set(snapshot.billingReviews.map(\.id))
         guard reviewIDs.count == snapshot.billingReviews.count else {
             throw LedgerIssue("备份含有重复的账单状态记录。")

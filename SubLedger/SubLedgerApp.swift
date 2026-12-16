@@ -242,7 +242,7 @@ private struct LedgerRootView: View {
                     LedgerSheetNavigation {
                         PaymentEntryView(
                             payment: payment, selected: nil, subscriptions: store.snapshot.subscriptions,
-                            initialDate: date, showsCancel: true,
+                            initialDate: date, showsCancel: true, payments: store.snapshot.payments,
                             onSave: store.savePayment, onDelete: store.deletePayment
                         )
                     }
@@ -261,7 +261,11 @@ private struct LedgerRootView: View {
                     LifecycleManagementView(
                         snapshot: store.snapshot, subscription: subscription,
                         onSave: store.saveLifecycle, onSaveReview: store.saveBillingReview,
-                        onDeleteReview: store.deleteBillingReview, billingDate: billingDate
+                        onDeleteReview: store.deleteBillingReview, billingDate: billingDate,
+                        onRecord: { draft, payment in
+                            try draft.validate(payment, in: store.snapshot)
+                            try store.savePayment(payment)
+                        }
                     )
                     #if DEBUG
                     .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesLifecycle) {
@@ -373,7 +377,8 @@ private struct LedgerRootView: View {
                     ExpectedBillsView(
                         snapshot: store.snapshot,
                         onReview: { showLifecycle(for: $0, billingDate: $1) },
-                        onClose: { showingBills = false }
+                        onClose: { showingBills = false },
+                        onRecordCharge: reviewCharge
                     )
                     #if DEBUG
                     .onAppear { LedgerSimulatorSmoke.mark("bills") }
@@ -570,15 +575,15 @@ private struct LedgerRootView: View {
 
     // Leave any unsaved editor intact. Open a queued reminder only after dismissal.
     private func presentReminderIfPossible() {
-        guard sheet == nil, let id = store.reminderSubscription else { return }
+        guard sheet == nil, let target = store.reminderSubscription else { return }
         store.reminderSubscription = nil
         guard store.loadError == nil else { selectedTab = .settings; return }
-        guard let record = store.snapshot.subscriptions.first(where: { $0.id == id }) else {
+        guard let record = store.snapshot.subscriptions.first(where: { $0.id == target.id }) else {
             showingActions = true
             selectedTab = .home
             return
         }
-        showLifecycle(for: record)
+        showLifecycle(for: record, billingDate: target.billingDate(in: store.snapshot))
     }
 
     private func setTrackingPaused(for subscription: Subscription, paused: Bool) {
@@ -645,7 +650,10 @@ private struct LedgerRootView: View {
             } else if verifiesMap {
                 sheet = .renewalMap(annual: LedgerSimulatorSmoke.arguments.contains("--year-smoke"))
             } else if LedgerSimulatorSmoke.verifiesAppearance { sheet = .theme(sample) }
-            else { showLifecycle(for: sample) }
+            else {
+                let focus = store.snapshot.billingReviews.first { $0.subscriptionID == sample.id }
+                showLifecycle(for: sample, billingDate: focus?.date)
+            }
         }
     }
     #endif

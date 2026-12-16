@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.24.0 (build 44) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.25.0 (build 45) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.24.0 (build 44) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.24.0 |
+| Version | 1.25.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
@@ -23,6 +23,7 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 - **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
 - **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
 - **Record payments.** Start from a card or Calendar. Review the balance, record a full or partial payment and keep the history even after deleting a card.
+- **Track refunds.** Match each refund to the original payment. See how much you’ve received back and how much remains.
 - **Review monthly statements.** Compare net spending with last month, filter for refunds and save a PDF of the matching transactions.
 - **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
 - **Organize your cards.** Swipe through 12 animated Orbit covers or use a photo. Search, reorder and archive cards. Choose from 13 languages and light or dark appearance.
@@ -31,12 +32,12 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.24.0
+## What's new in 1.25.0
 
-- Open a monthly statement from Overview or Calendar. See what you paid, what came back as refunds and how your net spending changed.
-- Search your history by service, currency or payment method, then filter for payments or refunds.
-- Save or share a PDF of the matching entries. Orbidue creates it on your iPhone and leaves out payment method labels, notes and subscription IDs.
-- Compare annual costs as you edit an active subscription’s price or billing cycle.
+- Open a payment to record a refund you’ve received. Check the balance before saving, even if the refund came in several parts.
+- Link an existing refund to its payment without entering it again. Each transaction keeps its own date.
+- Filter Expected bills to see which charges need attention. Record the remaining payment directly from the list when the balance is clear.
+- Tap a current bill reminder to see the charge it belongs to, including the original due date for a retry.
 
 ## App Review notes
 
@@ -68,9 +69,17 @@ Tap **Overview → Due through month-end**. Verify that **Remaining** matches Ov
 
 Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
 
+### Bills to review and linked refunds
+
+Using sample data, open **Calendar → Expected bills**, choose **Upcoming** and tap **Bills to review**. Find an unconfirmed $12 bill due today. Tap **Log payment**, enter $5 and save. Reopen the draft to check the $7 balance. Record the remaining $7. The bill should leave the filtered list and remain in the full list.
+
+For another subscription, record a $12 payment last month. Open it in **Payment history** and tap **Log refund**. Enter $3 with today's date. Check the $9 remaining balance and save. Try to log another $10 against the same payment. Verify that Orbidue blocks the excess and protects the original payment from deletion. Discard the draft.
+
+From Calendar, record a separate $2 refund today for that service in the same currency. Leave **Choose original payment** set to **Don’t link**. Check that the original payment still has $9 left. Edit the $2 refund, select the original payment and save. Confirm the balance falls to $7 without duplicating either refund. Export and restore a test backup, then check that the links and balance survive. These actions never contact the provider.
+
 ### Monthly statements and PDF export
 
-Use sample data. For one subscription, record a $12 payment last month and a $3 refund today. Give both transactions the same payment method label. In **Overview**, tap **Net paid this month**. Search for the label and confirm that the refund appears this month and the payment appears last month. The refund reduces this month’s net spending even when it links to last month’s bill.
+In **Overview**, tap **Net paid this month**. Search for the service above and confirm that both refunds appear this month and the $12 payment appears last month. Verify that this month’s net spending for the service is −$5 if it has no other transactions and Overview uses USD. Give both refunds the same payment method label.
 
 Choose an earlier month in the six-month trend. Check that **Calendar → Payment history** opens the month selected in Calendar. Open a card and tap **View all** under **Payment history** to see only that subscription across all months.
 
@@ -94,7 +103,9 @@ Open a card and choose **More actions → Change card theme**. Select **Rings** 
 
 Check that a personal photo stays still. Repeat the cover test with **Settings → Cards and animations → Animated background** off, then with it on and iOS Reduce Motion enabled. The artwork should stay still in both cases. Also check Low Power Mode with **Reduce motion in Low Power Mode** enabled.
 
-For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet. The app links to Apple and provider pages for actual subscription management.
+For reminders, choose a future charge and set **Due date reminder** while editing the subscription. Allow notifications and set **Settings → Renewal reminders → Reminder time**. Open the subscription card and check **Next reminder**. In Settings, tap **Send test notification** for a generic local alert in about five seconds. Check notification permissions and Focus if the alert is quiet.
+
+On a physical iPhone, tap a current charge reminder and check **Selected bill** in **Subscription settings**. For an unpaid bill due today, use **Log payment** to check the balance. Cancel without saving. For a bill retry or grace period alert, verify that the selected date is the original due date. A trial reminder should open the subscription without selecting a bill. Repeat while editing a draft and check that opening the reminder preserves your edits until you save or cancel.
 
 ## Build and device compatibility
 

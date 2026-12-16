@@ -196,11 +196,18 @@ def smoke_routes(subscription_id, trial_id):
         ('-appearance', 'en', ['--appearance-smoke'], {'route': 'appearance', 'subscriptionID': subscription_id}),
         ('-actions', 'en', ['--actions-smoke'], {'route': 'actions'}),
         ('-bills', 'en', ['--bills-smoke'], {'route': 'bills'}),
+        ('-zh-bills', 'zh-Hans', ['--bills-smoke', '--past-bills-smoke'], {'route': 'bills'}),
         ('-zh-statement', 'zh-Hans', [*overview[0], '--statement-smoke'], {'route': 'statement'}),
         ('-ar-statement', 'ar', [*overview[0], '--statement-smoke'], {'route': 'statement'}),
         ('-zh-pdf', 'zh-Hans', [*overview[0], '--statement-smoke', '--statement-pdf-smoke'], {'route': 'statement-pdf'}),
         ('-statement-entry', 'en', [*overview[0], '--statement-smoke', '--statement-entry-smoke'],
          {'route': 'statement-entry'}),
+        ('-zh-original', 'zh-Hans', [*overview[0], '--statement-smoke', '--original-smoke'],
+         {'route': 'refund-origin'}),
+        ('-zh-refund', 'zh-Hans', [*overview[0], '--statement-smoke', '--refund-smoke'],
+         {'route': 'linked-refund'}),
+        ('-ar-refund', 'ar', [*overview[0], '--statement-smoke', '--refund-smoke'],
+         {'route': 'linked-refund'}),
         ('-zh-price', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke'],
          {'route': 'subscription-editor', 'presentation': 'price'}),
         ('-zh-first', 'zh-Hans', ['--cards-smoke', '--first-card-smoke'], {'route': 'first-card'}),
@@ -787,7 +794,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix in ('-ar-statement', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
+        if suffix in ('-ar-statement', '-ar-refund', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']

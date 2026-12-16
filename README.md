@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Track renewals offline, check what’s still due and save a monthly statement as a PDF.</p>
+  <p>Review upcoming bills, match refunds to payments and save monthly statements on your iPhone.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -16,11 +16,19 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
+## Match a refund to its payment
+
+Say you paid $12 in March and got $3 back in April. Orbidue keeps the $12 payment in March, subtracts the refund from April’s spending and shows $9 left on the original payment.
+
+1. Tap **Overview → Net paid this month** and choose the month of the payment, or find it in **Calendar**.
+2. Tap the payment, then **Log refund**. Enter the amount you received and the date it arrived.
+3. Check the remaining balance and tap **Save**. This updates your ledger. Orbidue never requests a refund from the provider.
+
+Already recorded the refund? Open that entry and use **Choose original payment** to link it without recording it twice. Only linked refunds reduce a payment’s refundable balance.
+
 ## Review a month of payments
 
 Tap **Overview → Net paid this month** to see what you spent after refunds. Choose a month in the six-month trend to open an earlier statement. Each transaction keeps its original currency, and the net total uses your Overview currency.
-
-If you paid $12 in March and received a $3 refund in April, the refund reduces April’s net spending. Statements use transaction dates, even when both entries link to the same bill.
 
 To review one subscription across all months, open its card and tap **View all** under **Payment history**. Search by service, currency code or payment method, or filter for payments or refunds. Editing a transaction keeps your filters in place.
 
@@ -38,7 +46,7 @@ When you edit an active recurring plan, change the price or billing cycle to com
 
 Open a card and look under **Billing and reminders**. For eligible bills due today or earlier, **Log payment** opens a draft with the remaining balance. Check the dates, currency and amount, then tap **Save**. Only the ledger changes.
 
-If you pay $5 toward a $12 bill, the original bill still shows $7 due after the month ends or the plan price changes.
+Tap the document icon in **Calendar** to open **Expected bills**. Tap **Bills to review** to narrow the list to charges that need attention. For example, if you paid $5 toward a $12 bill last month, choose **Past bills** and use **Log payment** to record the remaining $7 against that bill.
 
 Tap **View calendar** to jump to the date on the card. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
 
@@ -128,7 +136,7 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 
 - **See what's coming.** Tap a date in Overview to open its calendar entries. Check your monthly forecast against your budget and see how much remains due after linked prepayments.
 - **Compare savings by currency.** Open **Analytics → Savings preview** to estimate savings over a full 12 months from today and check the effect on this month’s budget.
-- **Check your reminders.** See the next alert that iOS has scheduled for each card. Send a private test notification from Settings. Open a subscription from its reminder or snooze that event for an hour.
+- **Check your reminders.** Tap a current bill reminder to see the original due date under **Selected bill**. If **Log payment** appears, check how much is still due and record what you paid. You can also snooze the event for an hour or send a private test notification from Settings.
 
 ## Keep your ledger personal
 
@@ -136,13 +144,13 @@ New installations open to Subscriptions in dark mode. Change the start screen or
 
 Turn on **Settings → Ledger → Hide ledger in the App Switcher** to cover the preview with the Orbidue icon. The app stays unlocked. To hide names and dates in alerts, turn on **Hide notification details** separately.
 
-No account or server is required. Back up to JSON or a password-protected file, restore a local snapshot, or export your payment history to CSV. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
+No account or server is required. JSON and password-protected backups preserve the links between payments and refunds. Export payment history to CSV for a spreadsheet. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
 
 Subscriptions are entered manually or imported from a backup. Apple and each provider handle billing and cancellation. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
 
 ## Run on iPhone
 
-Orbidue 1.24.0 (build 44) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.25.0 (build 45) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

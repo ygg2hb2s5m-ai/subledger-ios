@@ -1100,3 +1100,28 @@
 "调整前" = "Before";
 "调整后" = "After";
 "年均费用变化" = "Annual cost change";
+
+/* Refunds linked to original payments */
+"找不到对应的原付款，请先处理关联退款。" = "Original payment not found. Check the linked refunds first.";
+"退款必须与原付款的订阅、币种和账单日期一致。" = "The subscription, currency and billing date must match the original payment.";
+"退款日期不能早于原付款日期。" = "The refund date can’t be earlier than the payment date.";
+"退款金额必须大于零且不能超过可退余额。" = "The refund must be greater than zero and can’t exceed the refundable balance.";
+"记录退款" = "Log refund";
+"原付款" = "Original payment";
+"可退余额" = "Refundable balance";
+"关联退款" = "Linked refunds";
+"退款金额" = "Refund amount";
+"退款日期" = "Refund date";
+"全额退款" = "Full refund";
+"剩余可退" = "Still refundable";
+"已全部退款" = "Fully refunded";
+"请先删除关联退款，再删除原付款。" = "Delete the linked refunds before deleting the original payment.";
+"仅记录已收到的退款，不会向商家发起退款。" = "Log only refunds you’ve received. This won’t request a refund from the merchant.";
+"可退余额仅扣除关联到这笔付款的退款。" = "Only refunds linked to this payment reduce the refundable balance.";
+"原付款日期" = "Original payment date";
+"关联原付款" = "Link original payment";
+"未关联原付款" = "No payment linked";
+"保存后可退" = "Refundable after saving";
+"选择原付款" = "Choose original payment";
+"不关联" = "Don’t link";
+"已关联退款，无法更改币种或账单日期。" = "You can’t change the currency or billing date while refunds are linked.";

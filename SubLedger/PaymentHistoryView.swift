@@ -130,7 +130,7 @@ struct PaymentHistoryView: View {
         NavigationLink(destination: Group {
             if showsEditor {
                 PaymentEntryView(payment: editing, selected: selected, subscriptions: snapshot.subscriptions,
-                                 initialDate: suggestedDate, initialKind: kind ?? .paid,
+                                 initialDate: suggestedDate, initialKind: kind ?? .paid, payments: payments,
                                  onSave: savePayment, onDelete: deletePayment)
                     #if DEBUG
                     .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesStatement && LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke")) {
@@ -389,7 +389,11 @@ struct PaymentHistoryView: View {
     #if DEBUG
     private func checkStatement(_ statement: LedgerStatement) {
         guard statement.net != nil, statement.paidCount > 0, statement.refundCount > 0 else { return }
-        if LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke") {
+        if LedgerSimulatorSmoke.arguments.contains("--refund-smoke") || LedgerSimulatorSmoke.arguments.contains("--original-smoke") {
+            if editing == nil, let paid = statement.rows.first(where: { $0.kind == .paid && $0.id.uuidString.hasSuffix("0101") }) {
+                DispatchQueue.main.async { openEntry(paid) }
+            }
+        } else if LedgerSimulatorSmoke.arguments.contains("--statement-entry-smoke") {
             if editing == nil, let refund = statement.rows.first(where: { $0.kind == .refund }) {
                 DispatchQueue.main.async { openEntry(refund) }
             }
@@ -609,6 +613,7 @@ struct PaymentEntryView: View {
         let amount: String
         let currencyCode: String
         let method: String
+        let refundOf: UUID?
     }
 
     let payment: LedgerPayment?
@@ -619,6 +624,11 @@ struct PaymentEntryView: View {
     private let showsCancel: Bool
     private let defaultCurrency: String
     private let calendarDraft: CalendarPaymentDraft?
+    private let original: LedgerPayment?
+    @State private var localPayments: [LedgerPayment]
+    @State private var chosenSource: LedgerPayment?
+    @State private var presentingRefund = false
+    @State private var entryID = UUID()
 
     @Environment(\.presentationMode) private var presentationMode
     @State private var subscriptionID: UUID?
@@ -637,9 +647,14 @@ struct PaymentEntryView: View {
         payment: LedgerPayment?, selected: Subscription?, subscriptions: [Subscription],
         initialDate: Date = Date(), initialKind: LedgerPayment.Kind = .paid,
         showsCancel: Bool = false, calendarDraft: CalendarPaymentDraft? = nil,
+        payments: [LedgerPayment] = [], original: LedgerPayment? = nil,
         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void
     ) {
         self.payment = payment
+        self.original = original
+        let fixedID = payment?.subscriptionID ?? original?.subscriptionID ?? selected?.id
+        _localPayments = State(initialValue: fixedID.map { id in payments.filter { $0.subscriptionID == id } } ?? payments)
+        _chosenSource = State(initialValue: nil)
         self.calendarDraft = calendarDraft
         self.selected = selected
         self.subscriptions = subscriptions.sorted { lhs, rhs in
@@ -654,15 +669,21 @@ struct PaymentEntryView: View {
             LedgerValidation.currencyCodes.contains(code) ? code : nil
         } ?? "CNY"
         self.defaultCurrency = defaultCurrency
-        _subscriptionID = State(initialValue: payment?.subscriptionID ?? selected?.id)
+        _subscriptionID = State(initialValue: payment?.subscriptionID ?? original?.subscriptionID ?? selected?.id)
         _suggestedSubscriptionID = State(initialValue: selected?.id)
-        _kind = State(initialValue: payment?.kind ?? initialKind)
+        _kind = State(initialValue: payment?.kind ?? (original == nil ? initialKind : .refund))
         _date = State(initialValue: payment?.date ?? calendarDraft?.transactionDate ?? initialDate)
-        _billingDate = State(initialValue: payment?.billingDate ?? calendarDraft?.date)
+        _billingDate = State(initialValue: payment?.billingDate ?? original?.billingDate ?? calendarDraft?.date)
         let initialAmount = payment?.amount ?? calendarDraft?.amount
-        _amount = State(initialValue: initialAmount.map { LedgerAmountInput.format($0) } ?? "")
-        _currencyCode = State(initialValue: payment?.currencyCode ?? calendarDraft?.currencyCode ?? selected?.currencyCode ?? defaultCurrency)
-        _method = State(initialValue: payment == nil ? selected?.paymentMethod ?? "" : payment?.paymentMethod ?? "")
+        var amountText = initialAmount.map { LedgerAmountInput.format($0) } ?? ""
+        #if DEBUG
+        if original != nil, LedgerSimulatorSmoke.verifiesStatement, LedgerSimulatorSmoke.arguments.contains("--refund-smoke") {
+            amountText = LedgerAmountInput.format(3)
+        }
+        #endif
+        _amount = State(initialValue: amountText)
+        _currencyCode = State(initialValue: payment?.currencyCode ?? original?.currencyCode ?? calendarDraft?.currencyCode ?? selected?.currencyCode ?? defaultCurrency)
+        _method = State(initialValue: payment == nil ? (original?.paymentMethod ?? selected?.paymentMethod ?? "") : payment?.paymentMethod ?? "")
     }
 
     private var currentDraft: Draft {
@@ -670,7 +691,7 @@ struct PaymentEntryView: View {
         return Draft(subscriptionID: subscriptionID, kind: kind,
                      date: BillingDay(date, calendar: calendar),
                      billingDate: billingDate.map { BillingDay($0, calendar: calendar) },
-                     amount: amount, currencyCode: currencyCode, method: method)
+                     amount: amount, currencyCode: currencyCode, method: method, refundOf: source?.id)
     }
 
     private var hasChanges: Bool {
@@ -683,66 +704,70 @@ struct PaymentEntryView: View {
         else { presentationMode.wrappedValue.dismiss() }
     }
 
+    private var fixedLink: Bool { original != nil || payment?.refundOf != nil }
+
+    private var source: LedgerPayment? {
+        guard kind == .refund else { return nil }
+        if let original = original { return original }
+        if let id = payment?.refundOf { return localPayments.first { $0.id == id } }
+        guard chosenSource?.subscriptionID == subscriptionID else { return nil }
+        return chosenSource
+    }
+
+    private var recordedPayment: LedgerPayment? {
+        guard let record = payment, record.kind == .paid, kind == .paid else { return nil }
+        return record
+    }
+
     var body: some View {
         let protectsDraft = hasChanges
-        Form {
+        let index = LedgerRefundIndex(payments: localPayments)
+        let linked = recordedPayment.map { index.refunds(for: $0) } ?? []
+        return Form {
             if let draft = calendarDraft {
                 billSection(draft)
-            } else {
+            } else if let paid = recordedPayment, paid.amount > 0, paid.date <= Date() {
+                paymentSummary(paid, index: index, linked: linked)
+            } else if !fixedLink {
                 associationSection
             }
-
-            Section(header: Text("账单内容"), footer: Text("按已确认的账单填写实际金额和日期。")) {
-                if calendarDraft == nil {
-                    Picker("类型", selection: $kind) {
-                        Text(LedgerPayment.Kind.paid.title).tag(LedgerPayment.Kind.paid)
-                        Text(LedgerPayment.Kind.refund.title).tag(LedgerPayment.Kind.refund)
-                    }
-                }
-                paymentDateField
-                if let draft = calendarDraft {
-                    HStack {
-                        Text("实际金额").accessibilityHidden(true)
-                        TextField(LedgerAmountInput.format(0), text: $amount)
-                            .ledgerDecimalInput()
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityLabel(Text("实际金额"))
-                    }
-                    if let entered = LedgerValidation.parseAmount(amount), entered <= 0 || entered > draft.amount {
-                        Text("金额必须大于零且不能超过账单未付余额。")
-                            .font(.footnote)
-                            .foregroundColor(LedgerPalette.warning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    currencyRow
-                } else {
-                    TextField("实际金额", text: $amount)
-                        .ledgerDecimalInput()
-                        .accessibilityLabel(Text("实际金额"))
-                    NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
-                        currencyRow
-                    }
-                }
+            if let paid = source {
+                receipt(paid, index: index, draft: LedgerValidation.parseAmount(amount) ?? 0)
             }
-
+            transactionFields(index, locked: !linked.isEmpty)
             Section(header: Text("支付方式"), footer: Text("例如 Apple 账户或工作用卡。")) {
                 TextField("支付方式简称（选填）", text: $method)
                     .accessibilityLabel(Text("支付方式简称"))
             }
-
             if calendarDraft == nil {
-                Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
-                    LifecycleDateField("计划扣费日期", date: $billingDate, defaultDate: date)
+                if source != nil || !linked.isEmpty {
+                    if let due = source == nil ? billingDate : source?.billingDate {
+                        Section(header: Text("关联预计账单")) {
+                            HStack {
+                                Text("计划扣费日期")
+                                Spacer()
+                                Text(due, style: .date).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    Section(header: Text("关联预计账单"), footer: Text("实际交易日与账单原定扣费日分别保存。")) {
+                        LifecycleDateField("计划扣费日期", date: $billingDate, defaultDate: date)
+                    }
                 }
             }
-
             if payment != nil {
                 Section {
-                    Button("删除记录") { alert = .delete }
-                        .foregroundColor(.red)
+                    if linked.isEmpty {
+                        Button("删除记录") { alert = .delete }.foregroundColor(.red)
+                    } else {
+                        Text("请先删除关联退款，再删除原付款。")
+                            .font(.footnote).foregroundColor(.secondary)
+                    }
                 }
             }
         }
+        .background(refundLink)
         .navigationTitle(editorTitle)
         .ledgerInlineTitle()
         .onAppear {
@@ -771,10 +796,190 @@ struct PaymentEntryView: View {
             LedgerSimulatorSmoke.mark("calendar-payment", presentation: "editor",
                                       date: BillingDay(date, calendar: LedgerCalendar.current).isoString)
         }
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.verifiesStatement && (original != nil || recordedPayment != nil)) {
+            if let paid = original, kind == .refund, source?.id == paid.id,
+               let entered = LedgerValidation.parseAmount(amount), index.remaining(for: paid) - entered == 7.99 {
+                LedgerSimulatorSmoke.mark("linked-refund")
+            } else if let paid = recordedPayment, index.remaining(for: paid) == 10.99 {
+                if LedgerSimulatorSmoke.arguments.contains("--original-smoke") {
+                    LedgerSimulatorSmoke.mark("refund-origin")
+                } else if LedgerSimulatorSmoke.arguments.contains("--refund-smoke") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { presentingRefund = true }
+                }
+            }
+        }
         #endif
     }
 
+    @ViewBuilder private var refundLink: some View {
+        if let paid = recordedPayment {
+            NavigationLink(destination: Group {
+                if presentingRefund {
+                    PaymentEntryView(payment: nil, selected: nil, subscriptions: subscriptions,
+                                     initialKind: .refund, payments: localPayments, original: paid,
+                                     onSave: { refund in
+                                        try onSave(refund)
+                                        if !localPayments.contains(where: { $0.id == refund.id }) {
+                                            localPayments.append(refund)
+                                        }
+                                     }, onDelete: onDelete)
+                }
+            }, isActive: $presentingRefund) { EmptyView() }.hidden()
+        }
+    }
+
+    private func receipt(_ paid: LedgerPayment, index: LedgerRefundIndex, draft: Decimal?) -> some View {
+        Section {
+            RefundReceipt(original: paid, available: index.remaining(for: paid, excluding: payment?.id), draft: draft)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private func paymentSummary(_ paid: LedgerPayment, index: LedgerRefundIndex, linked: [LedgerPayment]) -> some View {
+        receipt(paid, index: index, draft: nil)
+        Section(footer: Text("可退余额仅扣除关联到这笔付款的退款。")) {
+            if index.remaining(for: paid) > 0 {
+                Button { presentingRefund = true } label: {
+                    HStack {
+                        Label("记录退款", systemImage: "arrow.uturn.backward.circle.fill")
+                            .foregroundColor(LedgerPalette.accent)
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.bold))
+                            .foregroundColor(.secondary).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 34)
+                    .contentShape(Rectangle())
+                }
+                .disabled(hasChanges)
+            } else {
+                Label("已全部退款", systemImage: "checkmark.circle.fill")
+                    .foregroundColor(LedgerPalette.accent)
+            }
+        }
+        if !linked.isEmpty {
+            Section(header: Text("关联退款"), footer: Text("已关联退款，无法更改币种或账单日期。")) {
+                ForEach(linked) { credit in
+                    HStack {
+                        Text(credit.date, style: .date)
+                        Spacer()
+                        Text(LedgerFormatting.amount(credit.amount, currencyCode: credit.currencyCode))
+                            .font(.body.monospacedDigit())
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private func transactionFields(_ index: LedgerRefundIndex, locked: Bool) -> some View {
+        let note = kind == .refund ? LedgerLocalization.text("仅记录已收到的退款，不会向商家发起退款。")
+                                    : LedgerLocalization.text("按已确认的账单填写实际金额和日期。")
+        return Section(header: Text("账单内容"), footer: Text(note)) {
+            if calendarDraft == nil && !fixedLink && !locked {
+                Picker("类型", selection: $kind) {
+                    Text(LedgerPayment.Kind.paid.title).tag(LedgerPayment.Kind.paid)
+                    Text(LedgerPayment.Kind.refund.title).tag(LedgerPayment.Kind.refund)
+                }
+                .onChange(of: kind) { _ in chosenSource = nil }
+                if kind == .refund && subscriptionID != nil {
+                    originalPicker(index)
+                }
+            }
+            paymentDateField
+            HStack {
+                Text(kind == .refund ? LedgerLocalization.text("退款金额") : LedgerLocalization.text("实际金额"))
+                    .accessibilityHidden(true)
+                TextField(LedgerAmountInput.format(0), text: $amount)
+                    .ledgerDecimalInput()
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityLabel(Text(kind == .refund ? LedgerLocalization.text("退款金额") : LedgerLocalization.text("实际金额")))
+            }
+            if let paid = source {
+                refundFields(paid, index: index)
+            } else if let draft = calendarDraft {
+                if let entered = LedgerValidation.parseAmount(amount), entered <= 0 || entered > draft.amount {
+                    message("金额必须大于零且不能超过账单未付余额。")
+                }
+                currencyRow
+            } else if locked {
+                currencyRow
+            } else {
+                NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
+                    currencyRow
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func refundFields(_ paid: LedgerPayment, index: LedgerRefundIndex) -> some View {
+        let available = index.remaining(for: paid, excluding: payment?.id)
+        if date < paid.date {
+            message("退款日期不能早于原付款日期。")
+        }
+        if let entered = LedgerValidation.parseAmount(amount), entered <= 0 || entered > available {
+            message("退款金额必须大于零且不能超过可退余额。")
+        }
+        Button {
+            amount = LedgerAmountInput.format(available)
+        } label: {
+            HStack {
+                Text(available == paid.amount ? LedgerLocalization.text("全额退款") : LedgerLocalization.text("剩余可退"))
+                Spacer()
+                Text(LedgerFormatting.amount(available, currencyCode: paid.currencyCode))
+                    .font(.body.monospacedDigit())
+            }
+            .contentShape(Rectangle())
+        }
+        .disabled(available <= 0)
+    }
+
+    private func message(_ key: LocalizedStringKey) -> some View {
+        Text(key).font(.footnote).foregroundColor(LedgerPalette.warning)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func originalPicker(_ index: LedgerRefundIndex) -> some View {
+        // Never change the meaning of an existing refund or move it to a
+        // different scheduled bill behind the user's back.
+        let choices = eligiblePayments(index)
+        if !choices.isEmpty {
+            let choice = Binding<UUID?>(get: { chosenSource?.id }, set: { id in
+                chosenSource = choices.first { $0.id == id }
+            })
+            Picker("选择原付款", selection: choice) {
+                Text("不关联").tag(nil as UUID?)
+                ForEach(choices) { paid in
+                    Text(originalLabel(paid, index: index)).tag(Optional(paid.id))
+                }
+            }
+        }
+    }
+
+    private func eligiblePayments(_ index: LedgerRefundIndex) -> [LedgerPayment] {
+        let now = Date()
+        return localPayments.filter { row in
+            guard row.kind == .paid, row.id != payment?.id, row.subscriptionID == subscriptionID,
+                  row.date <= now, index.remaining(for: row) > 0 else { return false }
+            if billingDate != nil && row.billingDate != billingDate { return false }
+            return (payment == nil && amount.isEmpty) || row.currencyCode == currencyCode || row.id == chosenSource?.id
+        }.sorted { lhs, rhs in
+            lhs.dateText == rhs.dateText ? lhs.id.uuidString < rhs.id.uuidString : lhs.dateText > rhs.dateText
+        }
+    }
+
+    private func originalLabel(_ paid: LedgerPayment, index: LedgerRefundIndex) -> String {
+        let balance = LedgerFormatting.amount(index.remaining(for: paid), currencyCode: paid.currencyCode)
+        let originalAmount = LedgerFormatting.amount(paid.amount, currencyCode: paid.currencyCode)
+        var parts = [LedgerLocalization.date(paid.date), originalAmount]
+        if let method = paid.paymentMethod, !method.isEmpty { parts.append(method) }
+        if balance != originalAmount { parts.append(LedgerLocalization.text("剩余可退") + " " + balance) }
+        return parts.joined(separator: " · ")
+    }
+
     private var editorTitle: String {
+        if original != nil { return LedgerLocalization.text("记录退款") }
         if calendarDraft != nil { return LedgerLocalization.text("记录支付") }
         return payment == nil ? LedgerLocalization.text("新增支付记录") : LedgerLocalization.text("编辑支付记录")
     }
@@ -822,7 +1027,11 @@ struct PaymentEntryView: View {
             Button("把日期改为今天") { date = Date() }
                 .accessibilityHint(Text("可继续修改为更早的实际发生日期"))
         } else {
-            DatePicker("实际发生日期", selection: $date, in: ...Date(), displayedComponents: .date)
+            if kind == .refund {
+                DatePicker("退款日期", selection: $date, in: ...Date(), displayedComponents: .date)
+            } else {
+                DatePicker("实际发生日期", selection: $date, in: ...Date(), displayedComponents: .date)
+            }
         }
     }
 
@@ -850,6 +1059,7 @@ struct PaymentEntryView: View {
     }
 
     private func applySubscriptionSuggestion(_ id: UUID?) {
+        chosenSource = nil
         let previous = subscriptions.first { $0.id == suggestedSubscriptionID }
         let next = subscriptions.first { $0.id == id }
         if currencyCode == (previous?.currencyCode ?? defaultCurrency) {
@@ -872,8 +1082,8 @@ struct PaymentEntryView: View {
         // transaction which would otherwise be assigned another UUID.
         guard !didSubmit else { return }
         let associated = selected ?? subscriptions.first { $0.id == subscriptionID }
-        guard let id = payment?.subscriptionID ?? associated?.id,
-              let name = payment?.subscriptionName ?? associated?.name else {
+        guard let id = payment?.subscriptionID ?? original?.subscriptionID ?? associated?.id,
+              let name = payment?.subscriptionName ?? original?.subscriptionName ?? associated?.name else {
             alert = .error(LedgerLocalization.text("请选择这笔支付或退款关联的订阅。"))
             return
         }
@@ -886,11 +1096,28 @@ struct PaymentEntryView: View {
             return
         }
 
+        let paid = source
+        guard !fixedLink || paid != nil else {
+            alert = .error(LedgerLocalization.text("找不到对应的原付款，请先处理关联退款。"))
+            return
+        }
+        if let paid = paid {
+            let available = LedgerRefundIndex(payments: localPayments).remaining(for: paid, excluding: payment?.id)
+            guard amount > 0 && amount <= available else {
+                alert = .error(LedgerLocalization.text("退款金额必须大于零且不能超过可退余额。"))
+                return
+            }
+            guard LedgerCalendar.current.startOfDay(for: date) >= paid.date else {
+                alert = .error(LedgerLocalization.text("退款日期不能早于原付款日期。"))
+                return
+            }
+        }
         let paymentMethod = method.trimmingCharacters(in: .whitespacesAndNewlines)
         let entry = LedgerPayment(
-            id: payment?.id ?? calendarDraft?.id ?? UUID(), subscriptionID: id, subscriptionName: name,
-            date: date, amount: amount, currencyCode: currencyCode, kind: kind,
-            paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod, billingDate: billingDate
+            id: payment?.id ?? calendarDraft?.id ?? entryID, subscriptionID: id, subscriptionName: name,
+            date: date, amount: amount, currencyCode: paid?.currencyCode ?? currencyCode, kind: kind,
+            paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod,
+            billingDate: paid == nil ? billingDate : paid?.billingDate, refundOf: paid?.id
         )
 
         do {
