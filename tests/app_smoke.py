@@ -496,7 +496,7 @@ def verify_expanded_search(screenshot, collapsed):
 
 
 def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_card_gutters=False, detail=False,
-                                 launch=False, deck_direction=None):
+                                 launch=False, deck_direction=None, search_baseline=None):
     # Hosted simctl can finish writing the frame and still stall during teardown.
     # Each attempt writes a fresh file and must have a complete PNG before publication.
     with tempfile.TemporaryDirectory(dir=screenshot.parent) as directory:
@@ -514,6 +514,12 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
                                                               sample_card_gutters=sample_card_gutters,
                                                               detail=detail, launch=launch,
                                                               deck_direction=deck_direction)
+                # On a cold keyboard launch the SwiftUI field can be laid out
+                # while the compositor still shows the collapsed toolbar.
+                # Recheck the same process before another cold launch. A
+                # permanently collapsed toolbar must fail both attempts.
+                if search_baseline is not None:
+                    verify_expanded_search(candidate, search_baseline)
             except (OSError, RuntimeError, subprocess.SubprocessError) as image_error:
                 if attempt == 1:
                     if candidate.is_file():
@@ -815,7 +821,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     print(f'Verified {route} launch handoff: {actual}')
                 capture_simulator_screenshot(device, screenshot, captured_appearance,
                                              sample_card_gutters=sample_card_gutters, detail=route == 'detail',
-                                             deck_direction=visible['direction'] if route == 'deck' else None)
+                                             deck_direction=visible['direction'] if route == 'deck' else None,
+                                             search_baseline=screenshots / 'iPhone-ar-cards.png' if route == 'deck-search' else None)
                 if suffix == '-zh-spend-category':
                     with tempfile.TemporaryDirectory(dir=screenshots) as folder:
                         rows = screenshot_luminance(screenshot, Path(folder) / 'orbit.bmp', size=384)
@@ -826,8 +833,6 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     verify_focused_cover(screenshot, screenshots / 'iPhone-cards.png')
                 if route == 'statement':
                     verify_statement_sky(screenshot, capture_language == 'ar')
-                if route == 'deck-search':
-                    verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):
                     raise RuntimeError(f'SubLedger stopped after launch on {selected["name"]}')
                 if not route_matches(read_marker(marker), visible):
