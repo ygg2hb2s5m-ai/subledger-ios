@@ -303,6 +303,11 @@ def validate_png(screenshot):
 
 
 def screenshot_luminance(screenshot, sample, *, size=48):
+    return screenshot_samples(screenshot, sample, size,
+                              lambda r, g, b: (r * 21 + g * 72 + b * 7) // 100)
+
+
+def screenshot_samples(screenshot, sample, size, pixel):
     sample.unlink(missing_ok=True)
     subprocess.run(['/usr/bin/sips', '--resampleHeightWidth', str(size), str(size), '-s', 'format', 'bmp',
                     str(screenshot), '--out', str(sample)], check=True, capture_output=True, text=True, timeout=15)
@@ -325,9 +330,22 @@ def screenshot_luminance(screenshot, sample, *, size=48):
         for column in range(width):
             position = offset + row * row_bytes + column * pixel_bytes
             blue, green, red = bitmap[position:position + 3]
-            shades.append((red * 21 + green * 72 + blue * 7) // 100)
+            shades.append(pixel(red, green, blue))
         rows.append(shades)
     return rows
+
+
+def verify_statement_sky(screenshot, rtl):
+    # The gold star belongs in the trailing quarter, opposite the amount.
+    # A second automatic RTL reflection would put it under the digits.
+    with tempfile.TemporaryDirectory() as directory:
+        rows = screenshot_samples(screenshot, Path(directory) / 'statement.bmp', 320,
+                                  lambda r, g, b: r > 210 and g > 165 and r - g > 9 and r - b > 40)
+    left, right = (sum(sum(row[x - 14:x + 15]) for row in rows[62:128]) for x in (73, 247))
+    trailing, leading = (left, right) if rtl else (right, left)
+    if trailing < 8 or leading >= trailing:
+        raise RuntimeError(f'Statement star missing or behind the balance: {left=} {right=} {rtl=}')
+    print(f'Verified statement star opposite balance: {left=} {right=} {rtl=}')
 
 
 def verify_detail_actions(rows):
@@ -806,6 +824,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     verify_swipe_corners(screenshot, screenshots / 'iPhone-cards.png')
                 if suffix == '-cards-live':
                     verify_focused_cover(screenshot, screenshots / 'iPhone-cards.png')
+                if route == 'statement':
+                    verify_statement_sky(screenshot, capture_language == 'ar')
                 if route == 'deck-search':
                     verify_expanded_search(screenshot, screenshots / 'iPhone-ar-cards.png')
                 if not simulator_process_running(device, app, visible['pid']):

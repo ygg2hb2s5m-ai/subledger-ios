@@ -15,12 +15,15 @@ struct StatementReceipt: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            balance
+        let total = statement.net.map(money)
+        let needsFullWidth = stacks || (total?.count ?? 0) > 13
+        return VStack(spacing: 0) {
+            balance(total)
+                .padding(.trailing, needsFullWidth ? 0 : 100)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 19)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(StatementSky(date: statement.month).accessibilityHidden(true))
+                .background(StatementSky(date: statement.month).opacity(needsFullWidth ? 0.18 : 1).accessibilityHidden(true))
             tearLine
             subtotals
                 .padding(.vertical, 15)
@@ -38,7 +41,7 @@ struct StatementReceipt: View {
         })
     }
 
-    private var balance: some View {
+    private func balance(_ total: String?) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             if let name = scope {
                 Text(name).font(.headline).lineLimit(2)
@@ -46,8 +49,8 @@ struct StatementReceipt: View {
             Text(LedgerLocalization.text("净支出") + " · " + statement.currency)
                 .font(.subheadline.weight(.medium))
                 .foregroundColor(LedgerPalette.rgb(0xDBE2FF))
-            if let net = statement.net {
-                Text(money(net))
+            if let total = total {
+                Text(total)
                     .font(.system(size: priceSize, weight: .semibold, design: .rounded).monospacedDigit())
                     .lineLimit(stacks ? 2 : 1)
                     .minimumScaleFactor(0.45)
@@ -142,19 +145,24 @@ private struct StatementSky: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let size = min(width * 0.60, geometry.size.height * 1.65)
+            // Keep all twelve points of the tilted ellipse inside the ticket,
+            // including the glow at its high and low points in June and December.
+            let size = min(width * 0.53, geometry.size.height * 1.48)
             ZStack {
                 RadialGradient(gradient: Gradient(colors: [LedgerPalette.rgb(0x61558A), LedgerPalette.rgb(0x2B335F),
                                                             LedgerPalette.rgb(0x191F3A)]),
                                center: UnitPoint(x: 0.9, y: 0.16), startRadius: 0, endRadius: size * 0.87)
                 chart(size: size)
-                    .position(x: width * 0.795, y: geometry.size.height * 0.4)
+                    .position(x: width * 0.795, y: geometry.size.height * 0.5)
             }
             .frame(width: width, height: geometry.size.height)
             .clipped()
             .opacity(contrast == .increased ? 0.52 : 1)
-            .scaleEffect(x: direction == .rightToLeft ? -1 : 1, y: 1)
         }
+        // SwiftUI mirrors position and offset in RTL. Draw the complete
+        // engraving in a single coordinate space, then reflect it just once.
+        .environment(\.layoutDirection, .leftToRight)
+        .scaleEffect(x: direction == .rightToLeft ? -1 : 1, y: 1)
     }
 
     private func chart(size: CGFloat) -> some View {
