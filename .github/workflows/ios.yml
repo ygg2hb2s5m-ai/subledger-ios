@@ -28,7 +28,7 @@ permissions:
 jobs:
   build:
     name: Build and archive
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 30
 
     steps:
@@ -142,7 +142,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [ledger, overview, wallet]
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 35
 
     steps:
