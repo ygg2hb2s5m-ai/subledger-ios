@@ -651,6 +651,26 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
     var hasValidDate: Bool { transactionDay.isValid && (billingDay?.isValid ?? true) }
     var dateText: String { transactionDay.isoString }
 
+    // An identical cash movement is a reason to ask, never a reason to
+    // silently merge records. Different explicit bills can be paid together.
+    func resembles(_ other: LedgerPayment) -> Bool {
+        guard subscriptionID == other.subscriptionID, kind == other.kind,
+              currencyCode == other.currencyCode, amount == other.amount,
+              transactionDay == other.transactionDay else { return false }
+        if let a = billingDay, let b = other.billingDay, a != b { return false }
+        if let a = refundOf, let b = other.refundOf, a != b { return false }
+        return true
+    }
+
+    func needsDuplicateCheck(in payments: [LedgerPayment]) -> Bool {
+        var matches = false
+        for other in payments where resembles(other) {
+            if other.id == id { return false } // Editing notes or attaching an old refund.
+            matches = true
+        }
+        return matches
+    }
+
     func transactionDate(in calendar: Calendar) -> Date? {
         transactionDay.date(in: calendar)
     }
@@ -684,7 +704,7 @@ struct LedgerPayment: Codable, Equatable, Identifiable {
 /// References are offsets into an immutable snapshot so editing a draft never
 /// consumes more credit or changes what the original payment was worth.
 struct LedgerRefundIndex {
-    private let payments: [LedgerPayment]
+    let payments: [LedgerPayment]
     private var positions: [UUID: Int] = [:]
     private var credits: [UUID: [Int]] = [:]
     private var totals: [UUID: Decimal] = [:]
@@ -702,6 +722,22 @@ struct LedgerRefundIndex {
     }
 
     var hasDuplicateIDs: Bool { positions.count != payments.count }
+
+    func candidates(subscriptionID: UUID, excluding entryID: UUID?, currency: String?,
+                    billingDate: Date?, today: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> [LedgerPayment] {
+        let due = billingDate.map { BillingDay($0, calendar: calendar) }
+        let end = BillingDay(today, calendar: calendar)
+        return payments.filter { row in
+            guard row.kind == .paid, row.id != entryID, row.subscriptionID == subscriptionID,
+                  currency == nil || row.currencyCode == currency, due == nil || row.billingDay == due,
+                  remaining(for: row) > 0 else { return false }
+            let day = row.transactionDay
+            return (day.year, day.month, day.day) <= (end.year, end.month, end.day)
+        }.sorted { lhs, rhs in
+            let a = lhs.transactionDay, b = rhs.transactionDay
+            return a == b ? lhs.id.uuidString < rhs.id.uuidString : (a.year, a.month, a.day) > (b.year, b.month, b.day)
+        }
+    }
 
     func source(for refund: LedgerPayment) -> LedgerPayment? {
         guard refund.kind == .refund, let id = refund.refundOf, let i = positions[id],

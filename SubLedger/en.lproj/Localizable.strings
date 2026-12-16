@@ -1125,3 +1125,7 @@
 "选择原付款" = "Choose original payment";
 "不关联" = "Don’t link";
 "已关联退款，无法更改币种或账单日期。" = "You can’t change the currency or billing date while refunds are linked.";
+
+/* Duplicate transaction warning */
+"可能重复记账" = "Possible duplicate";
+"同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "This subscription already has a transaction of the same type and amount on this date. Check that this is a separate transaction.";

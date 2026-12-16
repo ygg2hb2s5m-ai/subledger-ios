@@ -46,7 +46,8 @@ struct LifecycleManagementView: View {
         return updated
     }
 
-    private var hasChanges: Bool { updated != subscription || !reason.isEmpty }
+    private var hasSubscriptionChanges: Bool { updated != subscription }
+    private var hasChanges: Bool { hasSubscriptionChanges || !reason.isEmpty }
 
     var body: some View {
         LedgerSheetNavigation {
@@ -82,7 +83,7 @@ struct LifecycleManagementView: View {
                     Button("关闭", action: requestDismiss)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: requestSave).disabled(updated == subscription)
+                    Button("保存", action: requestSave).disabled(!hasSubscriptionChanges)
                 }
             }
             .alert(item: $alert, content: makeAlert)
@@ -200,7 +201,8 @@ struct LifecycleManagementView: View {
             if let draft = CalendarPaymentDraft(subscription: subscription, billing: bill, in: snapshot, on: now, useToday: true) {
                 NavigationLink(destination: PaymentEntryView(
                     payment: nil, selected: subscription, subscriptions: snapshot.subscriptions,
-                    calendarDraft: draft, onSave: { try onRecord(draft, $0) }, onDelete: { _ in }
+                    calendarDraft: draft, payments: snapshot.payments,
+                    onSave: { try onRecord(draft, $0) }, onDelete: { _ in }
                 )) {
                     VStack(alignment: .leading, spacing: 5) {
                         Label("记录支付", systemImage: "plus.circle.fill").foregroundColor(LedgerPalette.accent)
@@ -210,7 +212,7 @@ struct LifecycleManagementView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                .disabled(hasChanges)
+                .disabled(hasSubscriptionChanges)
             }
         }
     }
@@ -346,6 +348,18 @@ struct LifecycleManagementView: View {
 }
 
 private struct LifecycleReviewEditor: View {
+    // Keep the entered quote as text to protect incomplete amounts too.
+    // Date-only controls are compared by the civil day the ledger stores.
+    private struct Draft: Equatable {
+        let date: BillingDay
+        let amount: String
+        let currencyCode: String
+        let state: LedgerBillingReview.State
+        let retryOn: BillingDay?
+        let graceEndsOn: BillingDay?
+        let note: String
+    }
+
     let subscription: Subscription
     let review: LedgerBillingReview?
     let onSave: (LedgerBillingReview) throws -> Void
@@ -360,6 +374,7 @@ private struct LifecycleReviewEditor: View {
     @State private var graceEndsOn: Date?
     @State private var note: String
     @State private var alert: ReviewAlert?
+    @State private var initialDraft: Draft?
 
     init(
         subscription: Subscription,
@@ -381,8 +396,26 @@ private struct LifecycleReviewEditor: View {
         _note = State(initialValue: review?.note ?? "")
     }
 
+    private var currentDraft: Draft {
+        let calendar = LedgerCalendar.current
+        return Draft(date: BillingDay(date, calendar: calendar), amount: amount, currencyCode: currencyCode,
+                     state: state, retryOn: retryOn.map { BillingDay($0, calendar: calendar) },
+                     graceEndsOn: graceEndsOn.map { BillingDay($0, calendar: calendar) }, note: note)
+    }
+
+    private var hasChanges: Bool {
+        guard let initialDraft = initialDraft else { return false }
+        return currentDraft != initialDraft
+    }
+
+    private func requestDismiss() {
+        if hasChanges { alert = .discard }
+        else { presentationMode.wrappedValue.dismiss() }
+    }
+
     var body: some View {
-        Form {
+        let protectsDraft = hasChanges
+        return Form {
             Section(header: Text(subscription.name), footer: Text("报价用于账单核对。支付和退款金额在支付记录中单独登记。")) {
                 if let review = review {
                     VStack(alignment: .leading, spacing: 4) {
@@ -423,7 +456,16 @@ private struct LifecycleReviewEditor: View {
         }
         .navigationTitle(review == nil ? LedgerLocalization.text("新增账单核对") : LedgerLocalization.text("编辑账单核对"))
         .ledgerInlineTitle()
+        .onAppear {
+            // Returning from a currency or status picker is not a new draft.
+            if initialDraft == nil { initialDraft = currentDraft }
+        }
+        .ledgerProtectedEditor(protectsDraft, onClose: requestDismiss)
+        .navigationBarBackButtonHidden(protectsDraft)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                if protectsDraft { Button("取消", action: requestDismiss) }
+            }
             ToolbarItem(placement: .confirmationAction) { Button("保存", action: save) }
         }
         .alert(item: $alert, content: makeAlert)
@@ -460,6 +502,10 @@ private struct LifecycleReviewEditor: View {
 
     private func makeAlert(_ issue: ReviewAlert) -> Alert {
         switch issue {
+        case .discard:
+            return Alert(title: Text("放弃未保存的修改？"),
+                         primaryButton: .destructive(Text("放弃修改")) { presentationMode.wrappedValue.dismiss() },
+                         secondaryButton: .cancel(Text("继续编辑")))
         case .delete:
             return Alert(title: Text("删除这笔账单核对？"),
                          primaryButton: .destructive(Text("删除"), action: delete),
@@ -470,12 +516,13 @@ private struct LifecycleReviewEditor: View {
     }
 
     private enum ReviewAlert: Identifiable {
-        case delete, error(String)
+        case delete, error(String), discard
 
         var id: Int {
             switch self {
             case .delete: return 0
             case .error: return 1
+            case .discard: return 2
             }
         }
     }

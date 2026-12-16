@@ -6,12 +6,16 @@ struct RefundReceipt: View {
     let original: LedgerPayment
     let available: Decimal
     let draft: Decimal?
+    let invalid: Bool
     @Environment(\.sizeCategory) private var size
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.layoutDirection) private var direction
 
-    private var validAmount: Decimal { min(available, max(0, draft ?? 0)) }
-    private var after: Decimal { available - validAmount }
+    private var validAmount: Decimal { invalid ? 0 : min(available, max(0, draft ?? 0)) }
+    private var after: Decimal? {
+        guard !invalid, (draft ?? 0) <= available else { return nil }
+        return available - validAmount
+    }
     private var existing: Decimal { original.amount - available }
     private let mint = LedgerPalette.rgb(0x8FE3D9)
     private let gold = LedgerPalette.rgb(0xFFDAA1)
@@ -63,10 +67,10 @@ struct RefundReceipt: View {
         number(draft == nil ? "可退余额" : "保存后可退", amount: after, accent: gold)
     }
 
-    private func number(_ key: LocalizedStringKey, amount: Decimal, accent: Color) -> some View {
+    private func number(_ key: LocalizedStringKey, amount: Decimal?, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(key).font(.footnote).foregroundColor(faint)
-            Text(price(amount)).font(.headline.monospacedDigit()).foregroundColor(accent)
+            Text(amount.map(price) ?? "—").font(.headline.monospacedDigit()).foregroundColor(accent)
                 .minimumScaleFactor(0.54).lineLimit(stacked ? nil : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

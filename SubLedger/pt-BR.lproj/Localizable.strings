@@ -1125,3 +1125,7 @@
 "选择原付款" = "Escolher pagamento original";
 "不关联" = "Não vincular";
 "已关联退款，无法更改币种或账单日期。" = "Não é possível alterar a moeda nem a data de cobrança enquanto houver reembolsos vinculados.";
+
+/* Duplicate transaction warning */
+"可能重复记账" = "Possível duplicidade";
+"同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "Já existe uma transação do mesmo tipo e valor para esta assinatura nessa data. Confira se esta é outra transação.";

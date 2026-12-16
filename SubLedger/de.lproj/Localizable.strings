@@ -691,7 +691,7 @@
 "终止日期" = "Kündigungsdatum";
 "统计币种" = "Statistikwährung";
 "继续扣费" = "Gebühren weiterhin abziehen";
-"继续编辑" = "Bearbeiten Sie weiter";
+"继续编辑" = "Weiter bearbeiten";
 "续费待确认" = "Verlängerung muss bestätigt werden";
 "续费提醒" = "Verlängerungserinnerungen";
 "续费方式" = "Erneuerungsmethode";
@@ -1125,3 +1125,7 @@
 "选择原付款" = "Zahlung auswählen";
 "不关联" = "Nicht verknüpfen";
 "已关联退款，无法更改币种或账单日期。" = "Solange Rückerstattungen verknüpft sind, lassen sich Währung und Rechnungsdatum nicht ändern.";
+
+/* Duplicate transaction warning */
+"可能重复记账" = "Möglicher Doppeleintrag";
+"同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "Für dieses Abo gibt es an diesem Tag bereits eine Transaktion mit demselben Typ und Betrag. Prüfen Sie, ob dies eine andere Transaktion ist.";

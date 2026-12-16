@@ -537,7 +537,12 @@ struct CalendarPaymentDraft {
               let balance = Self.unambiguousBalance(for: subscription, billing: billing, in: snapshot, on: today) else { return nil }
         self.subscription = subscription
         date = billing.dueDate
-        transactionDate = useToday ? day : billing.dueDate
+        // An older bill can still be reviewed when there is an unrelated
+        // unlinked charge today. Do not propose a date validation will reject.
+        let ambiguousToday = useToday && snapshot.payments.contains {
+            $0.subscriptionID == subscription.id && $0.billingDate == nil && $0.date == day
+        }
+        transactionDate = useToday && !ambiguousToday ? day : billing.dueDate
         quote = billing.quotedAmount
         amount = balance
         currencyCode = billing.currencyCode
@@ -625,7 +630,8 @@ struct PaymentEntryView: View {
     private let defaultCurrency: String
     private let calendarDraft: CalendarPaymentDraft?
     private let original: LedgerPayment?
-    @State private var localPayments: [LedgerPayment]
+    @State private var refundIndex: LedgerRefundIndex
+    private var localPayments: [LedgerPayment] { refundIndex.payments }
     @State private var chosenSource: LedgerPayment?
     @State private var presentingRefund = false
     @State private var entryID = UUID()
@@ -653,7 +659,8 @@ struct PaymentEntryView: View {
         self.payment = payment
         self.original = original
         let fixedID = payment?.subscriptionID ?? original?.subscriptionID ?? selected?.id
-        _localPayments = State(initialValue: fixedID.map { id in payments.filter { $0.subscriptionID == id } } ?? payments)
+        let history = fixedID.map { id in payments.filter { $0.subscriptionID == id } } ?? payments
+        _refundIndex = State(initialValue: LedgerRefundIndex(payments: history))
         _chosenSource = State(initialValue: nil)
         self.calendarDraft = calendarDraft
         self.selected = selected
@@ -721,7 +728,7 @@ struct PaymentEntryView: View {
 
     var body: some View {
         let protectsDraft = hasChanges
-        let index = LedgerRefundIndex(payments: localPayments)
+        let index = refundIndex
         let linked = recordedPayment.map { index.refunds(for: $0) } ?? []
         return Form {
             if let draft = calendarDraft {
@@ -732,7 +739,10 @@ struct PaymentEntryView: View {
                 associationSection
             }
             if let paid = source {
-                receipt(paid, index: index, draft: LedgerValidation.parseAmount(amount) ?? 0)
+                let available = index.remaining(for: paid, excluding: payment?.id)
+                let entered = LedgerValidation.parseAmount(amount)
+                receipt(paid, available: available, draft: entered ?? 0,
+                        invalid: date < paid.date || hasFutureDate || (!amount.isEmpty && (entered ?? 0) <= 0))
             }
             transactionFields(index, locked: !linked.isEmpty)
             Section(header: Text("支付方式"), footer: Text("例如 Apple 账户或工作用卡。")) {
@@ -820,7 +830,7 @@ struct PaymentEntryView: View {
                                      onSave: { refund in
                                         try onSave(refund)
                                         if !localPayments.contains(where: { $0.id == refund.id }) {
-                                            localPayments.append(refund)
+                                            refundIndex = LedgerRefundIndex(payments: localPayments + [refund])
                                         }
                                      }, onDelete: onDelete)
                 }
@@ -828,9 +838,9 @@ struct PaymentEntryView: View {
         }
     }
 
-    private func receipt(_ paid: LedgerPayment, index: LedgerRefundIndex, draft: Decimal?) -> some View {
+    private func receipt(_ paid: LedgerPayment, available: Decimal, draft: Decimal?, invalid: Bool) -> some View {
         Section {
-            RefundReceipt(original: paid, available: index.remaining(for: paid, excluding: payment?.id), draft: draft)
+            RefundReceipt(original: paid, available: available, draft: draft, invalid: invalid)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
         }
@@ -838,7 +848,10 @@ struct PaymentEntryView: View {
 
     @ViewBuilder
     private func paymentSummary(_ paid: LedgerPayment, index: LedgerRefundIndex, linked: [LedgerPayment]) -> some View {
-        receipt(paid, index: index, draft: nil)
+        let returned = paid.amount - index.remaining(for: paid)
+        let adjusted = adjustedPayment(paid)
+        receipt(adjusted, available: adjusted.amount - returned, draft: nil,
+                invalid: LedgerValidation.parseAmount(amount) == nil || adjusted.amount < returned)
         Section(footer: Text("可退余额仅扣除关联到这笔付款的退款。")) {
             if index.remaining(for: paid) > 0 {
                 Button { presentingRefund = true } label: {
@@ -871,6 +884,14 @@ struct PaymentEntryView: View {
                 }
             }
         }
+    }
+
+    private func adjustedPayment(_ paid: LedgerPayment) -> LedgerPayment {
+        var entry = paid
+        entry.date = date
+        entry.currencyCode = currencyCode
+        entry.amount = LedgerValidation.parseAmount(amount) ?? paid.amount
+        return entry
     }
 
     private func transactionFields(_ index: LedgerRefundIndex, locked: Bool) -> some View {
@@ -946,7 +967,15 @@ struct PaymentEntryView: View {
         let choices = eligiblePayments(index)
         if !choices.isEmpty {
             let choice = Binding<UUID?>(get: { chosenSource?.id }, set: { id in
-                chosenSource = choices.first { $0.id == id }
+                let next = choices.first { $0.id == id }
+                let plan = selected ?? subscriptions.first { $0.id == subscriptionID }
+                let suggested = chosenSource.map { $0.paymentMethod ?? "" } ?? (plan?.paymentMethod ?? "")
+                if payment == nil && method == suggested {
+                    method = next.map { $0.paymentMethod ?? "" } ?? (plan?.paymentMethod ?? "")
+                }
+                // Keep the denominated amount intact even if detached later.
+                if let next = next { currencyCode = next.currencyCode }
+                chosenSource = next
             })
             Picker("选择原付款", selection: choice) {
                 Text("不关联").tag(nil as UUID?)
@@ -958,21 +987,18 @@ struct PaymentEntryView: View {
     }
 
     private func eligiblePayments(_ index: LedgerRefundIndex) -> [LedgerPayment] {
-        let now = Date()
-        return localPayments.filter { row in
-            guard row.kind == .paid, row.id != payment?.id, row.subscriptionID == subscriptionID,
-                  row.date <= now, index.remaining(for: row) > 0 else { return false }
-            if billingDate != nil && row.billingDate != billingDate { return false }
-            return (payment == nil && amount.isEmpty) || row.currencyCode == currencyCode || row.id == chosenSource?.id
-        }.sorted { lhs, rhs in
-            lhs.dateText == rhs.dateText ? lhs.id.uuidString < rhs.id.uuidString : lhs.dateText > rhs.dateText
-        }
+        guard let id = subscriptionID else { return [] }
+        return index.candidates(subscriptionID: id, excluding: payment?.id,
+                                currency: payment == nil && amount.isEmpty ? nil : currencyCode, billingDate: billingDate)
     }
 
     private func originalLabel(_ paid: LedgerPayment, index: LedgerRefundIndex) -> String {
         let balance = LedgerFormatting.amount(index.remaining(for: paid), currencyCode: paid.currencyCode)
         let originalAmount = LedgerFormatting.amount(paid.amount, currencyCode: paid.currencyCode)
         var parts = [LedgerLocalization.date(paid.date), originalAmount]
+        if let due = paid.billingDate {
+            parts.append(LedgerLocalization.text("账单日期") + " " + LedgerLocalization.date(due))
+        }
         if let method = paid.paymentMethod, !method.isEmpty { parts.append(method) }
         if balance != originalAmount { parts.append(LedgerLocalization.text("剩余可退") + " " + balance) }
         return parts.joined(separator: " · ")
@@ -1102,7 +1128,7 @@ struct PaymentEntryView: View {
             return
         }
         if let paid = paid {
-            let available = LedgerRefundIndex(payments: localPayments).remaining(for: paid, excluding: payment?.id)
+            let available = refundIndex.remaining(for: paid, excluding: payment?.id)
             guard amount > 0 && amount <= available else {
                 alert = .error(LedgerLocalization.text("退款金额必须大于零且不能超过可退余额。"))
                 return
@@ -1120,6 +1146,15 @@ struct PaymentEntryView: View {
             billingDate: paid == nil ? billingDate : paid?.billingDate, refundOf: paid?.id
         )
 
+        if entry.needsDuplicateCheck(in: localPayments) {
+            alert = .duplicate(entry)
+        } else {
+            commit(entry)
+        }
+    }
+
+    private func commit(_ entry: LedgerPayment) {
+        guard !didSubmit else { return }
         do {
             try LedgerValidation.validate(entry)
             didSubmit = true
@@ -1144,6 +1179,15 @@ struct PaymentEntryView: View {
 
     private func makeAlert(_ item: PaymentEntryAlert) -> Alert {
         switch item {
+        case .duplicate(let entry):
+            return Alert(
+                title: Text("可能重复记账"),
+                message: Text("同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。"),
+                primaryButton: .cancel(Text("继续编辑")),
+                secondaryButton: .default(Text("仍然保存")) {
+                    DispatchQueue.main.async { commit(entry) }
+                }
+            )
         case .discard:
             return Alert(
                 title: Text("放弃未保存的修改？"),
@@ -1163,13 +1207,14 @@ struct PaymentEntryView: View {
     }
 
     private enum PaymentEntryAlert: Identifiable {
-        case delete, error(String), discard
+        case delete, error(String), discard, duplicate(LedgerPayment)
 
         var id: Int {
             switch self {
             case .delete: return 0
             case .error: return 1
             case .discard: return 2
+            case .duplicate: return 3
             }
         }
     }

@@ -755,6 +755,24 @@ struct CoreTests {
             let separate = refund(3, on: returnedOn, for: other)
             let rows = [last, first, other, separate, paid]
             let index = LedgerRefundIndex(payments: rows)
+            let noon = due.addingTimeInterval(12 * 3600)
+            try expect(index.candidates(subscriptionID: plan.id, excluding: nil, currency: "USD", billingDate: noon,
+                                        today: returnedOn, calendar: cal) == [other],
+                       "A midday bill picker matches the same civil date and skips fully refunded payments")
+            try expect(index.candidates(subscriptionID: plan.id, excluding: other.id, currency: nil,
+                                        billingDate: nil, today: returnedOn, calendar: cal).isEmpty &&
+                       index.candidates(subscriptionID: plan.id, excluding: nil, currency: "JPY",
+                                        billingDate: nil, today: returnedOn, calendar: cal).isEmpty,
+                       "Do not offer a self-reference or reinterpret an existing amount in another currency")
+            let similar = refund(3, on: returnedOn, for: other)
+            var originalEdit = separate
+            originalEdit.paymentMethod = "Work"
+            let differentBill = LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: paidOn,
+                                              amount: 10, currencyCode: "USD", billingDate: returnedOn, calendar: cal)
+            try expect(other.needsDuplicateCheck(in: [paid]) && similar.needsDuplicateCheck(in: rows) &&
+                       !originalEdit.needsDuplicateCheck(in: [similar, separate]) && !differentBill.needsDuplicateCheck(in: rows) &&
+                       !refund(3, on: returnedOn, for: paid).needsDuplicateCheck(in: rows),
+                       "Warn about duplicate cash movements, not edits or separate confirmed bills and payments")
             try expect(index.source(for: last) == paid && index.refunds(for: paid) == [last, first] &&
                        index.remaining(for: paid) == 0 && index.remaining(for: paid, excluding: first.id) == small &&
                        index.remaining(for: paid, excluding: separate.id) == 0 && index.remaining(for: other) == 7 &&

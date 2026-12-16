@@ -1125,3 +1125,7 @@
 "选择原付款" = "Pilih pembayaran awal";
 "不关联" = "Jangan tautkan";
 "已关联退款，无法更改币种或账单日期。" = "Mata uang dan tanggal tagihan tidak dapat diubah selama masih ada pengembalian dana yang tertaut.";
+
+/* Duplicate transaction warning */
+"可能重复记账" = "Kemungkinan duplikat";
+"同一订阅当天已有相同类型和金额的记录。请确认这是另一笔交易。" = "Sudah ada transaksi dengan jenis dan jumlah yang sama untuk langganan ini pada tanggal tersebut. Pastikan ini transaksi yang berbeda.";

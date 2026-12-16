@@ -250,7 +250,7 @@ private struct LedgerRootView: View {
                     LedgerSheetNavigation {
                         PaymentEntryView(
                             payment: nil, selected: draft.subscription, subscriptions: store.snapshot.subscriptions,
-                            initialDate: draft.date, showsCancel: true, calendarDraft: draft,
+                            initialDate: draft.date, showsCancel: true, calendarDraft: draft, payments: store.snapshot.payments,
                             onSave: { entry in
                                 try draft.validate(entry, in: store.snapshot)
                                 try store.savePayment(entry)
