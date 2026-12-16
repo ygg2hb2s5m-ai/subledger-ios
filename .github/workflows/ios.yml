@@ -136,8 +136,12 @@ jobs:
           compression-level: 0
 
   smoke:
-    name: Launch on iPhone
+    name: Launch on iPhone (${{ matrix.group }})
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [ledger, overview, wallet]
     runs-on: macos-26-intel
     timeout-minutes: 35
 
@@ -151,7 +155,10 @@ jobs:
           path: ${{ runner.temp }}/subledger-simulator
 
       - name: Launch and capture the app
+        # Reserve time for uploading diagnostics even on a slow Simulator.
+        timeout-minutes: 32
         env:
+          SMOKE_GROUP: ${{ matrix.group }}
           RECORD_VIDEO: ${{ github.event_name == 'workflow_dispatch' && inputs.record_video == true }}
         run: |
           simulator_dir="$RUNNER_TEMP/subledger-simulator"
@@ -160,7 +167,7 @@ jobs:
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           screenshots="$RUNNER_TEMP/subledger-screenshots"
 
-          set -- "$app" "$bundle_id" "$screenshots"
+          set -- "$app" "$bundle_id" "$screenshots" --group "$SMOKE_GROUP"
           if [[ "$RECORD_VIDEO" == true ]]; then
             set -- "$@" --record-video
           fi
@@ -169,6 +176,35 @@ jobs:
       - name: Upload simulator screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
+        with:
+          name: iPhone-captures-${{ matrix.group }}
+          path: ${{ runner.temp }}/subledger-screenshots
+          if-no-files-found: error
+          retention-days: 3
+          archive: true
+          compression-level: 0
+
+  screenshots:
+    name: Verify and bundle screenshots
+    runs-on: ubuntu-latest
+    needs: smoke
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: iPhone-captures-*
+          path: ${{ runner.temp }}/subledger-screenshots
+          merge-multiple: true
+      - name: Check every route and both launch frames
+        run: |
+          PYTHONPATH=tests python3 - "$RUNNER_TEMP/subledger-screenshots" <<'PY'
+          from pathlib import Path
+          import sys
+          from app_smoke import verify_capture_set
+          verify_capture_set(Path(sys.argv[1]))
+          PY
+      - uses: actions/upload-artifact@v7
         with:
           name: SubLedger-iPhone-screenshot
           path: ${{ runner.temp }}/subledger-screenshots

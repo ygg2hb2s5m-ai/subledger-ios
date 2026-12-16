@@ -249,6 +249,30 @@ def smoke_routes(subscription_id, trial_id):
     ]
 
 
+def route_group(expected):
+    # Screenshots that reference another frame must run on the same device.
+    if expected['route'] in {'deck', 'deck-search', 'detail', 'appearance', 'first-card', 'subscription-editor'}:
+        return 'wallet'
+    if expected['route'] in {'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
+                             'statement-pdf', 'statement-entry', 'refund-origin', 'linked-refund', 'detail-payment'}:
+        return 'ledger'
+    return 'overview'
+
+
+def verify_capture_set(directory):
+    routes = smoke_routes('subscription', 'trial')
+    expected = {f'iPhone{suffix}.png' for suffix, _, _, _ in routes}
+    if len(expected) != len(routes):
+        raise RuntimeError('Duplicate iPhone screenshot filename')
+    expected.update({'iPhone-launch-light.png', 'iPhone-launch-dark.png'})
+    actual = {file.name for file in directory.glob('*.png')}
+    if expected != actual:
+        raise RuntimeError(f'Incorrect screenshot bundle: missing {expected - actual}, unexpected {actual - expected}')
+    for filename in sorted(expected):
+        validate_png(directory / filename)
+    print(f'Verified {len(expected)} iPhone screenshots across {len(routes)} routes')
+
+
 def localization_launch_arguments(language):
     if language == 'zh-Hans':
         # Exercise the app's language override with the same US region and ledger as the English run.
@@ -266,9 +290,9 @@ def localized_expectations(route, language, pid=None):
     return expected
 
 
-def launch_simulator_route(device, bundle_id, arguments, expected, language, marker):
+def launch_simulator_route(device, bundle_id, arguments, expected, language, marker, *, cold=False):
     marker.unlink(missing_ok=True)
-    budget = 300 if expected['route'] == 'finance' else 120
+    budget = 300 if cold or expected['route'] == 'finance' else 120
     launch = retry_simctl('launch', '--terminate-running-process', device, bundle_id, '--verify-smoke',
                           *arguments, *localization_launch_arguments(language), budget=budget, attempt_timeout=120).strip()
     print(launch)
@@ -764,7 +788,7 @@ def check_simulator_deletion(device, bundle_id, ledger, marker, subscription_id,
     print(f'Captured {duration:.2f}s of iPhone deletion. Verified Recently Deleted and unchanged payments.')
 
 
-def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
+def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='all'):
     selected = select_iphone()
     device = selected['udid']
     print(f'Preparing {selected["name"]} ({device})')
@@ -790,7 +814,12 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
     # The deletion check is the only launch that may change this ledger.
     original_fixture = ledger.read_bytes()
     current_appearance = None
-    for suffix, capture_language, arguments, expected in smoke_routes(subscription_id, trial_id):
+    routes = [route for route in smoke_routes(subscription_id, trial_id)
+              if group == 'all' or route_group(route[3]) == group]
+    if not routes:
+        raise RuntimeError(f'No routes for {group}')
+    print(f'Running {len(routes)} routes in {group}')
+    for position, (suffix, capture_language, arguments, expected) in enumerate(routes):
         route = expected['route']
         appearance = 'dark' if suffix == '-cards-dark' else 'light'
         if appearance != current_appearance:
@@ -815,7 +844,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
                     release.unlink(missing_ok=True)
                     landing = marker.parent / 'SubLedger-launch-landing'
                     landing.unlink(missing_ok=True)
-                visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker)
+                visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker,
+                                                 cold=position == 0)
                 if suffix == '-cards-swipe':
                     time.sleep(5)
                 else:
@@ -872,7 +902,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False):
         if ledger.read_bytes() != original_fixture:
             raise RuntimeError(f'Opening {route} changed the fixture ledger')
         print(f'Captured {screenshot.name} on {selected["name"]}')
-    check_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots, record_video=record_video)
+    if group in ('all', 'wallet'):
+        check_simulator_deletion(device, bundle_id, ledger, marker, subscription_id, screenshots, record_video=record_video)
 
 
 def main():
@@ -880,9 +911,12 @@ def main():
     parser.add_argument('app', type=Path)
     parser.add_argument('bundle_id')
     parser.add_argument('screenshots', type=Path)
+    parser.add_argument('--group', choices=('all', 'ledger', 'overview', 'wallet'), default='all',
+                        help='Run a self-contained set of simulator routes. Defaults to the full suite.')
     parser.add_argument('--record-video', action='store_true', help='Record launch and card deletion videos')
     arguments = parser.parse_args()
-    simulator_smoke(arguments.app, arguments.bundle_id, arguments.screenshots, record_video=arguments.record_video)
+    simulator_smoke(arguments.app, arguments.bundle_id, arguments.screenshots, record_video=arguments.record_video,
+                    group=arguments.group)
 
 
 if __name__ == '__main__':
