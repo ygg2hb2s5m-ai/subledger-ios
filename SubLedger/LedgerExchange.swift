@@ -203,7 +203,7 @@ struct LedgerSpendMix {
     private static func forecast(_ events: [LedgerCalendarEvent]) -> [Entry] {
         events.compactMap { event in
             guard event.kind == .charge else { return nil }
-            return Entry(event: event, amount: event.subscription.amount, currencyCode: event.subscription.currencyCode)
+            return Entry(event: event, amount: event.planAmount, currencyCode: event.subscription.currencyCode)
         }
     }
 

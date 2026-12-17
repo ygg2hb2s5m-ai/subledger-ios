@@ -215,7 +215,7 @@ struct DashboardView: View {
         let totals = charges.reduce(into: [SubscriptionCategory: Decimal]()) { totals, charge in
             let subscription = charge.subscription
             if subscription.currencyCode == currency {
-                totals[subscription.category, default: 0] += subscription.amount
+                totals[subscription.category, default: 0] += charge.planAmount
             }
         }
         let categories = totals.keys.sorted { first, second in
@@ -491,7 +491,7 @@ private struct LedgerForecastCard: View {
 
     private func dailyBars(_ charges: [UpcomingRenewal], lastDay: Date) -> some View {
         let byDay = charges.reduce(into: [Date: Decimal]()) { sums, charge in
-            sums[calendar.startOfDay(for: charge.date), default: 0] += charge.subscription.amount
+            sums[calendar.startOfDay(for: charge.date), default: 0] += charge.planAmount
         }
         let peak = byDay.values.max() ?? 0
         let days = (0..<forecastDays).compactMap { offset in
@@ -563,7 +563,7 @@ private struct LedgerForecastCard: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
                             LedgerMetric(label: subscription.name,
-                                         value: LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode),
+                                         value: LedgerFormatting.amount(charge.planAmount, currencyCode: subscription.currencyCode),
                                          muted: LedgerPalette.heroForeground)
                             Text(LedgerLocalization.date(charge.date, template: "EEEMMMd"))
                                 .font(.caption)
@@ -1044,7 +1044,7 @@ struct SubscriptionListView: View {
                 && matchesSearch(subscription, tokens: tokens)
         }
         .sorted { first, second in
-            sort.precedes(first, second, renewals: renewals)
+            sort.precedes(first, second, renewals: renewals, today: today)
         }
     }
 
@@ -1102,7 +1102,7 @@ private enum LedgerSubscriptionOrder: CaseIterable {
         }
     }
 
-    func precedes(_ first: Subscription, _ second: Subscription, renewals: [UUID: UpcomingRenewal]) -> Bool {
+    func precedes(_ first: Subscription, _ second: Subscription, renewals: [UUID: UpcomingRenewal], today: Date) -> Bool {
         switch self {
         case .nextCharge:
             let firstDate = renewals[first.id]?.date ?? .distantFuture
@@ -1112,7 +1112,9 @@ private enum LedgerSubscriptionOrder: CaseIterable {
             break
         case .amount:
             if first.currencyCode != second.currencyCode { return first.currencyCode < second.currencyCode }
-            if first.amount != second.amount { return first.amount > second.amount }
+            let firstAmount = renewals[first.id]?.planAmount ?? first.price(on: today)
+            let secondAmount = renewals[second.id]?.planAmount ?? second.price(on: today)
+            if firstAmount != secondAmount { return firstAmount > secondAmount }
         }
         let names = first.name.localizedStandardCompare(second.name)
         if names != .orderedSame { return names == .orderedAscending }
@@ -1427,7 +1429,8 @@ private struct LedgerSubscriptionRow: View {
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 42
 
     var body: some View {
-        let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
+        let amount = LedgerFormatting.amount(renewal?.planAmount ?? subscription.price(on: today),
+                                             currencyCode: subscription.currencyCode)
 
         return Button(action: onEdit) {
             Group {

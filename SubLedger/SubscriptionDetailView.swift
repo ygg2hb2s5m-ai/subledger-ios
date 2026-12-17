@@ -39,6 +39,9 @@ struct SubscriptionDetailView: View {
                     DetailFactRow(title: fact.title, value: fact.value)
                 }
             }
+            if let changes = subscription.priceChanges, !changes.isEmpty {
+                pricePanel(changes)
+            }
             panel(LedgerLocalization.text("订阅信息"), symbol: "rectangle.stack") {
                 ForEach(information) { fact in
                     DetailFactRow(title: fact.title, value: fact.value)
@@ -254,6 +257,48 @@ struct SubscriptionDetailView: View {
             : LedgerLocalization.format("%@ · 预计剩余 %lld 天", value, days)
     }
 
+    private func pricePanel(_ changes: [LedgerPriceChange]) -> some View {
+        let currency = subscription.currencyCode
+        let index = subscription.currentPriceIndex(on: presentation.today, calendar: presentation.calendar)
+        let current = index.map { changes[$0] }
+        let upcoming = changes.dropFirst(index.map { $0 + 1 } ?? 0)
+        return panel(LedgerLocalization.text("调价计划"), symbol: "tag",
+                     actionTitle: LedgerLocalization.text("编辑订阅"), action: onEdit) {
+            DetailFactRow(title: LedgerLocalization.text("当前价格"),
+                          value: detailMoney(current?.amount ?? subscription.amount, currency: currency),
+                          subtitle: current.map(priceDate))
+            if let next = upcoming.first {
+                DetailFactRow(title: LedgerLocalization.text("下次调价"),
+                              value: detailMoney(next.amount, currency: currency), subtitle: priceDate(next))
+                    .foregroundColor(LedgerPalette.accent)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(LedgerPalette.accentFill))
+            }
+            if upcoming.count > 1 {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(upcoming.dropFirst()) { change in
+                            DetailFactRow(title: priceDate(change), value: detailMoney(change.amount, currency: currency))
+                        }
+                    }
+                } label: {
+                    Text(LedgerLocalization.format("显示更多 · 还有 %lld 项", upcoming.count - 1))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(LedgerPalette.accent)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .id("detail-price-\(subscription.id)")
+    }
+
+    private func priceDate(_ change: LedgerPriceChange) -> String {
+        let day = change.effectiveOn
+        let date = day.date(in: presentation.calendar).map(detailDate) ?? day.isoString
+        return LedgerLocalization.format("从 %@ 起", date)
+    }
+
     private func financePanel(_ report: SubscriptionDetailReport) -> some View {
         let currency = subscription.currencyCode
         return panel(LedgerLocalization.text("费用分析"), symbol: "chart.bar") {
@@ -293,7 +338,8 @@ struct SubscriptionDetailView: View {
         if presentation.state.nextChargeDate == nil {
             DetailFactRow(title: LedgerLocalization.text("试用后下笔待付"), value: LedgerLocalization.text("暂无计划"))
         } else if presentation.state.trialBalancePreview == nil {
-            DetailFactRow(title: LedgerLocalization.text("付费套餐参考价"), value: detailMoney(subscription.amount, currency: subscription.currencyCode))
+            DetailFactRow(title: LedgerLocalization.text("付费套餐参考价"),
+                          value: detailMoney(presentation.referencePrice(for: subscription), currency: subscription.currencyCode))
         }
     }
 
@@ -545,11 +591,22 @@ private struct SubscriptionDetailFact: Identifiable {
 private struct DetailFactRow: View {
     let title: String
     let value: String
+    var subtitle: String? = nil
 
     @Environment(\.sizeCategory) private var sizeCategory
 
+    @ViewBuilder private var heading: some View {
+        if let subtitle = subtitle {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).fontWeight(.semibold)
+                Text(subtitle).font(.caption).foregroundColor(LedgerPalette.muted)
+            }
+        } else {
+            Text(title).foregroundColor(LedgerPalette.muted)
+        }
+    }
+
     var body: some View {
-        let heading = Text(title).foregroundColor(LedgerPalette.muted)
         let content = Text(value).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
         return Group {
             if sizeCategory.isAccessibilityCategory {

@@ -489,7 +489,7 @@ struct FinanceOverviewView: View {
         let state = LedgerAnalytics.lifecycleState(for: item, in: snapshot, on: today, calendar: calendar)
         let presentation = SubscriptionPresentation(state: state, today: today, calendar: calendar)
         let isCharge = event.kind == .charge
-        let value = Text(isCharge ? money(balance ?? item.amount, currency: currency) : LedgerLocalization.text("试用结束"))
+        let value = Text(isCharge ? money(balance ?? event.planAmount, currency: currency) : LedgerLocalization.text("试用结束"))
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundColor(isCharge ? LedgerPalette.ink : LedgerPalette.warning)
             .multilineTextAlignment(sizeCategory.isAccessibilityCategory ? .leading : .trailing)

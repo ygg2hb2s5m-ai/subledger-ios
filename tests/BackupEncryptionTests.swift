@@ -28,16 +28,28 @@ import Foundation
         let shortSalt = try change(fixture) { $0["salt"] = Data([0]).base64EncodedString() }
         expectError(formatError) { try LedgerBackupEncryption.read(shortSalt) }
 
-        let first = try LedgerBackupEncryption.encode(ledger, password: password)
-        let second = try LedgerBackupEncryption.encode(ledger, password: password)
+        // Upgrade a real legacy backup and keep its new price schedule inside
+        // the authenticated payload, using the existing encryption envelope.
+        var scheduled = ledger
+        let renewal = Date(timeIntervalSince1970: 1_735_689_600)
+        let rate = LedgerPriceChange(date: renewal, amount: Decimal(91_234) / 10_000)
+        scheduled.subscriptions.append(Subscription(name: "Music", amount: 7, renewalDate: renewal, priceChanges: [rate]))
+        let first = try LedgerBackupEncryption.encode(scheduled, password: password)
+        let second = try LedgerBackupEncryption.encode(scheduled, password: password)
         precondition(first != second)
         let firstEnvelope = try envelope(from: first)
         let secondEnvelope = try envelope(from: second)
         precondition(firstEnvelope["nonce"] as? String != secondEnvelope["nonce"] as? String)
         precondition(firstEnvelope["salt"] as? String != secondEnvelope["salt"] as? String)
-        precondition(firstEnvelope["subscriptions"] == nil && firstEnvelope["budgets"] == nil)
+        precondition(firstEnvelope["subscriptions"] == nil && firstEnvelope["budgets"] == nil && firstEnvelope["priceChanges"] == nil)
         let opened = try readEncrypted(first).decrypt(password: password)
-        precondition(opened == ledger)
+        precondition(opened == scheduled)
+
+        var invalid = scheduled
+        invalid.subscriptions[ledger.subscriptions.count].priceChanges = [rate, rate]
+        expectError(LedgerLocalization.text("调价记录无效，请检查日期和金额。")) {
+            try LedgerBackupEncryption.encode(invalid, password: password)
+        }
 
         let invalidPassword = "请输入备份密码，密码长度上限为 1024 个 UTF-8 字节。"
         expectError(invalidPassword) { try LedgerBackupEncryption.encode(ledger, password: "") }

@@ -99,7 +99,7 @@ def seed_ledger(ledger):
     })
     # Only seed a fresh simulator container.
     with ledger.open('x', encoding='utf-8') as fixture:
-        json.dump({'version': 5, 'subscriptions': subscriptions, 'payments': payments,
+        json.dump({'version': 6, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
                    'budgets': {'CNY': 360, 'USD': 120}}, fixture, ensure_ascii=False)
     return reviewed['id'], trial['id']
@@ -212,6 +212,12 @@ def smoke_routes(subscription_id, trial_id):
          {'route': 'linked-refund'}),
         ('-ar-refund', 'ar', [*overview[0], '--statement-smoke', '--refund-smoke'],
          {'route': 'linked-refund'}),
+        ('-zh-plan', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke'],
+         {'route': 'subscription-editor', 'presentation': 'price-schedule'}),
+        ('-ar-plan', 'ar', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke'],
+         {'route': 'subscription-editor', 'presentation': 'price-schedule'}),
+        ('-zh-adjust', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke', '--price-change-smoke'],
+         {'route': 'subscription-editor', 'presentation': 'price-adjustment'}),
         ('-zh-price', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke'],
          {'route': 'subscription-editor', 'presentation': 'price'}),
         ('-zh-first', 'zh-Hans', ['--cards-smoke', '--first-card-smoke'], {'route': 'first-card'}),
@@ -827,7 +833,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
             current_appearance = appearance
         # A light Simulator exercises the dark default on the Chinese deck
         # and the explicit dark preference in Settings. Test system mode elsewhere.
-        if suffix in ('-ar-compare', '-ar-statement', '-ar-refund', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
+        if suffix in ('-ar-plan', '-ar-compare', '-ar-statement', '-ar-refund', '-zh-first', '-zh-cards', '-zh-week', '-zh-year', '-zh-spend') or route == 'settings':
             captured_appearance = 'dark'
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']

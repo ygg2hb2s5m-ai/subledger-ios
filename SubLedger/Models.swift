@@ -393,6 +393,20 @@ struct CardAppearance: Codable, Equatable {
     }
 }
 
+/// A price takes effect on the first charge at or after this civil day.
+/// Changing a price never changes the billing anchor or creates a charge.
+struct LedgerPriceChange: Codable, Hashable, Identifiable {
+    static let limit = 48
+    var effectiveOn: BillingDay
+    var amount: Decimal
+    var id: BillingDay { effectiveOn }
+
+    init(date: Date, amount: Decimal, calendar: Calendar = LedgerCalendar.current) {
+        self.effectiveOn = BillingDay(date, calendar: calendar)
+        self.amount = amount
+    }
+}
+
 struct Subscription: Codable, Equatable, Identifiable {
     let id: UUID
     var name: String
@@ -411,6 +425,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var lifecycle: SubscriptionLifecycle?
     var cardTheme: SubscriptionCategory?
     var appearance: CardAppearance?
+    var priceChanges: [LedgerPriceChange]?
 
     private var renewal: BillingDay
     private var trialEnd: BillingDay?
@@ -438,6 +453,40 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     func trialEnding(in calendar: Calendar) -> Date? {
         trialEnd?.date(in: calendar)
+    }
+
+    func price(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Decimal {
+        guard priceChanges?.isEmpty == false else { return amount }
+        return price(on: BillingDay(date, calendar: calendar))
+    }
+
+    fileprivate func price(on day: BillingDay) -> Decimal {
+        guard let changes = priceChanges, let index = currentPriceIndex(on: day) else { return amount }
+        return changes[index].amount
+    }
+
+    /// Nil while the base price still applies.
+    func currentPriceIndex(on date: Date = Date(), calendar: Calendar = LedgerCalendar.current) -> Int? {
+        guard priceChanges?.isEmpty == false else { return nil }
+        return currentPriceIndex(on: BillingDay(date, calendar: calendar))
+    }
+
+    // The validator requires strictly increasing dates. Compare their civil
+    // components directly so midnight shifts never move a rate to another day.
+    fileprivate func currentPriceIndex(on day: BillingDay) -> Int? {
+        guard let changes = priceChanges else { return nil }
+        var lower = 0
+        var upper = changes.count
+        while lower < upper {
+            let middle = (lower + upper) / 2
+            let start = changes[middle].effectiveOn
+            if (start.year, start.month, start.day) <= (day.year, day.month, day.day) {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower == 0 ? nil : lower - 1
     }
 
     var hasValidDates: Bool {
@@ -475,7 +524,7 @@ struct Subscription: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, managementURL, notes, archived
-        case planName, paymentMethod, autoRenew, lifecycle, cardTheme, appearance
+        case planName, paymentMethod, autoRenew, lifecycle, cardTheme, appearance, priceChanges
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
         case start = "startsOn"
@@ -488,6 +537,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         trialEndDate: Date? = nil, managementURL: String = "", notes: String = "", archived: Bool? = nil,
         planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
         lifecycle: SubscriptionLifecycle? = nil, cardTheme: SubscriptionCategory? = nil, appearance: CardAppearance? = nil,
+        priceChanges: [LedgerPriceChange]? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -507,6 +557,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.lifecycle = lifecycle
         self.cardTheme = cardTheme
         self.appearance = appearance
+        self.priceChanges = priceChanges
         renewal = BillingDay(renewalDate, calendar: calendar)
         trialEnd = trialEndDate.map { BillingDay($0, calendar: calendar) }
         start = startsOn.map { BillingDay($0, calendar: calendar) }
@@ -950,7 +1001,7 @@ struct LedgerDeletedSubscription: Codable, Equatable, Identifiable {
 }
 
 struct LedgerSnapshot: Codable, Equatable {
-    static let formatVersion = 5
+    static let formatVersion = 6
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]
@@ -1025,23 +1076,24 @@ struct LedgerSnapshot: Codable, Equatable {
 }
 
 extension LedgerSnapshot {
-    // Scheduled totals follow today's plan. A real payment, including a
-    // prepayment, belongs to the price in force when it was recorded.
-    // Pin that quote only when a change would otherwise reprice the bill.
+    // Prepayments preserve the old quote for their due day, even when
+    // recorded before that day's price took effect.
     mutating func preserveLinkedQuotes(from old: Subscription, on date: Date,
                                        calendar: Calendar = LedgerCalendar.current) {
         guard !payments.isEmpty, let edited = subscriptions.first(where: { $0.id == old.id }),
-              edited.amount != old.amount || edited.currencyCode != old.currencyCode else { return }
+              edited.amount != old.amount || edited.currencyCode != old.currencyCode ||
+                edited.priceChanges != old.priceChanges else { return }
         let today = calendar.startOfDay(for: date)
         var pinned = Set(billingReviews.lazy.filter { $0.subscriptionID == old.id }.map(\.id))
         for payment in payments where payment.subscriptionID == old.id && payment.kind == .paid &&
             payment.amount > 0 && payment.currencyCode == old.currencyCode {
             guard let day = payment.billingDay,
+                  edited.currencyCode != old.currencyCode || edited.price(on: day) != old.price(on: day),
                   let paid = payment.transactionDate(in: calendar), paid <= today,
                   pinned.insert(LedgerBillingReview.identity(of: old.id, on: day)).inserted,
                   let due = day.date(in: calendar), old.nextRenewal(on: due, calendar: calendar) == due else { continue }
             billingReviews.append(LedgerBillingReview(subscriptionID: old.id, date: due,
-                                                       amount: old.amount, currencyCode: old.currencyCode, calendar: calendar))
+                                                       amount: old.price(on: day), currencyCode: old.currencyCode, calendar: calendar))
         }
     }
 
@@ -1085,6 +1137,15 @@ extension LedgerSnapshot {
                 let before = Self.lifecycleDescription(old)
                 let after = Self.lifecycleDescription(subscription)
                 for kind in changes {
+                    if kind == .priceChanged, old.priceChanges != subscription.priceChanges {
+                        let changedDays = Set(Set(old.priceChanges ?? [])
+                            .symmetricDifference(subscription.priceChanges ?? []).map(\.effectiveOn))
+                        let effective = changedDays.count == 1 ? changedDays.first?.date(in: LedgerCalendar.current) : nil
+                        record(id, kind, effectiveOn: effective,
+                               before: Self.priceDescription(old, days: changedDays),
+                               after: Self.priceDescription(subscription, days: changedDays))
+                        continue
+                    }
                     let effective = kind == .lifecycleChanged ? Self.changedEffectiveDate(from: old, to: subscription) : nil
                     record(id, kind, effectiveOn: effective, before: before, after: after)
                 }
@@ -1122,7 +1183,8 @@ extension LedgerSnapshot {
 
     private static func subscriptionChanges(from old: Subscription, to updated: Subscription) -> [LedgerLifecycleEvent.Kind] {
         var changes: [LedgerLifecycleEvent.Kind] = []
-        if old.amount != updated.amount || old.currencyCode != updated.currencyCode { changes.append(.priceChanged) }
+        if old.amount != updated.amount || old.currencyCode != updated.currencyCode ||
+            (old.priceChanges ?? []) != (updated.priceChanges ?? []) { changes.append(.priceChanged) }
         if old.planName != updated.planName { changes.append(.planChanged) }
         if old.paymentMethod != updated.paymentMethod { changes.append(.paymentMethodChanged) }
         if old.cycle != updated.cycle || old.renewalDateText != updated.renewalDateText || old.reminderDays != updated.reminderDays ||
@@ -1154,6 +1216,20 @@ extension LedgerSnapshot {
         if before?.resume != after?.resume { return after?.resumesOn }
         if old.startDateText != updated.startDateText { return updated.startsOn }
         return nil
+    }
+
+    // Show only the affected prices. Even a full schedule replacement must
+    // fit inside the lifecycle field limit, independently of the plan's name.
+    private static func priceDescription(_ subscription: Subscription, days: Set<BillingDay>) -> String {
+        var fields = ["\(subscription.currencyCode) \(NSDecimalNumber(decimal: subscription.amount).stringValue)"]
+        // Adding or removing a single milestone may reveal a previous
+        // scheduled price instead of the base price on that day.
+        let active = days.count == 1 ? days.first.flatMap { subscription.currentPriceIndex(on: $0) } : nil
+        for (index, change) in (subscription.priceChanges ?? []).enumerated()
+            where index == active || days.contains(change.effectiveOn) {
+            fields.append("\(change.effectiveOn.isoString) \(NSDecimalNumber(decimal: change.amount).stringValue)")
+        }
+        return fields.joined(separator: " · ")
     }
 
     private static func lifecycleDescription(_ subscription: Subscription) -> String {
@@ -1196,6 +1272,14 @@ struct UpcomingRenewal: Identifiable {
     let subscription: Subscription
     let date: Date
     let isOverdue: Bool
+    let planAmount: Decimal
+
+    init(subscription: Subscription, date: Date, isOverdue: Bool, calendar: Calendar = LedgerCalendar.current) {
+        self.subscription = subscription
+        self.date = date
+        self.isOverdue = isOverdue
+        self.planAmount = subscription.price(on: date, calendar: calendar)
+    }
 }
 
 struct CurrencyTotals: Identifiable {
@@ -1222,10 +1306,13 @@ struct LedgerCalendarEvent: Identifiable {
     let subscription: Subscription
     let date: Date
     let kind: Kind
+    let planAmount: Decimal
     fileprivate let day: String
 
     fileprivate init(subscription: Subscription, date: Date, kind: Kind, calendar: Calendar) {
-        day = BillingDay(date, calendar: calendar).isoString
+        let billingDay = BillingDay(date, calendar: calendar)
+        day = billingDay.isoString
+        planAmount = kind == .charge ? subscription.price(on: billingDay) : 0
         id = "\(subscription.id.uuidString)-\(kind.rawValue)-\(day)"
         self.subscription = subscription
         self.date = date
@@ -1597,6 +1684,7 @@ struct SubscriptionLifecycleState {
     let entitlement: SubscriptionLifecycle.Entitlement
     let verification: SubscriptionLifecycle.Verification
     let nextChargeDate: Date?
+    let nextBillQuote: (amount: Decimal, currencyCode: String)?
     let focusDate: Date?
     let focusKind: FocusKind?
     let daysRemaining: Int?
@@ -1735,17 +1823,22 @@ extension Subscription {
         }
 
         let (primary, focusKind, focusDate) = presentation()
+        // The focused bill may be a past installment while the next charge
+        // already has a different review. Share that lookup with the trial.
+        let nextBill = nextCharge.flatMap { billing?.dueDate == $0 ? billing : lookupBill($0) }
+        let nextQuote = nextCharge.map { date in
+            (amount: nextBill?.quotedAmount ?? price(on: date, calendar: calendar),
+             currencyCode: nextBill?.currencyCode ?? currencyCode)
+        }
         func trialBalance() -> (date: Date, amount: Decimal, currencyCode: String)? {
             guard phase == .trial, focusKind == .trialEnd, !mode.stopsRepeating,
                   let end = trialEnd, let due = nextCharge, due >= end else { return nil }
-            // Today's settled bill can still be the status shown on the card.
-            // Only look up another quote if the next unpaid bill is different.
-            let quote = billing?.dueDate == due ? billing : lookupBill(due)
-            guard let bill = quote, !bill.isSettled, !bill.state.isIssue, bill.quotedAmount > bill.paid else { return nil }
+            guard let bill = nextBill, !bill.isSettled, !bill.state.isIssue, bill.quotedAmount > bill.paid else { return nil }
             return (due, bill.quotedAmount - bill.paid, bill.currencyCode)
         }
         return SubscriptionLifecycleState(phase: phase, primary: primary, renewalMode: mode,
                                           entitlement: entitlement, verification: verification, nextChargeDate: nextCharge,
+                                          nextBillQuote: nextQuote,
                                           focusDate: focusDate, focusKind: focusDate == nil ? nil : focusKind,
                                           daysRemaining: days(to: focusDate), trackingPaused: isTrackingPaused, billing: billing,
                                           retryDate: retryDate, graceEndDate: upcoming(grace),
@@ -1802,7 +1895,7 @@ enum LedgerAnalytics {
     private static func summarizeBill(for subscription: Subscription, on dueDate: Date, through asOf: Date,
                                       review: LedgerBillingReview?, linked: [LedgerPayment], calendar: Calendar) -> LedgerBillingSummary {
         let currency = review?.currencyCode ?? subscription.currencyCode
-        let quotedAmount = review?.amount ?? subscription.amount
+        let quotedAmount = review?.amount ?? subscription.price(on: dueDate, calendar: calendar)
         var paid: Decimal = 0
         var refunded: Decimal = 0
         var foundPayment = false
@@ -1953,7 +2046,9 @@ enum LedgerAnalytics {
     private static func outstandingCharge(
         for subscription: Subscription, dueOn date: Date, asOf today: Date, index: BillingIndex, calendar: Calendar
     ) -> (currencyCode: String, amount: Decimal)? {
-        if index.reviews.isEmpty && index.linked.isEmpty { return (subscription.currencyCode, subscription.amount) }
+        if index.reviews.isEmpty && index.linked.isEmpty {
+            return (subscription.currencyCode, subscription.price(on: date, calendar: calendar))
+        }
         let id = reviewID(for: subscription, on: date, calendar: calendar)
         let bill = summarizeBill(for: subscription, on: date, through: today, review: index.reviews[id],
                                  linked: index.linked[id] ?? [], calendar: calendar)
@@ -1996,12 +2091,13 @@ enum LedgerAnalytics {
             for (id, payments) in linked where reviews[id] == nil && bills[id] == nil {
                 // Skip date conversion for ordinary full payments. A partial
                 // balance requires at least one smaller payment in this currency.
-                guard let payment = payments.first, let subscription = subscriptions[payment.subscriptionID],
+                guard let payment = payments.first, let day = payment.billingDay,
+                      let subscription = subscriptions[payment.subscriptionID],
                       payments.contains(where: {
                           $0.kind == .paid && $0.currencyCode == subscription.currencyCode
-                              && $0.amount > 0 && $0.amount < subscription.amount
+                              && $0.amount > 0 && $0.amount < subscription.price(on: day)
                       }),
-                      let date = payment.billingDay?.date(in: calendar), date < firstDay else { continue }
+                      let date = day.date(in: calendar), date < firstDay else { continue }
                 let earlier = bill(for: subscription, date: date, id: id, scheduled: true)
                 guard earlier.summary.state == .partiallyPaid,
                       subscription.nextRenewal(on: date, calendar: calendar) == date else { continue }
@@ -2105,7 +2201,7 @@ enum LedgerAnalytics {
         }
         return snapshot.subscriptions.compactMap { subscription in
             guard let next = nextProjectedRenewal(for: subscription, on: today, excluding: excluded, calendar: calendar) else { return nil }
-            return UpcomingRenewal(subscription: subscription, date: next, isOverdue: next < today)
+            return UpcomingRenewal(subscription: subscription, date: next, isOverdue: next < today, calendar: calendar)
         }.sorted(by: sortsBefore)
     }
 
@@ -2116,14 +2212,14 @@ enum LedgerAnalytics {
         return snapshot.subscriptions.flatMap { subscription in
             subscription.renewalDates(from: start, through: end, calendar: calendar).compactMap { date -> UpcomingRenewal? in
                 guard !skipped.contains(reviewID(for: subscription, on: date, calendar: calendar)) else { return nil }
-                return UpcomingRenewal(subscription: subscription, date: date, isOverdue: false)
+                return UpcomingRenewal(subscription: subscription, date: date, isOverdue: false, calendar: calendar)
             }
         }.sorted(by: sortsBefore)
     }
 
     static func expenses(for charges: [UpcomingRenewal]) -> [String: Decimal] {
         charges.reduce(into: [:]) { totals, renewal in
-            totals[renewal.subscription.currencyCode, default: 0] += renewal.subscription.amount
+            totals[renewal.subscription.currencyCode, default: 0] += renewal.planAmount
         }
     }
 
@@ -2178,7 +2274,7 @@ enum LedgerAnalytics {
         let events = scheduledEvents(snapshot, from: interval.start, through: interval.end.addingTimeInterval(-1), calendar: calendar)
         var totals: [String: Decimal] = [:]
         for event in events where event.kind == .charge {
-            totals[event.subscription.currencyCode, default: 0] += event.subscription.amount
+            totals[event.subscription.currencyCode, default: 0] += event.planAmount
         }
         return LedgerMonth(interval: interval, events: events, totals: totals)
     }
@@ -2215,7 +2311,8 @@ enum LedgerAnalytics {
                 // can be higher or denominated in another currency. Never remove
                 // another plan's cost, or the part of this bill already prepaid.
                 if month == currentMonth && charge.currencyCode == subscription.currencyCode {
-                    projections[charge.currencyCode, default: Projection(first: due)].planReduction += min(subscription.amount, charge.amount)
+                    let plan = subscription.price(on: due, calendar: calendar)
+                    projections[charge.currencyCode, default: Projection(first: due)].planReduction += min(plan, charge.amount)
                 }
             }
             for code in projections.keys.sorted() {
@@ -2355,7 +2452,7 @@ enum LedgerAnalytics {
             let subscription = event.subscription
             let isCharge = event.kind == .charge
             let currency = isCharge ? subscription.currencyCode : ""
-            let amount = isCharge ? NSDecimalNumber(decimal: subscription.amount).stringValue : ""
+            let amount = isCharge ? NSDecimalNumber(decimal: event.planAmount).stringValue : ""
             output += csvLine([event.day, event.kind.forecastTitle, subscription.name, currency, amount])
         }
         return Data(output.utf8)
@@ -2419,7 +2516,7 @@ enum LedgerAnalytics {
             let candidate = subscription.nextRenewal(on: date, calendar: calendar)
             guard subscription.status == .active || candidate != nil else { continue }
             let chargesPerYear = subscription.renewalMode.stopsRepeating || candidate == nil ? 0 : subscription.cycle.chargesPerYear
-            yearly[subscription.currencyCode, default: 0] += subscription.amount * chargesPerYear
+            yearly[subscription.currencyCode, default: 0] += subscription.price(on: date, calendar: calendar) * chargesPerYear
         }
         let currencies = Set(yearly.keys).union(snapshot.budgets.keys).sorted()
         return currencies.map { code in

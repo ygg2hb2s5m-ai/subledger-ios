@@ -532,7 +532,7 @@
 "未来 12 个月预计扣费" = "12-month forecast";
 "未来 30 天试用到期" = "Trials ending within 30 days";
 "未来 7 天" = "Next 7 days";
-"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Unreviewed bills use your current plan prices. Payments and refunds come from your ledger.";
+"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Unreviewed bills use the price in effect on each billing date. Payments and refunds come from your ledger.";
 "未登记试用开始日期" = "No trial start date";
 "未知" = "Unknown";
 "未确认" = "Unconfirmed";
@@ -1147,3 +1147,29 @@
 "累计净支出" = "Cumulative net spending";
 "按金额变化排序，点开可看原始记录。" = "Largest changes first. Tap a subscription to see its entries.";
 "上月整月净支出" = "Net spending for all of last month";
+
+/* Scheduled price changes */
+"调价计划" = "Price schedule";
+"当前价格" = "Current price";
+"下次调价" = "Next price change";
+"从 %@ 起" = "From %@";
+"起始价格" = "Base price";
+"调价记录无效，请检查日期和金额。" = "Invalid price schedule. Check the dates and amounts.";
+"添加调价" = "Add price change";
+"编辑调价" = "Edit price change";
+"新价格" = "New price";
+"移除调价" = "Remove price change";
+"移除这次调价？" = "Remove this price change?";
+"该日期已有调价，请选择其他日期。" = "A price change is already set for this date. Choose another date.";
+"最多可设置 48 次调价。" = "You can add up to 48 price changes.";
+"新价格适用于生效日当天及之后的扣费，直到下次调价。" = "The new price applies to charges from the effective date until the next price change.";
+"请先输入起始价格。" = "Enter the base price first.";
+"更换币种或改为一次性付款前，请先移除所有调价。" = "Remove all price changes before switching currencies or choosing a one-time payment.";
+"未来 12 个月计划支出" = "Planned cost · 12 months";
+"与维持起始价格相比" = "Compared with keeping the base price";
+"从今天算到第 12 个月末，按计划价估算，不扣除预付款。" = "Uses scheduled prices from today to the end of month 12. Prepayments aren’t deducted.";
+"首次适用" = "First charge at this price";
+"生效期间没有计划扣费。" = "No charges are scheduled during this period.";
+"保存订阅后生效，已记录的付款和退款不受影响。" = "Changes apply when you save the subscription. Recorded payments and refunds stay the same.";
+"调价已应用" = "Price change applied";
+"取消调价会重新计算计划支出，已记录的付款和退款不受影响。" = "Removing this change recalculates planned costs. Recorded payments and refunds stay the same.";

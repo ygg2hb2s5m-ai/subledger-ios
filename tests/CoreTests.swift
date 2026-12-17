@@ -214,6 +214,10 @@ struct CoreTests {
         try historicalBalanceFocus()
         try historicalActionsAndCivilDays()
         try linkedQuotePreservation()
+        try datedPrices()
+        try priceProjection()
+        try datedPriceCorrections()
+        try datedPriceBackups()
         try expectedBillBackfill()
         try versionFourRecycleAndTimeline()
         try portableCardCover()
@@ -2099,7 +2103,209 @@ struct CoreTests {
         try expect(march?.currentMonth.totals == ["EUR": 120] && march?.remainingMonth.isEmpty == true,
                    "The forecast follows the new plan while a prepaid bill stays settled")
         let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(edited))
-        try expect(restored == edited && restored.version == 5, "Preserved quotes use the existing portable backup format")
+        try expect(restored == edited && restored.version == LedgerSnapshot.formatVersion,
+                   "Preserved quotes use the current portable backup format")
+    }
+
+    private static func priceProjection() throws {
+        let zone = calendar("America/Los_Angeles")
+        let start = day(2024, 1, 31, in: zone)
+        let today = day(2024, 1, 17, in: zone)
+        let offer = LedgerPriceChange(date: start, amount: 5, calendar: zone)
+        let regular = LedgerPriceChange(date: day(2024, 4, 1, in: zone), amount: 14, calendar: zone)
+        let steps = [offer, regular]
+        var plan = Subscription(name: "Offer", amount: 10, currencyCode: "USD", renewalDate: start,
+                                priceChanges: steps, calendar: zone)
+        let chart = LedgerPriceProjection(plan: plan, on: today, calendar: zone)
+        try expect(chart.months.count == 12 && chart.months.allSatisfy { $0.count == 1 && $0.baseline == 10 }
+                   && chart.total == 141 && chart.difference == 21 && chart.months[2].amount == 5
+                   && chart.months[3].amount == 14, "Price chart keeps month-end renewal days across DST")
+        try expect(LedgerPriceProjection.suggestedDate(in: plan, on: today, calendar: zone) == day(2024, 2, 29, in: zone)
+                   && LedgerPriceProjection.firstCharge(for: regular, in: plan, calendar: zone) == day(2024, 4, 30, in: zone),
+                   "Draft suggests the next open charge date and distinguishes effective from billing day")
+        let moved = LedgerPriceChange(date: day(2024, 4, 10, in: zone), amount: 0, calendar: zone)
+        plan.priceChanges = LedgerPriceProjection.applying(moved, replacing: offer, to: steps)
+        try expect(plan.priceChanges == [regular, moved]
+                   && LedgerPriceProjection.firstCharge(for: regular, in: plan, calendar: zone) == nil
+                   && LedgerPriceProjection.applying(regular, replacing: offer, to: steps) == nil
+                   && LedgerPriceProjection.applying(offer, replacing: nil, to: steps) == nil,
+                   "Moved changes are sorted, superseded prices have no bill and duplicates are rejected")
+        let partial = LedgerPriceProjection(plan: plan, on: day(2024, 2, 1, in: zone), calendar: zone)
+        try expect(partial.total == 20 && partial.difference == -100 && partial.months.last?.amount == 0,
+                   "Free scheduled months count towards the baseline")
+        let midMonth = LedgerPriceProjection(plan: plan, on: day(2024, 2, 29, in: zone), calendar: zone)
+        try expect(midMonth.months.first?.amount == 10 && midMonth.months.last?.start == day(2025, 1, 1, in: zone),
+                   "Today is included and the chart stops after twelve local calendar months")
+    }
+
+    private static func datedPrices() throws {
+        let local = calendar("Pacific/Kiritimati")
+        let january = day(2024, 1, 31, in: local)
+        let leap = day(2024, 2, 29, in: local)
+        let april = day(2024, 4, 30, in: local)
+        let plan = Subscription(name: "Orbit", amount: 10, currencyCode: "USD", renewalDate: january,
+                                priceChanges: [
+                                    LedgerPriceChange(date: leap, amount: 15, calendar: local),
+                                    LedgerPriceChange(date: day(2024, 3, 1, in: local), amount: 0, calendar: local),
+                                    LedgerPriceChange(date: april, amount: 13.125, calendar: local)
+                                ], calendar: local)
+        let ledger = LedgerSnapshot(subscriptions: [plan])
+        let renewals = LedgerAnalytics.renewals(ledger, from: january, through: april, calendar: local)
+        try expect(plan.price(on: leap.addingTimeInterval(-1), calendar: local) == 10 &&
+                   plan.price(on: leap, calendar: local) == 15 &&
+                   renewals.map(\.planAmount) == [10, 15, 0, 13.125] &&
+                   LedgerAnalytics.expenses(for: renewals) == ["USD": 38.125],
+                   "Price changes apply on the local effective day without moving the month-end renewal")
+        let year = LedgerAnalytics.renewalYear(ledger, on: january, calendar: local)
+        try expect(year.totals == ["USD": 143.125] && year.savings(excluding: [plan.id]) == year.totals &&
+                   LedgerAnalytics.financeOverview(ledger, on: january, calendar: local)?.nextTwelveMonths == year.totals &&
+                   LedgerAnalytics.savingsOptions(ledger, on: january, calendar: local).first?.nextTwelveMonths == 143.125,
+                   "The next twelve months include a free period and the price after the promotion")
+        try expect(LedgerAnalytics.totals(ledger, on: january, calendar: local).first?.yearly == 120 &&
+                   LedgerAnalytics.totals(ledger, on: leap, calendar: local).first?.yearly == 180,
+                   "Annualized cost uses the reference day's rate independently of the dated forecast")
+        let forecast = String(decoding: LedgerAnalytics.forecastCSV(ledger, startingOn: january, calendar: local), as: UTF8.self)
+        try expect(forecast.contains("\"2024-02-29\",\"预计扣费\",\"Orbit\",\"USD\",\"15\"") &&
+                   forecast.contains("\"2024-03-31\",\"预计扣费\",\"Orbit\",\"USD\",\"0\""),
+                   "Forecast CSV uses the amount for each charge rather than the starting price")
+        let beforeTrialEnd = day(2024, 2, 25, in: local)
+        let trial = Subscription(name: "Trial", amount: 10, currencyCode: "USD", renewalDate: leap,
+                                 trialEndDate: leap, priceChanges: plan.priceChanges, calendar: local)
+        let trialLedger = LedgerSnapshot(subscriptions: [trial])
+        let state = LedgerAnalytics.lifecycleState(for: trial, in: trialLedger, on: beforeTrialEnd, calendar: local)
+        let week = LedgerAnalytics.renewalWeek(trialLedger, on: beforeTrialEnd, calendar: local)
+        try expect(state.trialBalancePreview?.amount == 15 && week.totals == ["USD": 15] && week.trialCount == 1 &&
+                   LedgerAnalytics.month(trialLedger, containing: leap, calendar: local)?.events.map(\.planAmount) == [0, 15],
+                   "A trial and charge on the same day show the upcoming price exactly once")
+
+        let may = day(2024, 5, 1, in: local)
+        let weekly = Subscription(name: "Music", amount: 5, currencyCode: "USD", cycle: .weekly, renewalDate: may,
+                                  priceChanges: [
+                                      LedgerPriceChange(date: day(2024, 5, 3, in: local), amount: 10, calendar: local),
+                                      LedgerPriceChange(date: day(2024, 5, 22, in: local), amount: 2, calendar: local)
+                                  ], calendar: local)
+        let mixed = LedgerSnapshot(subscriptions: [weekly], budgets: ["USD": 30])
+        guard let overview = LedgerAnalytics.financeOverview(mixed, on: may, calendar: local) else {
+            throw Failure(message: "Missing weekly forecast")
+        }
+        let rates = LedgerExchangeRates(date: "2024-05-01", unitsPerUSD: ["USD": 1, "CNY": 2])
+        let totals = LedgerCombinedOverview(report: overview, snapshot: mixed, on: may, calendar: local,
+                                            rates: rates, currency: "CNY")
+        let options = LedgerAnalytics.savingsOptions(mixed, on: may, calendar: local)
+        try expect(totals.forecast == 58 && totals.remaining == 58 && totals.budget == 60 &&
+                   overview.monthlyPlan(in: "USD", excluding: options) == 0,
+                   "Two price boundaries in one month reconcile with the budget and savings deduction")
+        for remaining in [false, true] {
+            let mix = LedgerSpendMix(snapshot: mixed, on: may, calendar: local, rates: rates, currency: "CNY", remaining: remaining)
+            try expect(mix.total == 58 && mix.entries.map(\.amount) == [5, 10, 10, 2, 2],
+                       "Spend orbit and remaining bills use the same local-day prices with and without a review index")
+        }
+    }
+
+    private static func datedPriceCorrections() throws {
+        let local = LedgerCalendar.current
+        let dates = (1...5).map { day(2026, $0, 1, in: local) }
+        let today = day(2026, 1, 15, in: local)
+        let plan = Subscription(name: "Studio", amount: 10, currencyCode: "USD", renewalDate: dates[0],
+                                priceChanges: [LedgerPriceChange(date: dates[1], amount: 20)], calendar: local)
+        func payment(_ due: Date, _ amount: Decimal) -> LedgerPayment {
+            LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: today, amount: amount,
+                          currencyCode: "USD", billingDate: due)
+        }
+        let paid = payment(dates[0], 10)
+        let credit = LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: today, amount: 2,
+                                   currencyCode: "USD", kind: .refund, billingDate: dates[0], refundOf: paid.id)
+        let quote = LedgerBillingReview(subscriptionID: plan.id, date: dates[3], amount: 18, currencyCode: "EUR")
+        let before = LedgerSnapshot(subscriptions: [plan], payments: [paid, credit, payment(dates[1], 7), payment(dates[2], 20)],
+                                    billingReviews: [quote])
+        var edited = before
+        edited.subscriptions[0].priceChanges = [LedgerPriceChange(date: dates[1], amount: 30)]
+        edited.appendLifecycleEvents(from: before, on: today)
+        edited.preserveLinkedQuotes(from: plan, on: today)
+        func bill(_ i: Int) -> LedgerBillingSummary {
+            LedgerAnalytics.billingSummary(for: edited.subscriptions[0], dueOn: dates[i], in: edited, on: today)
+        }
+        try expect(edited.billingReviews.count == 3 && bill(0).review == nil && bill(0).state == .partiallyRefunded &&
+                   bill(1).quotedAmount == 20 && bill(1).quotedAmount - bill(1).paid == 13 &&
+                   bill(2).state == .paid && bill(3).review == quote && bill(4).quotedAmount == 30,
+                   "Correcting a scheduled rate pins the previous dated quote only for affected linked bills")
+        try expect(edited.lifecycleEvents.map(\.kind) == [.priceChanged] && edited.lifecycleEvents.first?.effectiveOn == dates[1] &&
+                   edited.payments == before.payments && LedgerStorage.exportPaymentCSV(before) == LedgerStorage.exportPaymentCSV(edited),
+                   "A single dated change is auditable and cannot rewrite a historical payment or its refund")
+        let january = LedgerAnalytics.lifecycleState(for: edited.subscriptions[0], in: edited, on: today, calendar: local)
+        let march = LedgerAnalytics.lifecycleState(for: edited.subscriptions[0], in: edited, on: dates[2], calendar: local)
+        try expect(january.nextChargeDate == dates[1] && january.nextBillQuote?.amount == 20 &&
+                   march.nextChargeDate == dates[3] && march.nextBillQuote?.amount == 18 && march.nextBillQuote?.currencyCode == "EUR",
+                   "Next quotes respect pinned and manually reviewed prices even while an earlier bill has focus")
+        let feb = LedgerAnalytics.financeOverview(edited, on: dates[1], calendar: local)
+        try expect(feb?.currentMonth.totals == ["USD": 30] && feb?.remainingMonth == ["USD": 13] &&
+                   LedgerAnalytics.actualExpenses(edited, from: today, through: today)["USD"]?.net == 35,
+                   "The plan, the pinned balance and the recorded net remain independent")
+        try expect(try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(edited)) == edited,
+                   "Quotes and linked refunds survive a dated-plan backup")
+    }
+
+    private static func datedPriceBackups() throws {
+        let local = calendar("America/Los_Angeles")
+        let first = day(2024, 1, 1, in: local)
+        let start = day(2024, 2, 29, in: local)
+        let rate = Decimal(140_123) / 10_000
+        let change = LedgerPriceChange(date: start, amount: rate, calendar: local)
+        let pause = LedgerPriceChange(date: day(2024, 3, 10, in: local), amount: 0, calendar: local)
+        let plain = Subscription(name: "Original", amount: 7, renewalDate: first, calendar: local)
+        var plan = plain
+        plan.priceChanges = [change, pause]
+        let ledger = LedgerSnapshot(subscriptions: [plan])
+        let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(ledger))
+        let remote = calendar("Pacific/Kiritimati")
+        try expect(restored == ledger && restored.version == 6 &&
+                   restored.subscriptions[0].price(on: day(2024, 2, 29, in: remote), calendar: remote) == rate,
+                   "Dated prices preserve exact decimals and civil dates across devices")
+        let csv = String(decoding: LedgerStorage.exportCSV(ledger), as: UTF8.self)
+        let old = LedgerSnapshot(subscriptions: [plain])
+        try expect(csv.contains("\"Original\",\"7\",\"CNY\"") && csv.contains("\"2024-02-29 = 14.0123 | 2024-03-10 = 0\"") &&
+                   !String(decoding: LedgerStorage.exportCSV(old), as: UTF8.self).contains("调价记录"),
+                   "Subscription CSV preserves the base and adds a schedule column only when necessary")
+        func reject(_ changes: [LedgerPriceChange], cycle: BillingCycle = .monthly) throws {
+            var record = plain
+            record.priceChanges = changes
+            record.cycle = cycle
+            let invalid = LedgerSnapshot(subscriptions: [record])
+            try rejects { try LedgerValidation.validate(record) }
+            try rejects { _ = try LedgerStorage.decodeBackup(JSONEncoder().encode(invalid)) }
+            try rejects { _ = try LedgerStorage.encodeBackup(invalid) }
+        }
+        try reject([change], cycle: .once)
+        try reject([pause, change])
+        try reject([change, LedgerPriceChange(date: start.addingTimeInterval(3600), amount: 14, calendar: local)])
+        for value in [Decimal(-1), Decimal(1_000_000_000), Decimal(1) / 100_000] {
+            try reject([LedgerPriceChange(date: start, amount: value, calendar: local)])
+        }
+        let many = (0...LedgerPriceChange.limit).map {
+            LedgerPriceChange(date: local.date(byAdding: .day, value: $0, to: first)!, amount: Decimal($0), calendar: local)
+        }
+        try reject(many)
+        plan.priceChanges = Array(many.dropLast())
+        try LedgerValidation.validate(plan)
+        let malformed = Data(#"[{"effectiveOn":{"year":2024,"month":2,"day":30},"amount":30}]"#.utf8)
+        try reject(JSONDecoder().decode([LedgerPriceChange].self, from: malformed))
+        let legacy = try LedgerStorage.encodeBackup(old)
+        var object = try JSONSerialization.jsonObject(with: legacy) as! [String: Any]
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("ledger.json")
+        let store = LedgerStorage(fileURL: file)
+        for version in 1...5 {
+            object["version"] = version
+            let data = try JSONSerialization.data(withJSONObject: object)
+            try expect(try LedgerStorage.decodeBackup(data) == old, "An older ledger has a flat price until edited")
+            if version == 5 { try data.write(to: file) }
+        }
+        try store.save(ledger, replacing: old)
+        let updates = try store.checkpoints().filter { $0.kind == .update }
+        try expect(try updates.count == 1 && store.checkpointSnapshot(updates[0]) == old && store.load() == ledger,
+                   "The first write on v5 retains a recoverable copy of the original ledger")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {

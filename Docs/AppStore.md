@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.26.0 (build 46) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.27.0 (build 47) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,12 +11,13 @@ Orbidue 1.26.0 (build 46) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.26.0 |
+| Version | 1.27.0 |
 
 Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
 
 - **Plan a trial.** Choose 7, 14 or 30 days and check when your first payment is due. Preview up to three scheduled charges before saving.
-- **Compare plans.** Edit the price or billing cycle of a recurring plan to see how its annual cost would change before you save.
+- **Schedule price changes.** Enter a price increase or a temporary discount and see how much it changes your planned spending.
+- **Compare plans.** For a plan with a fixed price, compare monthly and yearly billing before you save.
 - **Explore your spending.** See how much each category contributes to this month’s forecast. Tap a category to review its bills or see what’s left to pay.
 - **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
 - **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
@@ -33,12 +34,12 @@ Track your subscriptions in one place, from App Store purchases to memberships b
 
 You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
 
-## What's new in 1.26.0
+## What's new in 1.27.0
 
-- Compare your spending so far this month with the same days last month or with the full previous month.
-- See which subscriptions changed the most. Tap one to review each payment and refund by date.
-- Find older, partially paid bills with linked payments in Tasks.
-- Fixed renewal countdowns in places where the clocks change at midnight.
+- Enter the date your new price takes effect. For a promotion, add a second date when the regular price returns.
+- Check your next renewals and see how much you’ll pay compared with keeping the base price.
+- Forecasts and savings estimates now follow each renewal’s price. Recorded payments and refunds keep their original amounts.
+- Backups and subscription CSV exports include your scheduled prices and dates.
 
 ## App Review notes
 
@@ -51,6 +52,16 @@ On a fresh install, check that **Restore from backup** is available. Swipe throu
 Choose **My subscriptions ▾ → Cover gallery**, start a second card with the same name and check the duplicate warning. Discard the draft.
 
 Edit an active recurring plan priced at $10 a month. Enter $96 and switch to yearly billing. Check the annualized costs of $120 and $96 and the $24 decrease. Change the new currency to EUR and check that the editor no longer shows a difference between the two currencies. Discard the draft.
+
+### Scheduled prices
+
+1. Create a monthly USD subscription with its first charge today, no trial and a $12 base price. Open **Price schedule**. With 12 charges in the preview, check the $144 total.
+2. Tap **Add price change**. Set the effective date to the second charge, enter $7 and tap **Done**. Add a return to $12 on the fifth charge. Verify three discounted charges, a $129 total and a $15 reduction. Check that two changes cannot use the same date.
+3. Return to the editor and tap **Save**. Check the next renewal in card details, the second and fifth charges in Calendar and the affected months in Year Orbit. Edit a change, then discard the subscription draft and confirm the saved prices remain.
+4. Record $5 against today’s $12 bill. Add a price change to $14 effective today and save. Check that the original bill still shows $7 due and the statement still shows the $5 payment. The price preview shows plan amounts before prepayments.
+5. Repeat with Simplified Chinese and Arabic. Check the order of dates, currency symbols and signed differences at large text sizes, with VoiceOver and Reduce Motion. Confirm the Arabic layout mirrors the controls and preserves which amounts belong to each date.
+
+Import a sample v5 ledger. Add two price changes and restore both a JSON and a password-protected v6 backup in turn. Check the dates, prices and any linked bill quotes. In the subscription CSV, check that the original price column holds the base price and the final column lists the changes. Keep the original v5 file for testing earlier releases.
 
 ### Calendar and privacy
 

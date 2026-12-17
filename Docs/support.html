@@ -10,7 +10,7 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.26.0 (build 46) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.27.0 (build 47) for iPhone · iOS 14.0 or later</p>
 
     <h2>Choose your first card</h2>
     <p>On first launch, swipe through the 12 animated Orbit covers and tap <strong>Add with this cover</strong>. If you have an existing ledger, tap <strong>Restore from backup</strong> and review the backup before confirming.</p>
@@ -23,9 +23,20 @@
       <li>For a trial, turn on <strong>Includes a trial</strong>. Choose 7, 14 or 30 days to set the first charge to the trial end date. If your provider bills you later, adjust the billing date.</li>
       <li>Review up to three upcoming charge dates. If you see a matching name, check whether you already track this subscription. Tap <strong>Save</strong> to keep the card.</li>
     </ol>
+    <h2 id="prices">Schedule a price change or discount</h2>
+    <ol>
+      <li>Add or edit a recurring subscription. Enter the price that applies before the first change, choose its currency and open <strong>Price schedule</strong>.</li>
+      <li>Tap <strong>Add price change</strong>. Choose the effective date, enter the new price and tap <strong>Done</strong>. The new price applies to charges on or after that date until the next change.</li>
+      <li>For a temporary discount, add a second change for the date the regular price returns. Check the upcoming charges, return to the subscription editor and tap <strong>Save</strong>.</li>
+    </ol>
+    <p>For example, a $12 monthly plan renews on the 10th. Enter $7 effective February 1 and $12 effective May 10. The February, March and April renewals cost $7 each. The May 10 renewal costs $12. You save $15 across the three discounted months.</p>
+    <p><strong>Planned cost · 12 months</strong> covers the rest of this month, including today, and the next eleven months. It compares your schedule with keeping the base price for the same dates. Both totals are before prepayments. To see unpaid balances, open <strong>Year Orbit</strong>.</p>
+    <p>Tap a change to edit or remove it. Each plan can have up to 48 changes, one per date, all in the plan’s currency. Remove the changes before switching the currency or choosing a one-time payment.</p>
+    <p>Changing the base price affects planned charges before the first scheduled change. Existing bill quotes, payments and refunds keep their original amounts. Orbidue never changes the price you pay your provider.</p>
+
     <h2>Compare monthly and yearly prices</h2>
-    <p>Edit an active recurring subscription and change its price or billing cycle. The editor updates the annual cost as you type. For example, $10 a month works out to $120 a year. Switching to $96 a year would save $24 at those rates. Orbidue shows a difference only for prices in the same currency.</p>
-    <p>The comparison assumes each price and cycle stays in effect for a full year. Actual charges depend on the billing dates, trials and pauses you record. Saving a price or currency change recalculates planned expenses. Bills with linked payments keep their original quotes. Recorded payments and refunds keep their original amounts.</p>
+    <p>Open an active recurring subscription with no scheduled price changes. Edit its price or billing cycle to see the annual cost as you type. For example, $10 a month works out to $120 a year. Switching to $96 a year would save $24 at those rates. Orbidue shows a difference only for prices in the same currency.</p>
+    <p>The comparison assumes each price and cycle stays in effect for a full year. Actual charges depend on billing dates, trials and pauses. To model a change that begins on a particular date, use the <a href="#prices">price schedule</a>.</p>
 
     <h2>Replay the launch animation</h2>
     <p>Choose <strong>Settings → Replay launch animation</strong>. When the app opens to <strong>Subscriptions</strong>, the star follows the orbital ribbon into the focused card. If the date column is visible, the card’s date lights up briefly. With Reduce Motion enabled, the app uses a short crossfade.</p>
@@ -167,7 +178,9 @@
     <h2>Back up your ledger and move to a new device</h2>
     <p>Updating from Duefold? Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
     <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
-    <p>You can import v1 through v5 ledgers. JSON and password-protected backups preserve your card images and the links between payments and refunds. A payment CSV or statement PDF leaves out these links. In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, and recover cards deleted within the past 30 days.</p>
+    <p>Orbidue 1.27 saves v6 ledgers and upgrades v1 through v5 files on import. Older versions of the app cannot read v6 files. Keep the original backup if another iPhone still uses an older version.</p>
+    <p>JSON and password-protected backups preserve price schedules, card images and links between payments and refunds. A payment CSV or statement PDF leaves out these links. If any subscription has scheduled changes, the subscription CSV keeps the base price in its usual column and lists each change by date and amount in an extra column at the end.</p>
+    <p>In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>
 
     <p><a href="privacy.html">Privacy policy</a></p>

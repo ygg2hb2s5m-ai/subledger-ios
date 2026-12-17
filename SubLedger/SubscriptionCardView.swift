@@ -252,7 +252,8 @@ struct SubscriptionPresentation {
 
     var status: String { state.primaryTitle }
 
-    var isFreeTrial: Bool { state.phase == .trial }
+    // A retry for a past bill can remain in focus after a new trial starts.
+    private var showsTrialPrice: Bool { state.phase == .trial && reviewedBillDate == nil }
 
     // The trial end on the date rail may precede the first bill. Keep the
     // quoted balance and its own billing date together on either size of pass.
@@ -262,39 +263,64 @@ struct SubscriptionPresentation {
                 LedgerLocalization.format("试用后 · %@", shortDate(preview.date)))
     }
 
+    func referencePrice(for subscription: Subscription) -> Decimal {
+        subscription.price(on: state.nextChargeDate ?? today, calendar: calendar)
+    }
+
+    // Keep the amount, currency and caption on the same bill. A retry after a
+    // price change still belongs to the original bill, even on a compact pass.
+    private func displayedPrice(for subscription: Subscription) -> (amount: String, currency: String, caption: String) {
+        if showsTrialPrice {
+            return (LedgerFormatting.amount(0, currencyCode: subscription.currencyCode),
+                    subscription.currencyCode, state.phase.title)
+        }
+        let quote: (amount: Decimal, currencyCode: String)
+        let planPrice: Decimal
+        if let bill = state.billing, bill.dueDate == reviewedBillDate {
+            quote = (bill.quotedAmount, bill.currencyCode)
+            planPrice = subscription.price(on: bill.dueDate, calendar: calendar)
+        } else {
+            planPrice = referencePrice(for: subscription)
+            quote = state.nextBillQuote ?? (planPrice, subscription.currencyCode)
+        }
+        let differs = quote.currencyCode != subscription.currencyCode || quote.amount != planPrice
+        return (LedgerFormatting.amount(quote.amount, currencyCode: quote.currencyCode), quote.currencyCode,
+                differs ? LedgerLocalization.text("账单报价") : subscription.cycle.title)
+    }
+
     func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
         if let balance = firstBalance { return balance }
-        let amount = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
+        let price = displayedPrice(for: subscription)
         if compact {
             switch state.primary {
             case .paymentIssue, .renewalUnconfirmed, .paused, .expired, .terminated, .cancelled, .completed, .autoRenewOff:
-                return (amount, status)
+                return (price.amount, status)
             default: break
             }
         }
-        return (amount, isFreeTrial ? state.phase.title : subscription.cycle.title)
+        return (price.amount, price.caption)
     }
 
     func trialCardNote(for subscription: Subscription) -> String? {
-        guard isFreeTrial else { return nil }
+        guard showsTrialPrice else { return nil }
         if state.trialBalancePreview != nil {
             let trialFee = LedgerFormatting.amount(0, currencyCode: subscription.currencyCode)
             return "\(state.phase.title) · \(trialFee)"
         }
         let label = LedgerLocalization.text("付费套餐参考价")
-        let amount = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
+        let amount = LedgerFormatting.amount(referencePrice(for: subscription), currencyCode: subscription.currencyCode)
         return "\(label) \(amount) · \(subscription.cycle.title)"
     }
 
     func compactDetailPrice(for subscription: Subscription) -> String {
-        guard isFreeTrial else { return LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode) }
+        guard showsTrialPrice else { return displayedPrice(for: subscription).amount }
         guard let balance = firstBalance else { return state.phase.title }
         return LedgerLocalization.format("试用后 · %@", balance.amount)
     }
 
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
-        let charge = LedgerFormatting.amount(isFreeTrial ? 0 : subscription.amount, currencyCode: subscription.currencyCode)
-        let amount = "\(subscription.currencyCode) \(charge)"
+        let price = displayedPrice(for: subscription)
+        let amount = "\(price.currency) \(price.amount)"
         if let preview = state.trialBalancePreview, let balance = firstBalance {
             let next = [balance.caption, preview.currencyCode, balance.amount].joined(separator: " · ")
             return LedgerLocalization.format("试用费用，%@，%@", amount, next)
@@ -302,7 +328,7 @@ struct SubscriptionPresentation {
         if let trial = trialCardNote(for: subscription) {
             return LedgerLocalization.format("试用费用，%@，%@", amount, trial)
         }
-        return "\(amount)，\(subscription.cycle.title)"
+        return "\(amount)，\(price.caption)"
     }
 
     var tone: Tone {

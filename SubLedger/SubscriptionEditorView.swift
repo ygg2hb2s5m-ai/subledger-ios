@@ -21,6 +21,8 @@ struct SubscriptionEditorView: View {
     @State private var initialDraft: Subscription
     @State private var name: String
     @State private var amountText: String
+    @State private var priceChanges: [LedgerPriceChange]
+    @State private var showsPrices = false
     @State private var currencyCode: String
     @State private var category: SubscriptionCategory
     @State private var cycle: BillingCycle
@@ -69,6 +71,7 @@ struct SubscriptionEditorView: View {
         _initialDraft = State(initialValue: initial)
         _name = State(initialValue: initial.name)
         _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? "")
+        _priceChanges = State(initialValue: initial.priceChanges ?? [])
         _currencyCode = State(initialValue: initial.currencyCode)
         _category = State(initialValue: initial.category)
         _cycle = State(initialValue: initial.cycle)
@@ -105,7 +108,8 @@ struct SubscriptionEditorView: View {
     private var hasUnsavedChanges: Bool {
         let calendar = LedgerCalendar.current
         let initialAmountText = original == nil ? "" : LedgerAmountInput.format(initialDraft.amount)
-        return isCopying || name != initialDraft.name || amountText != initialAmountText
+        return isCopying || priceChanges != (initialDraft.priceChanges ?? [])
+            || name != initialDraft.name || amountText != initialAmountText
             || currencyCode != initialDraft.currencyCode || category != initialDraft.category || cycle != initialDraft.cycle
             || !calendar.isDate(renewalDate, inSameDayAs: initialDraft.renewalDate) || status != initialDraft.status
             || reminderDays != initialDraft.reminderDays || trialEndDate.map { calendar.startOfDay(for: $0) } != initialDraft.trialEndDate
@@ -166,6 +170,16 @@ struct SubscriptionEditorView: View {
 
     #if DEBUG
     private func verifyEditor() {
+        if LedgerSimulatorSmoke.arguments.contains("--price-schedule-smoke"), let saved = original {
+            let cal = LedgerCalendar.current
+            let dates = LedgerDraftSchedule.charges(for: saved, on: Date(), calendar: cal)
+            guard let first = dates.first, dates.count == 3,
+                  let fourth = cal.date(byAdding: .month, value: 3, to: first) else { return }
+            priceChanges = [LedgerPriceChange(date: first, amount: saved.amount - 4, calendar: cal),
+                            LedgerPriceChange(date: fourth, amount: saved.amount + 3, calendar: cal)]
+            DispatchQueue.main.async { showsPrices = true }
+            return
+        }
         if LedgerSimulatorSmoke.arguments.contains("--reprice-smoke"), let saved = original {
             amountText = LedgerAmountInput.format(saved.amount + 2)
             DispatchQueue.main.async {
@@ -222,7 +236,10 @@ struct SubscriptionEditorView: View {
                                                      category: original?.cardTheme ?? category)
         let ink = CardBackgroundInk(preset: preset, appearance: appearance)
         let outline = RoundedRectangle(cornerRadius: SubscriptionCardFace.cornerRadius, style: .continuous)
-        let price = LedgerValidation.parseAmount(amountText)
+        let price = LedgerValidation.parseAmount(amountText).map { base -> Decimal in
+            let plan = schedulePreview(amount: base)
+            return plan.price(on: plan.nextRenewal() ?? Date())
+        }
         return VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 10) {
                 Image(systemName: category.symbol)
@@ -335,17 +352,17 @@ struct SubscriptionEditorView: View {
             }
 
             HStack {
-                Text("金额")
+                Text(priceChanges.isEmpty ? LedgerLocalization.text("金额") : LedgerLocalization.text("起始价格"))
                     .accessibilityHidden(true)
                 TextField(LedgerAmountInput.format(0), text: $amountText)
                     .ledgerDecimalInput()
                     .multilineTextAlignment(.trailing)
-                    .accessibilityLabel(Text("金额"))
+                    .accessibilityLabel(Text(priceChanges.isEmpty ? LedgerLocalization.text("金额") : LedgerLocalization.text("起始价格")))
             }
             .id(EditorField.amount)
             fieldIssueRow(.amount)
             if subscriptionID != nil, let price = LedgerValidation.parseAmount(amountText) {
-                if fieldIssue(.trial) == nil,
+                if priceChanges.isEmpty, initialDraft.priceChanges?.isEmpty != false, fieldIssue(.trial) == nil,
                    let change = DraftAnnualCostChange(from: initialDraft, to: schedulePreview(amount: price)) {
                     priceComparison(change)
                 }
@@ -357,15 +374,47 @@ struct SubscriptionEditorView: View {
                 }
             }
 
-            NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
+            currencyLink
+            if cycle != .once { priceScheduleLink }
+        }
+    }
+
+    private var currencyLink: some View {
+        NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
+            HStack {
+                Text("货币")
+                Spacer()
+                Text(currencyCode).foregroundColor(.secondary)
+            }
+        }
+        .disabled(!priceChanges.isEmpty)
+    }
+
+    @ViewBuilder private var priceScheduleLink: some View {
+        let base = LedgerValidation.parseAmount(amountText)
+        let plan = schedulePreview(amount: base ?? 0)
+        if base != nil || !priceChanges.isEmpty {
+            NavigationLink(destination: PriceScheduleView(plan: plan, name: trimmedName, changes: $priceChanges),
+                           isActive: $showsPrices) {
                 HStack {
-                    Text("货币")
-                    Spacer()
-                    Text(currencyCode)
-                        .foregroundColor(.secondary)
+                    Label("调价计划", systemImage: "calendar.badge.plus")
+                    Spacer(minLength: 6)
+                    if !priceChanges.isEmpty {
+                        let date = plan.nextRenewal() ?? Date()
+                        Text(LedgerFormatting.amount(plan.price(on: date), currencyCode: currencyCode))
+                            .font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
+                            .minimumScaleFactor(0.6)
+                    }
                 }
             }
-
+            .disabled(base == nil)
+            if !priceChanges.isEmpty {
+                Text("更换币种或改为一次性付款前，请先移除所有调价。")
+                    .font(.footnote).foregroundColor(.secondary)
+            }
+        } else {
+            Label("调价计划", systemImage: "calendar.badge.plus")
+                .foregroundColor(.secondary).accessibilityHint(Text("请先输入起始价格。"))
         }
     }
 
@@ -462,7 +511,7 @@ struct SubscriptionEditorView: View {
     private var scheduleSection: some View {
         Section(header: Text("扣费与提醒"), footer: scheduleFooter) {
             Picker("扣费周期", selection: $cycle) {
-                ForEach(BillingCycle.allCases) { cycle in
+                ForEach(BillingCycle.allCases.filter { $0 != .once || priceChanges.isEmpty }) { cycle in
                     Text(cycle.title).tag(cycle)
                 }
             }
@@ -489,13 +538,20 @@ struct SubscriptionEditorView: View {
         Subscription(
             id: draftID, name: "", amount: amount, currencyCode: currencyCode,
             cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate,
-            startsOn: startsOn, autoRenew: autoRenew, lifecycle: savedLifecycle
+            startsOn: startsOn, autoRenew: autoRenew, lifecycle: savedLifecycle,
+            priceChanges: priceChanges.isEmpty ? nil : priceChanges
         )
     }
 
     @ViewBuilder
     private var estimateSection: some View {
-        if status == .active, cycle != .once, let amount = LedgerValidation.parseAmount(amountText),
+        if status == .active, cycle != .once, !priceChanges.isEmpty, let amount = LedgerValidation.parseAmount(amountText) {
+            let estimate = LedgerPriceProjection(plan: schedulePreview(amount: amount), on: Date(), calendar: LedgerCalendar.current)
+            Section(header: Text(LedgerLocalization.format("费用估算 · %@", currencyCode)),
+                    footer: Text("从今天算到第 12 个月末，按计划价估算，不扣除预付款。")) {
+                estimateRow(LedgerLocalization.text("未来 12 个月计划支出"), amount: estimate.total)
+            }
+        } else if status == .active, cycle != .once, let amount = LedgerValidation.parseAmount(amountText),
            let estimate = LedgerAnalytics.totals(LedgerSnapshot(subscriptions: [schedulePreview(amount: amount)])).first {
             Section(header: Text(LedgerLocalization.format("费用估算 · %@", currencyCode)), footer: Text("按所选扣费周期估算。")) {
                 estimateRow(LedgerLocalization.text("月均费用"), amount: estimate.monthly)
@@ -597,13 +653,15 @@ struct SubscriptionEditorView: View {
     private var upcomingCharges: some View {
         let calendar = LedgerCalendar.current
         let now = Date()
-        let draft = schedulePreview()
+        let draft = schedulePreview(amount: LedgerValidation.parseAmount(amountText) ?? 0)
         let dates = LedgerDraftSchedule.charges(for: draft, on: now, calendar: calendar)
         if !dates.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
                 Text(dates.count == 1 ? LedgerLocalization.text("下次计划扣费") : LedgerLocalization.text("接下来的扣费日期"))
                     .font(.footnote).foregroundColor(.secondary)
-                if sizeCategory.isAccessibilityCategory {
+                if !priceChanges.isEmpty, LedgerValidation.parseAmount(amountText) != nil {
+                    PriceChargeRows(plan: draft, dates: dates)
+                } else if sizeCategory.isAccessibilityCategory {
                     ForEach(dates, id: \.self) { date in
                         Text(LedgerLocalization.date(date)).font(.body.weight(.medium))
                     }
@@ -786,7 +844,8 @@ struct SubscriptionEditorView: View {
             autoRenew: autoRenew,
             lifecycle: savedLifecycle,
             cardTheme: original?.cardTheme,
-            appearance: appearance
+            appearance: appearance,
+            priceChanges: priceChanges.isEmpty ? nil : priceChanges
         )
 
         do {

@@ -1,22 +1,23 @@
 # Orbidue roadmap
 
-Orbidue 1.26.0 (build 46) targets iPhone with a minimum deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
+Orbidue 1.27.0 (build 47) targets iPhone with a minimum deployment target of iOS 14.0. See the [release handoff](AppStore.md) for device verification and App Store requirements.
 
 ## In this version
 
-- Choose **Compare months** in a monthly statement to compare net spending through the same day of the previous month or against that entire month. A completed month opens with a full-month comparison.
-- Slide across the chart to check daily running totals. Expand a subscription to see its payments and refunds in each period. Both periods use the same filters and reference rates as the statement.
-- Find older, partially paid bills in **Tasks** even after the lookback period for unconfirmed charges, provided the payment is linked to a bill still on the schedule.
-- Renewal countdowns use local calendar days when daylight saving time changes at midnight.
+- Use **Price schedule** to enter up to 48 dated price changes per recurring subscription. Pair a discount with a return to the regular price to model a promotion.
+- Compare the scheduled cost for the rest of this month and the next eleven months with keeping the base price. Check the next charges before saving.
+- Forecasts, budgets and savings previews use the price for each billing date. Existing quotes, payments and refunds stay intact.
+- Save price schedules in v6 backups. Import v1–v5 ledgers and export subscription prices with their effective dates to CSV.
 
 ## Also available
 
 - **Monthly statements.** Open a month from Overview or Calendar to review payments and refunds. Open a card’s payment history to see just that subscription across all months.
+- **Compare months.** Slide across the chart to compare daily running totals with the same period or the whole previous month. Tap a subscription to review the payments and refunds behind its change.
 - **Linked refunds.** Record a full or partial refund against its original payment and check the balance before saving. Older refunds stay independent until you choose a matching payment. Backups preserve these links.
 - **Bill review.** Filter **Expected bills** to see which charges need attention. Tap a current bill reminder to see the original charge date, including reminders for a retry or grace period. Use **Log payment** when the remaining amount for a due bill is clear.
 - **Transaction search.** Find a service, currency code or payment method and narrow the results to payments or refunds. Tap an entry to correct it.
 - **PDF export.** Save or share the matching transactions from your iPhone. Each line keeps the original amount and currency. Payment method labels, notes and subscription IDs stay out of the PDF.
-- **Plan comparison.** Preview the annualized cost as you change an active recurring plan’s price or cycle. The editor calculates the difference only when the currencies match.
+- **Plan comparison.** Edit a recurring plan with a fixed price to compare annual costs across billing cycles. The editor calculates the difference only when the currencies match.
 - **First card.** Swipe through 12 animated Orbit covers or choose **Restore from backup** on first launch. Revisit **My subscriptions ▾ → Cover gallery** to add a new card.
 - **Calendar.** Swipe between months in either reading direction. Calendar remembers the day you chose across shorter months. Find a reviewed bill by its currency or the subscription’s plan currency.
 - **Payments.** Open an eligible card and choose **Log payment**. Review the remaining balance before saving. A partial payment stays linked to its original bill when the month ends or the plan price changes.
@@ -37,11 +38,11 @@ Orbidue 1.26.0 (build 46) targets iPhone with a minimum deployment target of iOS
 
 - Improve compact layouts, VoiceOver navigation, large text, right-to-left reading order, and reduced-motion transitions.
 - Test the complete payment flow across currencies, trial periods, prepayments, refunds, and month-end renewals.
-- Check notification delivery across time-zone and daylight saving changes. Verify backup recovery and imports from ledger formats v1 through v5.
+- Check notification delivery across time-zone and daylight saving changes. Verify backup recovery and imports from ledger formats v1 through v6 on older iPhones.
 
 ## Under consideration
 
-- Support promotional prices, scheduled plan changes, custom billing cycles, and separate subscription periods.
+- Explore scheduled changes to billing frequency, custom billing cycles and separate subscription periods.
 - Add payment accounts, category budgets and transaction tags.
 - Explore widgets and Shortcuts for reviewing upcoming renewals.
 

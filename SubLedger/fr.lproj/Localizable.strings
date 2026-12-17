@@ -256,7 +256,7 @@
 "将备注缩短至 2,000 个字符以内。" = "Raccourcissez les notes à 2 000 caractères ou moins.";
 "将套餐名称缩短至 100 个字符以内。" = "Raccourcissez le nom du plan à 100 caractères ou moins.";
 "将恢复的备份" = "Sauvegarde à restaurer";
-"将首次扣费设为试用结束日" = "Définir le premier débit comme date de fin d'essai";
+"将首次扣费设为试用结束日" = "Prévoir le premier prélèvement à la fin de l’essai";
 "尚未到期" = "Pas encore exigible";
 "尚未记录" = "Pas encore enregistré";
 "尚未记录续费方式和商家管理网址。" = "La méthode de renouvellement et l'URL de gestion du commerçant n'ont pas encore été enregistrées.";
@@ -310,7 +310,7 @@
 "当天没有计划扣费或试用结束。" = "Il n’y a pas de frais prévus ni de fin d’essai ce jour-là.";
 "当月日程" = "Programme du mois";
 "当月没有符合筛选条件的安排。" = "Il n'y a aucun arrangement correspondant aux critères de filtre pour ce mois.";
-"当月没有计划扣费或试用结束。" = "Il n’y a pas de frais de forfait ni de fin d’essai pour le mois.";
+"当月没有计划扣费或试用结束。" = "Aucun prélèvement ni fin d’essai ce mois-ci.";
 "当月计划扣费预计超出 %@。" = "Le budget de ce mois risque d’être dépassé de %@.";
 "当月预计扣费" = "Prélèvements prévus ce mois-ci";
 "录入付款或退款后，可按月查看净支出。" = "Après avoir saisi un paiement ou un remboursement, vous pouvez consulter vos dépenses nettes par mois.";
@@ -506,8 +506,8 @@
 "更新退款记录" = "Mettre à jour le dossier de remboursement";
 "更早的本机备份将被清除。" = "Les anciennes sauvegardes locales seront effacées.";
 "替换账本" = "Remplacer le grand livre";
-"最近一次扣费或试用的提醒时间已过。" = "Le délai de rappel pour la dernière accusation ou l'essai a expiré.";
-"最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。" = "Le délai de rappel pour la dernière accusation ou l'essai a expiré. Réduisez le nombre de jours à l’avance pour planifier des rappels.";
+"最近一次扣费或试用的提醒时间已过。" = "L’heure du rappel pour le prochain prélèvement ou la fin de l’essai est passée.";
+"最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。" = "L’heure du rappel pour le prochain prélèvement ou la fin de l’essai est passée. Choisissez un délai de rappel plus court.";
 "最近删除" = "Récemment supprimé";
 "最近备份 %@" = "Sauvegarde récente %@";
 "月均支出" = "Dépense mensuelle moyenne";
@@ -532,7 +532,7 @@
 "未来 12 个月预计扣费" = "Frais estimés pour les 12 prochains mois";
 "未来 30 天试用到期" = "L'essai expire dans les 30 prochains jours";
 "未来 7 天" = "les 7 prochains jours";
-"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Les factures à vérifier sont estimées selon vos tarifs actuels. Les paiements et les remboursements proviennent de vos saisies.";
+"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Les factures à vérifier sont estimées au tarif en vigueur à la date de facturation. Les paiements et remboursements proviennent de vos saisies.";
 "未登记试用开始日期" = "Date de début de l'essai non enregistrée";
 "未知" = "inconnu";
 "未确认" = "Non confirmé";
@@ -618,7 +618,7 @@
 "没有安排" = "aucun arrangement";
 "没有待续费的订阅" = "Aucun abonnement en attente de renouvellement";
 "没有计划扣费" = "Aucune déduction prévue";
-"没有计划扣费或试用结束。" = "Il n'y a pas de frais de programme ni de fin d'essai.";
+"没有计划扣费或试用结束。" = "Aucun prélèvement ni fin d’essai à venir.";
 "沿用原设置 · %@" = "Conserver les paramètres d'origine · %@";
 "活跃订阅 · 全部币种" = "Abonnement actif · Toutes devises";
 "流体微动" = "micromouvement fluide";
@@ -633,7 +633,7 @@
 "深色模式" = "Sombre";
 "深黑" = "noir profond";
 "添加定期订阅后，即可查看月均和年均支出。" = "Une fois que vous avez ajouté un abonnement récurrent, vous pouvez voir vos dépenses mensuelles et annuelles moyennes.";
-"添加第一个订阅，记录价格和下次扣费日期。" = "Ajoutez le premier abonnement et enregistrez le prix et la prochaine date de facturation.";
+"添加第一个订阅，记录价格和下次扣费日期。" = "Ajoutez votre premier abonnement avec son prix et la date du prochain prélèvement.";
 "添加订阅" = "Ajouter un abonnement";
 "添加订阅后即可记录新支付或退款。" = "Ajoutez un abonnement pour enregistrer un nouveau paiement ou un remboursement.";
 "添加订阅后，可查看预计扣费和最近的续费安排。" = "Après avoir ajouté un abonnement, vous pouvez consulter les frais estimés et les modalités de renouvellement récentes.";
@@ -648,8 +648,8 @@
 "生命周期记录文字最多可填写 2,000 个字符。" = "Le texte de l’enregistrement de cycle de vie peut contenir jusqu’à 2 000 caractères.";
 "生命周期记录的服务名称或日期无效。" = "L'enregistrement de cycle de vie comporte un nom ou une date de service non valide.";
 "生效" = "Prendre effet";
-"生效日 · %@" = "Date d'entrée en vigueur · %@";
-"生效日期" = "Date d'entrée en vigueur";
+"生效日 · %@" = "Date d’effet · %@";
+"生效日期" = "Date d’effet";
 "生活服务" = "Services de vie";
 "用户已确认" = "Utilisateur confirmé";
 "用户记录" = "enregistrement d'utilisateur";
@@ -790,7 +790,7 @@
 "请填写有效的支付方式名称，最多 100 个字符。" = "Veuillez saisir un nom de mode de paiement valide, comportant jusqu'à 100 caractères.";
 "请填写订阅名称，最多 100 个字符。" = "Veuillez saisir un nom d'abonnement, comportant jusqu'à 100 caractères.";
 "请妥善保管这个独立密码。恢复此文件时需要用到它。" = "Veuillez conserver ce mot de passe unique en sécurité. Il est nécessaire de restaurer ce fichier.";
-"请将提醒设为扣费当天或提前至多 30 天。" = "Veuillez définir des rappels pour le jour de la facturation ou jusqu'à 30 jours à l'avance.";
+"请将提醒设为扣费当天或提前至多 30 天。" = "Programmez un rappel le jour du prélèvement ou jusqu’à 30 jours avant.";
 "请按系统数字格式填写有效的金额。" = "Veuillez remplir le montant valide selon le format numérique du système.";
 "请核对服务开始、试用或暂停与恢复日期的顺序。" = "Veuillez vérifier l'ordre des dates de début, d'essai ou de suspension et de reprise du service.";
 "请检查卡片外观。图片应为不超过 160 KB、最长边不超过 1280 像素的 JPEG。" = "Veuillez vérifier l'apparence de la carte. Les images doivent être au format JPEG ne dépassant pas 160 Ko et ne dépassant pas 1 280 pixels sur leur côté le plus long.";
@@ -1147,3 +1147,29 @@
 "累计净支出" = "Dépenses nettes cumulées";
 "按金额变化排序，点开可看原始记录。" = "Les plus grands écarts apparaissent en premier. Touchez un abonnement pour voir les transactions.";
 "上月整月净支出" = "Dépenses nettes du mois précédent complet";
+
+/* Scheduled price changes */
+"调价计划" = "Changements de tarif";
+"当前价格" = "Tarif actuel";
+"下次调价" = "Prochain changement de tarif";
+"从 %@ 起" = "À partir du %@";
+"起始价格" = "Tarif de base";
+"调价记录无效，请检查日期和金额。" = "Vérifiez les dates et les montants des changements de tarif.";
+"添加调价" = "Ajouter un changement de tarif";
+"编辑调价" = "Modifier le changement de tarif";
+"新价格" = "Nouveau tarif";
+"移除调价" = "Supprimer le changement";
+"移除这次调价？" = "Supprimer ce changement de tarif ?";
+"该日期已有调价，请选择其他日期。" = "Un changement est déjà prévu à cette date. Choisissez une autre date.";
+"最多可设置 48 次调价。" = "Vous pouvez prévoir jusqu’à 48 changements de tarif.";
+"新价格适用于生效日当天及之后的扣费，直到下次调价。" = "Le nouveau tarif s’applique aux prélèvements dès la date d’effet et jusqu’au prochain changement.";
+"请先输入起始价格。" = "Saisissez d’abord le tarif de base.";
+"更换币种或改为一次性付款前，请先移除所有调价。" = "Supprimez tous les changements de tarif avant de changer de devise ou de choisir un paiement unique.";
+"未来 12 个月计划支出" = "Coût prévu sur 12 mois";
+"与维持起始价格相比" = "Par rapport au maintien du tarif de base";
+"从今天算到第 12 个月末，按计划价估算，不扣除预付款。" = "Estimation aux tarifs prévus, d’aujourd’hui à la fin du 12ᵉ mois, avant déduction des paiements anticipés.";
+"首次适用" = "Premier prélèvement à ce tarif";
+"生效期间没有计划扣费。" = "Aucun prélèvement prévu sur cette période.";
+"保存订阅后生效，已记录的付款和退款不受影响。" = "Les changements s’appliquent à l’enregistrement de l’abonnement. Les paiements et remboursements enregistrés restent inchangés.";
+"调价已应用" = "Nouveau tarif appliqué";
+"取消调价会重新计算计划支出，已记录的付款和退款不受影响。" = "Le coût prévu sera recalculé. Les paiements et remboursements enregistrés resteront inchangés.";

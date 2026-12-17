@@ -22,6 +22,23 @@ enum LedgerValidation {
             throw LedgerIssue("请填写订阅名称，最多 100 个字符。")
         }
         try validateAmount(subscription.amount, currencyCode: subscription.currencyCode)
+        if let changes = subscription.priceChanges, !changes.isEmpty {
+            guard subscription.cycle != .once, changes.count <= LedgerPriceChange.limit else {
+                throw LedgerIssue("调价记录无效，请检查日期和金额。")
+            }
+            // Reject ambiguous schedules on import instead of guessing which
+            // of two quotes on the same civil day should win.
+            var previous = (0, 0, 0)
+            for change in changes {
+                let date = change.effectiveOn
+                let key = (date.year, date.month, date.day)
+                guard date.isValid, key > previous else {
+                    throw LedgerIssue("调价记录无效，请检查日期和金额。")
+                }
+                try validateAmount(change.amount, currencyCode: subscription.currencyCode)
+                previous = key
+            }
+        }
         guard subscription.notes.count <= 2_000 else {
             throw LedgerIssue("备注最多可填写 2,000 个字符。")
         }
@@ -710,11 +727,21 @@ struct LedgerStorage {
     }
 
     static func exportCSV(_ snapshot: LedgerSnapshot) -> Data {
-        let header = ["名称", "金额", "币种", "分类", "周期", "首次扣费日", "状态", "提前提醒天数", "试用结束日期", "管理网址", "备注"]
+        // Keep the base price, column positions and existing exports intact.
+        let schedules = snapshot.subscriptions.contains { $0.priceChanges?.isEmpty == false }
+        var header = ["名称", "金额", "币种", "分类", "周期", "首次扣费日", "状态", "提前提醒天数", "试用结束日期", "管理网址", "备注"]
+        if schedules { header.append("调价记录") }
         let records = snapshot.subscriptions.map { record in
-            [record.name, NSDecimalNumber(decimal: record.amount).stringValue, record.currencyCode,
-             record.category.titleKey, record.cycle.titleKey, record.renewalDateText, record.status.titleKey,
-             record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
+            var fields = [record.name, NSDecimalNumber(decimal: record.amount).stringValue, record.currencyCode,
+                          record.category.titleKey, record.cycle.titleKey, record.renewalDateText, record.status.titleKey,
+                          record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
+            if schedules {
+                let schedule = (record.priceChanges ?? []).map { change in
+                    change.effectiveOn.isoString + " = " + NSDecimalNumber(decimal: change.amount).stringValue
+                }
+                fields.append(schedule.joined(separator: " | "))
+            }
+            return fields
         }
         return encodeCSV(header: header, records: records)
     }
@@ -969,5 +996,70 @@ struct LedgerDraftSchedule {
               let end = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: date)),
               (1...9999).contains(calendar.component(.year, from: end)) else { return nil }
         return calendar.startOfDay(for: end)
+    }
+}
+
+/// Gross list prices only. The comparison keeps every billing date (including
+/// skipped months) fixed, so its difference comes exclusively from the price.
+struct LedgerPriceProjection {
+    struct Month: Identifiable {
+        var id: Date { start }
+        let start: Date
+        let amount: Decimal
+        let baseline: Decimal
+        let count: Int
+    }
+
+    let months: [Month]
+    var total: Decimal { months.reduce(0) { $0 + $1.amount } }
+    var difference: Decimal { total - months.reduce(0) { $0 + $1.baseline } }
+
+    init(plan: Subscription, on date: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: date)
+        var cursor = today
+        var result: [Month] = []
+        for _ in 0..<12 {
+            guard let interval = calendar.dateInterval(of: .month, for: cursor), interval.end > cursor else { break }
+            let dates = plan.renewalDates(from: cursor, through: interval.end.addingTimeInterval(-1), calendar: calendar)
+            let total = dates.reduce(Decimal.zero) { $0 + plan.price(on: $1, calendar: calendar) }
+            result.append(Month(start: interval.start, amount: total, baseline: plan.amount * Decimal(dates.count),
+                                count: dates.count))
+            cursor = interval.end
+        }
+        months = result
+    }
+
+    /// Editing a date can move a change past another one. Rebuild the order
+    /// before previewing it, including the case of an intervening price.
+    static func applying(_ change: LedgerPriceChange, replacing old: LedgerPriceChange?,
+                         to changes: [LedgerPriceChange]) -> [LedgerPriceChange]? {
+        if let old = old, !changes.contains(old) { return nil }
+        var result = changes.filter { $0 != old }
+        guard result.count < LedgerPriceChange.limit, !result.contains(where: { $0.id == change.id }) else { return nil }
+        result.append(change)
+        return result.sorted { $0.effectiveOn.isoString < $1.effectiveOn.isoString }
+    }
+
+    static func firstCharge(for change: LedgerPriceChange, in draft: Subscription, calendar: Calendar) -> Date? {
+        guard let start = change.effectiveOn.date(in: calendar),
+              let date = draft.nextRenewal(on: start, calendar: calendar), date >= start,
+              let active = draft.priceChanges?.last(where: { $0.effectiveOn.isoString <= BillingDay(date, calendar: calendar).isoString }),
+              active.id == change.id else { return nil }
+        return date
+    }
+
+    static func suggestedDate(in draft: Subscription, on today: Date, calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: today)
+        let used = Set((draft.priceChanges ?? []).map(\.effectiveOn))
+        var cursor = start
+        while let next = draft.nextRenewal(on: cursor, calendar: calendar), next >= cursor {
+            if !used.contains(BillingDay(next, calendar: calendar)) { return next }
+            guard let later = calendar.date(byAdding: .day, value: 1, to: next), later > cursor else { break }
+            cursor = later
+        }
+        cursor = start
+        while used.contains(BillingDay(cursor, calendar: calendar)),
+              let later = calendar.date(byAdding: .day, value: 1, to: cursor), later > cursor { cursor = later }
+        return cursor
     }
 }

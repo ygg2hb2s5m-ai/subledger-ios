@@ -1122,7 +1122,7 @@ struct PaymentEntryView: View {
 
     private func subscriptionChoice(_ record: Subscription) -> String {
         let description = record.planName ?? record.cycle.title
-        let price = LedgerFormatting.amount(record.amount, currencyCode: record.currencyCode)
+        let price = LedgerFormatting.amount(record.price(on: billingDate ?? date), currencyCode: record.currencyCode)
         return "\(record.name) · \(description) · \(price)"
     }
 

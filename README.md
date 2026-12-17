@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>See what changed in your spending, review upcoming bills and track refunds on your iPhone.</p>
+  <p>Plan for price changes, review upcoming bills and track refunds on your iPhone.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -15,6 +15,18 @@
 <p align="center">
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
+
+## Plan for a price change
+
+Suppose you pay $12 a month and your provider offers three renewals at $7. With 12 renewals in the preview, you’ll see **$129 instead of $144**, a saving of $15.
+
+1. Add or edit a monthly subscription. Enter $12 as the base price and open **Price schedule**.
+2. Tap **Add price change**, choose the first discounted renewal date, enter $7 and tap **Done**.
+3. Add a second change to $12 on the first renewal after the discount. Check the upcoming charges, return to the subscription and tap **Save**.
+
+Each price applies to charges on or after its effective date until the next change. The preview covers the rest of this month, including today, and the next eleven months. It compares the schedule with keeping the base price, before subtracting prepayments.
+
+Your payments, refunds and existing bill quotes stay intact. Only your provider can change the actual price.
 
 ## See why spending changed
 
@@ -48,7 +60,7 @@ Swipe through 12 animated Orbit covers on the first screen and tap **Add with th
 
 Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
 
-When you edit an active recurring plan, change the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
+On an active recurring plan with no scheduled price changes, edit the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
 
 ## Follow a bill from your card to Calendar
 
@@ -152,13 +164,15 @@ New installations open to Subscriptions in dark mode. Change the start screen or
 
 Turn on **Settings → Ledger → Hide ledger in the App Switcher** to cover the preview with the Orbidue icon. The app stays unlocked. To hide names and dates in alerts, turn on **Hide notification details** separately.
 
-No account or server is required. JSON and password-protected backups preserve the links between payments and refunds. Export payment history to CSV for a spreadsheet. Import older v1–v5 ledgers in **Settings → Data and backups → Import backup from file**.
+No account or server is required. JSON and password-protected backups preserve price schedules and links between payments and refunds. Export subscriptions or payment history to CSV for a spreadsheet.
+
+**Backup compatibility.** Orbidue 1.27 writes v6 ledgers. Import v1–v5 files in **Settings → Data and backups → Import backup from file** to upgrade them. Earlier app versions cannot open v6 files. Keep your original backup if you still use an older version.
 
 Subscriptions are entered manually or imported from a backup. Apple and each provider handle billing and cancellation. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
 
 ## Run on iPhone
 
-Orbidue 1.26.0 (build 46) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue 1.27.0 (build 47) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
 
 1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
 2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.

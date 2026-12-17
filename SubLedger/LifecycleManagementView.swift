@@ -431,6 +431,14 @@ private struct LifecycleReviewEditor: View {
                         Text(value.title).tag(value)
                     }
                 }
+                if subscription.priceChanges?.isEmpty == false,
+                   subscription.nextRenewal(on: date) == LedgerCalendar.current.startOfDay(for: date) {
+                    let price = LedgerFormatting.amount(subscription.price(on: date), currencyCode: subscription.currencyCode)
+                    Text(LedgerLocalization.text("计划扣费") + " · " + price)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 TextField("账单报价", text: $amount).ledgerDecimalInput()
                 NavigationLink(destination: SubscriptionCurrencyPicker(selection: $currencyCode)) {
                     HStack {

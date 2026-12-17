@@ -884,7 +884,7 @@ struct BillingCalendarView: View {
                         .foregroundColor(LedgerPalette.ink)
 
                     if let billing = billing {
-                        chargeDetails(for: event.subscription, billing: billing)
+                        chargeDetails(for: event, billing: billing)
                     } else {
                         Text(eventTitle(event.kind))
                             .font(.subheadline)
@@ -913,8 +913,8 @@ struct BillingCalendarView: View {
         .accessibilityHint(Text("编辑订阅"))
     }
 
-    @ViewBuilder private func chargeDetails(for subscription: Subscription, billing: LedgerBillingSummary) -> some View {
-        let differs = billing.currencyCode != subscription.currencyCode || billing.quotedAmount != subscription.amount
+    @ViewBuilder private func chargeDetails(for event: LedgerCalendarEvent, billing: LedgerBillingSummary) -> some View {
+        let differs = billing.currencyCode != event.subscription.currencyCode || billing.quotedAmount != event.planAmount
         let label = differs ? LedgerLocalization.text("账单报价") : eventTitle(.charge)
         let amount = LedgerFormatting.amount(billing.quotedAmount, currencyCode: billing.currencyCode)
         Text(label + " · " + amount)
@@ -922,14 +922,14 @@ struct BillingCalendarView: View {
             .foregroundColor(LedgerPalette.ink)
 
         if differs {
-            let plan = LedgerFormatting.amount(subscription.amount, currencyCode: subscription.currencyCode)
+            let plan = LedgerFormatting.amount(event.planAmount, currencyCode: event.subscription.currencyCode)
             Text(eventTitle(.charge) + " · " + plan)
                 .font(.caption)
                 .foregroundColor(LedgerPalette.muted)
         }
 
         if billing.state == .partiallyPaid,
-           let remaining = CalendarPaymentDraft.unambiguousBalance(for: subscription, billing: billing,
+           let remaining = CalendarPaymentDraft.unambiguousBalance(for: event.subscription, billing: billing,
                                                                     in: snapshot, on: today) {
             let balance = LedgerFormatting.amount(remaining, currencyCode: billing.currencyCode)
             Text(billing.state.title + " · " + LedgerLocalization.text("尚待支付") + " " + balance)

@@ -256,7 +256,7 @@
 "将备注缩短至 2,000 个字符以内。" = "Persingkat catatan menjadi 2.000 karakter atau kurang.";
 "将套餐名称缩短至 100 个字符以内。" = "Persingkat nama paket menjadi 100 karakter atau kurang.";
 "将恢复的备份" = "Cadangan untuk dipulihkan";
-"将首次扣费设为试用结束日" = "Tetapkan tagihan pertama sebagai tanggal akhir uji coba";
+"将首次扣费设为试用结束日" = "Jadwalkan tagihan pertama pada akhir uji coba";
 "尚未到期" = "Belum jatuh tempo";
 "尚未记录" = "Belum direkam";
 "尚未记录续费方式和商家管理网址。" = "Metode perpanjangan dan URL pengelolaan pedagang belum dicatat.";
@@ -310,7 +310,7 @@
 "当天没有计划扣费或试用结束。" = "Tidak ada tagihan terjadwal atau uji coba berakhir pada hari itu.";
 "当月日程" = "Jadwal untuk bulan ini";
 "当月没有符合筛选条件的安排。" = "Tidak ada pengaturan yang cocok dengan kriteria filter untuk bulan ini.";
-"当月没有计划扣费或试用结束。" = "Tidak ada biaya paket atau akhir uji coba untuk bulan tersebut.";
+"当月没有计划扣费或试用结束。" = "Tidak ada tagihan terjadwal atau uji coba yang berakhir bulan ini.";
 "当月计划扣费预计超出 %@。" = "Pengeluaran bulan ini diperkirakan melebihi anggaran sebesar %@.";
 "当月预计扣费" = "Perkiraan tagihan bulan ini";
 "录入付款或退款后，可按月查看净支出。" = "Setelah memasukkan pembayaran atau pengembalian dana, Anda dapat melihat pembelanjaan bersih berdasarkan bulan.";
@@ -506,8 +506,8 @@
 "更新退款记录" = "Perbarui catatan pengembalian dana";
 "更早的本机备份将被清除。" = "Cadangan lokal lama akan dihapus.";
 "替换账本" = "Ganti buku besar";
-"最近一次扣费或试用的提醒时间已过。" = "Waktu pengingat untuk tagihan atau uji coba terakhir telah berakhir.";
-"最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。" = "Waktu pengingat untuk tagihan atau uji coba terakhir telah berakhir. Persingkat jumlah hari sebelumnya untuk menjadwalkan pengingat.";
+"最近一次扣费或试用的提醒时间已过。" = "Waktu pengingat untuk tagihan berikutnya atau akhir uji coba sudah lewat.";
+"最近一次扣费或试用的提醒时间已过。缩短提前天数可安排提醒。" = "Waktu pengingat untuk tagihan berikutnya atau akhir uji coba sudah lewat. Pilih waktu pengingat yang lebih dekat dengan tanggal tersebut.";
 "最近删除" = "Baru-baru ini dihapus";
 "最近备份 %@" = "%@ cadangan terbaru";
 "月均支出" = "Pengeluaran bulanan rata-rata";
@@ -532,7 +532,7 @@
 "未来 12 个月预计扣费" = "Perkiraan biaya untuk 12 bulan ke depan";
 "未来 30 天试用到期" = "Uji coba berakhir dalam 30 hari ke depan";
 "未来 7 天" = "7 hari berikutnya";
-"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Tagihan yang belum ditinjau dihitung berdasarkan harga paket saat ini. Pembayaran dan pengembalian dana berasal dari catatan Anda.";
+"未核对的金额按当前计划估算。支付和退款来自账本记录。" = "Tagihan yang belum ditinjau dihitung sesuai harga yang berlaku pada setiap tanggal penagihan. Pembayaran dan pengembalian dana berasal dari catatan Anda.";
 "未登记试用开始日期" = "Tanggal mulai uji coba tidak terdaftar";
 "未知" = "tidak diketahui";
 "未确认" = "Tidak dikonfirmasi";
@@ -618,7 +618,7 @@
 "没有安排" = "tidak ada pengaturan";
 "没有待续费的订阅" = "Tidak ada langganan yang menunggu perpanjangan";
 "没有计划扣费" = "Tidak ada pemotongan yang direncanakan";
-"没有计划扣费或试用结束。" = "Tidak ada biaya program atau uji coba berakhir.";
+"没有计划扣费或试用结束。" = "Tidak ada tagihan terjadwal atau uji coba yang akan segera berakhir.";
 "沿用原设置 · %@" = "Pertahankan pengaturan asli · %@";
 "活跃订阅 · 全部币种" = "Langganan aktif · Semua mata uang";
 "流体微动" = "gerakan mikro fluida";
@@ -633,7 +633,7 @@
 "深色模式" = "Mode gelap";
 "深黑" = "hitam pekat";
 "添加定期订阅后，即可查看月均和年均支出。" = "Setelah menambahkan langganan berulang, Anda dapat melihat rata-rata pembelanjaan bulanan dan tahunan.";
-"添加第一个订阅，记录价格和下次扣费日期。" = "Tambahkan langganan pertama dan catat harga serta tanggal tagihan berikutnya.";
+"添加第一个订阅，记录价格和下次扣费日期。" = "Tambahkan langganan pertama beserta harga dan tanggal tagihan berikutnya.";
 "添加订阅" = "Tambah langganan";
 "添加订阅后即可记录新支付或退款。" = "Tambahkan langganan untuk mencatat pembayaran baru atau pengembalian dana.";
 "添加订阅后，可查看预计扣费和最近的续费安排。" = "Setelah menambahkan langganan, Anda dapat melihat perkiraan biaya dan pengaturan perpanjangan terkini.";
@@ -790,7 +790,7 @@
 "请填写有效的支付方式名称，最多 100 个字符。" = "Silakan masukkan nama metode pembayaran yang valid, maksimal 100 karakter.";
 "请填写订阅名称，最多 100 个字符。" = "Silakan masukkan nama langganan, maksimal 100 karakter.";
 "请妥善保管这个独立密码。恢复此文件时需要用到它。" = "Harap simpan kata sandi unik ini dengan aman. Diperlukan untuk memulihkan file ini.";
-"请将提醒设为扣费当天或提前至多 30 天。" = "Harap atur pengingat untuk hari penagihan atau hingga 30 hari sebelumnya.";
+"请将提醒设为扣费当天或提前至多 30 天。" = "Atur pengingat pada tanggal penagihan atau hingga 30 hari sebelumnya.";
 "请按系统数字格式填写有效的金额。" = "Silakan isi jumlah yang valid sesuai dengan format numerik sistem.";
 "请核对服务开始、试用或暂停与恢复日期的顺序。" = "Silakan periksa urutan tanggal dimulainya layanan, uji coba atau penangguhan, dan dimulainya kembali.";
 "请检查卡片外观。图片应为不超过 160 KB、最长边不超过 1280 像素的 JPEG。" = "Silakan periksa tampilan kartunya. Gambar harus berukuran JPEG dengan ukuran tidak lebih dari 160 KB dan tidak lebih dari 1280 piksel pada sisi terpanjangnya.";
@@ -1147,3 +1147,29 @@
 "累计净支出" = "Pengeluaran bersih kumulatif";
 "按金额变化排序，点开可看原始记录。" = "Perubahan terbesar ditampilkan lebih dulu. Ketuk langganan untuk melihat transaksinya.";
 "上月整月净支出" = "Total pengeluaran bersih bulan lalu";
+
+/* Scheduled price changes */
+"调价计划" = "Jadwal perubahan harga";
+"当前价格" = "Harga saat ini";
+"下次调价" = "Perubahan harga berikutnya";
+"从 %@ 起" = "Mulai %@";
+"起始价格" = "Harga awal";
+"调价记录无效，请检查日期和金额。" = "Jadwal perubahan harga tidak valid. Periksa tanggal dan nominalnya.";
+"添加调价" = "Tambahkan perubahan harga";
+"编辑调价" = "Edit perubahan harga";
+"新价格" = "Harga baru";
+"移除调价" = "Hapus perubahan harga";
+"移除这次调价？" = "Hapus perubahan harga ini?";
+"该日期已有调价，请选择其他日期。" = "Sudah ada perubahan harga pada tanggal ini. Pilih tanggal lain.";
+"最多可设置 48 次调价。" = "Anda dapat menjadwalkan hingga 48 perubahan harga.";
+"新价格适用于生效日当天及之后的扣费，直到下次调价。" = "Tagihan mulai tanggal tersebut menggunakan harga baru hingga perubahan harga berikutnya.";
+"请先输入起始价格。" = "Masukkan harga awal terlebih dahulu.";
+"更换币种或改为一次性付款前，请先移除所有调价。" = "Hapus semua perubahan harga sebelum mengganti mata uang atau memilih pembayaran satu kali.";
+"未来 12 个月计划支出" = "Biaya terencana · 12 bulan";
+"与维持起始价格相比" = "Dibandingkan jika harga awal tetap berlaku";
+"从今天算到第 12 个月末，按计划价估算，不扣除预付款。" = "Perkiraan berdasarkan jadwal harga mulai hari ini hingga akhir bulan ke-12, sebelum dikurangi pembayaran di muka.";
+"首次适用" = "Tagihan pertama dengan harga ini";
+"生效期间没有计划扣费。" = "Tidak ada tagihan yang dijadwalkan selama periode ini.";
+"保存订阅后生效，已记录的付款和退款不受影响。" = "Perubahan berlaku setelah langganan disimpan. Pembayaran dan pengembalian dana yang sudah dicatat tetap sama.";
+"调价已应用" = "Perubahan harga diterapkan";
+"取消调价会重新计算计划支出，已记录的付款和退款不受影响。" = "Perkiraan biaya akan dihitung ulang. Pembayaran dan pengembalian dana yang sudah dicatat tetap sama.";
