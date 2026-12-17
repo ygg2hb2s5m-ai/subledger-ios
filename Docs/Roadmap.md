@@ -1,6 +1,6 @@
 # Orbidue roadmap
 
-Orbidue 1.30.0 (build 50) targets iPhone with a minimum of iOS 14.0. The [user guide](../README.md) explains how to use the features. The [release handoff](AppStore.md) covers signing, capabilities and device verification.
+Orbidue 1.30.1 (build 51) targets iPhone with a minimum of iOS 14.0. The [user guide](../README.md) explains how to use the features. The [release handoff](AppStore.md) covers signing, capabilities and device verification.
 
 ## In 1.30
 

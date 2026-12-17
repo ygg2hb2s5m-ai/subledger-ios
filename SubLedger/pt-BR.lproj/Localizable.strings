@@ -298,6 +298,7 @@
 "年均支出" = "Despesa média anual";
 "年均费用" = "custo médio anual";
 "应用语言" = "Idioma do app";
+"网页版支持简体中文、繁体中文和英语，iOS 版支持 13 种语言。" = "A versão web está disponível em chinês simplificado, chinês tradicional e inglês. O app para iOS oferece 13 idiomas.";
 "开启" = "ligar";
 "开始 %@" = "Iniciar %@";
 "开始记录订阅" = "Comece a gravar assinatura";

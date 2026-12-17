@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.30.0 (build 50) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.30.1 (build 51) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,7 +11,7 @@ Orbidue 1.30.0 (build 50) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.30.0 |
+| Version | 1.30.1 |
 
 See which subscriptions renew next, how much you still owe and what you could save by changing a plan. Start with one card, a service from the directory or a receipt you select. Orbidue reads images and PDF bills on your iPhone and lets you check the details before saving.
 
@@ -29,8 +29,9 @@ See which subscriptions renew next, how much you still owe and what you could sa
 
 Orbidue works offline for local tracking. You select the receipts or enter your subscription details. Apple and your service providers handle billing, changes and cancellations.
 
-## What's new in 1.30.0
+## What's new in 1.30.1
 
+- See every quick-fill suggestion without scrolling sideways. Card prices keep their contrast as the card opens.
 - Choose a language, a currency for totals and a default currency for new subscriptions separately.
 - See the original price and an optional conversion on each foreign-currency card. Check trial end dates separately from scheduled charges.
 - See refunds reflected in expected net spending across Overview and Calendar. You can still review the original plan.

@@ -269,7 +269,7 @@ Local automatic backups, manual JSON exports and password-protected files remain
 
 ## Run on iPhone
 
-Orbidue **1.30.0 (build 50)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
+Orbidue **1.30.1 (build 51)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
 
 1. Open `SubLedger.xcodeproj` in Xcode, choose the `SubLedger` scheme and select an iPhone simulator.
 2. Press **⌘R**. Add a sample subscription with a future renewal and tap **View calendar** on its card.

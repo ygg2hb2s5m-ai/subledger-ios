@@ -298,6 +298,7 @@
 "年均支出" = "Yearly average";
 "年均费用" = "Average annual cost";
 "应用语言" = "App language";
+"网页版支持简体中文、繁体中文和英语，iOS 版支持 13 种语言。" = "The web app supports Simplified Chinese, Traditional Chinese and English. The iOS app supports 13 languages.";
 "开启" = "On";
 "开始 %@" = "Starts %@";
 "开始记录订阅" = "Track your first subscription";

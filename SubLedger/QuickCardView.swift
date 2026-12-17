@@ -28,7 +28,7 @@ struct QuickCardView: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var suggestions: [ServiceRecord] {
         let matches = ServiceCatalog.all.filter { record in
-            if trimmed.isEmpty { return ["Apple Music", "Netflix", "Spotify", "iCloud+", "YouTube Premium"].contains(record.name) }
+            if trimmed.isEmpty { return ["Apple Music", "Netflix", "Spotify", "iCloud+", "ChatGPT Plus", "YouTube Premium"].contains(record.name) }
             return ([record.name, record.displayName] + record.aliases).contains { $0.localizedCaseInsensitiveContains(trimmed) }
         }
         return Array(matches.prefix(6))
@@ -40,19 +40,8 @@ struct QuickCardView: View {
                 Section(header: Text("订阅名称")) {
                     TextField("订阅名称，例如 iCloud+", text: $name).disableAutocorrection(true)
                     if !suggestions.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: true) {
-                            HStack(spacing: 12) {
-                                ForEach(suggestions) { service in
-                                    Button { name = service.displayName } label: {
-                                        Label(service.displayName, systemImage: service.symbol)
-                                            .font(.subheadline.weight(.medium))
-                                            .padding(.horizontal, 13).frame(minHeight: 44)
-                                            .background(Capsule().fill(LedgerPalette.accent.opacity(0.09)))
-                                    }.buttonStyle(BorderlessButtonStyle())
-                                }
-                            }
-                            .padding(.trailing, 24)
-                            .padding(.bottom, 4)
+                        ServiceSuggestionButtons(choices: suggestions, select: { name = $0.displayName }) { service in
+                            Label(service.displayName, systemImage: service.symbol)
                         }
                     }
                     if !trimmed.isEmpty && snapshot.subscriptions.contains(where: {

@@ -191,6 +191,10 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                         Text(verbatim: language.displayName).tag(language.rawValue)
                     }
                 }
+                settingsFootnote("网页版支持简体中文、繁体中文和英语，iOS 版支持 13 种语言。")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
                 Divider().padding(.leading, 14)
                 displayPicker("启动页面", selection: launchPageSelection,
                               value: Text(LocalizedStringKey(launchPageSelection.wrappedValue.launchTitleKey))) {

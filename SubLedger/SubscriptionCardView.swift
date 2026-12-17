@@ -147,6 +147,14 @@ private struct SubscriptionPassLabel: View {
         ink.isDark ? .clear : .black.opacity(0.55)
     }
 
+    // Bind the price to the cover itself, including when the matched face
+    // moves out of a button. Light covers keep their intentional dark ink.
+    private func priceText(_ amount: String) -> some View {
+        Text(verbatim: amount)
+            .foregroundColor(ink.isDark ? ink.primary : .white)
+            .transaction { $0.animation = nil }
+    }
+
     private var badge: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return Image(systemName: symbol)
@@ -163,7 +171,7 @@ private struct SubscriptionPassLabel: View {
             // The date on the rail is the deadline, not necessarily the debit.
             // Keep both labels visible even in the shortest density.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(price.amount).font(.footnote.weight(.semibold))
+                priceText(price.amount).font(.footnote.weight(.semibold))
                 conversion
             }
             .lineLimit(1).minimumScaleFactor(0.78)
@@ -185,12 +193,14 @@ private struct SubscriptionPassLabel: View {
             }
             // Swap only this line, without cross-fading two strings in the
             // same space. The containing header still travels with the pass.
-            Text(note)
-                .lineLimit(stacksText ? nil : 1)
-                .allowsTightening(true)
-                .minimumScaleFactor(0.78)
-                .id(note)
-                .transition(.identity)
+            Group {
+                if compact { priceText(note) } else { Text(note) }
+            }
+            .lineLimit(stacksText ? nil : 1)
+            .allowsTightening(true)
+            .minimumScaleFactor(0.78)
+            .id(note)
+            .transition(.identity)
         }
         .font(.footnote.weight(.medium))
         .foregroundColor(compact && presentation.tone != .critical ? ink.primary : statusTint)
@@ -231,14 +241,14 @@ private struct SubscriptionPassLabel: View {
                     .minimumScaleFactor(0.76)
             }
             if stacksText {
-                Text(price.amount)
+                priceText(price.amount)
                     .font(.system(size: amountSize, weight: .semibold))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(price.caption).font(.footnote)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(price.amount)
+                    priceText(price.amount)
                         .font(.system(size: amountSize, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.46)

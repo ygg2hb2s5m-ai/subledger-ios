@@ -291,30 +291,19 @@ struct SubscriptionEditorView: View {
     }
 
     private var shortcuts: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                NavigationLink(destination: SubscriptionPresetPicker(onSelect: applyPreset)) {
-                    Label("选择服务", systemImage: "magnifyingglass")
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 9)
-                        .background(Capsule().fill(LedgerPalette.accentFill))
-                        .frame(minHeight: 44)
-                }
-                ForEach(SubscriptionPreset.shortcuts) { preset in
-                    Button { applyPreset(preset) } label: {
-                        Text(preset.displayName)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 9)
-                            .background(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityHint(Text("填入名称和分类"))
-                }
+        VStack(spacing: 6) {
+            NavigationLink(destination: SubscriptionPresetPicker(onSelect: applyPreset)) {
+                Label("选择服务", systemImage: "magnifyingglass")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(LedgerPalette.accent)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(LedgerPalette.accentFill))
             }
-            .fixedSize(horizontal: true, vertical: false)
             .buttonStyle(PlainButtonStyle())
-            .font(.subheadline.weight(.medium))
-            .foregroundColor(LedgerPalette.accent)
+            ServiceSuggestionButtons(choices: SubscriptionPreset.shortcuts, select: applyPreset) { preset in
+                Text(preset.displayName)
+            }
         }
     }
 
@@ -1051,6 +1040,36 @@ struct EditorSwipeGuard: UIViewControllerRepresentable {
             guard protection.editors.isEmpty else { return }
             controller.isModalInPresentation = protection.original
             Self.protections.removeObject(forKey: controller)
+        }
+    }
+}
+
+/// Keep every shortcut in the form's vertical reading order, including at
+/// accessibility sizes where a single service name may need multiple lines.
+struct ServiceSuggestionButtons<Choice: Identifiable, Content: View>: View {
+    let choices: [Choice]
+    let select: (Choice) -> Void
+    let label: (Choice) -> Content
+    @Environment(\.sizeCategory) private var sizeCategory
+
+    var body: some View {
+        let column = GridItem(sizeCategory.isAccessibilityCategory ? .flexible() : .adaptive(minimum: 132), spacing: 8)
+        return LazyVGrid(columns: [column], spacing: 6) {
+            ForEach(choices) { choice in
+                Button { select(choice) } label: {
+                    label(choice)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(LedgerPalette.accent)
+                        .lineLimit(nil)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LedgerPalette.accent.opacity(0.09)))
+                }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityHint(Text("填入名称和分类"))
+            }
         }
     }
 }
