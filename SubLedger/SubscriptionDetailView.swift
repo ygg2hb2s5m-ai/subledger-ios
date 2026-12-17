@@ -467,7 +467,7 @@ struct SubscriptionDetailView: View {
 
 /// A single animatable timeline drives the details. Reversing it reverses
 /// every section in place, without delayed callbacks from the previous card.
-private struct DetailArrival: AnimatableModifier {
+struct DetailArrival: AnimatableModifier {
     var progress: CGFloat
     let start: CGFloat
 

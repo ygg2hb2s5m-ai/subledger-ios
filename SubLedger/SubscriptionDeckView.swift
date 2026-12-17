@@ -986,6 +986,7 @@ import SwiftUI
             VStack(alignment: .leading, spacing: 16) {
                 detailHeader(record, display: display, pages: pages, metrics: metrics,
                              pinned: pinned, presented: presented, showsChrome: showsChrome)
+                    .zIndex(1)
                 SubscriptionDetailView(
                     snapshot: snapshot,
                     subscription: record,
@@ -1065,8 +1066,11 @@ import SwiftUI
                 .contentShape(Rectangle())
                 .simultaneousGesture(dismissGesture(id: record.id, edge: false, metrics: metrics, canPage: pages.records.count > 1),
                                      including: !pinned && (presented || returningHero == record.id) ? .all : .none)
+                // During a matched transition the visible face can still cover
+                // the pager's layout slot. Keep the card above its controls.
+                .zIndex(1)
             pageControls(record.id, pages: pages, metrics: metrics)
-                .opacity(showsChrome ? 1 : 0)
+                .modifier(DetailArrival(progress: showsChrome ? 1 : 0, start: 0.42))
                 .allowsHitTesting(showsChrome)
                 .accessibilityHidden(!showsChrome)
         }

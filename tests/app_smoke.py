@@ -431,6 +431,11 @@ def verify_statement_sky(screenshot, rtl):
 
 
 def verify_detail_actions(rows):
+    # Both seeded covers have dark edges. A face still travelling from the
+    # date rail leaves one gutter too wide even after the actions appear.
+    for x in (4, 43):
+        if sum(row[x] < 165 for row in rows[10:16]) < 4:
+            raise RuntimeError('Card detail has not yet reached its full width')
     # The route marker fires on appear, before the card finishes moving.
     # In the seeded light-mode details, the filled Edit button sits beside
     # a light secondary action. A moving card can pass the overall
@@ -636,6 +641,9 @@ def capture_simulator_screenshot(device, screenshot, appearance=None, *, sample_
             if command_error is not None:
                 print(f'Simulator wrote a complete screenshot despite a capture command error: {screenshot.name}')
             candidate.replace(screenshot)
+            # Launch stills and their destination screens have separate file
+            # names. Retire only this frame's diagnostic after a verified retry.
+            screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
             print(f'Screenshot luminance {median}, content variation {variation:.1%}')
             return
 
@@ -974,7 +982,6 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
                         print(f'Could not capture failed route: {error_detail(capture_error)}')
                 raise
             else:
-                screenshot.with_stem(screenshot.stem + '-unusable').unlink(missing_ok=True)
                 break
             finally:
                 if release:
