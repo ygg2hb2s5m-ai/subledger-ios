@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Distances are in physical screen points. Only the edge gesture and the
 /// page index are mirrored. Drag deltas always follow the physical finger.

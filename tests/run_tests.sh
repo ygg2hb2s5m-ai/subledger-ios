@@ -6,9 +6,9 @@ trap 'rm -rf "$scratch"' EXIT
 compiler=${SWIFTC:-swiftc}
 flags=(-swift-version 5 -whole-module-optimization)
 if [[ $(uname) == Linux ]]; then flags+=(-use-ld=bfd); fi
-sources=(SubLedger/{LedgerLocalization,Models,LedgerActions,LedgerData,LedgerExchange,CustomSchedule,ReminderStages,SubscriptionAdvice,ServiceCatalog,SubscriptionAdvisor,LedgerBatch,LedgerCloud,OrbitDigest,WidgetProjection,CalendarActivity,AnnualReview,FutureSimulator,FamilySplit,LedgerCommand,MotionPhysics}.swift)
+sources=(SubLedger/{LedgerLocalization,Models,LedgerActions,LedgerData,LedgerExchange,CustomSchedule,ReminderStages,SubscriptionAdvice,ServiceCatalog,SubscriptionAdvisor,LedgerBatch,LedgerCloud,OrbitDigest,WidgetProjection,FamilySplit}.swift)
 "$compiler" "${flags[@]}" -D LEDGER_INTEGRATION "${sources[@]}" \
-  SubLedger/{OrbitDissolve,OrbitEntrance,OrbitScene,OrbitWeather,CoverMaterial}.swift \
+  SubLedger/{OrbitDissolve,OrbitEntrance,OrbitScene,OrbitWeather,CoverMaterial,CalendarActivity,AnnualReview,FutureSimulator,LedgerCommand,MotionPhysics}.swift \
   tests/{Core,Service,Cloud,Advisor,Rate,Cycle,Reminder,Integration,Annual,Family,Motion,Future,CalendarActivity,Command,Cover}Tests.swift -o "$scratch/ledger"
 "$scratch/ledger"
 if [[ $(uname) == Darwin ]]; then
