@@ -2,6 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSUserActivityTypes</key>
+    <array>
+        <string>io.github.ygg2hb2s5m-ai.subledger.upcoming</string>
+        <string>io.github.ygg2hb2s5m-ai.subledger.month</string>
+        <string>io.github.ygg2hb2s5m-ai.subledger.add</string>
+        <string>io.github.ygg2hb2s5m-ai.subledger.payment</string>
+    </array>
     <key>NSFaceIDUsageDescription</key>
     <string>Use Face ID to protect your subscription ledger.</string>
     <key>OrbitGroup</key>

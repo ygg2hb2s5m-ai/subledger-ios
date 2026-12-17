@@ -850,12 +850,14 @@ private struct CardPhotoPicker: UIViewControllerRepresentable {
 struct OrbitCoverGallery: View {
     let onAdd: (String) -> Void
     var onRestore: (() -> Void)? = nil
+    var onServices: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @Environment(\.sizeCategory) private var sizeCategory
     @AppStorage("cardHaptics") private var haptics = true
     @State private var selected = 0
     @State private var replay = 0
+    @State private var hasSwitched = false
     @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.36, dampingFraction: 0.86)))
     private var translation: CGFloat = 0
 
@@ -891,7 +893,7 @@ struct OrbitCoverGallery: View {
                     .foregroundColor(LedgerPalette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 24)
-                Text("选一张封面，再填入订阅名称和扣费信息。")
+                Text(featureText("Scan a receipt or enter a name and price.", "识别账单截图，或直接填写名称和金额。"))
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
                     .multilineTextAlignment(.center)
@@ -899,20 +901,33 @@ struct OrbitCoverGallery: View {
                     .frame(maxWidth: 305)
                     .padding(.top, 7)
             }
+            if let scan = onServices {
+                Button(action: scan) {
+                    Label(featureText("Scan a screenshot", "识别账单截图"), systemImage: "doc.text.viewfinder")
+                        .font(.headline).multilineTextAlignment(.center)
+                        .padding(.horizontal, 20).padding(.vertical, 12)
+                        .frame(maxWidth: 328, minHeight: 51)
+                        .foregroundColor(LedgerPalette.canvas)
+                        .background(Capsule().fill(LedgerPalette.ink))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(LedgerCapsulePressStyle())
+                .padding(.top, 20)
+            }
             Button { onAdd(cover.id) } label: {
-                Label("用此封面添加", systemImage: "plus")
+                Label(onServices == nil ? LedgerLocalization.text("用此封面添加") : featureText("Quick add", "快速添加"), systemImage: "plus")
                     .font(.headline)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 21)
                     .padding(.vertical, 13)
                     .frame(maxWidth: 328, minHeight: 50)
-                    .foregroundColor(LedgerPalette.canvas)
-                    .background(Capsule().fill(LedgerPalette.ink))
+                    .foregroundColor(onServices == nil ? LedgerPalette.canvas : LedgerPalette.ink)
+                    .background(Capsule().fill(onServices == nil ? LedgerPalette.ink : LedgerPalette.panel))
                     .contentShape(Capsule())
             }
             .buttonStyle(LedgerCapsulePressStyle())
             .accessibilityValue(Text(cover.title))
-            .padding(.top, 24)
+            .padding(.top, onServices == nil ? 24 : 10)
             if let restore = onRestore {
                 Button(action: restore) {
                     Label("从备份恢复", systemImage: "arrow.counterclockwise")
@@ -939,6 +954,7 @@ struct OrbitCoverGallery: View {
         let next = (slot % count + count) % count
         guard next != selected else { replay &+= 1; return }
         if haptics { UISelectionFeedbackGenerator().selectionChanged() }
+        hasSwitched = true
         withAnimation(spring) { selected = next }
     }
 
@@ -989,7 +1005,9 @@ struct OrbitCoverGallery: View {
         return Button { select(slot) } label: {
             ZStack(alignment: .bottomLeading) {
                 CardBackgroundView(preset: preset, allowsMotion: active, identitySeed: preset.id,
-                                   protectsText: true, motionReplay: replay)
+                                   protectsText: true, motionReplay: replay,
+                                   touchTravel: active ? CGSize(width: translation / max(1, width * 0.38), height: 0) : .zero,
+                                   coverCue: hasSwitched ? .transfer : .arrive)
                 VStack(alignment: .leading, spacing: 6) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 20, weight: .medium))

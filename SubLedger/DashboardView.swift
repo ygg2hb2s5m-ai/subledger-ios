@@ -45,6 +45,8 @@ struct DashboardView: View {
     let onAdd: () -> Void
     let onEdit: (Subscription) -> Void
     let onYearOrbit: () -> Void
+    let onAnnual: () -> Void
+    let onFuture: () -> Void
     var onShowAll: (() -> Void)? = nil
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -75,6 +77,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 20) {
                 LedgerScreenHeader(title: LedgerLocalization.text("支出分析"), onAdd: onAdd, onYearOrbit: onYearOrbit)
 
+                AnalysisDestinations(onAnnual: onAnnual, onFuture: onFuture)
                 if snapshot.subscriptions.isEmpty && snapshot.budgets.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         LedgerSectionHeader(title: LedgerLocalization.text("开始记录订阅"),

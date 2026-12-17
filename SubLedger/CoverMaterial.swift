@@ -1,5 +1,33 @@
 import Foundation
 
+/// Drag is measured in physical screen directions. Only the atlas and its
+/// lights are mirrored. The foil sits above them in screen coordinates.
+struct OrbitTilt {
+    let x: CGFloat
+    let y: CGFloat
+    let strength: CGFloat
+
+    init(_ travel: CGSize) {
+        let dx = travel.width.isFinite ? min(1, max(-1, travel.width)) : 0
+        let dy = travel.height.isFinite ? min(1, max(-1, travel.height)) : 0
+        let length = sqrt(dx * dx + dy * dy)
+        strength = min(1, length)
+        x = dx / max(1, length)
+        y = dy / max(1, length)
+    }
+
+    // Preserve overscan even at the extremities of the gesture. Keep the
+    // actual face and the text fixed, including during a change of direction.
+    var cropScale: CGFloat { 1 + 0.06 * strength }
+    var pitch: Double { -Double(y) * 2.25 }
+    var yaw: Double { Double(x) * 2.25 }
+    var reflection: CGFloat { 0.72 - 0.40 * x - 0.13 * y }
+    func displacement(in size: CGSize, mirrored: Bool) -> CGSize {
+        let depth = min(size.width, size.height) * 0.016
+        return CGSize(width: x * depth * (mirrored ? 1 : -1), height: -y * depth)
+    }
+}
+
 // Other collections keep their own material language. A short reflected
 // highlight or a wave follows the motif, with a deterministic phase per card.
 enum CoverMaterial: CaseIterable {

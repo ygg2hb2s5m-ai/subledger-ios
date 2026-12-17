@@ -1,8 +1,8 @@
 <div align="center">
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
-  <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Scan a receipt, plan for your next renewal and see what you could save over a year.</p>
+  <p><strong>Know what renews next, what you paid and what could change.</strong></p>
+  <p>Scan a receipt, split a family bill and compare up to five years of subscription costs.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -16,17 +16,54 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
-## Get started with Orbidue 1.28
+## Get started with Orbidue 1.29
 
 Orbidue keeps an offline subscription ledger on your iPhone. It works without an Orbidue account. You choose which bills to add and whether to use iCloud. Apple and other providers control actual charges, cancellations and refunds.
 
-1. Open **Subscriptions → + → Scan or find a service**. Choose a screenshot from Photos, open an image or PDF, or search the built-in service directory. You can also choose **Enter manually**.
-2. Review each suggested entry before saving. Recognition runs on your iPhone. The ledger keeps the fields you confirm, without the original image or full text. Check the currency, price, cycle and renewal date carefully. Missing cycles default to monthly and missing dates to today.
+1. On your first visit, choose **Scan a screenshot**, **Quick add** or **Restore from backup**. Quick add starts with the selected cover. Enter a service and price, confirm the currency, renewal date and cycle, then tap **Save**.
+2. To add more cards, open **Subscriptions → +**. Choose **Enter manually** or **Scan or find a service** to use Photos, Files or the service directory. Review each suggestion before saving. Recognition runs on your iPhone. The ledger keeps the fields you confirm, without the original image or full text. Check the currency, price, cycle and renewal date carefully. Missing cycles default to monthly and missing dates to today.
 3. Open **My subscriptions ▾ → Subscription review** to check trials, possible overlaps, price alerts and cancellation follow-ups. To change several cards together, choose **Edit multiple** from the same menu.
 
-The directory includes over 100 services, with categories, symbols and provider links. Use your own bill for the plan price. File imports support images and unlocked PDFs up to 20 MB, with up to eight PDF pages. Orbidue has no automatic access to your App Store purchase history.
+The directory includes 117 services, with categories, symbols and provider links. Use your own bill for the plan price. File imports support images and unlocked PDFs up to 20 MB, with up to eight PDF pages. Orbidue has no automatic access to your App Store purchase history.
+
+[Year in review](#look-back-at-a-year) · [Future spending](#compare-future-spending) · [Family split](#split-a-family-bill) · [Siri and Shortcuts](#use-siri-and-shortcuts)
 
 [Billing schedules](#set-a-custom-billing-schedule) · [Subscription review](#review-your-subscriptions) · [Reminders](#schedule-renewal-reminders) · [Privacy and widgets](#keep-your-ledger-personal) · [Sync and recovery](#sync-and-recover-your-ledger)
+
+## Look back at a year
+
+Open **Analytics → Year in review** and choose a calendar year. Slide along the constellation or use the arrows to move between months. With VoiceOver, adjust the selected month. Filled points mark recorded totals, including months where refunds exactly offset payments.
+
+- **Net spending** counts payments minus refunds on their transaction dates through today. It uses your Overview currency and honors matching locked settlements. The report ranks subscriptions by net spending and groups charges under the current categories. Transactions without a remaining card fall under Other.
+- **Price history** shows effective dates and amounts from saved price schedules, plus recognizable base-price edits in your ledger history.
+- **Savings on paid bills** adds the discounts against each plan’s current base price, grouped by bill year. A linked $12 bill paid in full on a $15 plan contributes $3. Partial payments, refunded bills and hypothetical cancellations contribute nothing. Editing the base price can change this comparison.
+
+## Compare future spending
+
+Open **Analytics → Future spending**. Choose a plan and try **Cancel renewal**, **Downgrade**, **Price increase** or **Switch to annual** where available. Enter the new price in the plan’s original currency. Tap **Apply** and repeat for another plan to see the combined effect.
+
+Compare the current and proposed totals over **1, 3 or 5 years** from today. For example, replacing twelve $10 renewals with a $90 annual plan saves $30 in the first year. Price and cycle changes start after existing prepayments and reviewed bills, replacing later scheduled prices. Cancel renewal removes the plan’s unpaid balances in the preview. The calculation uses current reference rates and assumes no cancellation fees or refunds. It leaves your ledger and provider accounts unchanged.
+
+## Split a family bill
+
+Open a card and tap **Family split → Members and shares**. Add up to 11 other people by name or nickname. Give everyone one unit for an equal split, or adjust the units to weight each person’s share. Select the bill date and save the split. Tap a member to record a full or partial reimbursement.
+
+On a $30 bill split equally between three people, **My share** is $10. Once one other member pays $10, your cost so far is $20 and the remaining member still owes $10. Saved bills retain their members, amounts and payment records when the split changes.
+
+The ledger owner pays the provider. Overview and Year in review count the full provider payment. Reimbursements stay with the split. Orbidue sends no invitations or money and makes no changes to your provider’s family plan.
+
+## Use Siri and Shortcuts
+
+Open **Settings → Siri & Shortcuts** for the available actions. On iOS 16 and later, find Orbidue in Shortcuts or ask Siri in your system language. For example, say “Upcoming charges in Orbidue.”
+
+| Action | Result |
+| --- | --- |
+| **Upcoming charges** | The unpaid total for today and the next six days, plus up to three upcoming bills. |
+| **Monthly spending** | This month’s projected charges, net payments and remaining balance. |
+| **Add a subscription** | Opens a Quick add draft with the service name and optional amount. |
+| **Log a payment** | Opens the payment editor. A unique matching service can be preselected. |
+
+The actions require device authentication. App lock prevents spoken ledger totals. Check every draft and tap **Save** inside Orbidue to record it. On iOS 14 and 15, tap an action in **Settings → Siri & Shortcuts** to add a voice shortcut that opens the corresponding screen.
 
 ## Review your subscriptions
 
@@ -92,7 +129,7 @@ Tap the Share icon (**Export PDF**) to save or share the matching entries. Orbid
 
 ## Start with a cover
 
-Swipe through 12 animated Orbit covers on the first screen and tap **Add with this cover**. If you already have an Orbidue ledger, choose **Restore from backup** instead. Return to the gallery any time from **My subscriptions ▾ → Cover gallery**.
+Swipe through the 12 animated Orbit covers on the first screen and tap **Quick add** to use your selection. Return to **My subscriptions ▾ → Cover gallery** and tap **Add with this cover** to open the full editor.
 
 Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
 
@@ -104,22 +141,23 @@ Open a card and look under **Billing and reminders**. For eligible bills due tod
 
 Tap the document icon in **Calendar** to open **Expected bills**. Tap **Bills to review** to narrow the list to charges that need attention. For example, if you paid $5 toward a $12 bill last month, choose **Past bills** and use **Log payment** to record the remaining $7 against that bill.
 
-Tap **View calendar** to jump to the date on the card. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
+Tap **View calendar** to jump to the date on the card. Switch between **Month view** and **Timeline**. Service icons and activity markers highlight busy days. A paid badge requires a linked payment. Clear filters to compare the full monthly forecast with your budget. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
 
 ## Explore this month’s spending
 
-Alongside your recorded payments, **Overview** shows two ways to explore scheduled bills in **Spending orbit**. The ring shows each category’s share in your Overview currency.
+**Overview** highlights three amounts. A priority item or the coming week’s schedule appears when relevant. Tap the forecast or remaining balance to see each category’s share in **Spending orbit**.
 
 | Tap in Overview | What you’ll see |
 | --- | --- |
 | **Projected total this month** | **Planned** compares this month’s scheduled charges with last month’s. It includes paid bills and excludes trial endings. |
-| **Due through month-end** | **Remaining** shows unpaid balances due from today through the last day of the month, after linked prepayments. |
+| **Net paid this month** | The monthly statement lists recorded payments and refunds. |
+| **Still due this month** | **Remaining** shows unpaid balances due from today through the last day of the month, after linked prepayments. |
 
 Tap or slide around the ring, or choose a category from the list to see its bills. Tap the center to see all categories again. Tap a bill to open its subscription or its date to open **Calendar**.
 
 ## Tap a card to see its cover move
 
-In **Subscriptions**, tap a compact card to expand it. Watch a glint travel along the rings of a planet or city lights appear on its night side. Only the focused card plays. Tap it again to open details, then tap the artwork to replay or swipe across it to switch subscriptions.
+In **Subscriptions**, tap a compact card to expand it. Watch a glint travel along the rings of a planet or city lights appear on its night side. The focused cover settles into a quieter idle effect. Tap it again to open details. The background picks up the cover color as the amount, date and actions come into view. Tap the artwork to replay or swipe across it to switch subscriptions.
 
 [Explore the 12 Orbit covers](#try-the-12-orbit-covers)
 
@@ -140,7 +178,7 @@ Orbidue brings together *orbit* and *due*. The loop in the icon traces a billing
 
 When Orbidue launches into **Subscriptions**, the star traces the orbital ribbon as it unfolds into the focused card. If the date column is visible, a glint marks the card’s date. Choose **Settings → Replay launch animation** to see the sequence again. With Reduce Motion enabled, the app uses a short crossfade.
 
-Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. The name and price stay in place while the artwork moves.
+Open **Subscriptions** to see upcoming renewals and trial endings. Slide along the dates to switch cards, or tap a date to see that day in **Calendar**. To interrupt a moving card, touch it again and reverse direction. The deck follows your finger and uses release velocity to settle on a card.
 
 ## See one monthly total
 
@@ -156,7 +194,7 @@ The bundled [Exchange API](https://github.com/fawazahmed0/exchange-api) table is
 
 ## Try the 12 Orbit covers
 
-In card details, choose **More actions → Change card theme**. Pick a cover to play its animation in the preview. Tap the same tile to replay it. At standard speed, each Orbit scene settles within 4.8 seconds.
+In card details, choose **More actions → Change card theme**. Pick a cover to play its animation in the preview. Tap the same tile to replay it. Each Orbit cover has its own motion for appearing, gaining focus, resting, switching and dissolving. A subtle sheen and tiny flecks of light move with the card as you drag.
 
 Light sweeps across metal, ripples over water and drifts through mist. **Dynamic themes** keep their ambient movement. Personal photos stay still. To turn off cover motion, open **Settings → Cards and animations** and switch off **Animated background**.
 
@@ -200,7 +238,7 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 
 ## Keep your ledger personal
 
-New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Orbidue supports Dynamic Type, Reduce Motion and 13 app languages including Arabic. The animation clock requests up to 120 Hz on supported screens, up to 60 Hz in Low Power Mode and up to 30 Hz under serious thermal pressure. Actual frame rates depend on the device and iOS.
+New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Orbidue supports Dynamic Type, VoiceOver, Reduce Motion and 13 app languages including right-to-left Arabic. Calendar icons and text help distinguish payment states without relying on color. The animation clock requests up to 120 Hz on supported screens, up to 60 Hz in Low Power Mode and up to 30 Hz under serious thermal pressure. Actual frame rates depend on the device and iOS.
 
 - **App lock.** In **Settings → Privacy & widgets**, enable Face ID, Touch ID or device passcode authentication. Choose immediate locking or a delay of 1, 5 or 15 minutes after leaving the app. **Lock now** protects an open draft.
 - **Notification privacy.** Turn on **Hide notification details** separately. **Hide ledger in the App Switcher** covers the app preview even if you choose to keep the app unlocked.
@@ -208,19 +246,19 @@ New installations open to Subscriptions in dark mode. Change the start screen or
 
 ## Sync and recover your ledger
 
-Open **Settings → Data and backups → iCloud & recovery** on a configured device. **Sync automatically** uses your private CloudKit database while the app is active. It includes subscription details, notes, cover photos and transactions. Offline edits stay on your iPhone until sync can resume. If both copies change, review them before choosing one or combining independent edits when available.
+Open **Settings → Data and backups → iCloud & recovery** on a configured device. **Sync automatically** uses your private CloudKit database while the app is active. It includes subscription details, notes, cover photos, transactions and any family names and reimbursements you enter. Offline edits stay on your iPhone until sync can resume. If both copies change, review them before choosing one or combining independent edits when available.
 
 Save a separate **recovery point** before a large change. Automatic sync leaves that point alone. Review the differences and use **Test restore** to exercise a restore and undo on a temporary copy. Restoring the recovery point to the iPhone turns off automatic sync and leaves the synchronized cloud copy in place.
 
 Local automatic backups, manual JSON exports and password-protected files remain available without iCloud. Use CSV for spreadsheet analysis. To transfer a ledger, use an Orbidue backup.
 
-**Backup compatibility.** Orbidue 1.28 writes v7 ledgers and accepts v1–v7 files through **Settings → Data and backups → Import backup from file**. Keep an original backup before upgrading. Earlier app versions cannot read v7 ledgers.
+**Backup compatibility.** Orbidue 1.29 writes v8 ledgers and accepts v1–v8 files through **Settings → Data and backups → Import backup from file**. Keep an original backup before upgrading. Earlier app versions cannot read v8 ledgers. Update each iPhone before sharing the same iCloud ledger.
 
 [Manage Apple subscriptions](https://support.apple.com/en-us/118428) · [Privacy policy](Docs/privacy.html) · [Support](Docs/support.html)
 
 ## Run on iPhone
 
-Orbidue **1.28.0 (build 48)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
+Orbidue **1.29.0 (build 49)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
 
 1. Open `SubLedger.xcodeproj` in Xcode, choose the `SubLedger` scheme and select an iPhone simulator.
 2. Press **⌘R**. Add a sample subscription with a future renewal and tap **View calendar** on its card.
@@ -244,8 +282,8 @@ Run the Swift suites from the repository root with the Swift compiler on your pa
 bash tests/run_tests.sh
 ```
 
-The script covers ledger calculations, receipt parsing, sync decisions, subscription reviews, exchange rates, custom cycles, reminders, batch updates and widget summaries. On macOS it also exercises encrypted backups.
+The script covers ledger calculations, receipt parsing, sync decisions, subscription reviews, exchange rates, custom cycles, reminders, batch updates, widget summaries, annual reports, family allocations, shortcuts, card motion and future spending. On macOS it also exercises encrypted backups.
 
 The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) builds the simulator app, checks the widget inside the unsigned archive, runs simulator scenarios and collects screenshots. Recording requires an explicit manual workflow choice. The `SubLedger-unsigned-archive` artifact needs distribution signing before installation.
 
-Real iCloud sync, Home Screen widget refresh, biometric prompts, notification delivery and sustained frame rates require device checks. See the [roadmap](Docs/Roadmap.md) for the remaining validation work.
+Real iCloud sync, Home Screen widget refresh, Siri invocation, biometric prompts, notification delivery and sustained frame rates require device checks. See the [roadmap](Docs/Roadmap.md) for the remaining validation work.

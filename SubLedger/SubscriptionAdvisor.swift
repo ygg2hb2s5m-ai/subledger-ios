@@ -240,7 +240,8 @@ enum SubscriptionAdvisor {
             key = found.map { "known/" + $0.id } ?? (normalized.isEmpty ? subscription.id.uuidString : "custom/" + normalized)
             let title = (raw + " " + (subscription.planName ?? "")).lowercased()
             let words = Set(title.split { !$0.isLetter }.map(String.init))
-            family = !words.isDisjoint(with: ["family", "familia", "famille", "familienabo", "familie", "familiar", "семейный"])
+            family = subscription.family?.profile != nil
+                || !words.isDisjoint(with: ["family", "familia", "famille", "familienabo", "familie", "familiar", "семейный"])
                 || ["家庭", "全家", "ファミリー", "가족", "عائل"].contains(where: { title.contains($0) })
         }
     }

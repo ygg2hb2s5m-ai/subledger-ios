@@ -29,7 +29,7 @@ enum IntegrationTests {
                                       renewalDate: date("2025-01-01"), calendar: calendar)
             let ledger = LedgerSnapshot(subscriptions: [first, second], budgets: ["USD": 50], payments: [paid])
             let copy = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(ledger))
-            precondition(copy == ledger && copy.version == 7)
+            precondition(copy == ledger && copy.version == 8)
             let rated = LedgerExchangeRates(date: "2024-02-29", unitsPerUSD: ["USD": 1])
             let locale = Locale(identifier: "en_US")
             let data = OrbitDigest.project(ledger, now: today, rates: rated, currency: "USD", calendar: calendar, locale: locale)!
@@ -55,6 +55,6 @@ enum IntegrationTests {
             precondition((try? LedgerBatch.archive(true).applying([second, first], to: ledger)) == nil)
             precondition((try? LedgerBatch.reminders(1, stages).applying([second], to: ledger)) == nil)
         }
-        print("Batch consistency, v7 round trip and private widget projection passed")
+        print("Batch consistency, v8 round trip and private widget projection passed")
     }
 }

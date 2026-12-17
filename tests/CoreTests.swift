@@ -177,6 +177,13 @@ struct CoreTests {
         try CycleTests.main()
         try ReminderTests.main()
         try IntegrationTests.run()
+        try AnnualTests.run()
+        try FamilyTests.run()
+        try MotionTests.run()
+        try FutureTests.run()
+        try CalendarActivityTests.run()
+        try CommandTests.run()
+        try CoverTests.run()
         #endif
         try appLanguageResolution()
         try localReminderTiming()

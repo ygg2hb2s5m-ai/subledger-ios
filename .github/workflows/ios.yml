@@ -110,10 +110,18 @@ jobs:
           required_languages = {'zh-Hans', 'zh-Hant', 'en', 'es', 'fr', 'de', 'pt-BR', 'ja', 'ko', 'ar', 'hi', 'id', 'ru'}
           localized_languages = {resource.parent.stem for resource in info_path.parent.glob('*.lproj/Localizable.strings')}
           assert required_languages == localized_languages, (required_languages, localized_languages)
+          assert len(info['NSUserActivityTypes']) == 4
+          assert (info_path.parent / 'Metadata.appintents').is_dir(), 'App Intents metadata missing'
+          keys = None
           for language in required_languages:
               folder = info_path.parent / (language + '.lproj')
               names = plistlib.loads((folder / 'InfoPlist.strings').read_bytes())
               strings = plistlib.loads((folder / 'Localizable.strings').read_bytes())
+              phrases = plistlib.loads((folder / 'AppShortcuts.strings').read_bytes())
+              assert len(phrases) == 4 and all(v.count('${applicationName}') == 1 for v in phrases.values()), language
+              if keys is None:
+                  keys = set(strings)
+              assert keys == set(strings) and all(v.strip() for v in strings.values()), language
               expected_name = '星回' if language in ('zh-Hans', 'zh-Hant') else 'Orbidue'
               assert names['CFBundleDisplayName'] == names['CFBundleName'] == strings['订阅账本'] == expected_name, language
               assert expected_name in strings['打开订阅账本查看提醒详情。'], language
@@ -158,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [ledger, overview, wallet]
+        group: [ledger, overview, wallet, accessibility]
     runs-on: ${{ github.run_attempt == 2 && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 45
 

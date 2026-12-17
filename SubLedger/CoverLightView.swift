@@ -19,6 +19,8 @@ struct CoverLightView: UIViewRepresentable {
     let key: String
     let replay: Int
     let speed: String
+    let profile: OrbitDissolve?
+    let cue: OrbitCue
     let scene: () -> OrbitScene
 
     func makeUIView(context: Context) -> CoverLightSurface {
@@ -26,7 +28,7 @@ struct CoverLightView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: CoverLightSurface, context: Context) {
-        view.configure(key: key, replay: replay, speed: speed, build: scene)
+        view.configure(key: key, replay: replay, speed: speed, profile: profile, cue: cue, build: scene)
     }
 
     static func dismantleUIView(_ view: CoverLightSurface, coordinator: ()) {
@@ -37,7 +39,7 @@ struct CoverLightView: UIViewRepresentable {
 // No display link or timer drives the cover. Core Animation interpolates the
 // paths. Only this transparent sublayer moves, below the card label and scrim.
 final class CoverLightSurface: UIView {
-    private var request: (key: String, replay: Int, speed: String)?
+    private var request: (key: String, replay: Int, speed: String, profile: OrbitDissolve?, cue: OrbitCue)?
     private var pending: (() -> OrbitScene)?
     private var stage: CALayer?
     private var cleanup: DispatchWorkItem?
@@ -59,10 +61,12 @@ final class CoverLightSurface: UIView {
 
     required init?(coder: NSCoder) { return nil }
 
-    func configure(key: String, replay: Int, speed: String, build: @escaping () -> OrbitScene) {
+    func configure(key: String, replay: Int, speed: String, profile: OrbitDissolve?,
+                   cue: OrbitCue, build: @escaping () -> OrbitScene) {
         if let last = request, last.key == key, last.replay == replay, last.speed == speed { return }
+        let isReplay = request?.key == key && request?.replay != replay
         clear()
-        request = (key, replay, speed)
+        request = (key, replay, speed, profile, isReplay ? .select : cue)
         pending = build
         setNeedsLayout()
     }
@@ -116,25 +120,48 @@ final class CoverLightSurface: UIView {
             var painter = OrbitPainter(peak: budget.peak(for: window.screen.maximumFramesPerSecond))
             canvas.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
             canvas.speed = speed
+            let focus = CALayer()
+            focus.frame = canvas.bounds
+            canvas.addSublayer(focus)
+            var delay = 0.0
+            if let request = request, let profile = request.profile,
+               request.cue == .arrive || request.cue == .transfer {
+                let intro = OrbitScene(profile, cue: request.cue)
+                for track in intro.tracks { painter.draw(track, on: focus) }
+                delay = intro.duration * 0.64
+            }
+            let finish = delay + scene.duration
             #if DEBUG && targetEnvironment(simulator)
             // Freeze a real animation, not a second rendering of the design.
             if LedgerSimulatorSmoke.arguments.contains("--verify-smoke"),
                LedgerSimulatorSmoke.arguments.contains("--cover-frame") {
                 canvas.speed = 0
-                canvas.timeOffset = 1.58
+                canvas.timeOffset = delay + 1.58
             }
             #endif
-            for track in scene.tracks { painter.draw(track, on: canvas) }
+            for track in scene.tracks { painter.draw(track, on: focus, after: delay) }
             if canvas.speed != 0 {
-                let item = DispatchWorkItem { [weak self, weak canvas] in
+                // Keep only two small sprites at rest. The deck cancels them
+                // when covered, folded, backgrounded or no longer focused.
+                let rests = !budget.lowPower && request?.speed != "simple" && request?.profile != nil
+                if rests, let profile = request?.profile {
+                    let idle = OrbitScene(profile, cue: .idle)
+                    for track in idle.tracks {
+                        painter.draw(track, on: canvas, after: finish - 0.2, period: idle.duration)
+                    }
+                }
+                let item = DispatchWorkItem { [weak self, weak canvas, weak focus] in
                     guard let self = self, let canvas = canvas, self.stage === canvas else { return }
-                    canvas.removeFromSuperlayer()
-                    self.stage = nil
+                    focus?.removeFromSuperlayer()
+                    if !rests {
+                        canvas.removeFromSuperlayer()
+                        self.stage = nil
+                    }
                     self.cleanup = nil
                     // Keep request so later layout or data updates don't replay.
                 }
                 cleanup = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + scene.duration / Double(speed) + 0.1, execute: item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + finish / Double(speed) + 0.1, execute: item)
             }
         }
         stage?.setAffineTransform(CGAffineTransform(scaleX: bounds.width / 900, y: bounds.height / 540))
@@ -149,7 +176,7 @@ private struct OrbitPainter {
 
     init(peak: Int) { self.peak = peak }
 
-    mutating func draw(_ track: OrbitTrack, on canvas: CALayer) {
+    mutating func draw(_ track: OrbitTrack, on canvas: CALayer, after delay: Double = 0, period: Double? = nil) {
         let color = ink(track.color)
         var positions = [CGPoint]()
         positions.reserveCapacity(track.points.count / 2)
@@ -189,7 +216,7 @@ private struct OrbitPainter {
                         parts.append(trim)
                     }
                 }
-                play(parts, track: track, alpha: track.alpha * opacity, on: stroke, in: canvas)
+                play(parts, track: track, alpha: track.alpha * opacity, on: stroke, in: canvas, after: delay, period: period)
             }
         default:
             let sprite = CALayer()
@@ -202,7 +229,7 @@ private struct OrbitPainter {
             motion.values = positions.map { NSValue(cgPoint: $0) }
             motion.duration = track.duration
             let scale = keyframes("transform.scale", [0.48, 1, 0.90, 0.32], track.duration)
-            play([motion, scale], track: track, alpha: track.alpha, on: sprite, in: canvas)
+            play([motion, scale], track: track, alpha: track.alpha, on: sprite, in: canvas, after: delay, period: period)
         }
     }
 
@@ -214,15 +241,17 @@ private struct OrbitPainter {
         return keys
     }
 
-    private func play(_ parts: [CAAnimation], track: OrbitTrack, alpha: Double, on layer: CALayer, in canvas: CALayer) {
+    private func play(_ parts: [CAAnimation], track: OrbitTrack, alpha: Double, on layer: CALayer, in canvas: CALayer,
+                      after delay: Double, period: Double?) {
         layer.opacity = 0
         canvas.addSublayer(layer)
         let group = CAAnimationGroup()
         group.animations = parts + [keyframes("opacity", [0, alpha, 0.88 * alpha, 0], track.duration)]
-        group.duration = track.duration
+        group.duration = period ?? track.duration
+        if period != nil { group.repeatCount = .infinity }
         // Zero is CA's implicit start time. Use an explicit local start so
         // every layer shares the same origin including on a paused timebase.
-        group.beginTime = max(0.0001, track.start)
+        group.beginTime = max(0.0001, track.start + delay)
         if #available(iOS 15.0, *) {
             let hz = Float(peak)
             group.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, hz), maximum: hz, preferred: hz)

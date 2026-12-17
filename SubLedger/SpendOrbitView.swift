@@ -20,30 +20,9 @@ struct SpendOrbitView: View {
         let mix = LedgerSpendMix(snapshot: snapshot, on: today, calendar: calendar,
                                  rates: rateBook.rates, currency: currency, remaining: remaining)
         return VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("支出星图").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(LedgerLocalization.date(today, template: "yMMMM") + " · " + currency)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(LedgerPalette.muted)
-                }
-                Spacer(minLength: 0)
-                Button { presentation.wrappedValue.dismiss() } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.semibold))
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(LedgerPalette.divider))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(LedgerCapsulePressStyle())
-                .accessibilityLabel(Text("关闭"))
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 12)
-            modePicker
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+            if !sizeCategory.isAccessibilityCategory { controls }
             ScrollView {
+                if sizeCategory.isAccessibilityCategory { controls }
                 SpendOrbitContent(mix: mix, remaining: remaining, rateDate: rateBook.rates.date,
                                   onCalendar: onCalendar, onSubscription: onSubscription)
                     .padding(.horizontal, 14)
@@ -57,6 +36,34 @@ struct SpendOrbitView: View {
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
         .onChange(of: scenePhase) { if $0 == .active { today = Date() } }
+    }
+
+    // At the largest text sizes the controls can consume a short iPhone's
+    // whole viewport. Let them scroll away along with the figures.
+    @ViewBuilder private var controls: some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("支出星图").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(LedgerLocalization.date(today, template: "yMMMM") + " · " + currency)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(LedgerPalette.muted)
+            }
+            Spacer(minLength: 0)
+            Button { presentation.wrappedValue.dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(LedgerPalette.divider))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text("关闭"))
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 12)
+        modePicker
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
     }
 
     @ViewBuilder private var modePicker: some View {
@@ -97,6 +104,7 @@ private struct SpendOrbitContent: View {
     }
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @AppStorage("cardHaptics") private var haptics = true
 
     private var selected: LedgerSpendMix.Slice? { mix.slices.first { $0.id == focus } }
@@ -122,18 +130,7 @@ private struct SpendOrbitContent: View {
                         .foregroundColor(LedgerPalette.warning).font(.footnote)
                 }
                 legend
-                HStack(spacing: 8) {
-                    Text(LedgerLocalization.format("%lld 笔计划扣费", entries.count))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    if selected != nil {
-                        Button("全部分类") { select(nil) }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(LedgerPalette.accent)
-                            .frame(minHeight: 44)
-                    }
-                }
+                billHeader(entries.count)
                 .frame(minHeight: 44)
                 .padding(.horizontal, 4)
                 .padding(.bottom, -12)
@@ -161,6 +158,28 @@ private struct SpendOrbitContent: View {
             }
         }
         #endif
+    }
+
+    @ViewBuilder private func billHeader(_ count: Int) -> some View {
+        let title = Text(LedgerLocalization.format("%lld 笔计划扣费", count))
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+        let reset = Button("全部分类") { select(nil) }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(LedgerPalette.accent)
+            .frame(minHeight: 44)
+        if large {
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                if selected != nil { reset }
+            }
+        } else {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 0)
+                if selected != nil { reset }
+            }
+        }
     }
 
     private func select(_ id: SubscriptionCategory?) {
@@ -255,7 +274,7 @@ private struct SpendOrbitContent: View {
             Text(title).font(.headline)
             Text(formatted(amount)).font(.title.bold().monospacedDigit())
             if let comparison = comparison { Text(comparison) }
-            if selected?.share != nil { Text(subtitle) }
+            if selected?.share != nil || remaining { Text(subtitle) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundColor(.white)
@@ -263,10 +282,12 @@ private struct SpendOrbitContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LedgerPalette.rgb(0x151B30)))
         .accessibilityElement(children: .combine)
+        .accessibilityAdjustableAction(step)
+        .accessibilityAction(named: Text("全部分类")) { select(nil) }
     }
 
     private var legend: some View {
-        let count = large ? 1 : 2
+        let count = large || differentiate ? 1 : 2
         let columns = Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: count)
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 4) {
             ForEach(mix.slices) { slice in
@@ -282,9 +303,16 @@ private struct SpendOrbitContent: View {
         let value = formatted(slice.amount)
         return Button { select(active ? nil : slice.id) } label: {
             HStack(alignment: .top, spacing: 8) {
-                Circle().fill(slice.id.orbitInk)
-                    .frame(width: 9, height: 9)
-                    .padding(.top, 4)
+                if differentiate {
+                    Image(systemName: slice.id.symbol)
+                        .font(.subheadline)
+                        .frame(minWidth: 22)
+                        .accessibilityHidden(true)
+                } else {
+                    Circle().fill(slice.id.orbitInk)
+                        .frame(width: 9, height: 9)
+                        .padding(.top, 4)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(slice.id.title)
                         .font(.caption.weight(.medium))
@@ -293,6 +321,9 @@ private struct SpendOrbitContent: View {
                         .font(.system(.subheadline, design: .rounded).weight(.semibold).monospacedDigit())
                         .minimumScaleFactor(0.75)
                         .fixedSize(horizontal: false, vertical: true)
+                    if (differentiate || large), let share = slice.share {
+                        Text(percent(share)).font(.caption.weight(.medium))
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

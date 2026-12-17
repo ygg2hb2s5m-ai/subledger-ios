@@ -22,6 +22,9 @@ enum LedgerValidation {
             throw LedgerIssue("请填写订阅名称，最多 100 个字符。")
         }
         try validateAmount(subscription.amount, currencyCode: subscription.currencyCode)
+        if let family = subscription.family, !family.isValid {
+            throw LedgerIssue(featureText("Check the family members, shares and payments.", "请核对家庭成员、份额和付款金额。"))
+        }
         if let changes = subscription.priceChanges, !changes.isEmpty {
             guard subscription.cycle != .once, changes.count <= LedgerPriceChange.limit else {
                 throw LedgerIssue("调价记录无效，请检查日期和金额。")

@@ -40,6 +40,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @AppStorage(LedgerReminderClock.preferenceKey) private var reminderMinutes = LedgerReminderClock.defaultMinutes
     @State private var testNotification: TestNotification?
     @State private var showPrivacy = false
+    @State private var showVoice = false
     var showBackup: Binding<Bool>? = nil
     @State private var showsLocalBackup = false
     @State private var showsCardAnimations = false
@@ -128,6 +129,19 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     }
                 }
                 AccessSettings(store: store)
+                settingsCard {
+                    Button { showVoice = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "waveform.circle.fill").foregroundColor(LedgerPalette.accent)
+                            Text(featureText("Siri & Shortcuts", "Siri 与快捷指令"))
+                                .font(.body.weight(.medium)).foregroundColor(LedgerPalette.ink)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundColor(LedgerPalette.muted)
+                        }.padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 50)
+                    }.buttonStyle(PlainButtonStyle())
+                }
+                .sheet(isPresented: $showVoice) { LedgerShortcutGuide() }
                 accountSection
                 backupEntrySection
                 privacySection

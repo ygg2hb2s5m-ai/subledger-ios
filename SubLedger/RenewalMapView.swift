@@ -82,6 +82,7 @@ private struct RenewalSheet: View {
     @EnvironmentObject private var rateBook: LedgerRateBook
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @State private var yearTurn = 0
     @State private var exclusions: Set<UUID> = []
     @State private var trialsOnly = false
@@ -100,15 +101,9 @@ private struct RenewalSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Picker("续费星图", selection: $annual) {
-                Text("未来 7 天").tag(false)
-                Text("12 个月").tag(true)
-            }
-            .pickerStyle(SegmentedPickerStyle())
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
+            if !isLarge { controls }
             ScrollView {
+                if isLarge { controls }
                 VStack(alignment: .leading, spacing: 18) {
                     if let year = year {
                         YearOrbitView(year: year, calendar: calendar, turn: $yearTurn, exclusions: $exclusions,
@@ -116,7 +111,8 @@ private struct RenewalSheet: View {
                     } else {
                         sky
                         if isLarge {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
+                            LazyVGrid(columns: [GridItem(sizeCategory.isAccessibilityCategory ? .flexible() : .adaptive(minimum: 110),
+                                                        spacing: 8)], spacing: 8) {
                                 ForEach(week.days) { day in
                                     dayButton(day, compact: false)
                                 }
@@ -155,13 +151,43 @@ private struct RenewalSheet: View {
         #endif
     }
 
+    @ViewBuilder private var controls: some View {
+        header
+        if isLarge {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { annual.toggle() } label: {
+                    HStack {
+                        Text(annual ? LedgerLocalization.text("12 个月") : LedgerLocalization.text("未来 7 天"))
+                            .font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.left.arrow.right").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityHint(Text(annual ? LedgerLocalization.text("未来 7 天") : LedgerLocalization.text("12 个月")))
+                if !annual && selection != nil {
+                    Button("全部") { select(nil) }.frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 14)
+        } else {
+            Picker("续费星图", selection: $annual) {
+                Text("未来 7 天").tag(false)
+                Text("12 个月").tag(true)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 4) {
             Text("续费星图")
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if !annual && selection != nil {
+            if !isLarge && !annual && selection != nil {
                 Button("全部") { select(nil) }
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(LedgerPalette.accent)
@@ -172,10 +198,18 @@ private struct RenewalSheet: View {
                 trialsOnly.toggle()
             } label: {
                 Image(systemName: "hourglass")
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundColor(trialsOnly ? LedgerPalette.heroForeground : LedgerPalette.ink)
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(trialsOnly ? LedgerPalette.heroBackground : LedgerPalette.divider))
+                    .overlay(Group {
+                        if differentiate && trialsOnly {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(LedgerPalette.ink)
+                                .background(Circle().fill(LedgerPalette.canvas))
+                        }
+                    }, alignment: .bottomTrailing)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -183,7 +217,7 @@ private struct RenewalSheet: View {
             .accessibilityLabel(Text("仅看试用结束"))
             .accessibilityAddTraits(trialsOnly ? .isSelected : [])
             Button { presentation.wrappedValue.dismiss() } label: {
-                Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(LedgerPalette.divider))
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -282,13 +316,24 @@ private struct RenewalSheet: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             } else {
-                Text(LedgerLocalization.date(day.date, template: "MMMdEEE"))
-                    .font(.body.weight(.medium))
-                    .padding(.vertical, 8).padding(.horizontal, 4)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundColor(selected ? LedgerPalette.heroForeground : LedgerPalette.ink)
-                    .background(RoundedRectangle(cornerRadius: 15)
-                        .fill(selected ? LedgerPalette.heroBackground : LedgerPalette.panel))
+                VStack(spacing: 5) {
+                    HStack(spacing: 5) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.caption).accessibilityHidden(true)
+                        Text(LedgerLocalization.date(day.date, template: "MMMdEEE"))
+                            .font(.body.weight(.medium))
+                    }
+                    if sizeCategory.isAccessibilityCategory {
+                        Text(count).font(.footnote)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 8).padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundColor(selected ? LedgerPalette.heroForeground : LedgerPalette.ink)
+                .background(RoundedRectangle(cornerRadius: 15)
+                    .fill(selected ? LedgerPalette.heroBackground : LedgerPalette.panel))
             }
         }
         .buttonStyle(PlainButtonStyle())
@@ -412,22 +457,28 @@ struct RenewalAgenda: View {
         let date = LedgerLocalization.date(day.date, template: "MMMd")
         let prefix = LedgerCalendar.current.isDateInToday(day.date) ? LedgerLocalization.text("今天") :
             LedgerLocalization.date(day.date, template: "EEEE")
+        let total = day.totals.isEmpty ? "" : RenewalMoney(rates: rateBook.rates, currency: currency).string(day.totals)
+        let amount = Text(verbatim: total)
+            .font(.subheadline.weight(.medium).monospacedDigit())
+            .foregroundColor(LedgerPalette.muted)
         return Button { onCalendar(day.date) } label: {
             HStack(spacing: 8) {
-                Text(prefix + " · " + date).font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                if !day.totals.isEmpty {
-                    Text(verbatim: RenewalMoney(rates: rateBook.rates, currency: currency).string(day.totals))
-                        .font(.subheadline.weight(.medium).monospacedDigit())
-                        .foregroundColor(LedgerPalette.muted)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(prefix + " · " + date).font(.subheadline.weight(.semibold))
+                    if isLarge && !total.isEmpty { amount }
                 }
-                Image(systemName: "calendar").foregroundColor(LedgerPalette.accent)
+                Spacer(minLength: 0)
+                if !isLarge && !total.isEmpty { amount }
+                Image(systemName: "calendar").foregroundColor(LedgerPalette.accent).accessibilityHidden(true)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 5).frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(LedgerLocalization.date(day.date, dateStyle: .full)))
+        .accessibilityValue(Text(verbatim: total))
+        .accessibilityAddTraits(.isHeader)
         .accessibilityHint(Text("查看当天账单"))
     }
 
@@ -469,6 +520,10 @@ struct RenewalAgenda: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(verbatim: subscription.name + " · " + LedgerLocalization.date(item.event.date, dateStyle: .full)))
+        .accessibilityValue(Text(verbatim: item.balance.map {
+            subscription.billingCycleTitle + " · " + LedgerFormatting.amount($0.amount, currencyCode: $0.currencyCode)
+        } ?? LedgerLocalization.text("试用结束")))
         .accessibilityHint(Text("查看订阅详情"))
     }
 

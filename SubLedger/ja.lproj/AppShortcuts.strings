@@ -1,0 +1,4 @@
+"Upcoming charges in ${applicationName}" = "${applicationName}で今後の請求を確認";
+"Monthly spending in ${applicationName}" = "${applicationName}で今月の支出を確認";
+"Add a subscription in ${applicationName}" = "${applicationName}でサブスクリプションを追加";
+"Log a payment in ${applicationName}" = "${applicationName}で支払いを記録";

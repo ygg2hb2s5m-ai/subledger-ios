@@ -418,6 +418,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     var reminderDays: Int?
     var reminderStages: [ReminderStage]?
     var advisory: SubscriptionAdvice?
+    var family: FamilySplit?
     var managementURL: String
     var notes: String
     var archived: Bool?
@@ -532,7 +533,7 @@ struct Subscription: Codable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, name, amount, currencyCode, category, cycle, status, reminderDays, reminderStages, advisory, managementURL, notes, archived
         case planName, paymentMethod, autoRenew, lifecycle, cardTheme, appearance, priceChanges
-        case customSchedule
+        case customSchedule, family
         case renewal = "renewalDate"
         case trialEnd = "trialEndDate"
         case start = "startsOn"
@@ -546,7 +547,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         planName: String? = nil, paymentMethod: String? = nil, startsOn: Date? = nil, autoRenew: Bool? = nil,
         lifecycle: SubscriptionLifecycle? = nil, cardTheme: SubscriptionCategory? = nil, appearance: CardAppearance? = nil,
         customSchedule: LedgerCustomSchedule? = nil,
-        priceChanges: [LedgerPriceChange]? = nil, advisory: SubscriptionAdvice? = nil,
+        priceChanges: [LedgerPriceChange]? = nil, advisory: SubscriptionAdvice? = nil, family: FamilySplit? = nil,
         calendar: Calendar = LedgerCalendar.current
     ) {
         self.id = id
@@ -559,6 +560,7 @@ struct Subscription: Codable, Equatable, Identifiable {
         self.reminderDays = reminderDays
         self.reminderStages = reminderStages
         self.advisory = advisory
+        self.family = family
         self.managementURL = managementURL
         self.notes = notes
         self.archived = archived == true ? true : nil
@@ -1032,7 +1034,7 @@ struct LedgerDeletedSubscription: Codable, Equatable, Identifiable {
 }
 
 struct LedgerSnapshot: Codable, Equatable {
-    static let formatVersion = 7
+    static let formatVersion = 8
     let version: Int
     var subscriptions: [Subscription]
     var budgets: [String: Decimal]

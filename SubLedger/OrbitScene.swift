@@ -4,6 +4,21 @@ import Foundation
 // mirroring. Movements are sampled once, never by the SwiftUI render loop.
 typealias OrbitXY = (Double, Double)
 
+/// The short lead-in can be interrupted by the next selection. Resting light
+/// uses separate, small tracks so the focus animation can be released.
+enum OrbitCue: CaseIterable {
+    case arrive, select, transfer, idle
+
+    var duration: TimeInterval {
+        switch self {
+        case .arrive: return 0.92
+        case .select: return 4.8
+        case .transfer: return 0.56
+        case .idle: return 11.4
+        }
+    }
+}
+
 struct OrbitTrack: Encodable, Equatable {
     enum Kind: String, Encodable {
         case trail, beam, glow, star, dust, ray
@@ -36,8 +51,13 @@ struct OrbitScene: Encodable, Equatable {
     let duration: Double
     private(set) var tracks: [OrbitTrack] = []
 
-    init(_ print: OrbitDissolve) {
-        duration = 4.8
+    init(_ print: OrbitDissolve, cue: OrbitCue = .select) {
+        duration = cue.duration
+        switch cue {
+        case .arrive, .transfer: introduce(print, switching: cue == .transfer); return
+        case .idle: restingLight(print); return
+        case .select: break
+        }
         switch print {
         case .rings: rings()
         case .ocean: ocean()
@@ -51,6 +71,106 @@ struct OrbitScene: Encodable, Equatable {
         case .binary: binary()
         case .ice: ice()
         case .ember: ember()
+        }
+    }
+
+    // Follow landmarks in the individual illustrations. On entry the light
+    // finds its source. Switching cards picks up a second, shorter trajectory
+    // so the first glint is visible while the new pass is still travelling.
+    private mutating func introduce(_ profile: OrbitDissolve, switching: Bool) {
+        let ink = profile.ink.accent
+        let span = duration
+        func path(_ t: Double) -> OrbitXY {
+            switch profile {
+            case .rings:
+                if switching { return curve((906, 266), (783, 329), (620, 392), (455, 397), t) }
+                return curve((394, 385), (349, 322), (477, 285), (524, 244), t)
+            case .ocean:
+                let angle = switching ? -1.51 - t * 1.13 : -3.49 + t * 0.85
+                return orbitPoint(762, 343, 300, angle)
+            case .corona:
+                if switching { return orbitPoint(683, 278, 192 + 40 * sin(t * .pi), 5.58 - t * 1.29) }
+                return orbitPoint(683, 278, 192, 2.18 + t * 1.24)
+            case .nebula:
+                if switching { return curve((890, 288), (736, 180), (790, 100), (703, 150), t) }
+                return curve((490, 455), (617, 424), (432, 234), (577, 262), t)
+            case .moon:
+                if switching { return orbitPoint(691, 284, 208, 4.76 - 1.41 * t) }
+                return curve((478, 73), (408, 116), (570, 180), (487, 246), t)
+            case .aurora:
+                if switching { return curve((828, 80), (707, 88), (736, 236), (666, 211), t) }
+                return curve((401, 442), (496, 373), (472, 288), (521, 211), t)
+            case .comet:
+                if switching { return curve((918, 39), (766, 125), (710, 208), (554, 309), t) }
+                return curve((382, 423), (412, 418), (516, 356), (554, 309), t)
+            case .spiral:
+                if switching { return curve((815, 234), (817, 170), (702, 176), (666, 269), t) }
+                return curve((355, 480), (540, 484), (693, 409), (758, 342), t)
+            case .singularity:
+                if switching { return curve((870, 190), (770, 249), (564, 312), (399, 337), t) }
+                return orbitPoint(665, 262, 111, 3.39 + t * 2.62)
+            case .binary:
+                if switching { return orbitPoint(740, 224, 129, 5.13 - 2.45 * t) }
+                return orbitPoint(480, 324, 58, 2.71 + 3.12 * t)
+            case .ice:
+                let points: [OrbitXY] = switching
+                    ? [(809, 143), (799, 167), (754, 193), (734, 193), (701, 211), (685, 208)]
+                    : [(508, 289), (536, 253), (566, 240), (600, 205), (598, 182), (635, 177)]
+                let step = min(4, Int(t * 5)), f = t * 5 - Double(step)
+                let a = points[step], b = points[step + 1]
+                return (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
+            case .ember:
+                if switching { return curve((813, 453), (709, 466), (670, 456), (639, 404), t) }
+                return curve((490, 344), (400, 217), (469, 130), (503, 181), t)
+            }
+        }
+        let color: UInt32 = profile == .binary && !switching ? 0xFFB767 : ink
+        add(.trail, color, switching ? 3 : 2.4, 0.74, 0, span, tail: 0.30, samples: 30, path: path)
+        add(.glow, color, switching ? 142 : 185, 0.42, 0, span, path: path)
+        add(.star, color, switching ? 64 : 98, 0.93, 0, span / 1.30, samples: 30, path: path)
+    }
+
+    // Two translucent sprites only. Both fade to zero well before the end
+    // of the cycle. The long dark interval leaves the typography undisturbed.
+    private mutating func restingLight(_ profile: OrbitDissolve) {
+        let ink = profile.ink.accent
+        switch profile {
+        case .rings:
+            add(.dust, ink, 17, 0.69, 0, 4.7) { curve((443, 398), (547, 402), (653, 380), (768, 329), $0) }
+            add(.star, ink, 54, 0.52, 5.5, 2.4) { (449 + 6 * $0, 119 - 2 * $0) }
+        case .ocean:
+            add(.glow, ink, 99, 0.30, 0, 5.1) { orbitPoint(762, 343, 301, -2.67 + 0.49 * $0) }
+            add(.dust, 0xFFDD92, 19, 0.76, 4.5, 3.1) { (724 + 24 * $0, 364 - 7 * $0) }
+        case .corona:
+            add(.glow, ink, 134, 0.37, 0, 4.7) { orbitPoint(683, 278, 190, 3.52 + 0.72 * $0) }
+            add(.ray, ink, 103, 0.34, 4.6, 3.8, aspect: 0.14, angle: 5.14) { orbitPoint(683, 278, 201 + 26 * $0, 5.14) }
+        case .nebula:
+            add(.glow, ink, 142, 0.27, 0, 6.3) { orbitPoint(577, 262, 36, 2.8 + 2.3 * $0) }
+            add(.glow, 0xBD94FF, 125, 0.34, 3.9, 4.8) { orbitPoint(703, 150, 26, 1.2 - 3.3 * $0) }
+        case .moon:
+            add(.dust, ink, 18, 0.68, 0, 3.8) { orbitPoint(691, 284, 206 + 55 * $0, 2.82 + 0.19 * $0) }
+            add(.glow, ink, 113, 0.32, 4.1, 4.8) { orbitPoint(691, 284, 208, 3.51 + 0.67 * $0) }
+        case .aurora:
+            add(.ray, ink, 191, 0.30, 0, 5.8, aspect: 0.23, angle: 1.22) { (496 + 68 * $0, 188 - 77 * $0) }
+            add(.glow, 0x54FFC2, 123, 0.33, 4.2, 4.4) { curve((665, 308), (602, 347), (543, 299), (516, 388), $0) }
+        case .comet:
+            add(.glow, ink, 159, 0.35, 0, 4.6) { (554 + 18 * $0, 309 - 9 * $0) }
+            add(.dust, ink, 15, 0.75, 4.0, 3.6) { curve((554, 312), (664, 251), (757, 231), (862, 197), $0) }
+        case .spiral:
+            add(.dust, ink, 16, 0.74, 0, 5.6) { curve((628, 417), (719, 384), (795, 323), (812, 271), $0) }
+            add(.star, 0xFFCC86, 56, 0.39, 4.9, 3.8) { orbitPoint(666, 269, 12, 1.7 + 3.9 * $0) }
+        case .singularity:
+            add(.dust, ink, 15, 0.78, 0, 5.4) { orbitPoint(665, 262, 111, 0.11 + 2.65 * $0) }
+            add(.glow, ink, 116, 0.39, 4.3, 4.6) { curve((751, 234), (660, 267), (597, 289), (511, 310), $0) }
+        case .binary:
+            add(.glow, 0xFFAB56, 128, 0.35, 0, 4.8) { orbitPoint(480, 324, 58, 4.67 + 1.31 * $0) }
+            add(.glow, ink, 136, 0.39, 3.4, 4.8) { orbitPoint(740, 224, 129, 2.68 + 0.93 * $0) }
+        case .ice:
+            add(.star, ink, 65, 0.47, 0, 3.2, angle: 0.4) { (635 + 19 * $0, 177 - $0) }
+            add(.dust, ink, 16, 0.62, 4.0, 4.2) { (709 + 28 * $0, 284 + $0) }
+        case .ember:
+            add(.glow, 0xFF6418, 107, 0.42, 0, 5.7) { curve((614, 210), (582, 247), (569, 302), (514, 296), $0) }
+            add(.dust, ink, 18, 0.74, 4.2, 3.6) { orbitPoint(719, 288, 241 + 46 * sin(.pi * $0), 3.3 + 0.38 * $0) }
         }
     }
 

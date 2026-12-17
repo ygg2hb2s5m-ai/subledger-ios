@@ -2,6 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import ImageIO
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -266,11 +267,14 @@ struct CardBackgroundView: View {
     var protectsText = false
     var softensPrint = false
     var motionReplay = 0
+    var touchTravel: CGSize = .zero
+    var coverCue: OrbitCue = .arrive
 
     @Environment(\.deckMotionEnabled) private var deckMotionEnabled
     @AppStorage("cardAnimationSpeed") private var animationSpeed = "standard"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorContrast
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
@@ -300,6 +304,7 @@ struct CardBackgroundView: View {
     @ViewBuilder private var highlights: some View {
         if isLive {
             CoverLightView(key: motionKey, replay: motionReplay, speed: animationSpeed,
+                           profile: preset.orbit, cue: coverCue,
                            scene: { preset.scene(seed: seed) })
                 .transition(.identity)
                 .allowsHitTesting(false)
@@ -386,6 +391,9 @@ struct CardBackgroundView: View {
         default: focusY = 0.5
         }
         let drift = (zoom - 1) * size.width * 0.34
+        let mirrored = layoutDirection == .rightToLeft
+        let foil = gloss && !reduceTransparency && colorContrast != .increased && protectsText
+        let tilt = OrbitTilt(isLive && foil ? touchTravel : .zero)
         return Image(name)
             .renderingMode(.original)
             .resizable()
@@ -394,10 +402,17 @@ struct CardBackgroundView: View {
             // Keep artwork and light in one coordinate space through every
             // crop, accessibility height, transition and RTL reflection.
             .overlay(highlights)
+            .modifier(OrbitPrintTilt(tilt: tilt, mirrored: mirrored))
             .offset(x: drift, y: (0.5 - focusY) * (height - size.height))
             .frame(width: size.width, height: size.height)
             .clipped()
-            .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1, y: 1)
+            .scaleEffect(x: mirrored ? -1 : 1, y: 1)
+            .overlay(Group {
+                if foil {
+                    OrbitFoil(seed: seed, tilt: tilt, tint: preset.orbitAccent, mirrored: mirrored,
+                              full: size.height > 100)
+                }
+            })
     }
 
     private var orbitScrim: some View {
@@ -579,14 +594,23 @@ struct CardCoverCrop {
     }
 }
 
+extension CardAppearance {
+    /// Reuse the thumbnail's text-contrast sample instead of decoding a
+    /// second image for the detail backdrop.
+    var ambientColor: Color? { imageData.flatMap(CardCoverCache.cover)?.tint }
+}
+
 private enum CardCoverCache {
     final class Cover: NSObject {
         let image: CGImage
         let brightness: Double
+        let tint: Color?
 
         init(_ image: CGImage) {
             self.image = image
-            brightness = CardCoverCache.meanBrightness(of: image)
+            let sample = CardCoverCache.sample(of: image)
+            brightness = sample.brightness
+            tint = sample.tint
         }
     }
 
@@ -625,25 +649,116 @@ private enum CardCoverCache {
         return cover
     }
 
-    private static func meanBrightness(of image: CGImage) -> Double {
+    private static func sample(of image: CGImage) -> (brightness: Double, tint: Color?) {
         let side = 8
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         return pixels.withUnsafeMutableBytes { bytes in
             guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
                                           bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return 0.5 }
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return (0.5, nil) }
             context.interpolationQuality = .low
             context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side)))
             let channels = bytes.bindMemory(to: UInt8.self)
             var total: Double = 0
+            var r = 0.0, g = 0.0, b = 0.0, weight = 0.0
             for index in stride(from: 0, to: channels.count, by: 4) {
-                let red = Double(channels[index]) * 0.2126
-                let green = Double(channels[index + 1]) * 0.7152
-                let blue = Double(channels[index + 2]) * 0.0722
-                total += red + green + blue
+                let red = Double(channels[index])
+                let green = Double(channels[index + 1])
+                let blue = Double(channels[index + 2])
+                total += red * 0.2126 + green * 0.7152 + blue * 0.0722
+                let chroma = max(red, green, blue) - min(red, green, blue)
+                let pixelWeight = 0.08 + chroma / 255
+                r += red * pixelWeight
+                g += green * pixelWeight
+                b += blue * pixelWeight
+                weight += pixelWeight * 255
             }
-            return total / Double(side * side * 255)
+            let tint = Color(red: r / weight, green: g / weight, blue: b / weight)
+            return (total / Double(side * side * 255), tint)
         }
+    }
+}
+
+/// Perspective belongs to the illustration alone. A fixed outline and text
+/// layer keep their corners and baseline while the image tilts underneath.
+private struct OrbitPrintTilt: GeometryEffect {
+    var tilt: OrbitTilt
+    let mirrored: Bool
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(tilt.x, tilt.y) }
+        set { tilt = OrbitTilt(CGSize(width: newValue.first, height: newValue.second)) }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        guard tilt.strength > 0, size.width > 0, size.height > 0 else { return ProjectionTransform(CGAffineTransform.identity) }
+        let delta = tilt.displacement(in: size, mirrored: mirrored)
+        let x = size.width / 2, y = size.height / 2
+        var perspective = CATransform3DIdentity
+        perspective.m34 = -1 / (3 * max(size.width, size.height))
+        var matrix = CATransform3DConcat(perspective, CATransform3DMakeTranslation(x + delta.width, y + delta.height, 0))
+        matrix = CATransform3DRotate(matrix, CGFloat(tilt.pitch) * .pi / 180, 1, 0, 0)
+        matrix = CATransform3DRotate(matrix, CGFloat(tilt.yaw) * .pi / 180, 0, mirrored ? -1 : 1, 0)
+        matrix = CATransform3DScale(matrix, tilt.cropScale, tilt.cropScale, 1)
+        return ProjectionTransform(CATransform3DTranslate(matrix, -x, -y, 0))
+    }
+}
+
+/// A sharp print, a soft foreground and an anisotropic band of reflected
+/// light. The particles are seeded once per card and use two vector paths,
+/// with no per-particle view hierarchy or live blur pass.
+private struct OrbitFoil: View {
+    let seed: UInt64
+    let tilt: OrbitTilt
+    let tint: Color
+    let mirrored: Bool
+    let full: Bool
+
+    var body: some View {
+        let band = mirrored ? 1.44 - tilt.reflection : tilt.reflection
+        let intensity = Double(tilt.strength)
+        let reflection = Gradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: tint.opacity(0.037 + intensity * 0.035), location: 0.29),
+            .init(color: .white.opacity(0.062 + intensity * 0.062), location: 0.455),
+            .init(color: .white.opacity(0.095 + intensity * 0.072), location: 0.466),
+            .init(color: tint.opacity(0.04 + intensity * 0.07), location: 0.49),
+            .init(color: .clear, location: 0.66),
+            .init(color: .white.opacity(0.018 + intensity * 0.040), location: 0.78),
+            .init(color: .clear, location: 1)
+        ])
+        return ZStack {
+            LinearGradient(gradient: reflection, startPoint: UnitPoint(x: band - 0.38, y: 0.28),
+                           endPoint: UnitPoint(x: band + 0.38, y: 0.72))
+            if full {
+                OrbitGrain(seed: seed, soft: false)
+                    .fill(Color.white.opacity(0.38))
+                    .offset(x: tilt.x * 1.7, y: tilt.y * 1.7)
+                OrbitGrain(seed: seed, soft: true)
+                    .fill(tint.opacity(0.089 + intensity * 0.057))
+                    .offset(x: tilt.x * 5.1, y: tilt.y * 5.1)
+            }
+        }
+        .clipped()
+    }
+}
+
+private struct OrbitGrain: Shape {
+    let seed: UInt64
+    let soft: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var state = seed ^ (soft ? 0xF7A561 : 0xA8F091)
+        func random() -> CGFloat {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return CGFloat(state >> 48) / 65536
+        }
+        var p = Path()
+        for _ in 0..<(soft ? 11 : 47) {
+            let x = rect.minX + rect.width * random(), y = rect.minY + rect.height * random()
+            let radius = soft ? 0.65 + 1.10 * random() : 0.24 + 0.36 * random()
+            p.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
+        }
+        return p
     }
 }
 

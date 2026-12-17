@@ -1,7 +1,9 @@
 import Combine
+import QuartzCore
+import UIKit
 import SwiftUI
 
-struct SubscriptionDeckView: View {
+@MainActor struct SubscriptionDeckView: View {
     let snapshot: LedgerSnapshot
     let onAdd: () -> Void
     let onAddCover: (String) -> Void
@@ -54,7 +56,10 @@ struct SubscriptionDeckView: View {
     @AppStorage("orbitArchiveOrder") private var archiveOrder = true
     @State private var spotlight: UUID?
     @State private var detailReplay = 0
-    @GestureState private var pageOffset: CGFloat = 0
+    // Only the moving layers observe presentation frames. The deck and
+    // ledger never need to be projected again on every display-link tick.
+    @State private var detailMotion = DeckDetailMotion()
+    @State private var coverCue: OrbitCue = .arrive
     @SceneStorage("subscriptionDeckArchive") private var showsArchive = false
     @State private var query = ""
     @State private var showsSearch = false
@@ -74,7 +79,6 @@ struct SubscriptionDeckView: View {
     @State private var snapshotFrame: DeckSnapshotFrame?
     @State private var deckViewport = CGRect.zero
     @State private var reorderPresentations: [UUID: SubscriptionPresentation] = [:]
-    @State private var dismissalOffset: CGSize = .zero
     @GestureState private var draggingCard = false
     @GestureState private var draggingDetail = false
     @State private var alert: DeckAlert?
@@ -116,9 +120,9 @@ struct SubscriptionDeckView: View {
     }
     private var speedFactor: Double { animationSpeed == "simple" ? 0.80 : (animationSpeed == "immersive" ? 1.14 : 1) }
     private var transitionAnimation: Animation? {
-        let response = 0.37
+        let response = 0.34
         return limitsMotion ? nil : .interactiveSpring(response: response * speedFactor, dampingFraction: 0.93,
-                                                         blendDuration: 0.12)
+                                                         blendDuration: 0.055)
     }
 
     var body: some View {
@@ -128,6 +132,7 @@ struct SubscriptionDeckView: View {
             content(width: proxy.size.width, base: base, order: order)
         }
         .background(LedgerCanvas(surface: .deck, glow: tint(for: focusedCard(in: base))).ignoresSafeArea())
+        .background(DeckMotionAnchor(motion: detailMotion).allowsHitTesting(false))
         .modifier(DeckAnimationObserver(value: transitionNumber, complete: finishTransition))
         .onAppear {
             today = Date()
@@ -151,6 +156,7 @@ struct SubscriptionDeckView: View {
         }
         .onChange(of: limitsMotion) { limited in
             if limited {
+                detailMotion.reset()
                 clearDeletionEffect()
                 lift = nil
                 finishTransition(transitionNumber)
@@ -175,7 +181,13 @@ struct SubscriptionDeckView: View {
             }
         }
         .onChange(of: draggingDetail) { active in
-            if !active { restoreDismissal() }
+            // SwiftUI resets GestureState on cancellation and sometimes
+            // just before onEnded. Don't discard an actual release velocity.
+            if !active {
+                DispatchQueue.main.async {
+                    if !draggingDetail { detailMotion.cancelContact(speedFactor: speedFactor) }
+                }
+            }
         }
         .onDisappear {
             cancelSelectionWork()
@@ -183,7 +195,7 @@ struct SubscriptionDeckView: View {
             interaction = expandedID.map(DeckInteraction.expanded) ?? .stacked
             detailChromeVisible = expandedID != nil
             returningHero = nil
-            dismissalOffset = .zero
+            detailMotion.reset()
             clearDeletionEffect()
             undoExpiration?.cancel()
             undoExpiration = nil
@@ -227,16 +239,17 @@ struct SubscriptionDeckView: View {
 
         return ZStack(alignment: .top) {
             deckPage(visible, base: base, order: order, metrics: deckMetrics)
-                .opacity(expanded == nil ? deckOpacity : DeckMotion.backdropOpacity(for: dismissalOffset))
+                .modifier(DeckBackdropMotion(motion: detailMotion, visible: expanded == nil, opacity: deckOpacity))
                 .allowsHitTesting(expanded == nil && !focusedDeletion)
                 .accessibilityHidden(expanded != nil || focusedDeletion)
 
             if let record = expanded ?? departing {
                 let presented = expanded != nil
-                detailPage(record, metrics: detailMetrics, presented: presented)
+                let pages = DeckPages(records: base, selected: record.id, rtl: layoutDirection == .rightToLeft)
+                detailPage(record, pages: pages, metrics: detailMetrics, presented: presented)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .offset(limitsMotion ? .zero : dismissalOffset)
-                    .allowsHitTesting(presented && !focusedDeletion)
+                    .modifier(DeckPullMotion(motion: detailMotion))
+                    .allowsHitTesting((presented || returningHero == record.id) && !focusedDeletion)
                     .accessibilityHidden(!presented || focusedDeletion)
                     .zIndex(1)
                     .transition(.identity)
@@ -280,7 +293,7 @@ struct SubscriptionDeckView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header(base)
                     if visible.isEmpty && snapshot.subscriptions.isEmpty && !showsArchive && !showsSearch && searchTokens.isEmpty {
-                        OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup)
+                        OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup, onServices: onServices)
                     } else if visible.isEmpty {
                         emptyState
                     } else {
@@ -335,7 +348,11 @@ struct SubscriptionDeckView: View {
                                               category: record.cardTheme ?? record.category).orbitAccent
     }
 
-    private func focusCard(_ id: UUID) {
+    private func detailTint(for record: Subscription) -> Color {
+        record.appearance?.ambientColor ?? tint(for: record)
+    }
+
+    private func focusCard(_ id: UUID, cue: OrbitCue = .select) {
         guard expandedID == nil, lift == nil, reorderFocus == nil, spotlight != id else { return }
         var animation = transitionAnimation
         #if DEBUG && targetEnvironment(simulator)
@@ -346,7 +363,10 @@ struct SubscriptionDeckView: View {
             animation = .timingCurve(0.08, 0.86, 0.92, 0.14, duration: 48)
         }
         #endif
-        withAnimation(animation) { spotlight = id }
+        withAnimation(animation) {
+            coverCue = cue
+            spotlight = id
+        }
         selectionFeedback()
     }
 
@@ -441,11 +461,17 @@ struct SubscriptionDeckView: View {
         .accessibilityLabel(Text(label + ", " + action))
         .accessibilityHint(Text("轻点日期查看当天账单，在日期上滑动可切换卡片。"))
         .disabled(reorderFocus != nil)
-        .highPriorityGesture(DragGesture(minimumDistance: 9, coordinateSpace: .global)
+        .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
-                let offset = Int((value.translation.height / step).rounded())
-                let target = min(visible.count - 1, max(0, index + offset))
-                if visible.indices.contains(target) { focusCard(visible[target].id) }
+                let target = MotionPhysics.railTarget(index: index, count: visible.count, step: step,
+                                                      y: value.translation.height, predicted: nil)
+                if visible.indices.contains(target) { focusCard(visible[target].id, cue: .transfer) }
+            }
+            .onEnded { value in
+                let target = MotionPhysics.railTarget(index: index, count: visible.count, step: step,
+                                                      y: value.translation.height,
+                                                      predicted: allowsMotion ? value.predictedEndTranslation.height : nil)
+                if visible.indices.contains(target) { focusCard(visible[target].id, cue: .transfer) }
             })
     }
 
@@ -913,19 +939,19 @@ struct SubscriptionDeckView: View {
     }
 
     @ViewBuilder private func matchedFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
-                                          isSource: Bool, motion: Bool,
+                                          isSource: Bool, motion: Bool, travel: CGSize = .zero,
                                           exposedHeight: CGFloat? = nil) -> some View {
         if limitsMotion {
             cardFace(record, display: display, metrics: metrics, exposedHeight: exposedHeight)
         } else {
-            cardFace(record, display: display, metrics: metrics, motion: motion,
+            cardFace(record, display: display, metrics: metrics, motion: motion, travel: travel,
                      exposedHeight: exposedHeight)
                 .matchedGeometryEffect(id: record.id, in: faceGeometry, properties: .frame, anchor: .top, isSource: isSource)
         }
     }
 
     @ViewBuilder private func cardFace(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
-                                       lifted: Bool = false, motion: Bool = false,
+                                       lifted: Bool = false, motion: Bool = false, travel: CGSize = .zero,
                                        exposedHeight: CGFloat? = nil) -> some View {
         let face = SubscriptionCardFace(subscription: record, presentation: display,
                                         allowsMotion: motion && allowsCoverMotion && !interaction.transitionsSelection
@@ -933,7 +959,9 @@ struct SubscriptionDeckView: View {
                                         compact: exposedHeight != nil,
                                         faceHeight: metrics.usesProportionalFace ? (exposedHeight ?? metrics.faceHeight) : nil,
                                         showsDisclosure: metrics.isTimeline && exposedHeight == nil,
-                                        motionReplay: metrics.isTimeline ? 0 : detailReplay)
+                                        motionReplay: metrics.isTimeline ? 0 : detailReplay,
+                                        touchTravel: allowsCoverMotion && motion ? travel : .zero,
+                                        coverCue: motion && !isInserting(record.id) ? coverCue : .arrive)
         if metrics.usesProportionalFace {
             face.shadow(color: Color.black.opacity(lifted ? 0.18 : 0.12), radius: lifted ? 12 : 6, x: 0, y: lifted ? 7 : 2)
         } else {
@@ -947,16 +975,16 @@ struct SubscriptionDeckView: View {
         return SubscriptionPresentation(state: state, today: today)
     }
 
-    private func detailPage(_ record: Subscription, metrics: DeckMetrics, presented: Bool) -> some View {
+    private func detailPage(_ record: Subscription, pages: DeckPages, metrics: DeckMetrics, presented: Bool) -> some View {
         let display = presentation(for: record)
         let showsChrome = presented && detailChromeVisible
-        return DeckDetailScroller(recordID: record.id, compactAfter: min(126, metrics.faceHeight * 0.54),
+        return DeckDetailScroller(recordID: record.id, motion: detailMotion, compactAfter: min(126, metrics.faceHeight * 0.54),
                                   onCompactChange: { compact in
             guard expandedID == record.id else { return }
             compactDetailID = compact ? record.id : nil
         }) { pinned in
             VStack(alignment: .leading, spacing: 16) {
-                detailHeader(record, display: display, metrics: metrics,
+                detailHeader(record, display: display, pages: pages, metrics: metrics,
                              pinned: pinned, presented: presented, showsChrome: showsChrome)
                 SubscriptionDetailView(
                     snapshot: snapshot,
@@ -968,10 +996,12 @@ struct SubscriptionDeckView: View {
                     onPayments: onPayments.map { action in { action(record) } },
                     onLifecycle: onLifecycle.map { action in { action(record) } },
                     canReceiveReminders: canReceiveReminders,
-                    notificationPlan: notificationPlan
+                    notificationPlan: notificationPlan,
+                    reveal: showsChrome || limitsMotion ? 1 : 0,
+                    coverTint: detailTint(for: record)
                 )
-                .opacity(showsChrome ? 1 : 0)
-                .offset(y: showsChrome || limitsMotion ? 0 : 8)
+                .modifier(DeckFactsMotion(motion: detailMotion, pitch: metrics.pitch))
+                .opacity(limitsMotion && !showsChrome ? 0 : 1)
                 .allowsHitTesting(showsChrome)
                 .accessibilityHidden(!showsChrome)
             }
@@ -997,8 +1027,9 @@ struct SubscriptionDeckView: View {
             .allowsHitTesting(showsChrome)
             .accessibilityHidden(!showsChrome)
         }
-        .background(LedgerCanvas(surface: .deck, glow: tint(for: record)).opacity(showsChrome ? 1 : 0))
-        .overlay(edgeBackGesture(enabled: presented), alignment: .leading)
+        .background(DeckAtmosphere(motion: detailMotion, pitch: metrics.pitch, visible: showsChrome,
+                                   tint: { detailTint(for: pages.physical($0) ?? record) }))
+        .overlay(edgeBackGesture(enabled: presented, metrics: metrics), alignment: .leading)
         .accessibilityAction(.escape) { setExpanded(nil) }
         .accessibilityIdentifier("subscription-detail")
         #if DEBUG && targetEnvironment(simulator)
@@ -1017,7 +1048,7 @@ struct SubscriptionDeckView: View {
         .onChange(of: record.id) { markDetail($0) }
     }
 
-    private func detailHeader(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
+    private func detailHeader(_ record: Subscription, display: SubscriptionPresentation, pages: DeckPages, metrics: DeckMetrics,
                               pinned: Bool, presented: Bool, showsChrome: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
@@ -1030,12 +1061,14 @@ struct SubscriptionDeckView: View {
             .opacity(showsChrome ? 1 : 0)
             .allowsHitTesting(showsChrome)
             .accessibilityHidden(!showsChrome)
-            detailHero(record, display: display, metrics: metrics, pinned: pinned, presented: presented)
-                .offset(x: pageOffset)
+            detailHero(record, display: display, pages: pages, metrics: metrics, pinned: pinned, presented: presented)
                 .contentShape(Rectangle())
-                .simultaneousGesture(dismissGesture(id: record.id, axis: .vertical),
-                                     including: !pinned && presented ? .all : .none)
-            if showsChrome { pageControls(record.id) }
+                .simultaneousGesture(dismissGesture(id: record.id, edge: false, metrics: metrics, canPage: pages.records.count > 1),
+                                     including: !pinned && (presented || returningHero == record.id) ? .all : .none)
+            pageControls(record.id, pages: pages, metrics: metrics)
+                .opacity(showsChrome ? 1 : 0)
+                .allowsHitTesting(showsChrome)
+                .accessibilityHidden(!showsChrome)
         }
     }
 
@@ -1063,28 +1096,43 @@ struct SubscriptionDeckView: View {
         return records[(index + delta + records.count) % records.count]
     }
 
-    private func pageDetail(from id: UUID, delta: Int) {
-        guard expandedID == id, let target = adjacentRecord(to: id, delta: delta) else { return }
+    private func pageDetail(from id: UUID, delta: Int, metrics: DeckMetrics,
+                            velocity: MotionPhysics.Frame = .init()) {
+        guard expandedID == id, let target = adjacentRecord(to: id, delta: delta) else {
+            detailMotion.reset()
+            return
+        }
         cancelSelectionWork()
-        withAnimation(transitionAnimation) {
+        // Exchange the center and adjoining faces at exactly their current
+        // screen positions. Only the remaining distance is animated.
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             interaction = .expanded(target.id)
             returningHero = nil
             compactDetailID = nil
             detailChromeVisible = true
-            dismissalOffset = .zero
+            coverCue = .transfer
             spotlight = target.id
             updateSelection(target.id)
+            if allowsMotion && metrics.usesProportionalFace {
+                let step = CGFloat(delta) * (layoutDirection == .rightToLeft ? -1 : 1)
+                detailMotion.turn(by: step * metrics.pitch, velocity: velocity,
+                                  speedFactor: speedFactor)
+            } else {
+                detailMotion.reset()
+            }
         }
         selectionFeedback()
         LedgerPlatform.moveAccessibilityFocus()
     }
 
-    @ViewBuilder private func pageControls(_ id: UUID) -> some View {
-        let records = cards
-        if records.count > 1, let index = records.firstIndex(where: { $0.id == id }) {
+    @ViewBuilder private func pageControls(_ id: UUID, pages: DeckPages, metrics: DeckMetrics) -> some View {
+        let records = pages.records
+        if records.count > 1, let index = pages.index {
             let count = records.count
             HStack(spacing: 6) {
-                Button { pageDetail(from: id, delta: -1) } label: {
+                Button { pageDetail(from: id, delta: -1, metrics: metrics) } label: {
                     toolIcon(layoutDirection.ledgerBackChevron)
                 }
                 .accessibilityLabel(Text(records[(index + count - 1) % count].name))
@@ -1097,7 +1145,7 @@ struct SubscriptionDeckView: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Button { pageDetail(from: id, delta: 1) } label: {
+                Button { pageDetail(from: id, delta: 1, metrics: metrics) } label: {
                     toolIcon(layoutDirection.ledgerForwardChevron)
                 }
                 .accessibilityLabel(Text(records[(index + 1) % count].name))
@@ -1119,17 +1167,32 @@ struct SubscriptionDeckView: View {
         )
     }
 
-    @ViewBuilder private func detailHero(_ record: Subscription, display: SubscriptionPresentation, metrics: DeckMetrics,
-                                        pinned: Bool, presented: Bool) -> some View {
+    @ViewBuilder private func detailHero(_ record: Subscription, display: SubscriptionPresentation, pages: DeckPages,
+                                        metrics: DeckMetrics, pinned: Bool, presented: Bool) -> some View {
         if !pinned {
-            matchedFace(record, display: display, metrics: metrics, isSource: presented, motion: presented)
-                .background(snapshotLocator(record.id, foreground: true, enabled: presented))
-                .modifier(CoverReplayTarget(enabled: allowsCoverMotion && record.appearance?.imageData == nil,
-                                            replay: $detailReplay))
-                .opacity(presented || returningHero == record.id ? 1 : 0)
+            DeckHeroTrack(motion: detailMotion, size: CGSize(width: metrics.cardWidth, height: metrics.faceHeight),
+                          pitch: metrics.pitch, face: { travel in
+                matchedFace(record, display: display, metrics: metrics, isSource: presented,
+                            motion: presented, travel: travel)
+                    .background(snapshotLocator(record.id, foreground: true, enabled: presented))
+                    .modifier(CoverReplayTarget(enabled: allowsCoverMotion && record.appearance?.imageData == nil,
+                                                replay: $detailReplay))
+                    .opacity(presented || returningHero == record.id ? 1 : 0)
+            }, adjacent: { side in
+                sideFace(pages.physical(side), metrics: metrics)
+            })
         } else {
             cardFace(record, display: display, metrics: metrics)
                 .opacity(presented ? 1 : 0)
+        }
+    }
+
+    @ViewBuilder private func sideFace(_ record: Subscription?, metrics: DeckMetrics) -> some View {
+        if let record = record, metrics.usesProportionalFace {
+            cardFace(record, display: presentation(for: record), metrics: metrics)
+                .id(record.id)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -1156,55 +1219,46 @@ struct SubscriptionDeckView: View {
         .accessibilityLabel(Text(showsArchive ? LedgerLocalization.text("返回归档") : LedgerLocalization.text("返回卡片")))
     }
 
-    @ViewBuilder private func edgeBackGesture(enabled: Bool) -> some View {
+    @ViewBuilder private func edgeBackGesture(enabled: Bool, metrics: DeckMetrics) -> some View {
         if enabled, let id = expandedID {
             Color.clear
                 .frame(width: 18)
                 .contentShape(Rectangle())
-                .gesture(dismissGesture(id: id, axis: .horizontal))
+                .gesture(dismissGesture(id: id, edge: true, metrics: metrics))
                 .accessibilityHidden(true)
         }
     }
 
-    private func dismissGesture(id: UUID, axis: Axis) -> some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
-            .updating($pageOffset) { value, offset, _ in
-                if axis == .vertical && !limitsMotion && abs(value.translation.width) > abs(value.translation.height) {
-                    offset = value.translation.width * 0.65
-                }
-            }
+    private func dismissGesture(id: UUID, edge: Bool, metrics: DeckMetrics, canPage: Bool = false) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .global)
             .updating($draggingDetail) { _, active, _ in active = true }
             .onChanged { value in
-                guard expandedID == id else { return }
-                let locked = interaction == .interactiveCollapse(id)
-                let offset = DeckMotion.dismissalOffset(for: value.translation, axis: axis, direction: layoutDirection,
-                                                         axisLocked: locked)
-                guard offset != .zero else {
-                    if locked && dismissalOffset != .zero { dismissalOffset = .zero }
-                    return
+                if returningHero == id && expandedID == nil {
+                    setExpanded(id)
                 }
-                if !locked { interaction = .interactiveCollapse(id) }
-                let nextOffset = limitsMotion ? .zero : offset
-                if dismissalOffset != nextOffset { dismissalOffset = nextOffset }
+                guard expandedID == id, deletion == nil else { return }
+                detailMotion.track(value, edge: edge, pitch: metrics.pitch, rtl: layoutDirection == .rightToLeft,
+                                   canPage: canPage,
+                                   animate: allowsMotion && metrics.usesProportionalFace)
             }
             .onEnded { value in
-                guard expandedID == id else { return }
-                if axis == .vertical, abs(value.translation.width) > abs(value.translation.height) * 1.2,
-                   DeckMotion.shouldDismiss(travel: abs(value.translation.width), predicted: abs(value.predictedEndTranslation.width)) {
-                    let forward = (value.translation.width < 0) == (layoutDirection == .leftToRight)
-                    pageDetail(from: id, delta: forward ? 1 : -1)
+                guard expandedID == id, deletion == nil, let release = detailMotion.end(value) else {
+                    detailMotion.cancelContact(speedFactor: speedFactor)
                     return
                 }
-                let primary = DeckMotion.dismissalDistance(for: value.translation, axis: axis, direction: layoutDirection)
-                let secondary = axis == .vertical ? value.translation.width : value.translation.height
-                let predicted = DeckMotion.dismissalDistance(for: value.predictedEndTranslation, axis: axis, direction: layoutDirection)
-                let followsAxis = interaction == .interactiveCollapse(id) || primary > abs(secondary)
-                if followsAxis && DeckMotion.shouldDismiss(travel: primary, predicted: predicted) { setExpanded(nil) }
-                else { restoreDismissal() }
+                if release.pageStep != 0 {
+                    pageDetail(from: id, delta: release.pageStep, metrics: metrics,
+                               velocity: release.velocity)
+                } else if release.dismiss {
+                    let speed = max(abs(release.velocity.dismissal.width), abs(release.velocity.dismissal.height))
+                    setExpanded(nil, releaseSpeed: speed)
+                } else {
+                    detailMotion.settle(velocity: release.velocity, speedFactor: speedFactor)
+                }
             }
     }
 
-    private func setExpanded(_ id: UUID?) {
+    private func setExpanded(_ id: UUID?, releaseSpeed: CGFloat = 0) {
         let current = expandedID
         guard current != id else { return }
         exitReordering()
@@ -1212,14 +1266,24 @@ struct SubscriptionDeckView: View {
         let phase = id.map(DeckInteraction.expanding)
             ?? current.map(DeckInteraction.collapsing) ?? .stacked
         let token = transitionNumber + 1
-        withAnimation(transitionAnimation) {
-            if let id = id { spotlight = id }
+        // Compress the return in proportion to the real release speed.
+        // Interactive springs preserve velocity when a touch retargets them.
+        let impulse = min(1, Double(releaseSpeed) / 1800)
+        let animation = impulse > 0 && allowsMotion
+            ? Animation.interactiveSpring(response: (0.34 - impulse * 0.10) * speedFactor,
+                                          dampingFraction: 0.92, blendDuration: 0.045)
+            : transitionAnimation
+        withAnimation(animation) {
+            if let id = id {
+                spotlight = id
+                coverCue = .select
+            }
             interaction = phase
             returningHero = !limitsMotion && current == visibleSelectionSlot && current != compactDetailID ? current : nil
             compactDetailID = nil
             detailChromeVisible = limitsMotion && id != nil
             updateSelection(id)
-            dismissalOffset = .zero
+            detailMotion.reset()
             transitionNumber = token
         }
         if limitsMotion {
@@ -1234,10 +1298,10 @@ struct SubscriptionDeckView: View {
         if revealsDetail {
             let reveal = DispatchWorkItem {
                 guard token == transitionNumber, expandedID != nil else { return }
-                withAnimation(.easeOut(duration: 0.23 * speedFactor)) { detailChromeVisible = true }
+                withAnimation(.easeOut(duration: 0.36 * speedFactor)) { detailChromeVisible = true }
             }
             revealDetailWork = reveal
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.075 * speedFactor, execute: reveal)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.045 * speedFactor, execute: reveal)
         }
         let finish = DispatchWorkItem { finishTransition(token) }
         finishSelectionWork = finish
@@ -1278,7 +1342,7 @@ struct SubscriptionDeckView: View {
         detailChromeVisible = id != nil
         returningHero = nil
         compactDetailID = nil
-        dismissalOffset = .zero
+        detailMotion.reset()
     }
 
     private func revealInDeck(_ record: Subscription) {
@@ -1296,17 +1360,9 @@ struct SubscriptionDeckView: View {
         else if interaction == .pressed(id) { interaction = .stacked }
     }
 
-    private func restoreDismissal() {
-        guard case .interactiveCollapse(let id) = interaction, expandedID == id else { return }
-        interaction = .expanded(id)
-        withAnimation(transitionAnimation) {
-            dismissalOffset = .zero
-        }
-    }
-
     private func restoreTransientGestures() {
         cancelLift()
-        restoreDismissal()
+        detailMotion.reset()
     }
 
     private func switchArchive(_ enabled: Bool) {
@@ -1421,6 +1477,9 @@ struct SubscriptionDeckView: View {
             .updating($draggingCard) { _, active, _ in active = true }
             .onChanged { value in
                 guard canReorder, reorderFocus != nil else { return }
+                // A previous drop must never lock out the next grab. The
+                // landing callback is token-guarded against a replacement.
+                if lift?.landingFrame != nil { lift = nil }
                 if lift == nil, let frame = cardFrames[id], let index = order.firstIndex(of: id) {
                     lift = DeckLift(source: id, baseOrder: order, sourceIndex: index, originFrame: frame,
                                     slotFrames: order.map { cardFrames[$0] }, targetIndex: index)
@@ -1692,6 +1751,7 @@ struct SubscriptionDeckView: View {
             revealInDeck(record)
         }
         lastHandledInsertion = id
+        coverCue = .arrive
         spotlight = id
         if limitsMotion { return }
         insertionHighlight = id
@@ -1789,6 +1849,7 @@ private struct DeckMetrics {
     var cardWidth: CGFloat { max(1, contentWidth - (isTimeline ? rail + railGap : 0)) }
     var faceHeight: CGFloat { max(157, cardWidth / SubscriptionCardFace.aspectRatio) }
     var stripHeight: CGFloat { density.exposedHeight }
+    var pitch: CGFloat { cardWidth + 2 * gutter + 6 }
 }
 
 enum DeckDensity: String, CaseIterable, Identifiable {
@@ -1812,7 +1873,7 @@ enum DeckDensity: String, CaseIterable, Identifiable {
 
 private enum DeckInteraction: Equatable {
     case stacked, pressed(UUID), expanding(UUID), expanded(UUID)
-    case interactiveCollapse(UUID), collapsing(UUID), reordering
+    case collapsing(UUID), reordering
 
     var transitionsSelection: Bool {
         switch self {
@@ -1823,7 +1884,7 @@ private enum DeckInteraction: Equatable {
 
     var selection: UUID? {
         switch self {
-        case .expanding(let id), .expanded(let id), .interactiveCollapse(let id): return id
+        case .expanding(let id), .expanded(let id): return id
         default: return nil
         }
     }
@@ -1839,31 +1900,203 @@ private enum DeckInteraction: Equatable {
 private enum DeckMotion {
     static let movePreview = Animation.interactiveSpring(response: 0.26, dampingFraction: 0.94, blendDuration: 0.12)
 
-    static func dismissalDistance(for translation: CGSize, axis: Axis, direction: LayoutDirection) -> CGFloat {
-        if axis == .vertical { return translation.height }
-        return direction == .rightToLeft ? -translation.width : translation.width
-    }
-
-    static func dismissalOffset(for translation: CGSize, axis: Axis, direction: LayoutDirection, axisLocked: Bool) -> CGSize {
-        let primary = dismissalDistance(for: translation, axis: axis, direction: direction)
-        let secondary = axis == .vertical ? translation.width : translation.height
-        guard primary > 0, axisLocked || primary > abs(secondary) else { return .zero }
-        let distance = min(160, primary) + max(0, primary - 160) * 0.52
-        return axis == .vertical ? CGSize(width: 0, height: distance)
-            : CGSize(width: direction == .rightToLeft ? -distance : distance, height: 0)
-    }
-
-    static func backdropOpacity(for offset: CGSize) -> Double {
-        min(0.82, 0.30 + Double(max(abs(offset.height), abs(offset.width))) / 280)
-    }
-
     static func neighbor(from index: Int?, by offset: Int, count: Int) -> Int? {
         guard let index = index, (0..<count).contains(index + offset) else { return nil }
         return index + offset
     }
 
-    static func shouldDismiss(travel: CGFloat, predicted: CGFloat) -> Bool {
-        travel >= 120 || (travel >= 34 && predicted >= 176)
+}
+
+/// The published frame is the presentation position, not the goal. A new
+/// touch stops the display link and uses exactly that frame as its origin.
+@MainActor private final class DeckDetailMotion: ObservableObject {
+    @Published private(set) var frame = MotionPhysics.Frame()
+    weak var host: UIView?
+    private let clock = LedgerDisplayClock()
+    private var contact: MotionPhysics.Drag?
+    private var animatedContact = false
+
+    func track(_ value: DragGesture.Value, edge: Bool, pitch: CGFloat, rtl: Bool, canPage: Bool, animate: Bool) {
+        if contact == nil {
+            let gesture = MotionPhysics.Drag(origin: frame, translation: value.translation,
+                                             edge: edge, pitch: pitch, rtl: rtl, canPage: canPage)
+            contact = gesture
+            guard gesture.axis != .scroll else { return }
+            clock.stop()
+            animatedContact = animate
+        }
+        guard contact?.axis != .scroll else { return }
+        let next = contact?.update(value.translation, at: value.time.timeIntervalSinceReferenceDate)
+        if animatedContact, let next = next, next != frame { frame = next }
+    }
+
+    func end(_ value: DragGesture.Value) -> MotionPhysics.Release? {
+        guard var gesture = contact else { return nil }
+        contact = nil
+        guard gesture.axis != .scroll else { return nil }
+        let final = gesture.update(value.translation, at: value.time.timeIntervalSinceReferenceDate)
+        if animatedContact && frame != final { frame = final }
+        return gesture.release(final, predicted: value.predictedEndTranslation)
+    }
+
+    func cancelContact(speedFactor: Double) {
+        guard let gesture = contact else { return }
+        contact = nil
+        guard gesture.axis != .scroll else { return }
+        settle(velocity: .init(), speedFactor: speedFactor)
+    }
+
+    func turn(by distance: CGFloat, velocity: MotionPhysics.Frame, speedFactor: Double) {
+        contact = nil
+        frame = MotionPhysics.Frame(page: frame.page + distance)
+        settle(velocity: velocity, speedFactor: speedFactor)
+    }
+
+    func settle(velocity: MotionPhysics.Frame, speedFactor: Double) {
+        guard frame != .init(), let host = host, host.window != nil else { reset(); return }
+        let spring = MotionPhysics.Spring(initial: frame, velocity: velocity, speedFactor: speedFactor)
+        let start = CACurrentMediaTime()
+        clock.start(for: host) { [weak self] time in
+            guard let self = self else { return }
+            let next = spring.sample(at: time - start)
+            if self.frame != next { self.frame = next }
+            if next == .init() { self.clock.stop() }
+        }
+    }
+
+    func reset() {
+        clock.stop()
+        contact = nil
+        if frame != .init() { frame = .init() }
+    }
+}
+
+private struct DeckMotionAnchor: UIViewRepresentable {
+    let motion: DeckDetailMotion
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        motion.host = view
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) { motion.host = view }
+}
+
+private struct DeckBackdropMotion: ViewModifier {
+    @ObservedObject var motion: DeckDetailMotion
+    let visible: Bool
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        let reveal = min(1, Double(motion.frame.pull) / 198)
+        return content.opacity(visible ? opacity : 0.34 + reveal * 0.56)
+    }
+}
+
+private struct DeckPullMotion: ViewModifier {
+    @ObservedObject var motion: DeckDetailMotion
+
+    func body(content: Content) -> some View {
+        let pull = min(1, motion.frame.pull / 205)
+        return content
+            .scaleEffect(1 - 0.055 * pull, anchor: .top)
+            .offset(motion.frame.dismissal)
+    }
+}
+
+private struct DeckFactsMotion: ViewModifier {
+    @ObservedObject var motion: DeckDetailMotion
+    let pitch: CGFloat
+
+    func body(content: Content) -> some View {
+        let distance = motion.frame.page
+        let progress = min(1, abs(distance) / pitch)
+        return content
+            .offset(x: distance * 0.15, y: progress * 7)
+            .opacity(1 - Double(progress) * 0.9)
+            .allowsHitTesting(progress < 0.20)
+    }
+}
+
+/// Capture the filtered order once per selection, never on a display tick.
+private struct DeckPages {
+    let records: [Subscription]
+    let index: Int?
+    let rtl: Bool
+
+    init(records: [Subscription], selected: UUID, rtl: Bool) {
+        self.records = records
+        self.index = records.firstIndex { $0.id == selected }
+        self.rtl = rtl
+    }
+
+    func physical(_ offset: Int) -> Subscription? {
+        guard let index = index, records.count > 1 else { return nil }
+        let delta = (rtl ? -offset : offset) % records.count
+        return records[(index + delta + records.count) % records.count]
+    }
+}
+
+private struct DeckHeroTrack<Hero: View, Neighbor: View>: View {
+    @ObservedObject var motion: DeckDetailMotion
+    let size: CGSize
+    let pitch: CGFloat
+    let face: (CGSize) -> Hero
+    let adjacent: (Int) -> Neighbor
+
+    var body: some View {
+        let x = motion.frame.page
+        let pair = motion.frame.neighbors(pitch: pitch)
+        return face(motion.frame.travel(in: size))
+            .overlay(Group {
+                if pair.near != 0 { side(pair.near) }
+                if pair.fraction > 0.0005 { side(pair.far) }
+            })
+            .offset(x: x)
+    }
+
+    private func side(_ index: Int) -> some View {
+        adjacent(index)
+            .offset(x: CGFloat(index) * pitch)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct DeckAtmosphere: View {
+    @ObservedObject var motion: DeckDetailMotion
+    let pitch: CGFloat
+    let visible: Bool
+    let tint: (Int) -> Color
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        let pair = motion.frame.neighbors(pitch: pitch)
+        let pull = min(1, Double(motion.frame.pull / 195))
+        return ZStack {
+            LedgerCanvas(surface: .inspector)
+            if !solid && contrast == .standard {
+                wash(tint(pair.near)).opacity(1 - pair.fraction)
+                if pair.fraction > 0 { wash(tint(pair.far)).opacity(pair.fraction) }
+            }
+        }
+        .opacity(visible ? (solid ? 1 : 1 - pull * 0.54) : 0)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func wash(_ accent: Color) -> some View {
+        GeometryReader { canvas in
+            let radius = max(1, canvas.size.width * 0.94)
+            RadialGradient(gradient: Gradient(colors: [
+                accent.opacity(scheme == .dark ? 0.28 : 0.23), accent.opacity(0)
+            ]), center: UnitPoint(x: 0.70, y: 0.24), startRadius: 0, endRadius: radius)
+        }
     }
 }
 
@@ -2003,16 +2236,18 @@ private enum DeckDetailCoordinates {
 
 private struct DeckDetailScroller<Content: View, Compact: View>: View {
     let recordID: UUID
+    let motion: DeckDetailMotion
     let compactAfter: CGFloat
     let onCompactChange: (Bool) -> Void
     let content: (Bool) -> Content
     let compact: (Bool) -> Compact
     @State private var position: CGFloat = 0
 
-    init(recordID: UUID, compactAfter: CGFloat, onCompactChange: @escaping (Bool) -> Void,
+    init(recordID: UUID, motion: DeckDetailMotion, compactAfter: CGFloat, onCompactChange: @escaping (Bool) -> Void,
          @ViewBuilder content: @escaping (Bool) -> Content,
          @ViewBuilder compact: @escaping (Bool) -> Compact) {
         self.recordID = recordID
+        self.motion = motion
         self.compactAfter = compactAfter
         self.onCompactChange = onCompactChange
         self.content = content
@@ -2024,6 +2259,7 @@ private struct DeckDetailScroller<Content: View, Compact: View>: View {
         ScrollViewReader { reader in
             ScrollView {
                 content(pinned)
+                    .modifier(DeckPullCompensation(motion: motion, overscroll: max(0, position)))
                     .id(DeckDetailCoordinates.start)
                     .background(GeometryReader { geometry in
                         Color.clear.preference(key: DeckDetailOffset.self, value: geometry.frame(in: .named(DeckDetailCoordinates.space)).minY)
@@ -2044,6 +2280,17 @@ private struct DeckDetailScroller<Content: View, Compact: View>: View {
                 alignment: .top
             )
         }
+    }
+}
+
+/// ScrollView rubber-bands even during a simultaneous downward card drag.
+/// Subtract only that overscroll so the hero travels once with the finger.
+private struct DeckPullCompensation: ViewModifier {
+    @ObservedObject var motion: DeckDetailMotion
+    let overscroll: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(y: -min(overscroll, motion.frame.dismissal.height))
     }
 }
 

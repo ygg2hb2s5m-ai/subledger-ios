@@ -14,6 +14,21 @@ import zipfile
 
 
 MARKER_NAME = 'SubLedger-smoke.json'
+FINANCE_TITLES = {
+    "ar": "نظرة مالية عامة",
+    "de": "Finanzübersicht",
+    "en": "Financial overview",
+    "es": "Resumen financiero",
+    "fr": "Aperçu financier",
+    "hi": "वित्तीय अवलोकन",
+    "id": "Ringkasan keuangan",
+    "ja": "家計の概要",
+    "ko": "재무 개요",
+    "pt-BR": "Visão geral financeira",
+    "ru": "Финансовый обзор",
+    "zh-Hans": "财务概览",
+    "zh-Hant": "財務概覽"
+}
 
 
 def seed_ledger(ledger):
@@ -186,6 +201,17 @@ def smoke_routes(subscription_id, trial_id):
         ('-calendar-payment', 'en', ['--calendar-payment-smoke', '-calendarPaymentSmokeDate', payment_date],
          {'route': 'calendar-payment', 'presentation': 'editor', 'date': payment_date}),
         ('-analytics', 'en', *analytics),
+        ('-zh-annual', 'zh-Hans', [*overview[0], '--annual-smoke'], {'route': 'annual-review'}),
+        ('-zh-future', 'zh-Hans', [*overview[0], '--future-smoke'], {'route': 'future'}),
+        ('-zh-family', 'zh-Hans', [*overview[0], '--family-smoke'], {'route': 'family'}),
+        ('-zh-quick', 'zh-Hans', [*overview[0], '--quick-smoke'], {'route': 'quick'}),
+        ('-zh-shortcuts', 'zh-Hans', [*overview[0], '--shortcuts-smoke'], {'route': 'shortcuts'}),
+        ('-zh-timeline', 'zh-Hans', [*calendar[0], '--calendar-timeline-smoke'],
+         {'route': 'calendar', 'presentation': 'timeline'}),
+        ('-ar-timeline', 'ar', [*calendar[0], '--calendar-timeline-smoke'],
+         {'route': 'calendar', 'presentation': 'timeline'}),
+        *((f'-large-{language}', language, [*overview[0], '--large-smoke'],
+           {'route': 'finance', 'presentation': 'large'}) for language in FINANCE_TITLES),
         ('-cards', 'en', ['-cardDynamicBackgrounds', 'NO'], cards[1]),
         ('-cards-live', 'en', ['-cardDynamicBackgrounds', 'YES', '--cover-frame'], cards[1]),
         ('-cards-swipe', 'en', ['-cardDynamicBackgrounds', 'YES', '--corner-swipe-smoke'],
@@ -268,6 +294,10 @@ def smoke_routes(subscription_id, trial_id):
 
 def route_group(expected):
     # Screenshots that reference another frame must run on the same device.
+    if expected.get('presentation') in ('large', 'timeline') or expected['route'] in {
+        'annual-review', 'family', 'future', 'shortcuts', 'quick'
+    }:
+        return 'accessibility'
     if expected['route'] in {'deck', 'deck-search', 'detail', 'appearance', 'first-card', 'subscription-editor'}:
         return 'wallet'
     if expected['route'] in {'service-import', 'batch', 'stages', 'cloud', 'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
@@ -291,7 +321,7 @@ def verify_capture_set(directory):
 
 
 def localization_launch_arguments(language):
-    if language == 'zh-Hans':
+    if language not in ('ar', 'en'):
         # Exercise the app's language override with the same US region and ledger as the English run.
         return ['-AppleLanguages', '(en)', '-AppleLocale', 'en_US', '-ledgerLanguage', language]
     locale = 'ar_SA' if language == 'ar' else 'en_US'
@@ -299,7 +329,7 @@ def localization_launch_arguments(language):
 
 
 def localized_expectations(route, language, pid=None):
-    finance_title = {'ar': 'نظرة مالية عامة', 'en': 'Financial overview', 'zh-Hans': '财务概览'}[language]
+    finance_title = FINANCE_TITLES[language]
     expected = {**route, 'language': language, 'direction': 'rtl' if language == 'ar' else 'ltr',
                 'financeTitle': finance_title}
     if pid is not None:
@@ -871,7 +901,7 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
             arguments = [*arguments, '-ledgerAppearance', 'system']
             captured_appearance = appearance
         sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit',
-                                        'spending-orbit', 'widgets')
+                                        'spending-orbit', 'widgets', 'annual-review', 'future', 'family', 'calendar')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'
@@ -961,7 +991,7 @@ def main():
     parser.add_argument('app', type=Path)
     parser.add_argument('bundle_id')
     parser.add_argument('screenshots', type=Path)
-    parser.add_argument('--group', choices=('all', 'ledger', 'overview', 'wallet'), default='all',
+    parser.add_argument('--group', choices=('all', 'ledger', 'overview', 'wallet', 'accessibility'), default='all',
                         help='Run a self-contained set of simulator routes. Defaults to the full suite.')
     parser.add_argument('--record-video', action='store_true', help='Record launch and card deletion videos')
     arguments = parser.parse_args()

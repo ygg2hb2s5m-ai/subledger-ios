@@ -596,9 +596,11 @@ private final class ShredDissolve {
     private let height: Int
     private let thresholds: [CGFloat]
     private let grainColors: [GrainColor]
+    private let releaseBias: CGFloat
     private var rectanglesByOpacity = [[CGRect]](repeating: [], count: 8)
 
     init(image: CGImage, profile: OrbitDissolve, count: Int, random: inout ShredRandom) {
+        releaseBias = profile.releaseBias
         let aspect = CGFloat(image.width) / CGFloat(image.height)
         let width = 376
         let height = max(160, min(400, Int(CGFloat(width) / aspect)))
@@ -690,7 +692,7 @@ private final class ShredDissolve {
                 let opacity = grain.opacity * ShredDissolveTiming.smooth(age / 0.05) * (1 - ShredDissolveTiming.smooth(age))
                 let level = Int((opacity * 7).rounded())
                 guard level > 0 else { continue }
-                let drift = age * (1.48 - 0.48 * age)
+                let drift = age * (1 + releaseBias * (1 - age))
                 let offset = grain.path.offset(at: drift)
                 let x = card.minX + (grain.origin.x + offset.x) * card.width
                 let y = card.minY + (grain.origin.y + offset.y) * card.height

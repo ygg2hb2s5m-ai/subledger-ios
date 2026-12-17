@@ -11,6 +11,8 @@ struct SubscriptionDetailView: View {
     var onLifecycle: (() -> Void)? = nil
     var canReceiveReminders: Bool? = nil
     var notificationPlan: RenewalNotifications.PlanStatus? = nil
+    var reveal: CGFloat = 1
+    var coverTint = Color.clear
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.layoutDirection) private var layoutDirection
@@ -24,6 +26,7 @@ struct SubscriptionDetailView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             actions
+                .modifier(DetailArrival(progress: reveal, start: 0.04))
             panel(LedgerLocalization.text("扣费与提醒"), symbol: "calendar", accessory: {
                 if let draft = target?.draft { recordPaymentButton(draft) }
             }) {
@@ -39,25 +42,31 @@ struct SubscriptionDetailView: View {
                     DetailFactRow(title: fact.title, value: fact.value)
                 }
             }
-            if let changes = subscription.priceChanges, !changes.isEmpty {
-                pricePanel(changes)
-            }
-            panel(LedgerLocalization.text("订阅信息"), symbol: "rectangle.stack") {
-                ForEach(information) { fact in
-                    DetailFactRow(title: fact.title, value: fact.value)
+            .modifier(DetailArrival(progress: reveal, start: 0.14))
+            FamilyDetailButton(subscription: subscription)
+                .modifier(DetailArrival(progress: reveal, start: 0.28))
+            Group {
+                if let changes = subscription.priceChanges, !changes.isEmpty {
+                    pricePanel(changes)
                 }
-                if !subscription.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("备注").font(.subheadline).foregroundColor(LedgerPalette.muted)
-                        Text(subscription.notes).font(.subheadline)
-                            .fixedSize(horizontal: false, vertical: true)
+                panel(LedgerLocalization.text("订阅信息"), symbol: "rectangle.stack") {
+                    ForEach(information) { fact in
+                        DetailFactRow(title: fact.title, value: fact.value)
                     }
-                    .accessibilityElement(children: .combine)
+                    if !subscription.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("备注").font(.subheadline).foregroundColor(LedgerPalette.muted)
+                            Text(subscription.notes).font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
                 }
+                financePanel(report)
+                paymentPanel(report.payments)
+                timelinePanel(report.activities)
             }
-            financePanel(report)
-            paymentPanel(report.payments)
-            timelinePanel(report.activities)
+            .modifier(DetailArrival(progress: reveal, start: 0.34))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -166,10 +175,16 @@ struct SubscriptionDetailView: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(target.title)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.subheadline.weight(.semibold))
+                    if let amount = target.amount {
+                        Text(verbatim: amount)
+                            .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
+                            .modifier(DetailArrival(progress: reveal, start: 0.21))
+                    }
                     Text(LedgerLocalization.text("查看日历") + " · " + date)
                         .font(.footnote)
                         .foregroundColor(LedgerPalette.accent)
+                        .modifier(DetailArrival(progress: reveal, start: 0.31))
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -182,7 +197,9 @@ struct SubscriptionDetailView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(LedgerPalette.accentFill))
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(LinearGradient(gradient: Gradient(colors: [coverTint.opacity(0.14), LedgerPalette.accentFill]),
+                                     startPoint: .leading, endPoint: .trailing)))
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
@@ -448,6 +465,25 @@ struct SubscriptionDetailView: View {
     }
 }
 
+/// A single animatable timeline drives the details. Reversing it reverses
+/// every section in place, without delayed callbacks from the previous card.
+private struct DetailArrival: AnimatableModifier {
+    var progress: CGFloat
+    let start: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let fraction = max(0, min(1, (progress - start) / (1 - start)))
+        let reveal = fraction * fraction * (3 - 2 * fraction)
+        return content.opacity(Double(reveal))
+            .offset(y: 12 * (1 - reveal))
+    }
+}
+
 struct SubscriptionDetailMenu: View {
     let subscription: Subscription
     let trackingPaused: Bool
@@ -532,6 +568,7 @@ struct SubscriptionDetailCompactHeader: View {
 private struct DetailCalendarTarget {
     let date: Date
     let title: String
+    let amount: String?
     let draft: CalendarPaymentDraft?
 
     init?(subscription: Subscription, presentation: SubscriptionPresentation, in snapshot: LedgerSnapshot) {
@@ -562,7 +599,8 @@ private struct DetailCalendarTarget {
                 else if bill.state == .unconfirmed { caption = LedgerLocalization.text("账单待核对") }
                 else { caption = LedgerLocalization.text("下次计划扣费") }
                 date = day
-                title = caption + " · " + detailMoney(balance, currency: bill.currencyCode)
+                title = caption
+                amount = detailMoney(balance, currency: bill.currencyCode)
                 draft = proposal
                 return
             }
@@ -572,6 +610,7 @@ private struct DetailCalendarTarget {
               subscription.shouldProjectTrial(end, calendar: calendar) else { return nil }
         date = end
         title = LedgerLocalization.text("试用截止")
+        amount = nil
         draft = nil
     }
 }

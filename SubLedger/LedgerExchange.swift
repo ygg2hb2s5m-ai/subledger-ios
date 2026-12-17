@@ -172,7 +172,7 @@ enum LedgerRatePolicy {
 /// Shared by Overview, statements, the PDF and date scrubbing. Only the
 /// settlement's own target benefits from the lock. A third display currency
 /// is independently estimated from the original transaction.
-private struct LedgerCashConversions {
+struct LedgerCashConversions {
     let currency: String
     private(set) var unlocked: [String: LedgerActualAmounts] = [:]
     private(set) var locked = LedgerActualAmounts()

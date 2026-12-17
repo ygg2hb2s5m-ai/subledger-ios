@@ -7,6 +7,7 @@ struct FinanceOverviewView: View {
     let onAdd: () -> Void
     let onAddCover: (String) -> Void
     let onRestoreBackup: () -> Void
+    let onServices: () -> Void
     let onBudget: (String) -> Void
     let onPayments: (Date) -> Void
     let onActions: () -> Void
@@ -21,15 +22,22 @@ struct FinanceOverviewView: View {
     @Environment(\.overviewCurrency) private var currency
     @EnvironmentObject private var rateBook: LedgerRateBook
     @State private var showingRates = false
-    @State private var eventLimit = 6
+    @State private var eventLimit = 3
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 47
 
     var body: some View {
         GeometryReader { geometry in
-            content(wide: geometry.size.width >= 740 && !sizeCategory.isAccessibilityCategory)
+            content(width: geometry.size.width)
         }
         .background(LedgerCanvas().ignoresSafeArea())
         .onAppear { today = Date() }
+        #if DEBUG
+        .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--large-smoke")) {
+            if sizeCategory.isAccessibilityCategory {
+                LedgerSimulatorSmoke.mark("finance", presentation: "large")
+            }
+        }
+        #endif
         .onReceive(LedgerPlatform.dateChanges) { _ in
             today = Date()
         }
@@ -38,19 +46,20 @@ struct FinanceOverviewView: View {
         }
     }
 
-    private func content(wide: Bool) -> some View {
+    private func content(width: CGFloat) -> some View {
+        let wide = width >= 740 && !stacked
         let calendar = LedgerCalendar.current
         let report = LedgerAnalytics.financeOverview(snapshot, on: today, calendar: calendar)
         let actions = LedgerActions.overview(snapshot, settings: snapshot.actionCenter ?? LedgerActionSettings(),
                                              backupIssue: actionBackupIssue, on: today, calendar: calendar)
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                header(actions: actions)
+                header(actions: actions, compact: width < 365)
 
                 if let report = report, !snapshot.subscriptions.isEmpty || !snapshot.payments.isEmpty || !snapshot.budgets.isEmpty {
-                    overview(report, calendar: calendar, wide: wide)
+                    overview(report, actions: actions, calendar: calendar, wide: wide, compact: width < 365)
                 } else {
-                    OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup)
+                    OrbitCoverGallery(onAdd: onAddCover, onRestore: onRestoreBackup, onServices: onServices)
                 }
             }
             .frame(maxWidth: 1080, alignment: .leading)
@@ -61,7 +70,7 @@ struct FinanceOverviewView: View {
         }
     }
 
-    private func header(actions: LedgerActionOverview) -> some View {
+    private func header(actions: LedgerActionOverview, compact: Bool) -> some View {
         let title = VStack(alignment: .leading, spacing: 1) {
             Text("概览")
                 .font(.largeTitle.bold())
@@ -71,7 +80,18 @@ struct FinanceOverviewView: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundColor(LedgerPalette.muted)
         }
-        let controls = HStack(spacing: 9) {
+        let controls = HStack(spacing: 8) {
+            Button(action: onRenewalMap) {
+                Image(systemName: "map")
+                    .font(.body.weight(.medium))
+                    .foregroundColor(LedgerPalette.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(LedgerPalette.panel))
+            }
+            .buttonStyle(LedgerCapsulePressStyle())
+            .accessibilityLabel(Text("续费星图"))
+            .accessibilityValue(Text("未来 7 天"))
+
             Button(action: onActions) {
                 Image(systemName: "bell")
                     .font(.body.weight(.medium))
@@ -101,7 +121,7 @@ struct FinanceOverviewView: View {
             .accessibilityLabel(Text("添加订阅"))
         }
         return Group {
-            if sizeCategory.isAccessibilityCategory {
+            if stacked || compact {
                 VStack(alignment: .leading, spacing: 8) {
                     title
                     controls
@@ -117,95 +137,133 @@ struct FinanceOverviewView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func overview(_ report: LedgerFinanceOverview, calendar: Calendar, wide: Bool) -> some View {
+    private var stacked: Bool {
+        sizeCategory.isAccessibilityCategory || sizeCategory == .extraExtraLarge || sizeCategory == .extraExtraExtraLarge
+    }
+
+    private func overview(_ report: LedgerFinanceOverview, actions: LedgerActionOverview, calendar: Calendar,
+                          wide: Bool, compact: Bool) -> some View {
         let totals = LedgerCombinedOverview(report: report, snapshot: snapshot, on: today, calendar: calendar,
                                             rates: rateBook.rates, currency: currency)
-        let summary = monthSummary(totals, hasPayments: !report.currentMonthActual.isEmpty)
-        let schedule = scheduleSection(report, calendar: calendar)
-        let trend = trendSection(totals.trend, calendar: calendar)
-        let details = moreFigures(totals, activeCount: report.activeCount)
+        let summary = monthSummary(totals, hasPayments: !report.currentMonthActual.isEmpty, compact: compact)
+        let details = moreFigures(totals, activeCount: report.activeCount, calendar: calendar)
+        let task = actions.priority.first ?? actions.bills.first
+        let updates = VStack(alignment: .leading, spacing: 18) {
+            if let task = task { priorityLink(task) }
+            if !report.upcomingWeek.isEmpty { scheduleSection(report, calendar: calendar) }
+        }
         return Group {
-            if wide {
-                HStack(alignment: .top, spacing: 24) {
-                    VStack(spacing: 18) {
+            if wide && (task != nil || !report.upcomingWeek.isEmpty) {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(spacing: 16) {
                         summary
                         details
-                        trend
                     }
                     .frame(maxWidth: .infinity)
-                    schedule.frame(maxWidth: .infinity)
+                    updates.frame(maxWidth: .infinity)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 16) {
                     summary
-                    schedule
+                    if task != nil || !report.upcomingWeek.isEmpty { updates }
                     details
-                    trend
                 }
             }
         }
+        .sheet(isPresented: $showingRates) {
+            ExchangeRateSheet(book: rateBook, sources: totals.sources, currency: currency)
+        }
+    }
+
+    // Mirror Action Center's priorities, including snoozes, dismissals and disabled categories.
+    private func priorityLink(_ task: LedgerActionTask) -> some View {
+        let title = task.kind == .budgetExceeded || task.kind == .backupIssue
+            ? task.title : task.kind.title + " · " + task.title
+        return Button(action: onActions) {
+            HStack(alignment: .center, spacing: 12) {
+                if !stacked {
+                    Image(systemName: task.kind.symbol)
+                        .font(.title3.weight(.semibold))
+                        .foregroundColor(LedgerPalette.warning)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(LedgerPalette.warning.opacity(0.12)))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(LedgerPalette.ink)
+                    Text(task.detail)
+                        .font(.footnote)
+                        .foregroundColor(LedgerPalette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: layoutDirection.ledgerForwardChevron)
+                    .font(.caption.weight(.bold)).foregroundColor(LedgerPalette.muted)
+                    .accessibilityHidden(true)
+            }
+            .financePanel()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityHint(Text("待办中心"))
     }
 
     private func formatted(_ value: Decimal?) -> String {
         value.map { money($0, currency: currency) } ?? LedgerLocalization.text("总额暂不可用")
     }
 
-    private func monthSummary(_ totals: LedgerCombinedOverview, hasPayments: Bool) -> some View {
+    private func monthSummary(_ totals: LedgerCombinedOverview, hasPayments: Bool, compact: Bool) -> some View {
         let net = hasPayments ? formatted(totals.paid) : LedgerLocalization.text("暂无记录")
+        let due = formatted(totals.remaining)
         let paid = Button { onPayments(today) } label: {
-            metric("本月已确认净支付", amount: net, linked: true)
+            metric("本月已确认净支付", amount: net)
         }
         .buttonStyle(LedgerCapsulePressStyle())
         .accessibilityHint(Text("月度账单"))
         let remaining = Button { onSpendOrbit(true) } label: {
-            metric("本月从今天起预计扣费", amount: formatted(totals.remaining), linked: true)
+            metric("本月剩余应付", amount: due)
         }
         .buttonStyle(LedgerCapsulePressStyle())
-        .accessibilityHint(Text("本月剩余应付"))
+        .accessibilityHint(Text("从今天到月底，仅计入扣除预付款后的未付余额。"))
 
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                forecastLink(totals.forecast)
-                if let forecast = totals.forecast, let previous = totals.previous {
-                    Text(comparison(forecast, previous: previous, currency: currency))
-                        .font(.footnote.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !totals.sources.isEmpty || totals.hasLockedPayments {
-                    ratesButton(totals)
-                }
-                budgetButton(totals)
-                    .padding(.top, totals.sources.isEmpty && !totals.hasLockedPayments ? 10 : 0)
+                forecastLink(totals.forecast, compact: compact)
+                if !totals.missing.isEmpty { ratesButton(totals) }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundColor(LedgerPalette.heroForeground)
             .background(ForecastPaper())
 
             Group {
-                if sizeCategory.isAccessibilityCategory {
-                    VStack(alignment: .leading, spacing: 14) {
+                if stacked || compact || max(net.count, due.count) > 12 {
+                    VStack(alignment: .leading, spacing: 10) {
                         paid
+                        Divider().accessibilityHidden(true)
                         remaining
                     }
                 } else {
                     HStack(alignment: .top, spacing: 12) {
                         paid
+                        Divider().accessibilityHidden(true)
                         remaining
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 15)
+            .padding(.vertical, 16)
         }
         .background(LedgerPalette.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-        .shadow(color: Color.black.opacity(0.065), radius: 11, y: 5)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .shadow(color: Color.black.opacity(0.065), radius: 12, y: 5)
     }
 
-    private func forecastLink(_ amount: Decimal?) -> some View {
+    private func forecastLink(_ amount: Decimal?, compact: Bool) -> some View {
         let title = Text(LedgerLocalization.format("本月预计总支出 · %@", currency))
             .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
@@ -217,12 +275,12 @@ struct FinanceOverviewView: View {
         .foregroundColor(LedgerPalette.rgb(0xFFE5BE))
         let price = Text(formatted(amount))
             .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
-            .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-            .minimumScaleFactor(0.48)
+            .lineLimit(stacked || formatted(amount).count > 16 ? nil : 1)
+            .minimumScaleFactor(0.50)
             .fixedSize(horizontal: false, vertical: true)
         return Button { onSpendOrbit(false) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                if sizeCategory.isAccessibilityCategory {
+            VStack(alignment: .leading, spacing: 9) {
+                if stacked || compact {
                     title
                     price
                     link
@@ -245,23 +303,23 @@ struct FinanceOverviewView: View {
         .accessibilityHint(Text("按分类查看本月支出"))
     }
 
-    private func metric(_ title: LocalizedStringKey, amount: String, linked: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func metric(_ title: LocalizedStringKey, amount: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Text(title).fixedSize(horizontal: false, vertical: true)
-                if linked {
-                    Image(systemName: layoutDirection.ledgerForwardChevron)
-                        .font(.caption2.weight(.bold)).accessibilityHidden(true)
-                }
+                Image(systemName: layoutDirection.ledgerForwardChevron)
+                    .font(.caption2.weight(.bold)).accessibilityHidden(true)
             }
-            .font(.caption.weight(.medium))
-            .foregroundColor(linked ? LedgerPalette.accent : LedgerPalette.muted)
+            .font(.subheadline.weight(.medium))
+            .foregroundColor(LedgerPalette.accent)
             Text(amount)
-                .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
                 .foregroundColor(LedgerPalette.ink)
-                .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+                .lineLimit(stacked || amount.count > 12 ? nil : 1)
                 .minimumScaleFactor(0.65)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -290,9 +348,6 @@ struct FinanceOverviewView: View {
         }
         .buttonStyle(LedgerCapsulePressStyle())
         .accessibilityHint(Text("汇率与换算"))
-        .sheet(isPresented: $showingRates) {
-            ExchangeRateSheet(book: rateBook, sources: totals.sources, currency: currency)
-        }
     }
 
     private func budgetButton(_ totals: LedgerCombinedOverview) -> some View {
@@ -302,20 +357,27 @@ struct FinanceOverviewView: View {
                 let isOver = forecast > limit
                 let difference = money(abs(limit - forecast), currency: currency)
                 let ratio = CGFloat(NSDecimalNumber(decimal: forecast / limit).doubleValue)
-                let tint = LedgerPalette.rgb(isOver ? 0xFFC19F : 0xD0DBFF)
+                let tint = isOver ? LedgerPalette.warning : LedgerPalette.accent
                 GeometryReader { bounds in
-                    Capsule().fill(Color.white.opacity(0.24))
+                    Capsule().fill(LedgerPalette.accentFill)
                         .overlay(Capsule().fill(tint).frame(width: bounds.size.width * min(1, max(0, ratio))),
                                  alignment: .leading)
                 }
                 .frame(height: 5)
-                HStack(spacing: 6) {
-                    Text(LedgerLocalization.format(isOver ? "预计超预算 %@" : "预计剩余 %@", difference))
-                    Spacer(minLength: 0)
-                    Text(money(limit, currency: currency))
-                        .font(.footnote.weight(.semibold).monospacedDigit())
-                        .accessibilityLabel(Text("合计预算") + Text(verbatim: " " + money(limit, currency: currency)))
-                    Image(systemName: layoutDirection.ledgerForwardChevron).accessibilityHidden(true)
+                let explanation = Text(LedgerLocalization.format(isOver ? "预计超预算 %@" : "预计剩余 %@", difference))
+                let limitTitle = Label(money(limit, currency: currency), systemImage: "target")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .accessibilityLabel(Text("合计预算") + Text(verbatim: " " + money(limit, currency: currency)))
+                if stacked {
+                    explanation
+                    limitTitle
+                } else {
+                    HStack(spacing: 6) {
+                        explanation
+                        Spacer(minLength: 0)
+                        limitTitle
+                        Image(systemName: layoutDirection.ledgerForwardChevron).accessibilityHidden(true)
+                    }
                 }
             } else if !codes.isEmpty {
                 Label("合计预算", systemImage: "pencil")
@@ -342,9 +404,19 @@ struct FinanceOverviewView: View {
         .accessibilityHint(Text("每月预算"))
     }
 
-    private func moreFigures(_ totals: LedgerCombinedOverview, activeCount: Int) -> some View {
+    private func moreFigures(_ totals: LedgerCombinedOverview, activeCount: Int, calendar: Calendar) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
+                if let forecast = totals.forecast, let previous = totals.previous {
+                    Text(comparison(forecast, previous: previous, currency: currency))
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                budgetButton(totals)
+                if totals.missing.isEmpty && (!totals.sources.isEmpty || totals.hasLockedPayments) {
+                    ratesButton(totals)
+                }
+                Divider().accessibilityHidden(true)
                 FinanceMetric(label: LedgerLocalization.text("月均订阅成本"), value: formatted(totals.monthlyCost))
                 FinanceMetric(label: LedgerLocalization.text("未来 12 个月预计扣费"), value: formatted(totals.nextYear))
                 FinanceMetric(label: LedgerLocalization.text("活跃订阅 · 全部币种"), value: LedgerLocalization.format("%lld 项", activeCount))
@@ -354,6 +426,10 @@ struct FinanceOverviewView: View {
                 if snapshot.budgets.count > 1 {
                     Text("概览将各币种的预算换算后相加。分析仍按原币种比较。")
                         .font(.footnote).foregroundColor(LedgerPalette.muted)
+                }
+                if totals.trend.contains(where: { $0.hasRecords }) {
+                    Divider().accessibilityHidden(true)
+                    trendSection(totals.trend, calendar: calendar)
                 }
             }
             .padding(.top, 8)
@@ -381,28 +457,14 @@ struct FinanceOverviewView: View {
 
     private func scheduleSection(_ report: LedgerFinanceOverview, calendar: Calendar) -> some View {
         let events = report.upcomingWeek
-        let charges = events.filter { $0.kind == .charge }.count
-        let trials = events.count - charges
-        let byDay = Dictionary(grouping: events) { calendar.startOfDay(for: $0.date) }
-        let start = calendar.startOfDay(for: today)
-        let dates = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("未来 7 天")
-                        .font(.title2.weight(.bold))
-                        .accessibilityAddTraits(.isHeader)
-                    if !events.isEmpty {
-                        Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", charges, trials))
-                            .font(.footnote)
-                            .foregroundColor(LedgerPalette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 10) {
+                Text("未来 7 天")
+                    .font(.title3.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                RenewalMapButton(compact: true, action: onRenewalMap)
-                Button { onTimeline(start) } label: {
+                Button { onTimeline(calendar.startOfDay(for: today)) } label: {
                     Image(systemName: "calendar")
                         .font(.title3)
                         .frame(width: 44, height: 44)
@@ -413,83 +475,26 @@ struct FinanceOverviewView: View {
                 .accessibilityLabel(Text("查看日历"))
             }
 
-            VStack(spacing: 0) {
-                if sizeCategory.isAccessibilityCategory {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 0)], spacing: 8) {
-                        ForEach(dates, id: \.self) { date in
-                            dateLink(date, today: date == start, events: byDay[date] ?? [], calendar: calendar)
-                        }
-                    }
-                } else {
-                    HStack(spacing: 0) {
-                        ForEach(dates, id: \.self) { date in
-                            dateLink(date, today: date == start, events: byDay[date] ?? [], calendar: calendar)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(events.prefix(eventLimit)) { event in
+                    let balance = report.upcomingBalances[event.id]
+                    scheduleEvent(event, balance: balance?.amount,
+                                  currency: balance?.currencyCode ?? event.subscription.currencyCode, calendar: calendar)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    Divider().padding(.vertical, 10).accessibilityHidden(true)
-                    if events.isEmpty {
-                        Text("没有计划扣费或试用结束。")
-                            .font(.subheadline)
-                            .foregroundColor(LedgerPalette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 8)
-                    } else {
-                        ForEach(events.prefix(eventLimit)) { event in
-                            let balance = report.upcomingBalances[event.id]
-                            scheduleEvent(event, balance: balance?.amount,
-                                          currency: balance?.currencyCode ?? event.subscription.currencyCode, calendar: calendar)
-                        }
-                        if events.count > eventLimit {
-                            Button { eventLimit += 6 } label: {
-                                Text(LedgerLocalization.format("显示更多 · 还有 %lld 项", events.count - eventLimit))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(LedgerPalette.accent)
-                                    .frame(minHeight: 44)
-                            }
-                            .buttonStyle(LedgerCapsulePressStyle())
-                        }
+                if events.count > eventLimit {
+                    Button { eventLimit += 6 } label: {
+                        Text(LedgerLocalization.format("显示更多 · 还有 %lld 项", events.count - eventLimit))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(LedgerPalette.accent)
+                            .frame(minHeight: 44)
                     }
+                    .buttonStyle(LedgerCapsulePressStyle())
                 }
-                .padding(.horizontal, 14)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 3)
-            .background(RoundedRectangle(cornerRadius: 23, style: .continuous).fill(LedgerPalette.panel))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LedgerPalette.panel))
         }
-    }
-
-    private func dateLink(_ date: Date, today: Bool, events: [LedgerCalendarEvent], calendar: Calendar) -> some View {
-        let charges = events.filter { $0.kind == .charge }.count
-        let trials = events.count - charges
-        let weekday = calendar.component(.weekday, from: date)
-        let day = calendar.component(.day, from: date)
-        return Button { onTimeline(date) } label: {
-            VStack(spacing: 5) {
-                Text(calendar.veryShortStandaloneWeekdaySymbols[weekday - 1])
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(LedgerPalette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                Text("\(day)")
-                    .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
-                    .foregroundColor(today ? LedgerPalette.heroForeground : LedgerPalette.ink)
-                    .frame(minWidth: 33, minHeight: 33)
-                    .background(Circle().fill(today ? LedgerPalette.heroBackground : Color.clear))
-                HStack(spacing: 3) {
-                    if charges > 0 { Circle().fill(LedgerPalette.accent).frame(width: 5, height: 5) }
-                    if trials > 0 { Circle().fill(LedgerPalette.warning).frame(width: 5, height: 5) }
-                }
-                .frame(height: 5)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(LedgerCapsulePressStyle())
-        .accessibilityLabel(Text(LedgerLocalization.date(date, dateStyle: .full)))
-        .accessibilityValue(Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", charges, trials)))
-        .accessibilityHint(Text("查看日历"))
     }
 
     private func scheduleEvent(_ event: LedgerCalendarEvent, balance: Decimal?, currency: String, calendar: Calendar) -> some View {
@@ -500,12 +505,12 @@ struct FinanceOverviewView: View {
         let value = Text(isCharge ? money(balance ?? event.planAmount, currency: currency) : LedgerLocalization.text("试用结束"))
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundColor(isCharge ? LedgerPalette.ink : LedgerPalette.warning)
-            .multilineTextAlignment(sizeCategory.isAccessibilityCategory ? .leading : .trailing)
+            .multilineTextAlignment(stacked ? .leading : .trailing)
 
         return Button { onTimeline(event.date) } label: {
             HStack(spacing: 11) {
-                if !sizeCategory.isAccessibilityCategory {
-                    Image(systemName: item.category.symbol)
+                if !stacked {
+                    Image(systemName: ServiceCatalog.match(item.name)?.symbol ?? item.category.symbol)
                         .foregroundColor(isCharge ? LedgerPalette.accent : LedgerPalette.warning)
                         .frame(width: 38, height: 38)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -515,7 +520,7 @@ struct FinanceOverviewView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.name)
                         .font(.body.weight(.semibold))
-                        .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+                        .lineLimit(stacked ? nil : 2)
                     Text(dayTitle(event.date, calendar: calendar))
                         .font(.footnote)
                         .foregroundColor(LedgerPalette.muted)
@@ -524,10 +529,10 @@ struct FinanceOverviewView: View {
                             .font(.caption)
                             .foregroundColor(presentation.attentionColor)
                     }
-                    if sizeCategory.isAccessibilityCategory { value }
+                    if stacked { value }
                 }
                 Spacer(minLength: 0)
-                if !sizeCategory.isAccessibilityCategory {
+                if !stacked {
                     value.lineLimit(2).minimumScaleFactor(0.75).layoutPriority(1)
                 }
                 Image(systemName: layoutDirection.ledgerForwardChevron)
@@ -558,7 +563,7 @@ struct FinanceOverviewView: View {
                 Text("总额暂不可用").foregroundColor(LedgerPalette.muted)
             }
             if points.contains(where: { $0.hasRecords }) {
-                if sizeCategory.isAccessibilityCategory {
+                if stacked || points.contains(where: { trendValue($0, currency: currency).count > 9 }) {
                     ForEach(points) { point in
                         Button { onPayments(point.date) } label: {
                             FinanceMetric(label: trendTitle(point.date, calendar: calendar), value: trendValue(point, currency: currency))
@@ -580,7 +585,6 @@ struct FinanceOverviewView: View {
                     .foregroundColor(LedgerPalette.muted)
             }
         }
-        .financePanel()
     }
 }
 

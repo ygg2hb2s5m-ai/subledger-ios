@@ -76,11 +76,13 @@ private struct YearOrbitContents: View {
     var body: some View {
         let peak = forecast.peakIndex(convert: money.value)
         return VStack(spacing: 14) {
-            OrbitDial(months: forecast.months, money: money, calendar: calendar, peak: peak,
-                      index: index, turn: turn, choose: choose)
-                .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 410)
-                .frame(maxWidth: .infinity)
+            if !sizeCategory.isAccessibilityCategory {
+                OrbitDial(months: forecast.months, money: money, calendar: calendar, peak: peak,
+                          index: index, turn: turn, choose: choose)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 410)
+                    .frame(maxWidth: .infinity)
+            }
             summary(peak: peak)
             monthStepper
             RenewalAgenda(days: month.days, annual: true, trialsOnly: $trialsOnly,
@@ -162,7 +164,8 @@ private struct YearOrbitContents: View {
                     Text(LedgerLocalization.date(forecast.months[slot].date, template: "yMMM"))
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(large ? nil : 1).minimumScaleFactor(0.72)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
+                    Image(systemName: direction == .rightToLeft ? "arrow.up.left" : "arrow.up.right")
+                        .font(.caption.weight(.semibold)).accessibilityHidden(true)
                 }
                 .foregroundColor(LedgerPalette.accent)
             }
@@ -170,32 +173,57 @@ private struct YearOrbitContents: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityLabel(Text(LedgerLocalization.text("最高月份") + " · " +
+            LedgerLocalization.date(forecast.months[slot].date, template: "yMMMM")))
         .accessibilityValue(Text(money.string(forecast.months[slot].totals)))
+        .accessibilityAddTraits(index == slot ? .isSelected : [])
     }
 
-    private var monthStepper: some View {
-        HStack(spacing: 6) {
-            moveButton(forward: false)
-            VStack(spacing: 3) {
-                Text(LedgerLocalization.date(month.date, template: "yMMMM"))
-                    .font(.headline).accessibilityAddTraits(.isHeader)
-                if large {
-                    Text(verbatim: money.string(month.totals))
-                        .font(.system(.title2, design: .rounded).weight(.semibold))
-                }
-                Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", month.chargeCount, month.trialCount))
-                    .font(.footnote).foregroundColor(LedgerPalette.muted)
+    @ViewBuilder private var monthStepper: some View {
+        let readout = VStack(spacing: 3) {
+            Text(LedgerLocalization.date(month.date, template: "yMMMM"))
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            if large {
+                Text(verbatim: money.string(month.totals))
+                    .font(.system(.title2, design: .rounded).weight(.semibold))
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            moveButton(forward: true)
+            Text(LedgerLocalization.format("%lld 笔预计扣费 · %lld 项试用结束", month.chargeCount, month.trialCount))
+                .font(.footnote).foregroundColor(LedgerPalette.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        if sizeCategory.isAccessibilityCategory {
+            // Keep the adjustable action when large type replaces the dial.
+            VStack(spacing: 10) {
+                readout
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityAdjustableAction { action in
+                        switch action {
+                        case .increment: choose(index + 1)
+                        case .decrement: choose(index - 1)
+                        @unknown default: break
+                        }
+                    }
+                HStack(spacing: 44) {
+                    moveButton(forward: false)
+                    moveButton(forward: true)
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                moveButton(forward: false)
+                readout
+                moveButton(forward: true)
+            }
         }
     }
 
     private func moveButton(forward: Bool) -> some View {
         Button { choose(index + (forward ? 1 : -1)) } label: {
             Image(systemName: forward ? direction.ledgerForwardChevron : direction.ledgerBackChevron)
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(LedgerPalette.accent)
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(LedgerPalette.panel))
@@ -238,6 +266,8 @@ private struct OrbitDial: View {
     let index: Int
     let turn: Int
     let choose: (Int) -> Void
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
 
     private let gold = LedgerPalette.rgb(0xFFDFAC)
     private let frost = LedgerPalette.rgb(0xA9CCFF)
@@ -284,7 +314,7 @@ private struct OrbitDial: View {
             ForEach(0..<12, id: \.self) { slot in
                 label(at: slot, side: side)
             }
-            center(side: side)
+            center(side: side).environment(\.layoutDirection, direction)
             // Reserve the middle for vertical scrolling on short screens.
             OrbitBand()
                 .fill(Color.white.opacity(0.001), style: FillStyle(eoFill: true))
@@ -307,6 +337,14 @@ private struct OrbitDial: View {
         let ink = slot == peak ? gold : frost
         return Path { path in
             let r = side * 0.289
+            if differentiate && slot == peak {
+                // An outlined arrowhead still identifies the peak in grayscale.
+                path.move(to: CGPoint(x: side * 0.467, y: side / 2 - r))
+                path.addLine(to: CGPoint(x: side / 2, y: side / 2 - r - height))
+                path.addLine(to: CGPoint(x: side * 0.533, y: side / 2 - r))
+                path.closeSubpath()
+                return
+            }
             for step in -2...2 {
                 let a = CGFloat(step) * 0.047
                 let h = height * (1 - abs(CGFloat(step)) * 0.12)
@@ -376,16 +414,10 @@ private struct OrbitSavings: View {
                     .font(.headline)
                     .frame(minHeight: 44)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("预计可省").font(.subheadline.weight(.medium)).foregroundColor(LedgerPalette.muted)
-                Text(verbatim: money.string(year.savings(excluding: exclusions)))
-                    .font(.system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit())
-                    .minimumScaleFactor(0.52)
-                    .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
-            }
-            .accessibilityElement(children: .combine)
+            if !sizeCategory.isAccessibilityCategory { savingsAmount }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
+                    if sizeCategory.isAccessibilityCategory { savingsAmount }
                     Text("勾选想停订的项目，查看少花多少钱。试算不会修改账本或取消订阅。")
                         .font(.subheadline)
                         .foregroundColor(LedgerPalette.muted)
@@ -403,6 +435,18 @@ private struct OrbitSavings: View {
         .foregroundColor(LedgerPalette.ink)
         .accentColor(LedgerPalette.accent)
         .background(LedgerPalette.canvas.ignoresSafeArea())
+    }
+
+    private var savingsAmount: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("预计可省").font(.subheadline.weight(.medium)).foregroundColor(LedgerPalette.muted)
+            Text(verbatim: money.string(year.savings(excluding: exclusions)))
+                .font(.system(.largeTitle, design: .rounded).weight(.semibold).monospacedDigit())
+                .minimumScaleFactor(0.52)
+                .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
     }
 
     private func row(_ option: LedgerRenewalYear.Option) -> some View {

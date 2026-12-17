@@ -25,10 +25,11 @@ struct SpendOrbitDial<Readout: View>: View {
 
     @Environment(\.layoutDirection) private var direction
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var tint: Color { selection?.orbitInk ?? LedgerPalette.rgb(0xC4D7FC) }
-    private var simple: Bool { reduceTransparency || contrast == .increased }
+    private var simple: Bool { reduceTransparency || differentiate || contrast == .increased }
 
     var body: some View {
         GeometryReader { proxy in
@@ -41,7 +42,17 @@ struct SpendOrbitDial<Readout: View>: View {
                         band(sector, side: side)
                     }
                     if !sectors.isEmpty {
-                        beacon(side)
+                        if differentiate {
+                            // Match the legend's symbols. A selected sliver
+                            // keeps its marker even if it has no room at rest.
+                            ForEach(sectors) { sector in
+                                if sector.id == selection || CGFloat(sector.end - sector.start) * 0.8 * .pi * side >= 44 {
+                                    marker(sector, side: side)
+                                }
+                            }
+                        } else {
+                            beacon(side)
+                        }
                         track(side)
                     }
                     Button { choose(nil) } label: {
@@ -137,6 +148,19 @@ struct SpendOrbitDial<Readout: View>: View {
         .modifier(SpendStarPosition(turn: position, radius: side * 0.4))
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+
+    private func marker(_ sector: LedgerSpendMix.Sector, side: CGFloat) -> some View {
+        let selected = sector.id == selection
+        return Image(systemName: sector.id.symbol)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(selected ? .black : .white)
+            .frame(width: 21, height: 21)
+            .background(Circle().fill(selected ? Color.white : Color.black))
+            .overlay(Circle().stroke(Color.white, lineWidth: 1))
+            .modifier(SpendStarPosition(turn: sector.midpoint, radius: side * 0.4))
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     private func track(_ side: CGFloat) -> some View {

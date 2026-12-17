@@ -26,6 +26,26 @@ enum OrbitDissolve: String, CaseIterable {
 
     var title: String { LedgerLocalization.text(ink.motion) }
 
+    // Change the speed along each trajectory, never the mask or detachment
+    // time. A black hole pulls late, while a comet carries its initial speed
+    // into a long tail. Values below one keep travel monotonic.
+    var releaseBias: CGFloat {
+        switch self {
+        case .rings: return 0.51
+        case .ocean: return 0.19
+        case .corona: return 0.73
+        case .nebula: return 0.36
+        case .moon: return 0.62
+        case .aurora: return -0.16
+        case .comet: return 0.86
+        case .spiral: return -0.28
+        case .singularity: return -0.63
+        case .binary: return 0.08
+        case .ice: return -0.12
+        case .ember: return 0.43
+        }
+    }
+
     var ink: (cover: String, motion: String, badge: UInt32, accent: UInt32) {
         switch self {
         case .rings: return ("星环", "星环弧线", 0x352920, 0xFFDAA5)

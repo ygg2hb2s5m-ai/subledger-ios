@@ -71,7 +71,10 @@ final class LedgerStore: ObservableObject {
             var edited = subscription
             edited.archived = updated.subscriptions[index].archived
             edited.cardTheme = updated.subscriptions[index].cardTheme
-            if preservesAppearance { edited.appearance = updated.subscriptions[index].appearance }
+            if preservesAppearance {
+                edited.appearance = updated.subscriptions[index].appearance
+                edited.family = updated.subscriptions[index].family
+            }
             updated.subscriptions[index] = edited
         } else {
             updated.subscriptions.append(subscription)

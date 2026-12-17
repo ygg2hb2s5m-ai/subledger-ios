@@ -11,10 +11,26 @@ struct SubscriptionCardFace: View {
     var faceHeight: CGFloat? = nil
     var showsDisclosure = false
     var motionReplay = 0
+    var touchTravel: CGSize = .zero
+    var coverCue: OrbitCue = .arrive
 
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("cardDefaultPreset") private var defaultPreset = ""
+    @GestureState(resetTransaction: Transaction(animation: .interactiveSpring(response: 0.29, dampingFraction: 0.89)))
+    private var localTravel: CGSize = .zero
+
+    // Observe only the exposed pass. Ownership of the scroll, reorder and
+    // detail drag gestures stays with the deck. GestureState also resets on
+    // cancellation, such as an incoming call halfway through a touch.
+    private var reflectionDrag: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($localTravel) { value, travel, transaction in
+                transaction.disablesAnimations = true
+                travel = CGSize(width: value.translation.width / 124, height: value.translation.height / 78)
+            }
+    }
 
     private var stacksText: Bool {
         switch sizeCategory {
@@ -27,12 +43,15 @@ struct SubscriptionCardFace: View {
         let preset = CardBackgroundCatalog.resolved(appearance: subscription.appearance, defaultID: defaultPreset,
                                                      category: subscription.cardTheme ?? subscription.category)
         let ink = CardBackgroundInk(preset: preset, appearance: subscription.appearance)
+        let observesTouch = showsDisclosure && !compact && allowsMotion && !reduceMotion && preset.orbitAssetName != nil
         let outline = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let surface = CardBackgroundView(preset: preset, appearance: subscription.appearance,
                                          allowsMotion: allowsMotion,
                                          identitySeed: subscription.id.uuidString,
                                          protectsText: true, softensPrint: stacksText || subscription.name.count > 16,
-                                         motionReplay: motionReplay)
+                                         motionReplay: motionReplay,
+                                         touchTravel: observesTouch && touchTravel == .zero ? localTravel : touchTravel,
+                                         coverCue: coverCue)
         // The print and the live lighting have their own transforms. Clip the
         // complete, sized pass once, inside the shadow and matched transition.
         return SubscriptionPassLabel(subscription: subscription, presentation: presentation,
@@ -44,6 +63,7 @@ struct SubscriptionCardFace: View {
             .clipShape(outline)
             .overlay(outline.strokeBorder(ink.primary.opacity(contrast == .increased ? 0.62 : 0.16),
                                           lineWidth: contrast == .increased ? 1.5 : 0.75))
+            .simultaneousGesture(reflectionDrag, including: observesTouch ? .all : .subviews)
             .accessibilityElement(children: .combine)
     }
 }

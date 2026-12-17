@@ -60,6 +60,7 @@ extension EnvironmentValues {
                         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
                     }
                 })
+                .environmentObject(store)
                 .environmentObject(rateBook)
                 .environmentObject(cloud)
                 .environmentObject(access)
@@ -169,6 +170,10 @@ private struct LedgerRootView: View {
     let language: LedgerLanguage
     let opening: LedgerLaunchTargets?
     let onReplayLaunch: () -> Void
+    @ObservedObject private var inbox = LedgerInbox.shared
+    @EnvironmentObject private var access: LedgerAccess
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.overviewCurrency) private var displayCurrency
     @State private var selectedTab: LedgerTab
     @State private var selectedCard: Subscription.ID?
     @State private var insertedCardID: Subscription.ID?
@@ -185,7 +190,7 @@ private struct LedgerRootView: View {
     @State private var launchedSheetSmoke = false
 
     private var verifiesSheet: Bool {
-        !Set(LedgerSimulatorSmoke.arguments).isDisjoint(with: ["--service-smoke", "--advisor-smoke", "--batch-smoke", "--feature-smoke"])
+        !Set(LedgerSimulatorSmoke.arguments).isDisjoint(with: ["--annual-smoke", "--future-smoke", "--family-smoke", "--shortcuts-smoke", "--quick-smoke", "--service-smoke", "--advisor-smoke", "--batch-smoke", "--feature-smoke"])
             || verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesStatement
             || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance
     }
@@ -241,6 +246,13 @@ private struct LedgerRootView: View {
         }
         .background(LedgerPalette.canvas.ignoresSafeArea())
         .accentColor(LedgerPalette.accent)
+        .onContinueUserActivity(LedgerCommand.Kind.upcoming.activity) { _ in inbox.enqueue(LedgerCommand(.upcoming)) }
+        .onContinueUserActivity(LedgerCommand.Kind.month.activity) { _ in inbox.enqueue(LedgerCommand(.month)) }
+        .onContinueUserActivity(LedgerCommand.Kind.add.activity) { _ in inbox.enqueue(LedgerCommand(.add)) }
+        .onContinueUserActivity(LedgerCommand.Kind.payment.activity) { _ in inbox.enqueue(LedgerCommand(.payment)) }
+        .onReceive(inbox.$commands.receive(on: RunLoop.main)) { _ in openShortcutIfReady() }
+        .onChange(of: phase) { _ in openShortcutIfReady() }
+        .onChange(of: access.locked) { _ in openShortcutIfReady() }
         .onChange(of: selectedTab) { tab in
             if tab != .calendar { calendarFocusDate = nil }
             if tab != .subscriptions { insertedCardID = nil }
@@ -251,7 +263,7 @@ private struct LedgerRootView: View {
         #if DEBUG
         .onAppear(perform: configureLaunch)
         #endif
-        .sheet(item: $sheet, onDismiss: presentReminderIfPossible) { route in
+        .sheet(item: $sheet, onDismiss: resumeAfterSheet) { route in
             Group {
                 switch route {
                 case .spendOrbit(let remaining):
@@ -264,6 +276,15 @@ private struct LedgerRootView: View {
                 case .fixture(let feature, let sample):
                     FeatureFixture(store: store, feature: feature, sample: sample)
                 #endif
+                case .shortcuts:
+                    LedgerShortcutGuide()
+                case .quick(let request, let cover):
+                    QuickCardView(snapshot: store.snapshot, cover: cover, request: request,
+                                  currency: displayCurrency, save: saveSubscription)
+                case .annual:
+                    AnnualReviewView(snapshot: store.snapshot)
+                case .future:
+                    FutureSimulatorView(store: store)
                 case .services:
                     ServiceImportView(store: store, onSave: saveSubscription)
                 case .advisor:
@@ -294,11 +315,11 @@ private struct LedgerRootView: View {
                         snapshot: store.snapshot, selected: selected, month: month,
                         onSave: store.savePayment, onDelete: store.deletePayment
                     )
-                case .paymentEntry(let payment, let date):
+                case .paymentEntry(let payment, let date, let command):
                     LedgerSheetNavigation {
                         PaymentEntryView(
-                            payment: payment, selected: nil, subscriptions: store.snapshot.subscriptions,
-                            initialDate: date, showsCancel: true, payments: store.snapshot.payments,
+                            payment: payment, selected: command?.uniqueMatch(in: store.snapshot), subscriptions: store.snapshot.subscriptions,
+                            initialDate: date, showsCancel: true, payments: store.snapshot.payments, proposedAmount: command?.amount,
                             onSave: store.savePayment, onDelete: store.deletePayment
                         )
                     }
@@ -386,8 +407,9 @@ private struct LedgerRootView: View {
                     snapshot: store.snapshot,
                     onTimeline: openCalendar,
                     onAdd: add,
-                    onAddCover: { openGallery($0) },
+                    onAddCover: quickStart,
                     onRestoreBackup: openBackup,
+                    onServices: { sheet = .services },
                     onBudget: { sheet = .budget($0) },
                     onPayments: { showPayments(month: $0) },
                     onActions: { showingActions = true },
@@ -396,14 +418,20 @@ private struct LedgerRootView: View {
                     actionBackupIssue: store.backupIssue
                 )
                 #if DEBUG
-                .onAppear { LedgerSimulatorSmoke.mark("finance") }
+                .transformEnvironment(\.sizeCategory) { size in
+                    if LedgerSimulatorSmoke.arguments.contains("--large-smoke") { size = .accessibilityLarge }
+                }
+                .onAppear {
+                    if !LedgerSimulatorSmoke.arguments.contains("--large-smoke") { LedgerSimulatorSmoke.mark("finance") }
+                }
                 .ledgerSmokeVisibility(verifiesSheet,
                                        perform: launchSheetSmoke)
                 #endif
             }
         case .overview:
             DashboardView(snapshot: store.snapshot, onAdd: add, onEdit: edit,
-                          onYearOrbit: { sheet = .renewalMap(annual: true) }) {
+                          onYearOrbit: { sheet = .renewalMap(annual: true) },
+                          onAnnual: { sheet = .annual }, onFuture: { sheet = .future }) {
                 showingFilters = false
                 selectedTab = .subscriptions
             }
@@ -427,7 +455,7 @@ private struct LedgerRootView: View {
                 .allowsHitTesting(!showingBills)
                 .accessibilityHidden(showingBills)
                 #if DEBUG
-                .onAppear { if !showingBills { LedgerSimulatorSmoke.mark("calendar") } }
+                .onAppear { if !showingBills && !LedgerSimulatorSmoke.arguments.contains("--calendar-timeline-smoke") { LedgerSimulatorSmoke.mark("calendar") } }
                 #endif
                 if showingBills {
                     ExpectedBillsView(
@@ -452,7 +480,7 @@ private struct LedgerRootView: View {
                 SubscriptionDeckView(
                     snapshot: deckSnapshot,
                     onAdd: add,
-                    onAddCover: { openGallery($0) },
+                    onAddCover: quickStart,
                     onGallery: { openGallery(nil) },
                     onServices: { sheet = .services },
                     onAdvisor: { sheet = .advisor },
@@ -539,6 +567,30 @@ private struct LedgerRootView: View {
         selectedTab = .settings
     }
 
+    private func quickStart(_ cover: String) {
+        guard store.loadError == nil else { openBackup(); return }
+        sheet = .quick(LedgerCommand(.add), cover)
+    }
+
+    private func resumeAfterSheet() {
+        presentReminderIfPossible()
+        openShortcutIfReady()
+    }
+
+    private func openShortcutIfReady() {
+        guard phase == .active, !access.locked, sheet == nil, !inbox.commands.isEmpty,
+              let request = inbox.take() else { return }
+        guard store.loadError == nil else { openBackup(); return }
+        switch request.kind {
+        case .upcoming: sheet = .renewalMap(annual: false)
+        case .month:
+            showingActions = false
+            selectedTab = .home
+        case .add: sheet = .quick(request, nil)
+        case .payment: sheet = .paymentEntry(nil, date: Date(), command: request)
+        }
+    }
+
     private func openGallery(_ cover: String?) {
         guard store.loadError == nil else { openBackup(); return }
         chosenCover = cover
@@ -582,7 +634,9 @@ private struct LedgerRootView: View {
 
     private func saveSubscription(_ record: Subscription) throws {
         let isNew = !store.snapshot.subscriptions.contains { $0.id == record.id }
-        try store.save(record)
+        var current = record
+        current.family = store.snapshot.subscriptions.first { $0.id == record.id }?.family
+        try store.save(current)
         guard isNew, selectedTab == .subscriptions || (selectedTab == .home && store.snapshot.subscriptions.count == 1) else { return }
         showingFilters = false
         selectedCard = nil
@@ -700,7 +754,12 @@ private struct LedgerRootView: View {
         launchedSheetSmoke = true
         DispatchQueue.main.async {
             let args = LedgerSimulatorSmoke.arguments
-            if let index = args.firstIndex(of: "--feature-smoke"), args.indices.contains(index + 1) {
+            if args.contains("--annual-smoke") { sheet = .annual }
+            else if args.contains("--future-smoke") { sheet = .future }
+            else if args.contains("--family-smoke") { sheet = .fixture("family", sample) }
+            else if args.contains("--shortcuts-smoke") { sheet = .shortcuts }
+            else if args.contains("--quick-smoke") { sheet = .quick(LedgerCommand(.add, service: "Spotify", amount: 12.50), nil) }
+            else if let index = args.firstIndex(of: "--feature-smoke"), args.indices.contains(index + 1) {
                 sheet = .fixture(args[index + 1], sample)
             } else if args.contains("--service-smoke") { sheet = .services }
             else if args.contains("--advisor-smoke") { sheet = .advisor }
@@ -741,13 +800,14 @@ private enum LedgerSheet: Identifiable {
     #if DEBUG
     case fixture(String, Subscription)
     #endif
-    case gallery, services, advisor, batch
+    case gallery, services, advisor, batch, annual, future, shortcuts
+    case quick(LedgerCommand, String?)
     case renewalMap(annual: Bool)
     case spendOrbit(remaining: Bool)
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
     case budget(String?)
     case payments(Subscription?, month: Date?)
-    case paymentEntry(LedgerPayment?, date: Date)
+    case paymentEntry(LedgerPayment?, date: Date, command: LedgerCommand? = nil)
     case scheduledPayment(CalendarPaymentDraft)
     case lifecycle(Subscription, billingDate: Date?)
     case theme(Subscription)
@@ -757,6 +817,10 @@ private enum LedgerSheet: Identifiable {
         #if DEBUG
         case .fixture(let feature, _): return "fixture-" + feature
         #endif
+        case .annual: return "annual"
+        case .future: return "future"
+        case .shortcuts: return "shortcuts"
+        case .quick(let request, _): return request.id.uuidString
         case .services: return "services"
         case .advisor: return "advisor"
         case .batch: return "batch"
@@ -767,7 +831,7 @@ private enum LedgerSheet: Identifiable {
         case .spendOrbit(let remaining): return remaining ? "spending-remaining" : "spending-plan"
         case .budget(let code): return "budget-\(code ?? "default")"
         case .payments(let subscription, _): return "payments-\(subscription?.id.uuidString ?? "all")"
-        case .paymentEntry(let payment, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"
+        case .paymentEntry(let payment, _, _): return "payment-entry-\(payment?.id.uuidString ?? "new")"
         case .scheduledPayment(let draft): return "scheduled-payment-\(draft.id.uuidString)"
         case .lifecycle(let subscription, _): return "lifecycle-\(subscription.id.uuidString)"
         case .theme(let subscription): return "theme-\(subscription.id.uuidString)"
@@ -791,7 +855,9 @@ private struct FeatureFixture: View {
 
     var body: some View {
         Group {
-            if feature == "widgets" {
+            if feature == "family" {
+                FamilySplitView(subscription: FamilySplitView.demo(sample))
+            } else if feature == "widgets" {
                 OrbitWidgetPreview(store: store)
             } else if feature == "cloud" {
                 CloudCenterView(store: store)
@@ -809,7 +875,7 @@ private struct FeatureFixture: View {
                 }
             }
         }
-        .ledgerSmokeVisibility(feature != "widgets") { LedgerSimulatorSmoke.mark(feature) }
+        .ledgerSmokeVisibility(feature != "widgets" && feature != "family") { LedgerSimulatorSmoke.mark(feature) }
     }
 }
 #endif

@@ -685,6 +685,7 @@ struct PaymentEntryView: View {
         initialDate: Date = Date(), initialKind: LedgerPayment.Kind = .paid,
         showsCancel: Bool = false, calendarDraft: CalendarPaymentDraft? = nil,
         payments: [LedgerPayment] = [], original: LedgerPayment? = nil,
+        proposedAmount: Decimal? = nil,
         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void
     ) {
         self.payment = payment
@@ -713,7 +714,7 @@ struct PaymentEntryView: View {
         _kind = State(initialValue: payment?.kind ?? (original == nil ? initialKind : .refund))
         _date = State(initialValue: payment?.date ?? calendarDraft?.transactionDate ?? initialDate)
         _billingDate = State(initialValue: payment?.billingDate ?? original?.billingDate ?? calendarDraft?.date)
-        let initialAmount = payment?.amount ?? calendarDraft?.amount
+        let initialAmount = payment?.amount ?? calendarDraft?.amount ?? proposedAmount
         var amountText = initialAmount.map { LedgerAmountInput.format($0) } ?? ""
         #if DEBUG
         if original != nil, LedgerSimulatorSmoke.verifiesStatement, LedgerSimulatorSmoke.arguments.contains("--refund-smoke") {

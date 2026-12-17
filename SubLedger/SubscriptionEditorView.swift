@@ -856,7 +856,8 @@ struct SubscriptionEditorView: View {
             cardTheme: original?.cardTheme,
             appearance: appearance,
             customSchedule: customSchedule, priceChanges: priceChanges.isEmpty ? nil : priceChanges,
-            advisory: isCopying ? nil : original?.advisory
+            advisory: isCopying ? nil : original?.advisory,
+            family: isCopying ? nil : original?.family
         )
 
         do {
