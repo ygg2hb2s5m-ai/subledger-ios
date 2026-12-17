@@ -65,9 +65,7 @@ struct SubscriptionEditorView: View {
         let initial = subscription ?? serviceDraft?.subscription ?? Subscription(
             name: "",
             amount: 0,
-            currencyCode: Locale.current.currencyCode.flatMap { code in
-                LedgerValidation.currencyCodes.contains(code) ? code : nil
-            } ?? "CNY",
+            currencyCode: LedgerCurrencyPreferences.newSubscription(),
             renewalDate: initialRenewalDate ?? Date(),
             appearance: initialCover.map { CardAppearance(preset: $0) }
         )
@@ -1168,13 +1166,16 @@ enum LedgerAmountInput {
 
 struct SubscriptionCurrencyPicker: View {
     @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.locale) private var locale
     @Binding var selection: String
     @State private var query = ""
+    private let followMain: String?
 
-    private static let commonCodes = ["CNY", "HKD", "TWD", "USD", "JPY", "EUR", "GBP", "SGD", "AUD", "CAD"]
+    private static let commonCodes = LedgerCurrencyPreferences.frequentCodes
 
-    init(selection: Binding<String>) {
+    init(selection: Binding<String>, followMain: String? = nil) {
         _selection = selection
+        self.followMain = followMain
     }
 
     private var matchingCodes: [String] {
@@ -1185,6 +1186,7 @@ struct SubscriptionCurrencyPicker: View {
     }
 
     var body: some View {
+        let filtered = matchingCodes
         List {
             HStack {
                 Image(systemName: "magnifyingglass")
@@ -1196,17 +1198,18 @@ struct SubscriptionCurrencyPicker: View {
             }
 
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if followMain != nil { row(for: "") }
                 Section(header: Text("常用货币")) {
-                    ForEach(Self.commonCodes.filter { matchingCodes.contains($0) }, id: \.self, content: row(for:))
+                    ForEach(Self.commonCodes.filter { filtered.contains($0) }, id: \.self, content: row(for:))
                 }
                 Section(header: Text("其他货币")) {
-                    ForEach(matchingCodes.filter { !Self.commonCodes.contains($0) }, id: \.self, content: row(for:))
+                    ForEach(filtered.filter { !Self.commonCodes.contains($0) }, id: \.self, content: row(for:))
                 }
-            } else if matchingCodes.isEmpty {
+            } else if filtered.isEmpty {
                 Text("未找到匹配的货币")
                     .foregroundColor(.secondary)
             } else {
-                ForEach(matchingCodes, id: \.self, content: row(for:))
+                ForEach(filtered, id: \.self, content: row(for:))
             }
         }
         .ledgerGroupedList()
@@ -1215,7 +1218,8 @@ struct SubscriptionCurrencyPicker: View {
     }
 
     private func name(for code: String) -> String {
-        LedgerLocalization.locale.localizedString(forCurrencyCode: code) ?? code
+        if code.isEmpty { return LedgerLocalization.text("跟随主显示币种") }
+        return locale.localizedString(forCurrencyCode: code) ?? code
     }
 
     private func row(for code: String) -> some View {
@@ -1227,7 +1231,7 @@ struct SubscriptionCurrencyPicker: View {
                 Text(name(for: code))
                     .foregroundColor(.primary)
                 Spacer()
-                Text(code)
+                Text(verbatim: code.isEmpty ? (followMain ?? "") : code)
                     .foregroundColor(.secondary)
                 if selection == code {
                     Image(systemName: "checkmark")

@@ -682,17 +682,10 @@ struct CoreTests {
               let quotes = payload["usd"] as? [String: Any] else {
             throw Failure(message: "The offline currency table must work without a download")
         }
-        let expected = ["zh-Hans": "CNY", "zh-Hant": "TWD", "en": "USD", "es": "EUR", "de": "EUR", "fr": "EUR",
-                        "pt-BR": "BRL", "ja": "JPY", "ko": "KRW", "ar": "SAR", "hi": "INR", "id": "IDR", "ru": "RUB"]
-        let british = Locale(identifier: "en_GB")
-        for language in LedgerLanguage.allCases {
-            let code = LedgerExchangeRates.displayCurrency(preference: language.rawValue, systemLocale: british)
-            try expect(code == expected[language.rawValue] && rates.total(["USD": 1, "EUR": 1], in: code) != nil,
-                       "Explicit \(language.rawValue) selects its own supported currency even on a British device")
+        for code in LedgerCurrencyPreferences.frequentCodes {
+            try expect(LedgerValidation.currencyCodes.contains(code) && rates.total(["USD": 1, "EUR": 1], in: code) != nil,
+                       "Every common picker entry must have an offline quote")
         }
-        try expect(LedgerExchangeRates.displayCurrency(preference: "", systemLocale: british) == "GBP" &&
-                   LedgerExchangeRates.displayCurrency(preference: "", systemLocale: Locale(identifier: "de_CH")) == "CHF",
-                   "Following the system respects the device region")
 
         func rejected(_ key: String, _ value: Any) throws -> Bool {
             var candidate = payload
@@ -726,14 +719,15 @@ struct CoreTests {
         }
         let plan = overview.currentMonth.totals
         let timeline = OrbitTimeline(snapshot: snapshot, today: today, calendar: utc)
-        try expect(plan == ["USD": 10, "EUR": 8] && timeline.forecast == plan &&
+        try expect(plan == ["USD": 10, "EUR": 8] && timeline.outlook?.remaining == overview.remainingMonth &&
                    rates.total(plan, in: "CNY") == 140 && rates.total(plan, in: "USD") == 20 && rates.total(plan, in: "EUR") == 16,
-                   "Overview and Orbit share the full monthly plan regardless of display currency")
+                   "Orbit and Overview share balances while preserving the original plan")
         func combined(_ table: LedgerExchangeRates) -> LedgerCombinedOverview {
             LedgerCombinedOverview(report: overview, snapshot: snapshot, on: today, calendar: utc, rates: table, currency: "CNY")
         }
         let all = combined(rates)
-        try expect(all.forecast == 140 && all.budget == 120 && all.remaining == 70 &&
+        try expect(all.plan == 140 && all.forecast == 35 && all.budget == 120 && all.remaining == 70 &&
+                   timeline.outlook?.expectedNet(in: "CNY", rates: rates) == all.forecast &&
                    all.monthlyCost == 140 && all.nextYear == 1_680 && all.missing.isEmpty,
                    "Combined budgets and projections respect linked payments without counting them twice")
         try expect(all.paid == -35 && all.trend.last?.net == -35 && all.trend.first?.hasRecords == false,
@@ -1152,7 +1146,7 @@ struct CoreTests {
                                               rates: rates, currency: "USD")
         let plan = LedgerSpendMix(snapshot: snapshot, on: now, calendar: local, rates: rates, currency: "USD", remaining: false)
         let storage = plan.slices.first { $0.id == .storage }
-        try expect(plan.total == combined.forecast && plan.total == 26 && plan.previous == combined.previous &&
+        try expect(plan.total == combined.plan && combined.forecast == 20 && plan.total == 26 && plan.previous == combined.previous &&
                    plan.previous == 8 && storage?.amount == 16 && storage?.previousAmount == 8 &&
                    plan.slices.first { $0.id == .health }?.previousAmount == 0,
                    "Monthly categories use scheduled prices, compare December to January and retain archived charges")
@@ -1493,7 +1487,7 @@ struct CoreTests {
                    "Issues lead the deck, then upcoming dates, then historical and undated entries")
         try expect(timeline.ordered([trial, peer]) == [trial, peer] && timeline.ordered([]).isEmpty,
                    "Filtered subsets keep their own order when focus dates match")
-        try expect(timeline.forecast == LedgerAnalytics.month(snapshot, containing: now, calendar: cal)?.totals &&
+        try expect(timeline.outlook?.remaining == LedgerAnalytics.financeOverview(snapshot, on: now, calendar: cal)?.remainingMonth &&
                    timeline.states[trial.id]?.trialBalancePreview?.amount == 13,
                    "Timeline uses the ledger's monthly forecast and trial balance")
         for record in cards {

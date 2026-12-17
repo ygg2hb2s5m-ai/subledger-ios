@@ -233,8 +233,7 @@ struct ServiceDraft: Identifiable {
     }
 
     var subscription: Subscription {
-        let fallback = Locale.current.currencyCode.flatMap { LedgerValidation.currencyCodes.contains($0) ? $0 : nil }
-        return Subscription(name: name, amount: price ?? 0, currencyCode: currency ?? fallback ?? "USD",
+        return Subscription(name: name, amount: price ?? 0, currencyCode: currency ?? LedgerCurrencyPreferences.newSubscription(),
                             category: service?.category ?? .other, cycle: cycle ?? .monthly,
                             renewalDate: firstCharge ?? Date(), managementURL: service?.managementURL ?? "")
     }

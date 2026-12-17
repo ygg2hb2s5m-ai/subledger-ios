@@ -705,9 +705,7 @@ struct PaymentEntryView: View {
         self.onDelete = onDelete
         self.showsCancel = showsCancel
 
-        let defaultCurrency = Locale.current.currencyCode.flatMap { code in
-            LedgerValidation.currencyCodes.contains(code) ? code : nil
-        } ?? "CNY"
+        let defaultCurrency = LedgerCurrencyPreferences.main()
         self.defaultCurrency = defaultCurrency
         _subscriptionID = State(initialValue: payment?.subscriptionID ?? original?.subscriptionID ?? selected?.id)
         _suggestedSubscriptionID = State(initialValue: selected?.id)

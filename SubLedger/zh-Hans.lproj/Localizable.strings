@@ -368,7 +368,6 @@
 "按下次扣费排序" = "按下次扣费排序";
 "按名称排序" = "按名称排序";
 "按已确认的账单填写实际金额和日期。" = "按已确认的账单填写实际金额和日期。";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "按币种分别设置预算。概览显示换算后的预算总额，分析按原币种比较支出与预算。";
 "按录入的付款减去退款。— 表示没有记录。" = "按录入的付款减去退款。— 表示没有记录。";
 "按所选扣费周期估算。" = "按所选扣费周期估算。";
 "按日期估算" = "按日期估算";
@@ -997,7 +996,6 @@
 "本月预计总支出 · %@" = "本月预计总支出 · %@";
 "参考汇率 · %@" = "参考汇率 · %@";
 "汇率与换算" = "汇率与换算";
-"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "显示币种随应用语言切换。跟随系统时使用设备地区的货币。";
 "所有月份使用同一份参考汇率，实际扣款以账单为准。" = "所有月份使用同一份参考汇率，实际扣款以账单为准。";
 "合计预算" = "合计预算";
 "更新汇率" = "更新汇率";
@@ -1007,7 +1005,6 @@
 "缺少汇率 · %@" = "缺少汇率 · %@";
 "总额暂不可用" = "总额暂不可用";
 "汇率已更新。" = "汇率已更新。";
-"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "概览将各币种的预算换算后相加。分析仍按原币种比较。";
 "重播启动动画" = "重播启动动画";
 "重播封面动画" = "重播封面动画";
 
@@ -1219,7 +1216,6 @@
 "Check the settlement amount and currency." = "请检查结算金额和币种。";
 "Checking iCloud…" = "正在检查 iCloud…";
 "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged." = "在临时副本上检查读写、恢复备份和撤销恢复。本机账本不会变更。";
-"Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available." = "可单独选择汇总币种，或跟随应用语言和 iPhone 地区。计划使用参考汇率，交易优先使用同币种的已锁定结算。";
 "Choose at least one month." = "请至少选择一个月份。";
 "Choose one image from Photos" = "从相册中选取一张图片";
 "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription." = "每次可选最多 4 个提醒日，按当地时间发送。保存订阅后生效。";
@@ -1257,7 +1253,6 @@
 "Every N months" = "按月间隔";
 "Find a subscription" = "查找订阅";
 "First alert outside the queue" = "首条尚未排入的提醒";
-"Follow language and region" = "跟随语言与地区";
 "Follow-ups" = "取消跟进";
 "How often?" = "使用频率";
 "How to cancel" = "如何取消";
@@ -1505,3 +1500,17 @@
 "Use distinct names of up to 40 characters." = "请使用不同的名字，每个不超过 40 个字符。";
 "Year in review" = "年度回顾";
 "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview." = "由你向服务商付款，在这里登记成员还款。不会发起转账，概览仍按整笔扣费统计。";
+
+/* Display preferences and net spending */
+"货币与汇率" = "货币与汇率";
+"主显示币种" = "主显示币种";
+"新增订阅默认币种" = "新增订阅默认币种";
+"跟随主显示币种" = "跟随主显示币种";
+"卡片显示折算金额" = "卡片显示折算金额";
+"更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。" = "更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。";
+"各币种预算会折算为主显示币种后合计。" = "各币种预算会折算为主显示币种后合计。";
+"扣费 %@" = "扣费 %@";
+"本月预计净支出 · %@" = "本月预计净支出 · %@";
+"预计净支出" = "预计净支出";
+"全部 · 折算为 %@" = "全部 · 折算为 %@";
+"预计净支出为实付净额加尚待支付。支出星图按原计划分类。" = "预计净支出为实付净额加尚待支付。支出星图按原计划分类。";

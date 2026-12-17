@@ -159,6 +159,9 @@ struct LedgerSheetNavigation<Content: View>: View {
     var body: some View {
         NavigationView { content }
             .navigationViewStyle(StackNavigationViewStyle())
+            // Keep a solid floor underneath the entire sheet, including the
+            // safe areas and translucent system navigation chrome.
+            .background(LedgerPalette.canvas.ignoresSafeArea())
     }
 }
 

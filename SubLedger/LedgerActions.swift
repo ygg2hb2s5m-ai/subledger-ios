@@ -246,9 +246,11 @@ enum LedgerActions {
 
         if settings.isEnabled(.budgetExceeded), !snapshot.budgets.isEmpty,
            let month = LedgerAnalytics.month(snapshot, containing: today, calendar: calendar) {
+            let outlook = LedgerMonthlyOutlook(month: month, snapshot: snapshot, on: today, calendar: calendar)
+            let expected = outlook.originalAmounts
             let monthKey = LedgerActionDates.key(month.interval.start, calendar: calendar).prefix(7)
             for code in snapshot.budgets.keys.sorted() {
-                guard let budget = snapshot.budgets[code], let forecast = month.totals[code], forecast > budget else { continue }
+                guard let budget = snapshot.budgets[code], let forecast = expected[code], forecast > budget else { continue }
                 tasks.append(LedgerActionTask(id: "budgetExceeded:\(code):\(monthKey)", kind: .budgetExceeded,
                                               title: LedgerLocalization.format("%@ 预算预计超支", code), explanation: .budget(currency: code, excess: forecast - budget),
                                               date: nil, destination: .budget(code)))

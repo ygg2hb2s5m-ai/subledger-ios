@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 private struct OverviewCurrencyKey: EnvironmentKey {
-    static let defaultValue = LedgerExchangeRates.displayCurrency(preference: "", systemLocale: .current)
+    static let defaultValue = LedgerCurrencyPreferences.main()
 }
 
 extension EnvironmentValues {
@@ -19,14 +19,10 @@ extension EnvironmentValues {
     @StateObject private var cloud = LedgerCloudSync()
     @StateObject private var access = LedgerAccess()
     @StateObject private var widgets = WidgetBridge()
-    @AppStorage("overviewCurrencyOverride") private var overviewOverride = ""
+    @AppStorage(LedgerCurrencyPreferences.mainKey) private var currency = LedgerCurrencyPreferences.main()
     @AppStorage(WidgetBridge.optIn) private var shareWidget = false
 
     init() { RenewalNotifications.registerBackgroundRefresh() }
-
-    private var currency: String {
-        LedgerExchangeRates.selectedCurrency(override: overviewOverride, preference: preferredLanguage, systemLocale: systemLocale)
-    }
 
     #if DEBUG
     @StateObject private var store = LedgerStore(storage: LedgerSimulatorSmoke.storage)
@@ -280,7 +276,7 @@ private struct LedgerRootView: View {
                     LedgerShortcutGuide()
                 case .quick(let request, let cover):
                     QuickCardView(snapshot: store.snapshot, cover: cover, request: request,
-                                  currency: displayCurrency, save: saveSubscription)
+                                  currency: LedgerCurrencyPreferences.newSubscription(), save: saveSubscription)
                 case .annual:
                     AnnualReviewView(snapshot: store.snapshot)
                 case .future:
@@ -309,7 +305,7 @@ private struct LedgerRootView: View {
                         onDelete: store.delete
                     )
                 case .budget(let code):
-                    BudgetEditorView(initialCode: code, store: store)
+                    BudgetEditorView(initialCode: code ?? displayCurrency, store: store)
                 case .payments(let selected, let month):
                     PaymentHistoryView(
                         snapshot: store.snapshot, selected: selected, month: month,

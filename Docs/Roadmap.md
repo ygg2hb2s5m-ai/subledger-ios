@@ -1,8 +1,14 @@
 # Orbidue roadmap
 
-Orbidue 1.29.0 (build 49) targets iPhone with a minimum of iOS 14.0. The [user guide](../README.md) explains how to use the features. The [release handoff](AppStore.md) covers signing, capabilities and device verification.
+Orbidue 1.30.0 (build 50) targets iPhone with a minimum of iOS 14.0. The [user guide](../README.md) explains how to use the features. The [release handoff](AppStore.md) covers signing, capabilities and device verification.
 
-## In 1.29
+## In 1.30
+
+- [Choose currencies independently](../README.md#see-one-monthly-total). Try a Chinese interface and CNY totals with USD and EUR cards. Switch to English and verify the same amounts. Then choose TWD and check the NT$ amounts.
+- [Check the monthly total](../README.md#explore-this-months-spending). Record a refund and compare net payments plus the remaining balance across Overview, Calendar and the combined Analytics view. Check the original schedule separately.
+- Open a trial card, check its dates and scroll through all detail actions. Check the card conversion toggle in both appearances.
+
+## Features introduced in 1.29
 
 | Priority | Change | What to try |
 | --- | --- | --- |
@@ -46,7 +52,7 @@ The [automated checks](../README.md#builds-and-checks) cover ledger calculations
 - Measure startup, memory, frame pacing and heat on a small iPhone, an older iOS 14 device and a ProMotion iPhone. Repeat quick reversals and verify rounded corners during motion. Test large text, VoiceOver, Differentiate Without Color and Reduce Motion.
 - Exercise recognition with consented receipts in different languages. Recover v1–v8 test ledgers and check linked payments, refunds, annual totals and saved family splits.
 
-Orbidue 1.29 writes v8 ledgers. Keep the original export before upgrading, since earlier versions cannot read v8 data. App Groups and CloudKit require matching capabilities and provisioning. See [Run on iPhone](../README.md#run-on-iphone) for the project defaults.
+Orbidue 1.30 writes v8 ledgers. Keep the original export before upgrading, since versions before 1.29 cannot read v8 data. App Groups and CloudKit require matching capabilities and provisioning. See [Run on iPhone](../README.md#run-on-iphone) for the project defaults.
 
 ## Under consideration
 

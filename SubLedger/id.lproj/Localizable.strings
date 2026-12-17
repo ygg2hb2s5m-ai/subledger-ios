@@ -368,7 +368,6 @@
 "按下次扣费排序" = "Urutkan berdasarkan pengurangan berikutnya";
 "按名称排序" = "Urutkan berdasarkan nama";
 "按已确认的账单填写实际金额和日期。" = "Isikan jumlah dan tanggal sebenarnya sesuai tagihan yang telah dikonfirmasi.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Tetapkan anggaran untuk setiap mata uang. Ringkasan menampilkan total anggaran setelah konversi. Analisis membandingkan pengeluaran dengan anggaran dalam mata uang asal.";
 "按录入的付款减去退款。— 表示没有记录。" = "Pembayaran masuk dikurangi refund. — berarti tidak ada catatan.";
 "按所选扣费周期估算。" = "Diperkirakan berdasarkan periode pemotongan yang dipilih.";
 "按日期估算" = "Perkiraan berdasarkan tanggal";
@@ -997,7 +996,6 @@
 "本月预计总支出 · %@" = "Perkiraan total pengeluaran bulan ini · %@";
 "参考汇率 · %@" = "Kurs acuan · %@";
 "汇率与换算" = "Kurs dan konversi";
-"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "Mata uang yang ditampilkan mengikuti bahasa aplikasi. Jika memilih “Ikuti pengaturan sistem”, aplikasi menggunakan mata uang wilayah perangkat.";
 "所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Semua bulan menggunakan kurs acuan yang sama. Lihat tagihan untuk mengetahui jumlah yang sebenarnya dibebankan.";
 "合计预算" = "Total anggaran";
 "更新汇率" = "Perbarui kurs";
@@ -1007,7 +1005,6 @@
 "缺少汇率 · %@" = "Kurs tidak tersedia · %@";
 "总额暂不可用" = "Total tidak tersedia";
 "汇率已更新。" = "Kurs diperbarui.";
-"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Ringkasan mengonversi dan menjumlahkan semua anggaran. Analisis tetap membandingkan pengeluaran dalam mata uang asal.";
 "重播启动动画" = "Putar ulang animasi pembuka";
 "重播封面动画" = "Putar ulang animasi sampul";
 
@@ -1219,7 +1216,6 @@
 "Check the settlement amount and currency." = "Periksa jumlah dan mata uang penyelesaian.";
 "Checking iCloud…" = "Memeriksa iCloud…";
 "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged." = "Salinan sementara digunakan untuk menguji pemuatan buku catatan, pemulihan cadangan, dan pembatalan pemulihan. Buku catatan Anda tidak berubah.";
-"Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available." = "Pilih mata uang tetap atau ikuti bahasa app dan wilayah iPhone. Rencana memakai kurs terkini. Transaksi memakai nilai penyelesaian dalam mata uang tersebut jika tersimpan.";
 "Choose at least one month." = "Pilih setidaknya satu bulan.";
 "Choose one image from Photos" = "Pilih satu gambar dari Foto";
 "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription." = "Pilih hingga empat hari per acara. Waktu mengikuti zona waktu setempat. Perubahan berlaku saat Anda menyimpan langganan.";
@@ -1257,7 +1253,6 @@
 "Every N months" = "Interval bulan";
 "Find a subscription" = "Cari langganan";
 "First alert outside the queue" = "Peringatan pertama di luar antrean";
-"Follow language and region" = "Ikuti bahasa dan wilayah";
 "Follow-ups" = "Tindak lanjut";
 "How often?" = "Seberapa sering?";
 "How to cancel" = "Cara membatalkan";
@@ -1505,3 +1500,17 @@
 "Use distinct names of up to 40 characters." = "Gunakan nama yang berbeda, maksimal 40 karakter.";
 "Year in review" = "Kilas balik tahunan";
 "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview." = "Anda membayar penyedia. Catat pembayaran dari anggota di sini. Uang tidak dikirim dan ringkasan tetap menampilkan tagihan penuh.";
+
+/* Display preferences and net spending */
+"货币与汇率" = "Mata uang dan kurs";
+"主显示币种" = "Mata uang utama";
+"新增订阅默认币种" = "Mata uang default untuk langganan baru";
+"跟随主显示币种" = "Gunakan mata uang utama";
+"卡片显示折算金额" = "Tampilkan hasil konversi di kartu";
+"更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。" = "Mengubah bahasa tidak mengubah mata uang. Tagihan asli dan nilai penyelesaian yang tersimpan tetap sama.";
+"各币种预算会折算为主显示币种后合计。" = "Semua anggaran dikonversi ke mata uang utama, lalu dijumlahkan.";
+"扣费 %@" = "Tagihan %@";
+"本月预计净支出 · %@" = "Perkiraan pengeluaran bersih bulan ini · %@";
+"预计净支出" = "Perkiraan pengeluaran bersih";
+"全部 · 折算为 %@" = "Semua · Dalam %@";
+"预计净支出为实付净额加尚待支付。支出星图按原计划分类。" = "Perkiraan pengeluaran bersih adalah jumlah pembayaran bersih dan sisa tagihan. Orbit pengeluaran menampilkan kategori sesuai rencana awal.";

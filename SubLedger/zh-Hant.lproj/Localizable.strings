@@ -368,7 +368,6 @@
 "按下次扣费排序" = "按下次扣款排序";
 "按名称排序" = "按名稱排序";
 "按已确认的账单填写实际金额和日期。" = "按已確認的帳單填寫實際金額和日期。";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "依幣別分別設定預算。「概覽」顯示換算後的預算總額，「分析」依原幣別比較支出與預算。";
 "按录入的付款减去退款。— 表示没有记录。" = "按錄入的付款減去退款。— 表示沒有記錄。";
 "按所选扣费周期估算。" = "按所選扣款週期估算。";
 "按日期估算" = "按日期估算";
@@ -997,7 +996,6 @@
 "本月预计总支出 · %@" = "本月預估總支出 · %@";
 "参考汇率 · %@" = "參考匯率 · %@";
 "汇率与换算" = "匯率與換算";
-"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "顯示的幣別會隨 App 語言切換。選擇「跟隨系統」時，會使用裝置設定地區的貨幣。";
 "所有月份使用同一份参考汇率，实际扣款以账单为准。" = "所有月份均使用同一組參考匯率，實際扣款以帳單為準。";
 "合计预算" = "預算合計";
 "更新汇率" = "更新匯率";
@@ -1007,7 +1005,6 @@
 "缺少汇率 · %@" = "缺少匯率 · %@";
 "总额暂不可用" = "暫時無法計算總額";
 "汇率已更新。" = "匯率已更新。";
-"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "「概覽」會將各幣別的預算換算後加總。「分析」仍會依原幣別比較。";
 "重播启动动画" = "重播啟動動畫";
 "重播封面动画" = "重播封面動畫";
 
@@ -1219,7 +1216,6 @@
 "Check the settlement amount and currency." = "請檢查結算金額和幣別。";
 "Checking iCloud…" = "正在檢查 iCloud…";
 "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged." = "以暫時副本測試載入帳本、還原備份及撤銷還原。本機帳本不會變更。";
-"Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available." = "可固定幣別，或跟隨 App 語言和 iPhone 地區。計畫使用目前匯率，交易優先使用該幣別的已儲存結算。";
 "Choose at least one month." = "請至少選取一個月份。";
 "Choose one image from Photos" = "從「照片」中選取一張圖片";
 "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription." = "每次最多可選 4 個提醒日，時間會依當地時區調整。儲存訂閱後生效。";
@@ -1257,7 +1253,6 @@
 "Every N months" = "每隔幾個月";
 "Find a subscription" = "尋找訂閱";
 "First alert outside the queue" = "第一則尚未排程的提醒";
-"Follow language and region" = "跟隨語言與地區";
 "Follow-ups" = "取消追蹤";
 "How often?" = "使用頻率";
 "How to cancel" = "如何取消";
@@ -1505,3 +1500,17 @@
 "Use distinct names of up to 40 characters." = "請使用不同的名稱，每個不超過 40 個字元。";
 "Year in review" = "年度回顧";
 "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview." = "由你向服務商付款，在此記錄成員還款。不會發起轉帳，概覽仍以整筆扣款統計。";
+
+/* Display preferences and net spending */
+"货币与汇率" = "貨幣與匯率";
+"主显示币种" = "主要顯示幣別";
+"新增订阅默认币种" = "新增訂閱的預設幣別";
+"跟随主显示币种" = "跟隨主要顯示幣別";
+"卡片显示折算金额" = "卡片顯示換算金額";
+"更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。" = "變更語言不會改變幣別。原始扣款金額和已儲存的結算金額維持不變。";
+"各币种预算会折算为主显示币种后合计。" = "各幣別的預算會換算為主要顯示幣別後加總。";
+"扣费 %@" = "扣款 %@";
+"本月预计净支出 · %@" = "本月預估淨支出 · %@";
+"预计净支出" = "預估淨支出";
+"全部 · 折算为 %@" = "全部 · 換算為 %@";
+"预计净支出为实付净额加尚待支付。支出星图按原计划分类。" = "預估淨支出為實付淨額加上待付款項。支出星圖依原計畫分類。";

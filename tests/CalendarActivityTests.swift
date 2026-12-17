@@ -4,21 +4,89 @@ enum CalendarActivityTests {
     static func run() throws {
         let rates = LedgerExchangeRates(date: "2024-03-01", unitsPerUSD: ["USD": 1, "EUR": 2])
         let totals: [String: Decimal] = ["USD": 5, "EUR": 10]
-        let progress = CalendarActivity.budget(totals: totals, budgets: ["USD": 15, "EUR": 10],
+        let net = rates.total(totals, in: "USD")
+        let progress = CalendarActivity.budget(expectedNet: net, budgets: ["USD": 15, "EUR": 10],
                                                 rates: rates, currency: "USD")!
         precondition(progress.forecast == 10 && progress.limit == 20 && progress.ratio == 0.5)
-        let excess = CalendarActivity.budget(totals: totals, budgets: ["USD": 5], rates: rates, currency: "USD")!
+        let excess = CalendarActivity.budget(expectedNet: net, budgets: ["USD": 5], rates: rates, currency: "USD")!
         precondition(excess.ratio == 1 && excess.forecast - excess.limit == 5)
         for budgets: [String: Decimal] in [[:], ["JPY": 500], ["USD": 0]] {
-            precondition(CalendarActivity.budget(totals: totals, budgets: budgets, rates: rates, currency: "USD") == nil)
+            precondition(CalendarActivity.budget(expectedNet: net, budgets: budgets, rates: rates, currency: "USD") == nil)
         }
         let zones = ["UTC", "Asia/Taipei", "America/Los_Angeles", "America/Havana", "Pacific/Kiritimati"]
         for zone in zones {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: zone)!
             check(calendar)
+            checkNetSpending(calendar)
         }
         print("Calendar payment badges, filters, timelines and combined budgets passed in \(zones.count) time zones")
+    }
+
+    private static func checkNetSpending(_ calendar: Calendar) {
+        func cents(_ value: Int) -> Decimal { Decimal(value) / 100 }
+        let today = BillingDay(isoString: "2026-12-18")!.date(in: calendar)!
+        let future = BillingDay(isoString: "2026-12-23")!.date(in: calendar)!
+        let rates = LedgerExchangeRates(date: "2026-12-18",
+            unitsPerUSD: ["USD": 1, "EUR": cents(80), "CNY": cents(668), "TWD": cents(3153), "JPY": 149])
+        let radio = Subscription(name: "Vinyl Radio", amount: cents(1099), currencyCode: "USD",
+                                 category: .other, renewalDate: today, calendar: calendar)
+        let drive = Subscription(name: "Storage", amount: 28, currencyCode: "CNY",
+                                 category: .storage, renewalDate: today, calendar: calendar)
+        let guide = Subscription(name: "Guide", amount: 13, currencyCode: "EUR",
+                                 category: .education, renewalDate: future, calendar: calendar)
+        let studio = Subscription(name: "Studio", amount: cents(39373), currencyCode: "CNY",
+                                  category: .other, renewalDate: future, calendar: calendar)
+        let payments = [radio, drive].map { plan in
+            LedgerPayment(subscriptionID: plan.id, subscriptionName: plan.name, date: today,
+                          amount: plan.amount, currencyCode: plan.currencyCode, billingDate: today, calendar: calendar)
+        }
+        let refund = LedgerPayment(subscriptionID: radio.id, subscriptionName: radio.name, date: today,
+                                   amount: 5, currencyCode: "USD", kind: .refund, billingDate: today,
+                                   refundOf: payments[0].id, calendar: calendar)
+        var ledger = LedgerSnapshot(subscriptions: [radio, drive, guide, studio],
+                                    budgets: ["CNY": 580], payments: payments + [refund])
+        func totals(_ code: String) -> LedgerCombinedOverview {
+            let report = LedgerAnalytics.financeOverview(ledger, on: today, calendar: calendar)!
+            let overview = LedgerCombinedOverview(report: report, snapshot: ledger, on: today, calendar: calendar,
+                                                  rates: rates, currency: code)
+            let month = LedgerMonthlyOutlook(month: report.currentMonth, snapshot: ledger, on: today, calendar: calendar)
+            precondition(overview.forecast == overview.paid! + overview.remaining!)
+            let net = month.expectedNet(in: code, rates: rates)
+            precondition(net == overview.forecast)
+            let progress = CalendarActivity.budget(expectedNet: net, budgets: ledger.budgets, rates: rates, currency: code)
+            precondition(progress?.forecast == net && progress?.limit == overview.budget)
+            let all = LedgerAnalysisCurrency(source: nil, display: code, rates: rates)
+            precondition(all.expectedNet(month) == net)
+            return overview
+        }
+        let converted = totals("CNY")
+        precondition(converted.plan == cents(60369) && converted.paid == cents(6801) && converted.remaining == cents(50228))
+        precondition(converted.forecast == cents(57029) && converted.budget == 580)
+        for code in ["USD", "TWD", "JPY"] { _ = totals(code) }
+        let report = LedgerAnalytics.financeOverview(ledger, on: today, calendar: calendar)!
+        let month = LedgerMonthlyOutlook(month: report.currentMonth, snapshot: ledger, on: today, calendar: calendar)
+        let amounts = month.originalAmounts
+        precondition(amounts == ["CNY": cents(42173), "USD": cents(599), "EUR": 13])
+        let charges = LedgerAnalytics.renewals(ledger, from: today, through: future, calendar: calendar)
+        let all = LedgerAnalysisCurrency(source: nil, display: "CNY", rates: rates)
+        let planned = all.categories(charges)
+        precondition(planned.total == cents(60369) && planned.amounts.values.reduce(Decimal.zero, +) == planned.total)
+        let original = LedgerAnalysisCurrency(source: "CNY", display: "CNY", rates: rates)
+        precondition(original.expectedNet(month) == cents(42173) && original.categories(charges).total == cents(42173))
+        let usd = LedgerAnalysisCurrency(source: "USD", display: "CNY", rates: rates)
+        precondition(usd.expectedNet(month) == cents(599) && usd.categories(charges).total == cents(1099))
+        let missing = LedgerExchangeRates(date: rates.date, unitsPerUSD: ["CNY": cents(668), "USD": 1])
+        precondition(month.expectedNet(in: "CNY", rates: missing) == nil)
+        precondition(CalendarActivity.budget(expectedNet: nil, budgets: ledger.budgets, rates: rates, currency: "CNY") == nil)
+        ledger.payments[0].settlement = .init(source: "USD", currency: "CNY", reference: nil, actual: 75)
+        ledger.payments[2].settlement = .init(source: "USD", currency: "CNY", reference: nil, actual: 30)
+        precondition(totals("CNY").forecast == cents(57528))
+        ledger.payments = payments
+        precondition(totals("CNY").forecast == cents(60369))
+        ledger.payments = []
+        let blank = totals("CNY")
+        precondition(blank.paid == 0 && blank.remaining == blank.forecast)
     }
 
     private static func check(_ calendar: Calendar) {

@@ -4,6 +4,47 @@ import Foundation
 @main
 #endif
 struct RateTests {
+    private static func independentPreferences() {
+        let suite = "orbidue.preferences." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        typealias Currency = LedgerCurrencyPreferences
+        let local = Locale(identifier: "en_GB")
+        precondition(Currency.main(defaults: defaults, systemLocale: local) == "GBP")
+        // Upgrade a ledger whose previous main currency followed Chinese.
+        defaults.set("", forKey: Currency.mainKey)
+        defaults.set("zh-Hans", forKey: LedgerLocalization.preferenceKey)
+        precondition(Currency.main(defaults: defaults, systemLocale: local) == "CNY")
+        precondition(Currency.newSubscription(defaults: defaults) == "CNY")
+        defaults.set("EUR", forKey: Currency.newSubscriptionKey)
+        let existing = Subscription(name: "Original", amount: 13,
+                                    currencyCode: Currency.newSubscription(defaults: defaults), renewalDate: Date())
+        defaults.set("USD", forKey: Currency.newSubscriptionKey)
+        for language in LedgerLanguage.allCases.map(\.rawValue) + [""] {
+            defaults.set(language, forKey: LedgerLocalization.preferenceKey)
+            precondition(Currency.main(defaults: defaults, systemLocale: local) == "CNY")
+            precondition(Currency.newSubscription(defaults: defaults) == "USD")
+            let locale = LedgerLocalization.resolve(preference: language, systemLocale: local).locale
+            for (code, mark) in ["TWD": "NT$", "HKD": "HK$", "USD": "$", "AUD": "A$", "CAD": "CA$",
+                                 "CNY": "¥", "EUR": "€", "JPY": "JP¥"] {
+                let value = LedgerFormatting.amount(48, currencyCode: code, locale: locale)
+                precondition(value.contains(mark), "\(language) \(code) lost its currency: \(value)")
+            }
+        }
+        for identifier in ["zh-Hans-CN", "zh-Hant-TW", "en-US"] {
+            let locale = Locale(identifier: identifier)
+            let amount = Decimal(265126) / 100
+            let twd = LedgerFormatting.amount(amount, currencyCode: "TWD", locale: locale)
+            let usd = LedgerFormatting.amount(amount, currencyCode: "USD", locale: locale)
+            precondition(twd.contains("NT$") && usd.contains("$") && !usd.contains("NT$") && twd != usd)
+        }
+        defaults.set("TWD", forKey: Currency.mainKey)
+        precondition(Currency.newSubscription(defaults: defaults) == "USD")
+        defaults.set("", forKey: Currency.newSubscriptionKey)
+        precondition(Currency.newSubscription(defaults: defaults) == "TWD")
+        precondition(existing.currencyCode == "EUR" && existing.amount == 13)
+    }
+
     static func main() throws {
         let calendar = LedgerCalendar.current
         func day(_ text: String) -> Date { BillingDay(isoString: text)!.date(in: calendar)! }
@@ -12,10 +53,7 @@ struct RateTests {
         let current = LedgerExchangeRates(date: "2026-10-31", unitsPerUSD: ["USD": 1, "EUR": 0.8, "CNY": 7.2])
         let previous = LedgerExchangeRates(date: "2026-09-13", unitsPerUSD: ["USD": 1, "EUR": 0.7, "CNY": 7])
         let neutral = LedgerExchangeRates(date: "2026-11-04", unitsPerUSD: ["USD": 1])
-        let local = Locale(identifier: "en_GB")
-        precondition(LedgerExchangeRates.selectedCurrency(override: "HKD", preference: "en", systemLocale: local) == "HKD")
-        precondition(LedgerExchangeRates.selectedCurrency(override: "", preference: "ja", systemLocale: local) == "JPY")
-        precondition(LedgerExchangeRates.selectedCurrency(override: "---", preference: "", systemLocale: local) == "GBP")
+        independentPreferences()
 
         let file = try Data(contentsOf: URL(fileURLWithPath: "SubLedger/ExchangeRates.json"))
         let table = LedgerExchangeRates.decode(file)!
@@ -111,6 +149,6 @@ struct RateTests {
             legacy, entry(today, 0), entry(today, 2, "CNY"), entry(today, 2, "CAD"), entry(day("2026-11-01"), 8)
         ], target: "CNY", today: today, calendar: calendar)
         precondition(migrated.count == 1 && migrated[legacy.id]?.reference?.day.isoString == previous.date)
-        print("Currency overrides, daily refresh, locked settlements, backups, dates, reports and validation passed")
+        print("Independent currencies, localized symbols, daily refresh, locked settlements, backups, dates, reports and validation passed")
     }
 }

@@ -1885,7 +1885,7 @@ extension Subscription {
 
 struct OrbitTimeline {
     let states: [UUID: SubscriptionLifecycleState]
-    let forecast: [String: Decimal]
+    let outlook: LedgerMonthlyOutlook?
 
     init(snapshot: LedgerSnapshot, today: Date, calendar: Calendar = LedgerCalendar.current) {
         // Occurrences are scoped to a subscription. Index its history once to
@@ -1899,7 +1899,9 @@ struct OrbitTimeline {
             results[card.id] = LedgerAnalytics.lifecycleState(for: card, in: scoped, on: today, calendar: calendar)
         }
         states = results
-        forecast = LedgerAnalytics.month(snapshot, containing: today, calendar: calendar)?.totals ?? [:]
+        outlook = LedgerAnalytics.month(snapshot, containing: today, calendar: calendar).map {
+            LedgerMonthlyOutlook(month: $0, snapshot: snapshot, on: today, calendar: calendar)
+        }
     }
 
     func ordered(_ records: [Subscription]) -> [Subscription] {
@@ -2582,6 +2584,14 @@ enum LedgerAnalytics {
 }
 
 enum LedgerFormatting {
+    // A region-dependent "$" or "¥" cannot identify a charge in a mixed ledger.
+    // Keep the user's number format, but make the currency mark unambiguous.
+    private static let currencyMarks = [
+        "USD": "$", "TWD": "NT$", "HKD": "HK$", "AUD": "A$", "CAD": "CA$",
+        "NZD": "NZ$", "SGD": "S$", "BRL": "R$", "CNY": "¥", "JPY": "JP¥",
+        "EUR": "€", "GBP": "£", "KRW": "₩", "INR": "₹", "RUB": "₽", "IDR": "Rp"
+    ]
+
     static func csvCell(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
         let startsWithFormula = trimmed.unicodeScalars.first.map { "=+-@＝＋－＠".unicodeScalars.contains($0) } ?? false
@@ -2595,6 +2605,7 @@ enum LedgerFormatting {
         formatter.locale = locale
         formatter.numberStyle = .currency
         formatter.currencyCode = currencyCode
+        formatter.currencySymbol = currencyMarks[currencyCode] ?? currencyCode
         // The currency's minor unit can override the formatter's fractional digit limit.
         // Keep its locale-specific pattern and explicitly allow additional ledger precision.
         if let positive = formatter.positiveFormat {

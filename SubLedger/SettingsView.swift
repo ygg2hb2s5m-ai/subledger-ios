@@ -28,7 +28,14 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @Environment(\.openURL) private var openURL
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
-    @State private var showRates = false
+    private enum CurrencyRoute: String, Identifiable {
+        case main, newSubscription, rates
+        var id: String { rawValue }
+    }
+    @State private var currencyRoute: CurrencyRoute?
+    @AppStorage(LedgerCurrencyPreferences.mainKey) private var mainCode = LedgerCurrencyPreferences.main()
+    @AppStorage(LedgerCurrencyPreferences.newSubscriptionKey) private var newCode = ""
+    @AppStorage(LedgerCurrencyPreferences.cardConversionKey) private var showCardConversion = true
     let onEditBudget: (String?) -> Void
     let onReplayLaunch: () -> Void
     @AppStorage(LedgerTab.launchPreferenceKey) private var preferredLaunchPage = ""
@@ -56,10 +63,11 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     private var backupNavigation: Binding<Bool> { showBackup ?? $showsLocalBackup }
 
     private var currencyCodes: [String] {
-        Set(store.snapshot.subscriptions.map(\.currencyCode))
+        let otherCodes = Set(store.snapshot.subscriptions.map(\.currencyCode))
             .union(store.snapshot.payments.map(\.currencyCode))
             .union(store.snapshot.budgets.keys)
-            .sorted()
+            .subtracting([mainCode])
+        return [mainCode] + otherCodes.sorted()
     }
 
     var body: some View {
@@ -116,18 +124,12 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     }
                 }
                 launchSection
+                currencySection
                 notificationSection
                     #if DEBUG && targetEnvironment(simulator)
                     .id("reminder-settings")
                     #endif
-                VStack(alignment: .leading, spacing: 12) {
-                    budgetSection
-                    settingsCard {
-                        Button { showRates = true } label: {
-                            SettingsRow(title: "汇率与换算", symbol: "dollarsign.circle", accessory: "chevron.right")
-                        }.buttonStyle(PlainButtonStyle())
-                    }
-                }
+                budgetSection
                 AccessSettings(store: store)
                 settingsCard {
                     Button { showVoice = true } label: {
@@ -154,12 +156,21 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
         }
         .clipped()
         .background(LedgerCanvas().ignoresSafeArea())
-        .sheet(isPresented: $showRates) {
+        .sheet(item: $currencyRoute) { route in
             LedgerSheetNavigation {
-                RateOptionsView(store: store)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("完成") { showRates = false } }
+                Group {
+                    switch route {
+                    case .main:
+                        SubscriptionCurrencyPicker(selection: $mainCode)
+                    case .newSubscription:
+                        SubscriptionCurrencyPicker(selection: $newCode, followMain: mainCode)
+                    case .rates:
+                        RateOptionsView(store: store)
                     }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { currencyRoute = nil } }
+                }
             }
         }
     }
@@ -268,6 +279,38 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 set: { preferredLanguage = $0 })
     }
 
+    private func currencyTitle(_ code: String) -> String {
+        guard let name = LedgerLocalization.locale.localizedString(forCurrencyCode: code), name != code else { return code }
+        return code + " · " + name
+    }
+
+    private var currencySection: some View {
+        let newLabel = newCode.isEmpty ? LedgerLocalization.text("跟随主显示币种") + " · " + mainCode : currencyTitle(newCode)
+        return VStack(alignment: .leading, spacing: 10) {
+            settingsHeading("货币与汇率")
+            settingsCard {
+                Button { currencyRoute = .main } label: {
+                    SettingsRow(title: "主显示币种", detail: currencyTitle(mainCode),
+                                symbol: "globe", accessory: "chevron.right")
+                }.buttonStyle(PlainButtonStyle())
+                Divider().padding(.leading, 48)
+                Button { currencyRoute = .newSubscription } label: {
+                    SettingsRow(title: "新增订阅默认币种", detail: newLabel,
+                                symbol: "plus.circle", accessory: "chevron.right")
+                }.buttonStyle(PlainButtonStyle())
+                Divider().padding(.leading, 48)
+                Toggle("卡片显示折算金额", isOn: $showCardConversion)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                Divider().padding(.leading, 48)
+                Button { currencyRoute = .rates } label: {
+                    SettingsRow(title: "汇率与换算", symbol: "dollarsign.circle", accessory: "chevron.right")
+                }.buttonStyle(PlainButtonStyle())
+            }
+            settingsFootnote("更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。")
+        }
+    }
+
     private var reminderTime: Binding<Date> {
         let calendar = LedgerCalendar.current
         return Binding(
@@ -341,7 +384,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 .buttonStyle(PlainButtonStyle())
             }
             .disabled(store.loadError != nil)
-            settingsFootnote("按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。")
+            settingsFootnote("各币种预算会折算为主显示币种后合计。")
         }
     }
 
@@ -600,10 +643,8 @@ struct BudgetEditorView: View {
     @State private var amountText: String
     @State private var error: String?
 
-    init(initialCode: String?, store: LedgerStore) {
+    init(initialCode code: String, store: LedgerStore) {
         self.store = store
-        let fallback = Locale.current.currencyCode.flatMap { LedgerValidation.currencyCodes.contains($0) ? $0 : nil } ?? "CNY"
-        let code = initialCode ?? fallback
         _currencyCode = State(initialValue: code)
         _amountText = State(initialValue: store.snapshot.budgets[code].map { LedgerAmountInput.format($0) } ?? "")
     }

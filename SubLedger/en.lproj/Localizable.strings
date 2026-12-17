@@ -368,7 +368,6 @@
 "按下次扣费排序" = "Sort by next charge";
 "按名称排序" = "Sort by name";
 "按已确认的账单填写实际金额和日期。" = "Enter the amount and date shown on your statement.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Set a budget for each currency. Overview shows the combined budget after conversion. Analytics compares spending with each budget in its original currency.";
 "按录入的付款减去退款。— 表示没有记录。" = "Net spending is payments minus refunds. A dash means no transactions were recorded.";
 "按所选扣费周期估算。" = "Based on the selected billing cycle.";
 "按日期估算" = "Estimated from dates";
@@ -997,7 +996,6 @@
 "本月预计总支出 · %@" = "Projected total this month · %@";
 "参考汇率 · %@" = "Reference rates · %@";
 "汇率与换算" = "Rates and conversion";
-"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "The display currency follows the app language. With System default, it follows your device’s region.";
 "所有月份使用同一份参考汇率，实际扣款以账单为准。" = "All months use the same reference rates. Check your statement for actual charges.";
 "合计预算" = "Combined budget";
 "更新汇率" = "Update rates";
@@ -1007,7 +1005,6 @@
 "缺少汇率 · %@" = "Missing rates · %@";
 "总额暂不可用" = "Total unavailable";
 "汇率已更新。" = "Rates updated.";
-"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "Overview converts and adds your budgets. Analytics still compares spending in each original currency.";
 "重播启动动画" = "Replay launch animation";
 "重播封面动画" = "Replay cover animation";
 
@@ -1219,7 +1216,6 @@
 "Check the settlement amount and currency." = "Check the settlement amount and currency.";
 "Checking iCloud…" = "Checking iCloud…";
 "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged." = "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged.";
-"Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available." = "Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available.";
 "Choose at least one month." = "Choose at least one month.";
 "Choose one image from Photos" = "Choose one image from Photos";
 "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription." = "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription.";
@@ -1257,7 +1253,6 @@
 "Every N months" = "Every N months";
 "Find a subscription" = "Find a subscription";
 "First alert outside the queue" = "First alert outside the queue";
-"Follow language and region" = "Follow language and region";
 "Follow-ups" = "Follow-ups";
 "How often?" = "How often?";
 "How to cancel" = "How to cancel";
@@ -1505,3 +1500,17 @@
 "Use distinct names of up to 40 characters." = "Use distinct names of up to 40 characters.";
 "Year in review" = "Year in review";
 "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview." = "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview.";
+
+/* Display preferences and net spending */
+"货币与汇率" = "Currencies & exchange rates";
+"主显示币种" = "Main currency";
+"新增订阅默认币种" = "Default for new subscriptions";
+"跟随主显示币种" = "Use main currency";
+"卡片显示折算金额" = "Show conversions on cards";
+"更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。" = "Changing languages does not affect currencies. Original charges and saved settlements stay unchanged.";
+"各币种预算会折算为主显示币种后合计。" = "Budgets are converted to your main currency and added together.";
+"扣费 %@" = "Charge %@";
+"本月预计净支出 · %@" = "Expected net spending this month · %@";
+"预计净支出" = "Expected net spending";
+"全部 · 折算为 %@" = "All · Converted to %@";
+"预计净支出为实付净额加尚待支付。支出星图按原计划分类。" = "Expected net spending is net paid plus the outstanding balance. Spending orbit groups the original planned charges by category.";

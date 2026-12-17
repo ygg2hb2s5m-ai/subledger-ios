@@ -19,6 +19,9 @@ struct CardAppearanceEditor: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.displayScale) private var displayScale
+    @EnvironmentObject private var rateBook: LedgerRateBook
+    @Environment(\.overviewCurrency) private var overviewCurrency
+    @AppStorage(LedgerCurrencyPreferences.cardConversionKey) private var showConversion = true
     @AppStorage("cardDefaultPreset") private var defaultPreset = ""
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
@@ -174,9 +177,9 @@ struct CardAppearanceEditor: View {
     }
 
     private var previewPresentation: SubscriptionPresentation {
-        if let presentation = cardPresentation { return presentation }
         let today = Date()
-        return SubscriptionPresentation(state: subscription.lifecycleState(on: today), today: today)
+        let display = cardPresentation ?? SubscriptionPresentation(state: subscription.lifecycleState(on: today), today: today)
+        return display.priced(for: subscription, in: showConversion ? overviewCurrency : nil, rates: rateBook.rates)
     }
 
     private var previewFace: some View {

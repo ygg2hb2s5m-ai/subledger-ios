@@ -90,8 +90,10 @@ struct BillingCalendarView: View {
 
     private func content(width: CGFloat, scroll: ScrollViewProxy) -> some View {
         let calendar = LedgerCalendar.current
-        let (month, activity) = cache.value(for: snapshot, containing: selectedDate, today: today, calendar: calendar,
+        let (month, activity, outlook) = cache.value(for: snapshot, containing: selectedDate, today: today, calendar: calendar,
                                             currency: selectedCurrency, kind: selectedKind)
+        let amounts = LedgerAnalysisCurrency(source: selectedCurrency, display: overviewCurrency, rates: rateBook.rates)
+        let expectedNet = outlook.flatMap { amounts.expectedNet($0) }
         let totals = (month?.totals ?? [:]).filter { selectedCurrency == nil || $0.key == selectedCurrency }
         // A reviewed foreign-currency bill may be visible even if no plans
         // are denominated in this currency. Never count the same plan twice.
@@ -112,7 +114,7 @@ struct BillingCalendarView: View {
 
                 viewSwitcher
                 if timeline {
-                    monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
+                    monthPanel(month, activity: activity, expectedNet: expectedNet, calendar: calendar, width: monthWidth)
                     agendaPanel(activity, calendar: calendar, scroll: scroll)
                         #if DEBUG
                         .ledgerSmokeVisibility(Self.opensTimeline) {
@@ -122,7 +124,7 @@ struct BillingCalendarView: View {
                     if showsTotals { totalPanel(totals) }
                 } else if wide {
                     HStack(alignment: .top, spacing: 20) {
-                        monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
+                        monthPanel(month, activity: activity, expectedNet: expectedNet, calendar: calendar, width: monthWidth)
                             .frame(maxWidth: .infinity)
                         VStack(spacing: 16) {
                             dayPanel(selected, calendar: calendar)
@@ -131,7 +133,7 @@ struct BillingCalendarView: View {
                         .frame(width: detailWidth)
                     }
                 } else {
-                    monthPanel(month, activity: activity, calendar: calendar, width: monthWidth)
+                    monthPanel(month, activity: activity, expectedNet: expectedNet, calendar: calendar, width: monthWidth)
                     dayPanel(selected, calendar: calendar)
                     if showsTotals { totalPanel(totals) }
                 }
@@ -297,7 +299,8 @@ struct BillingCalendarView: View {
     }
 
     private func monthPanel(
-        _ month: LedgerMonth?, activity: [Date: CalendarDayActivity], calendar: Calendar, width: CGFloat
+        _ month: LedgerMonth?, activity: [Date: CalendarDayActivity], expectedNet: Decimal?,
+        calendar: Calendar, width: CGFloat
     ) -> some View {
         let inset = max(0, min(16, (width - 7 * 44) / 2))
         let separateControls = width < 336 || stacksControls
@@ -325,10 +328,19 @@ struct BillingCalendarView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
             }
-            if let month = month, activeFilters.isEmpty, !snapshot.budgets.isEmpty {
-                budgetProgress(month.totals)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 6)
+            if month != nil, selectedKind == nil {
+                Group {
+                    if selectedCurrency == nil && !snapshot.budgets.isEmpty {
+                        budgetProgress(expectedNet)
+                    } else {
+                        LedgerMetric(label: LedgerLocalization.text("预计净支出"),
+                                     value: expectedNet.map {
+                                         LedgerFormatting.amount($0, currencyCode: selectedCurrency ?? overviewCurrency)
+                                     } ?? LedgerLocalization.text("总额暂不可用"), muted: LedgerPalette.muted)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
             }
         }
         .padding(.top, 8)
@@ -377,10 +389,9 @@ struct BillingCalendarView: View {
         .accessibilityHidden(true)
     }
 
-    // Use the same converted plan and limits as Overview. Filters can match
-    // only the reviewed currency, so never compare that subset to a full budget.
-    @ViewBuilder private func budgetProgress(_ totals: [String: Decimal]) -> some View {
-        if let status = CalendarActivity.budget(totals: totals, budgets: snapshot.budgets,
+    // Never compare a filtered subset with the entire converted budget.
+    @ViewBuilder private func budgetProgress(_ expectedNet: Decimal?) -> some View {
+        if let status = CalendarActivity.budget(expectedNet: expectedNet, budgets: snapshot.budgets,
                                                 rates: rateBook.rates, currency: overviewCurrency) {
             let planned = status.forecast
             let limit = status.limit
@@ -388,7 +399,7 @@ struct BillingCalendarView: View {
             let proportion = CGFloat(status.ratio)
             let amount = LedgerFormatting.amount(planned, currencyCode: overviewCurrency)
             let ceiling = LedgerFormatting.amount(limit, currencyCode: overviewCurrency)
-            let title = Text(featureText("Forecast / budget", "预计扣费 / 预算"))
+            let title = Text(LedgerLocalization.text("预计净支出") + " / " + LedgerLocalization.text("合计预算"))
                 .foregroundColor(over ? LedgerPalette.warning : LedgerPalette.muted)
             let numbers = Text(amount + " / " + ceiling)
                 .foregroundColor(LedgerPalette.ink).font(.footnote.weight(.semibold).monospacedDigit())
@@ -1142,7 +1153,7 @@ struct BillingCalendarView: View {
 
     private func totalPanel(_ totals: [String: Decimal]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("当月预计扣费")
+            Text("计划扣费")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(LedgerPalette.muted)
                 .accessibilityAddTraits(.isHeader)
@@ -1200,14 +1211,15 @@ private final class BillingCalendarCache: ObservableObject {
     private var currency: String?
     private var kind: CalendarItemFilter?
     private var month: LedgerMonth?
+    private var outlook: LedgerMonthlyOutlook?
     private var days: [Date: CalendarDayActivity] = [:]
 
     func value(for input: LedgerSnapshot, containing date: Date, today: Date, calendar: Calendar,
-               currency: String?, kind: CalendarItemFilter?) -> (LedgerMonth?, [Date: CalendarDayActivity]) {
+               currency: String?, kind: CalendarItemFilter?) -> (LedgerMonth?, [Date: CalendarDayActivity], LedgerMonthlyOutlook?) {
         if let existing = month, existing.interval.start <= date, date < existing.interval.end,
            self.calendar == calendar, self.today == today, self.currency == currency,
            self.kind == kind, self.snapshot == input {
-            return (existing, days)
+            return (existing, days, outlook)
         }
         self.snapshot = input
         self.today = today
@@ -1217,7 +1229,8 @@ private final class BillingCalendarCache: ObservableObject {
         month = LedgerAnalytics.month(input, containing: date, calendar: calendar)
         days = CalendarActivity.days(in: month, snapshot: input, today: today, calendar: calendar,
                                      selectedCurrency: currency, selectedKind: kind)
-        return (month, days)
+        outlook = month.map { LedgerMonthlyOutlook(month: $0, snapshot: input, on: today, calendar: calendar) }
+        return (month, days, outlook)
     }
 }
 

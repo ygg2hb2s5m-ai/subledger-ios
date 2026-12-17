@@ -42,6 +42,7 @@ import SwiftUI
     @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var rateBook: LedgerRateBook
     @Environment(\.overviewCurrency) private var overviewCurrency
+    @AppStorage(LedgerCurrencyPreferences.cardConversionKey) private var showConversion = true
     @Namespace private var faceGeometry
     @AppStorage("subscriptionDeckDensity") private var densityRaw = DeckDensity.standard.rawValue
     @AppStorage("cardHaptics") private var haptics = true
@@ -254,7 +255,7 @@ import SwiftUI
                     .zIndex(1)
                     .transition(.identity)
             }
-            if let lift = lift, let record = base.first(where: { $0.id == lift.source }) {
+            if expanded == nil, departing == nil, let lift = lift, let record = base.first(where: { $0.id == lift.source }) {
                 floatingCard(record, lift: lift, metrics: deckMetrics)
                     .zIndex(2)
             }
@@ -266,7 +267,7 @@ import SwiftUI
                     .id(deletion.token)
                     .zIndex(3)
             }
-            if let undo = undo, onRestore != nil {
+            if expanded == nil, departing == nil, let undo = undo, onRestore != nil {
                 undoBanner(undo)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .zIndex(4)
@@ -374,7 +375,8 @@ import SwiftUI
                              order: [UUID], metrics: DeckMetrics) -> some View {
         let focused = heroID == record.id
         let clipped = metrics.usesProportionalFace && !focused
-        let day = presentation(for: record).state.focusDate
+        let display = presentation(for: record)
+        let day = display.state.focusDate
         let holdsSeat = deletion?.record.id == record.id && deletion?.holdsSeat == true && !order.contains(record.id)
         return HStack(alignment: .top, spacing: metrics.railGap) {
             if !sizeCategory.isAccessibilityCategory {
@@ -384,7 +386,7 @@ import SwiftUI
             if holdsSeat {
                 Color.clear.frame(height: clipped ? metrics.stripHeight : metrics.faceHeight)
             } else {
-                deckCard(record, hero: focused, clipped: clipped, order: order, metrics: metrics)
+                deckCard(record, display: display, hero: focused, clipped: clipped, order: order, metrics: metrics)
                     .background(Group {
                         if let opening = opening, focused, expandedID == nil {
                             LedgerLaunchAnchor(targets: opening, role: .card)
@@ -583,15 +585,14 @@ import SwiftUI
     }
 
     private var monthlyTotal: some View {
-        let forecast = timeline.forecast
-        let converted = forecast.contains { $0.key != overviewCurrency && $0.value != 0 }
-        let total = rateBook.rates.total(forecast, in: overviewCurrency)
+        let converted = timeline.outlook?.usesForeignCurrency(overviewCurrency) == true
+        let total = timeline.outlook?.expectedNet(in: overviewCurrency, rates: rateBook.rates)
         let summary = total.map {
             (converted ? "≈ " : "") + LedgerFormatting.amount($0, currencyCode: overviewCurrency)
         } ?? LedgerLocalization.text("总额暂不可用")
         return Button(action: onOverview) {
             HStack(spacing: 6) {
-                Text("本月预计").font(.footnote).foregroundColor(LedgerPalette.muted)
+                Text("预计净支出").font(.footnote).foregroundColor(LedgerPalette.muted)
                 Text(verbatim: summary).font(.subheadline.weight(.semibold).monospacedDigit())
                 Image(systemName: layoutDirection.ledgerForwardChevron).font(.caption)
             }
@@ -793,15 +794,16 @@ import SwiftUI
         .frame(maxWidth: .infinity)
     }
 
-    private func deckCard(_ record: Subscription, hero: Bool, clipped: Bool, order: [UUID], metrics: DeckMetrics) -> some View {
-        let display = presentation(for: record)
+    private func deckCard(_ record: Subscription, display: SubscriptionPresentation, hero: Bool, clipped: Bool,
+                          order: [UUID], metrics: DeckMetrics) -> some View {
         let selected = expandedID == record.id
         let lifted = lift?.source == record.id
         let focused = reorderFocus == record.id
         let orderIndex = canReorder && lift == nil ? order.firstIndex(of: record.id) : nil
         let moveUp = orderIndex.flatMap { $0 > 0 ? order[$0 - 1] : nil }
         let moveDown = orderIndex.flatMap { $0 + 1 < order.count ? order[$0 + 1] : nil }
-        let accessParts: [String?] = [display.status, display.priceAccessibilityDescription(for: record), display.summary]
+        let accessParts: [String?] = [display.status, display.priceAccessibilityDescription(for: record),
+                                     display.trialDeadline() ?? display.summary]
         let accessValue = accessParts.compactMap { $0 }.joined(separator: "，")
 
         return Button {
@@ -973,6 +975,7 @@ import SwiftUI
         if let cached = reorderPresentations[record.id] { return cached }
         let state = timeline.states[record.id] ?? LedgerAnalytics.lifecycleState(for: record, in: snapshot, on: today)
         return SubscriptionPresentation(state: state, today: today)
+            .priced(for: record, in: showConversion ? overviewCurrency : nil, rates: rateBook.rates)
     }
 
     private func detailPage(_ record: Subscription, pages: DeckPages, metrics: DeckMetrics, presented: Bool) -> some View {
@@ -1705,24 +1708,26 @@ import SwiftUI
     }
 
     private func undoBanner(_ offer: DeckUndo) -> some View {
-        HStack(spacing: 12) {
+        let action = LedgerPalette.rgb(0xC7DAFF)
+        return HStack(spacing: 12) {
             Image(systemName: "checkmark.circle")
                 .font(.body.weight(.semibold))
-                .foregroundColor(LedgerPalette.accent)
+                .foregroundColor(action)
                 .accessibilityHidden(true)
             Text("已移到最近删除")
                 .font(.subheadline)
-                .foregroundColor(LedgerPalette.ink)
+                .foregroundColor(.white)
             Spacer(minLength: 0)
             Button("撤销") { restore(offer) }
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(LedgerPalette.accent)
+                .foregroundColor(action)
                 .frame(minWidth: 44, minHeight: 44)
                 .buttonStyle(LedgerCapsulePressStyle())
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 3)
-        .ledgerCapsuleSurface()
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LedgerPalette.rgb(0x1C2234)))
+        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
         .frame(maxWidth: 420)
         .padding(16)
         .transition(limitsMotion ? .opacity : .opacity.combined(with: .offset(x: 0, y: 10)))
@@ -1995,7 +2000,9 @@ private struct DeckBackdropMotion: ViewModifier {
 
     func body(content: Content) -> some View {
         let reveal = min(1, Double(motion.frame.pull) / 198)
-        return content.opacity(visible ? opacity : 0.34 + reveal * 0.56)
+        // Keep matched geometry destinations mounted but completely invisible
+        // at rest. Only the exposed margin reveals the deck during dismissal.
+        return content.opacity(visible ? opacity : reveal * 0.9)
     }
 }
 
@@ -2080,7 +2087,6 @@ private struct DeckAtmosphere: View {
 
     var body: some View {
         let pair = motion.frame.neighbors(pitch: pitch)
-        let pull = min(1, Double(motion.frame.pull / 195))
         return ZStack {
             LedgerCanvas(surface: .inspector)
             if !solid && contrast == .standard {
@@ -2088,7 +2094,7 @@ private struct DeckAtmosphere: View {
                 if pair.fraction > 0 { wash(tint(pair.far)).opacity(pair.fraction) }
             }
         }
-        .opacity(visible ? (solid ? 1 : 1 - pull * 0.54) : 0)
+        .opacity(visible ? 1 : 0)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)

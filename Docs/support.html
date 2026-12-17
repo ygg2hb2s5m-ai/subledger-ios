@@ -10,7 +10,7 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.29.0 (build 49) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.30.0 (build 50) for iPhone · iOS 14.0 or later</p>
 
     <p><a href="#first">First card</a> · <a href="#calendar">Calendar</a> · <a href="#family">Family split</a> · <a href="#year">Year in review</a> · <a href="#future">Future spending</a> · <a href="#shortcuts">Siri and Shortcuts</a> · <a href="#access">Accessibility</a></p>
 
@@ -18,7 +18,7 @@
     <p>On an empty ledger, start from <strong>Subscriptions</strong> or <strong>Overview</strong>.</p>
     <ul>
       <li><strong>Scan a screenshot</strong> opens the <a href="#scan">bill scanner and service directory</a>. Check each suggestion before saving.</li>
-      <li><strong>Quick add</strong> uses the Orbit cover you choose. Swipe through the 12 covers, tap Quick add, then type a name or select a suggestion. Enter the amount, confirm the currency, billing cycle and next charge date, then tap <strong>Save</strong>. Quick add starts with your Overview currency, monthly billing and today’s date.</li>
+      <li><strong>Quick add</strong> uses the Orbit cover you choose. Swipe through the 12 covers, tap Quick add, then type a name or select a suggestion. Enter the amount, confirm the currency, billing cycle and next charge date, then tap <strong>Save</strong>. Quick add starts with your main currency, monthly billing and today’s date.</li>
       <li><strong>Restore from backup</strong> opens the recovery options. Review the backup before replacing the ledger.</li>
     </ul>
     <p>Open <strong>My subscriptions ▾ → Cover gallery</strong> to revisit the gallery and choose <strong>Add with this cover</strong>. To enter a plan yourself, choose <strong>Subscriptions → + → Enter manually</strong>. You can also start in <strong>Overview</strong>.</p>
@@ -164,13 +164,13 @@
 
     <h2>Save or share a statement</h2>
     <p>Check the period, filters and entries, then tap the Share icon (<strong>Export PDF</strong>). In the iOS share sheet, select <strong>Save to Files</strong> or a recipient. A PDF for one subscription says <strong>Showing matching transactions only</strong> even when you haven’t applied any other filters.</p>
-    <p>The PDF lists matching transactions in their original currencies and shows the combined total in your Overview currency when all required rates are available.</p>
+    <p>The PDF lists matching transactions in their original currencies and shows the combined total in your main currency when all required rates are available.</p>
     <p>The PDF leaves out payment method labels, notes and subscription IDs. Service names and spending amounts are visible, so check the recipient before sharing. To save a complete copy of your ledger for later recovery, use <strong>Settings → Data and backups</strong>.</p>
 
     <h2>How currency conversion works</h2>
     <p>Open <strong>Settings → Rates and conversion → Overview currency</strong> to choose a fixed currency. Choose <strong>Follow language and region</strong> to return to language-based defaults. When the app follows the system language, totals use your iPhone’s region. Cards and transaction details keep their original currencies.</p>
-    <p>Plans and budgets use current reference rates. When recording a foreign payment or refund, choose <strong>Lock quote</strong> to keep the displayed rate. Choose <strong>Bank amount</strong> to enter the amount from your statement, including fees, in the Overview currency. Use a positive amount even for a refund. Choose <strong>No lock</strong> to let the converted value change with future updates.</p>
-    <p>A saved settlement applies in its target currency only. Switching the Overview currency recalculates other estimates from the original amounts. Switch back to use saved values again. To lock eligible older payments and refunds, open <strong>Rates and conversion → Review unconverted payments</strong>. Check how many would use a later rate before confirming.</p>
+    <p>Plans and budgets use current reference rates. When recording a foreign payment or refund, choose <strong>Lock quote</strong> to keep the displayed rate. Choose <strong>Bank amount</strong> to enter the amount from your statement, including fees, in the main currency. Use a positive amount even for a refund. Choose <strong>No lock</strong> to let the converted value change with future updates.</p>
+    <p>A saved settlement applies in its target currency only. Switching the main currency recalculates other estimates from the original amounts. Switch back to use saved values again. To lock eligible older payments and refunds, open <strong>Rates and conversion → Review unconverted payments</strong>. Check how many would use a later rate before confirming.</p>
     <p>Orbidue retains up to 30 earlier rate tables on your iPhone. For a new estimate it uses the most recent saved table on or before the transaction date. When none qualifies, it displays the current reference date and warns if the quote is newer than the transaction. Your bank’s exchange rate and fees may differ.</p>
     <p>After conversion, Orbidue rounds the payment total, refund total and net spending separately. If subtracting refunds from payments gives a slightly different result from net spending, both the monthly statement and its PDF show the difference as an <strong>FX rounding adjustment</strong>.</p>
     <p>Use <strong>Update rates</strong> for a manual download or enable <strong>Update daily when active</strong> for up to one automatic attempt per local day when the app becomes active. Both fetch the full USD table over HTTPS from jsDelivr. If a download fails, Orbidue keeps the previous rates. You can work offline with the built-in or most recently saved table.</p>
@@ -188,7 +188,7 @@
       <li>Check the date and estimated costs, then tap <strong>Apply</strong>. Repeat for other plans to compare a combination of changes. Select a time span to see the overall difference and each plan’s impact.</li>
       <li>Choose <strong>Keep plan</strong> and apply to remove one change. <strong>Reset</strong> clears all changes. Closing the preview also discards them. The simulation never changes a card or contacts a provider.</li>
     </ol>
-    <p>Each comparison starts today and counts scheduled unpaid balances in the Overview currency at current reference rates. Prepayments reduce the balance of the linked bill. One-time charges stay in both totals. Family plans use the full amount payable to the provider. A missing rate makes the affected total unavailable.</p>
+    <p>Each comparison starts today and counts scheduled unpaid balances in the main currency at current reference rates. Prepayments reduce the balance of the linked bill. One-time charges stay in both totals. Family plans use the full amount payable to the provider. A missing rate makes the affected total unavailable.</p>
     <p>A new price or annual plan starts at the next scheduled charge after any prepaid or reviewed bills within the five-year window. The new price replaces subsequent scheduled prices. Annual charges recur from that starting date and respect recorded pauses and termination. A cancellation assumes all remaining unpaid renewals can be waived. Estimates exclude early cancellation fees and possible refunds.</p>
     <p>For example, a $10 monthly plan with 12 unpaid renewals costs $120 over one year. Switching to a $90 annual charge and canceling a second $5 monthly plan with 12 renewals would save $90 that year.</p>
 
@@ -216,7 +216,7 @@
 
     <h2 id="calendar">Use the renewal calendar</h2>
     <p>Switch between <strong>Month view</strong> and <strong>Timeline</strong> for the same month. In the grid, look for a service symbol, charge count and payment marker. Select a day to check individual bills. A payment on a different day can still mark its linked bill as paid. An unrelated payment on the same date does not settle that bill.</p>
-    <p>When a monthly budget is available, <strong>Forecast / budget</strong> compares the full month’s plan with your combined limits in the Overview currency. Narrowing the list to specific events does not change your budget.</p>
+    <p>When a monthly budget is available, <strong>Forecast / budget</strong> compares the full month’s plan with your combined limits in the main currency. Narrowing the list to specific events does not change your budget.</p>
     <p>Open a subscription card and look under <strong>Billing and reminders</strong>. When <strong>View calendar</strong> appears, tap it to open the exact date shown for the bill or trial ending.</p>
     <p>Swipe left across the calendar grid to advance a month, or right to go back. In Arabic the directions reverse. You can also use the arrows. Calendar remembers your chosen day. Starting on January 31, you’ll see the last day of February, then March 31.</p>
     <p>Filter by event type or currency. If a USD plan has a bill you reviewed in EUR, either currency finds that charge. The monthly forecast counts the plan once in USD.</p>
@@ -273,7 +273,7 @@
     <h2>Back up your ledger and move to a new device</h2>
     <p>Updating from Duefold? Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
     <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
-    <p>Orbidue 1.29 writes v8 ledgers and upgrades v1 through v7 backups on import. Older app versions cannot read v8 files. Keep the original backup until you have verified the result on each device.</p>
+    <p>Orbidue 1.30 writes v8 ledgers and upgrades v1 through v7 backups on import. Older app versions cannot read v8 files. Keep the original backup until you have verified the result on each device.</p>
     <p>JSON and password-protected backups preserve family splits and reimbursements, price schedules, card images and links between payments and refunds. A payment CSV or statement PDF leaves out these links. If any subscription has scheduled changes, the subscription CSV keeps the base price in its usual column and lists each change by date and amount in an extra column at the end.</p>
     <p>Use <strong>Test restore</strong> in a backup preview to check a restore and undo on a temporary copy. Review changed subscriptions and record counts before replacing your ledger. A restore disables automatic sync. In <strong>Data and backups</strong>, you can also check ledger integrity, create local snapshots and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>

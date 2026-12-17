@@ -36,7 +36,8 @@ extension OrbitDigest {
             if day >= monthEnd {
                 guard let month = LedgerAnalytics.month(ledger, containing: day, calendar: calendar) else { break }
                 monthEnd = month.interval.end
-                total = rates.total(month.totals, in: currency)
+                let outlook = LedgerMonthlyOutlook(month: month, snapshot: ledger, on: first, calendar: calendar)
+                total = outlook.expectedNet(in: currency, rates: rates)
                 title = formatter.string(from: day) + " · " + currency
             }
             while let row = nextBill.first, row.0 < day { nextBill = nextBill.dropFirst() }

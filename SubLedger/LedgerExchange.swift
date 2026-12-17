@@ -1,24 +1,34 @@
 import Foundation
 
-/// A dated reference table for projections and unlocked transactions.
-/// Locked payments retain their own immutable quote or bank settlement.
-struct LedgerExchangeRates {
-    let date: String
-    let unitsPerUSD: [String: Decimal]
+/// Device preferences only. No changes here may rewrite the ledger.
+enum LedgerCurrencyPreferences {
+    static let mainKey = "overviewCurrencyOverride"
+    static let newSubscriptionKey = "newSubscriptionCurrency"
+    static let cardConversionKey = "showCardConversion"
+    static let frequentCodes = ["CNY", "USD", "EUR", "TWD", "HKD", "GBP", "JPY", "KRW",
+                                "AUD", "CAD", "SGD", "NZD", "BRL", "INR", "IDR", "SAR", "RUB"]
 
-    static func selectedCurrency(override: String, preference: String, systemLocale: Locale) -> String {
-        LedgerValidation.currencyCodes.contains(override) ? override :
-            displayCurrency(preference: preference, systemLocale: systemLocale)
+    /// Pin the effective currency on the first launch after upgrading. In older
+    /// versions an empty override meant the user had a language-derived currency.
+    static func main(defaults: UserDefaults = .standard, systemLocale: Locale = .current) -> String {
+        if let code = defaults.string(forKey: mainKey), LedgerValidation.currencyCodes.contains(code) {
+            return code
+        }
+        let legacy = defaults.string(forKey: LedgerLocalization.preferenceKey) ?? ""
+        let code = legacyCurrency(preference: legacy, systemLocale: systemLocale)
+        defaults.set(code, forKey: mainKey)
+        return code
     }
 
-    func lock(from source: String, to currency: String) -> LedgerPayment.Settlement? {
-        guard source != currency, let day = BillingDay(isoString: date),
-              let from = unitsPerUSD[source], from > 0, let to = unitsPerUSD[currency], to > 0 else { return nil }
-        return LedgerPayment.Settlement(source: source, currency: currency,
-            reference: .init(day: day, fromUnits: from, toUnits: to), actual: nil)
+    /// An empty preference follows the main currency when a new draft is opened.
+    static func newSubscription(defaults: UserDefaults = .standard) -> String {
+        if let code = defaults.string(forKey: newSubscriptionKey), LedgerValidation.currencyCodes.contains(code) {
+            return code
+        }
+        return main(defaults: defaults)
     }
 
-    static func displayCurrency(preference: String, systemLocale: Locale) -> String {
+    private static func legacyCurrency(preference: String, systemLocale: Locale) -> String {
         guard let language = LedgerLanguage(rawValue: preference) else {
             if let code = systemLocale.currencyCode, LedgerValidation.currencyCodes.contains(code) { return code }
             return "USD"
@@ -36,6 +46,20 @@ struct LedgerExchangeRates {
         case .indonesian: return "IDR"
         case .russian: return "RUB"
         }
+    }
+}
+
+/// A dated reference table for projections and unlocked transactions.
+/// Locked payments retain their own immutable quote or bank settlement.
+struct LedgerExchangeRates {
+    let date: String
+    let unitsPerUSD: [String: Decimal]
+
+    func lock(from source: String, to currency: String) -> LedgerPayment.Settlement? {
+        guard source != currency, let day = BillingDay(isoString: date),
+              let from = unitsPerUSD[source], from > 0, let to = unitsPerUSD[currency], to > 0 else { return nil }
+        return LedgerPayment.Settlement(source: source, currency: currency,
+            reference: .init(day: day, fromUnits: from, toUnits: to), actual: nil)
     }
 
     // Both the bundled subset and the optional full download use the public
@@ -63,8 +87,8 @@ struct LedgerExchangeRates {
                   quote >= Decimal(1) / 1_000_000 else { return nil }
             accepted[code] = quote
         }
-        let targets = LedgerLanguage.allCases.map { displayCurrency(preference: $0.rawValue, systemLocale: .current) }
-        guard accepted.count >= 140, targets.allSatisfy({ accepted[$0] != nil }) else { return nil }
+        guard accepted.count >= 140,
+              LedgerCurrencyPreferences.frequentCodes.allSatisfy({ accepted[$0] != nil }) else { return nil }
         return Self(date: table.date, unitsPerUSD: accepted)
     }
 
@@ -392,9 +416,86 @@ struct LedgerSpendMix {
     }
 }
 
+/// Cash belongs to its transaction month, including refunds of earlier bills.
+/// A prepaid or refunded occurrence cannot reopen a balance. Preserve each
+/// cash settlement until the display currency is known.
+struct LedgerMonthlyOutlook {
+    let payments: [LedgerPayment]
+    let remaining: [String: Decimal]
+
+    init(month: LedgerMonth, snapshot: LedgerSnapshot, on date: Date, calendar: Calendar) {
+        let today = calendar.startOfDay(for: date)
+        let stamp = BillingDay(month.interval.start, calendar: calendar)
+        payments = snapshot.payments.filter { payment in
+            let day = payment.transactionDay
+            guard day.year == stamp.year, day.month == stamp.month,
+                  let transaction = payment.transactionDate(in: calendar) else { return false }
+            return transaction <= today
+        }
+        let events = month.events.filter { $0.kind == .charge && $0.date >= today }
+        let unpaid = LedgerAnalytics.outstandingEvents(snapshot, events: events, today: today, calendar: calendar)
+        remaining = unpaid.reduce(into: [:]) { byCode, item in
+            if let balance = item.balance { byCode[balance.currencyCode, default: 0] += balance.amount }
+        }
+    }
+
+    // Round each of the two displayed operands once, before adding them.
+    // No transactions means zero paid. An unavailable rate must stay unknown.
+    static func expectedNet(paid: Decimal?, remaining: Decimal?) -> Decimal? {
+        guard let paid = paid, let remaining = remaining else { return nil }
+        return paid + remaining
+    }
+
+    func expectedNet(in currency: String, rates: LedgerExchangeRates) -> Decimal? {
+        var cash = LedgerCashConversions(currency: currency)
+        for payment in payments { cash.record(payment) }
+        return Self.expectedNet(paid: cash.total(rates), remaining: rates.total(remaining, in: currency))
+    }
+
+    var originalAmounts: [String: Decimal] {
+        payments.reduce(into: remaining) { sums, payment in
+            sums[payment.currencyCode, default: 0] += payment.kind == .paid ? payment.amount : -payment.amount
+        }
+    }
+
+    func usesForeignCurrency(_ currency: String) -> Bool {
+        remaining.keys.contains { $0 != currency } || payments.contains { $0.currencyCode != currency }
+    }
+}
+
+/// The default analysis is a conversion of the complete ledger. Choosing an
+/// original currency (even the display currency itself) filters the sources.
+struct LedgerAnalysisCurrency {
+    let source: String?
+    let display: String
+    let rates: LedgerExchangeRates
+    var currency: String { source ?? display }
+
+    func includes(_ code: String) -> Bool { source == nil || code == source }
+
+    func total(_ amounts: [String: Decimal]) -> Decimal? {
+        if let code = source { return amounts[code, default: 0] }
+        return rates.total(amounts, in: display)
+    }
+
+    func expectedNet(_ outlook: LedgerMonthlyOutlook) -> Decimal? {
+        if let code = source { return outlook.originalAmounts[code, default: 0] }
+        return outlook.expectedNet(in: display, rates: rates)
+    }
+
+    func categories(_ charges: [UpcomingRenewal]) -> (total: Decimal?, amounts: [SubscriptionCategory: Decimal]) {
+        let rows = charges.filter { includes($0.subscription.currencyCode) }
+        let groups = Dictionary(grouping: rows) { $0.subscription.category }
+        let total = rates.total(LedgerAnalytics.expenses(for: rows), in: currency)
+        let categories = groups.mapValues { LedgerAnalytics.expenses(for: $0) }
+        return (total, rates.apportioned(categories, in: currency, matching: total))
+    }
+}
+
 struct LedgerCombinedOverview {
     let currency: String
     let forecast: Decimal?
+    let plan: Decimal?
     let previous: Decimal?
     let paid: Decimal?
     let remaining: Decimal?
@@ -421,7 +522,7 @@ struct LedgerCombinedOverview {
             for (code, amount) in amounts where code != currency && amount != 0 { codes.insert(code) }
             return rates.total(amounts, in: currency)
         }
-        forecast = sum(report.currentMonth.totals)
+        plan = sum(report.currentMonth.totals)
         previous = sum(report.previousMonth.totals)
         remaining = sum(report.remainingMonth)
         budget = snapshot.budgets.isEmpty ? nil : sum(snapshot.budgets)
@@ -453,7 +554,8 @@ struct LedgerCombinedOverview {
                          net: recorded ? sum(month.amounts.mapValues(\.net)) : nil)
         }
         trend = months
-        paid = months.last?.net
+        paid = report.currentMonthActual.isEmpty ? 0 : months.last?.net
+        forecast = LedgerMonthlyOutlook.expectedNet(paid: paid, remaining: remaining)
         sources = codes.sorted()
         missing = sources.filter { rates.quote(from: $0, to: currency) == nil }
     }

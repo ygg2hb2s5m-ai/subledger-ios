@@ -132,7 +132,7 @@ private struct SubscriptionPassLabel: View {
                 .shadow(color: textShadow, radius: 3, y: 1)
             }
             if !compact {
-                Spacer(minLength: 12)
+                Spacer(minLength: presentation.convertedAmount == nil ? 12 : 6)
                 footer(price: price)
                     .transition(.modifier(active: PassFooterTransition(animatableData: 1),
                                           identity: PassFooterTransition(animatableData: 0)))
@@ -158,9 +158,28 @@ private struct SubscriptionPassLabel: View {
             .accessibilityHidden(true)
     }
 
-    private func subtitle(price: (amount: String, caption: String)) -> some View {
-        let note = compact ? "\(price.amount) · \(price.caption)" : presentation.compactSummary
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+    @ViewBuilder private func subtitle(price: (amount: String, caption: String)) -> some View {
+        if compact, let deadline = presentation.trialDeadline(compact: true) {
+            // The date on the rail is the deadline, not necessarily the debit.
+            // Keep both labels visible even in the shortest density.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(price.amount).font(.footnote.weight(.semibold))
+                conversion
+            }
+            .lineLimit(1).minimumScaleFactor(0.78)
+            Text(presentation.state.trialBalancePreview == nil ? deadline : deadline + " · " + price.caption)
+                .font(.caption.weight(.medium))
+                .foregroundColor(statusTint)
+                .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.75)
+        } else {
+            let note = compact ? "\(price.amount) · \(price.caption)" : (presentation.trialDeadline() ?? presentation.compactSummary)
+            statusLine(note)
+            if compact { conversion }
+        }
+    }
+
+    private func statusLine(_ note: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             if presentation.tone == .critical || presentation.state.primary == .renewalUnconfirmed {
                 Image(systemName: presentation.symbol).accessibilityHidden(true)
             }
@@ -174,7 +193,18 @@ private struct SubscriptionPassLabel: View {
                 .transition(.identity)
         }
         .font(.footnote.weight(.medium))
-        .foregroundColor(statusTint)
+        .foregroundColor(compact && presentation.tone != .critical ? ink.primary : statusTint)
+    }
+
+    @ViewBuilder private var conversion: some View {
+        if let amount = presentation.convertedAmount {
+            Text(verbatim: amount)
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundColor(contrast == .increased ? ink.primary : ink.secondary)
+                .lineLimit(stacksText ? nil : 1)
+                .minimumScaleFactor(0.78)
+                .transition(.identity)
+        }
     }
 
     @ViewBuilder private func footer(price: (amount: String, caption: String)) -> some View {
@@ -218,6 +248,7 @@ private struct SubscriptionPassLabel: View {
                         .minimumScaleFactor(0.8)
                 }
             }
+            conversion
         }
         .shadow(color: textShadow, radius: 3, y: 1)
         .accessibilityElement(children: .ignore)
@@ -269,18 +300,24 @@ struct SubscriptionPresentation {
     let state: SubscriptionLifecycleState
     let today: Date
     var calendar = LedgerCalendar.current
+    var convertedAmount: String?
 
     var status: String { state.primaryTitle }
 
     // A retry for a past bill can remain in focus after a new trial starts.
     private var showsTrialPrice: Bool { state.phase == .trial && reviewedBillDate == nil }
 
+    func trialDeadline(compact: Bool = false) -> String? {
+        guard state.focusKind == .trialEnd, let day = state.focusDate else { return nil }
+        return LedgerLocalization.format("试用结束 %@", shortDate(day, numeric: compact))
+    }
+
     // The trial end on the date rail may precede the first bill. Keep the
     // quoted balance and its own billing date together on either size of pass.
-    private var firstBalance: (amount: String, caption: String)? {
+    private func firstBalance(compact: Bool = false) -> (amount: String, caption: String)? {
         guard let preview = state.trialBalancePreview else { return nil }
         return (LedgerFormatting.amount(preview.amount, currencyCode: preview.currencyCode),
-                LedgerLocalization.format("试用后 · %@", shortDate(preview.date)))
+                LedgerLocalization.format("扣费 %@", shortDate(preview.date, numeric: compact)))
     }
 
     func referencePrice(for subscription: Subscription) -> Decimal {
@@ -289,10 +326,9 @@ struct SubscriptionPresentation {
 
     // Keep the amount, currency and caption on the same bill. A retry after a
     // price change still belongs to the original bill, even on a compact pass.
-    private func displayedPrice(for subscription: Subscription) -> (amount: String, currency: String, caption: String) {
+    private func originalPrice(for subscription: Subscription) -> (amount: Decimal, currency: String, caption: String) {
         if showsTrialPrice {
-            return (LedgerFormatting.amount(0, currencyCode: subscription.currencyCode),
-                    subscription.currencyCode, state.phase.title)
+            return (0, subscription.currencyCode, state.phase.title)
         }
         let quote: (amount: Decimal, currencyCode: String)
         let planPrice: Decimal
@@ -304,12 +340,38 @@ struct SubscriptionPresentation {
             quote = state.nextBillQuote ?? (planPrice, subscription.currencyCode)
         }
         let differs = quote.currencyCode != subscription.currencyCode || quote.amount != planPrice
-        return (LedgerFormatting.amount(quote.amount, currencyCode: quote.currencyCode), quote.currencyCode,
+        return (quote.amount, quote.currencyCode,
                 differs ? LedgerLocalization.text("账单报价") : subscription.billingCycleTitle)
     }
 
+    private func displayedPrice(for subscription: Subscription) -> (amount: String, currency: String, caption: String) {
+        let quote = originalPrice(for: subscription)
+        return (LedgerFormatting.amount(quote.amount, currencyCode: quote.currency), quote.currency, quote.caption)
+    }
+
+    // Resolve this before rendering. Detached dissolve snapshots and VoiceOver
+    // must use the same quote as the face, including any prepaid trial balance.
+    func priced(for subscription: Subscription, in target: String?, rates: LedgerExchangeRates) -> Self {
+        var result = self
+        result.convertedAmount = nil
+        guard let target = target else { return result }
+        let source: String
+        let amount: Decimal
+        if let trial = state.trialBalancePreview {
+            source = trial.currencyCode
+            amount = trial.amount
+        } else {
+            let price = originalPrice(for: subscription)
+            source = price.currency
+            amount = price.amount
+        }
+        guard source != target, amount > 0, let converted = rates.total([source: amount], in: target) else { return result }
+        result.convertedAmount = "≈ " + LedgerFormatting.amount(converted, currencyCode: target)
+        return result
+    }
+
     func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
-        if let balance = firstBalance { return balance }
+        if let balance = firstBalance(compact: compact) { return balance }
         let price = displayedPrice(for: subscription)
         if compact {
             switch state.primary {
@@ -322,11 +384,7 @@ struct SubscriptionPresentation {
     }
 
     func trialCardNote(for subscription: Subscription) -> String? {
-        guard showsTrialPrice else { return nil }
-        if state.trialBalancePreview != nil {
-            let trialFee = LedgerFormatting.amount(0, currencyCode: subscription.currencyCode)
-            return "\(state.phase.title) · \(trialFee)"
-        }
+        guard showsTrialPrice, state.trialBalancePreview == nil else { return nil }
         let label = LedgerLocalization.text("付费套餐参考价")
         let amount = LedgerFormatting.amount(referencePrice(for: subscription), currencyCode: subscription.currencyCode)
         return "\(label) \(amount) · \(subscription.billingCycleTitle)"
@@ -334,21 +392,22 @@ struct SubscriptionPresentation {
 
     func compactDetailPrice(for subscription: Subscription) -> String {
         guard showsTrialPrice else { return displayedPrice(for: subscription).amount }
-        guard let balance = firstBalance else { return state.phase.title }
+        guard let balance = firstBalance() else { return state.phase.title }
         return LedgerLocalization.format("试用后 · %@", balance.amount)
     }
 
     func priceAccessibilityDescription(for subscription: Subscription) -> String {
         let price = displayedPrice(for: subscription)
         let amount = "\(price.currency) \(price.amount)"
-        if let preview = state.trialBalancePreview, let balance = firstBalance {
+        let estimate = convertedAmount.map { " · " + $0 } ?? ""
+        if let preview = state.trialBalancePreview, let balance = firstBalance() {
             let next = [balance.caption, preview.currencyCode, balance.amount].joined(separator: " · ")
-            return LedgerLocalization.format("试用费用，%@，%@", amount, next)
+            return LedgerLocalization.format("试用费用，%@，%@", amount, next) + estimate
         }
         if let trial = trialCardNote(for: subscription) {
             return LedgerLocalization.format("试用费用，%@，%@", amount, trial)
         }
-        return "\(amount)，\(price.caption)"
+        return "\(amount)，\(price.caption)" + estimate
     }
 
     var tone: Tone {
@@ -442,8 +501,9 @@ struct SubscriptionPresentation {
         }
     }
 
-    fileprivate func shortDate(_ date: Date) -> String {
+    fileprivate func shortDate(_ date: Date, numeric: Bool = false) -> String {
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: today)
+        if numeric { return LedgerLocalization.date(date, template: sameYear ? "Md" : "yMd") }
         return LedgerLocalization.date(date, template: sameYear ? "MMMd" : "yMMMd")
     }
 }

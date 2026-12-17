@@ -16,7 +16,7 @@
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
 
-## Get started with Orbidue 1.29
+## Get started with Orbidue 1.30
 
 Orbidue keeps an offline subscription ledger on your iPhone. It works without an Orbidue account. You choose which bills to add and whether to use iCloud. Apple and other providers control actual charges, cancellations and refunds.
 
@@ -26,7 +26,7 @@ Orbidue keeps an offline subscription ledger on your iPhone. It works without an
 
 The directory includes 117 services, with categories, symbols and provider links. Use your own bill for the plan price. File imports support images and unlocked PDFs up to 20 MB, with up to eight PDF pages. Orbidue has no automatic access to your App Store purchase history.
 
-[Year in review](#look-back-at-a-year) · [Future spending](#compare-future-spending) · [Family split](#split-a-family-bill) · [Siri and Shortcuts](#use-siri-and-shortcuts)
+[Language and currencies](#see-one-monthly-total) · [Year in review](#look-back-at-a-year) · [Future spending](#compare-future-spending) · [Family split](#split-a-family-bill) · [Siri and Shortcuts](#use-siri-and-shortcuts)
 
 [Billing schedules](#set-a-custom-billing-schedule) · [Subscription review](#review-your-subscriptions) · [Reminders](#schedule-renewal-reminders) · [Privacy and widgets](#keep-your-ledger-personal) · [Sync and recovery](#sync-and-recover-your-ledger)
 
@@ -34,7 +34,7 @@ The directory includes 117 services, with categories, symbols and provider links
 
 Open **Analytics → Year in review** and choose a calendar year. Slide along the constellation or use the arrows to move between months. With VoiceOver, adjust the selected month. Filled points mark recorded totals, including months where refunds exactly offset payments.
 
-- **Net spending** counts payments minus refunds on their transaction dates through today. It uses your Overview currency and honors matching locked settlements. The report ranks subscriptions by net spending and groups charges under the current categories. Transactions without a remaining card fall under Other.
+- **Net spending** counts payments minus refunds on their transaction dates through today. It uses your main currency and honors matching locked settlements. The report ranks subscriptions by net spending and groups charges under the current categories. Transactions without a remaining card fall under Other.
 - **Price history** shows effective dates and amounts from saved price schedules, plus recognizable base-price edits in your ledger history.
 - **Savings on paid bills** adds the discounts against each plan’s current base price, grouped by bill year. A linked $12 bill paid in full on a $15 plan contributes $3. Partial payments, refunded bills and hypothetical cancellations contribute nothing. Editing the base price can change this comparison.
 
@@ -59,7 +59,7 @@ Open **Settings → Siri & Shortcuts** for the available actions. On iOS 16 and 
 | Action | Result |
 | --- | --- |
 | **Upcoming charges** | The unpaid total for today and the next six days, plus up to three upcoming bills. |
-| **Monthly spending** | This month’s projected charges, net payments and remaining balance. |
+| **Monthly spending** | This month’s expected net spending, net payments and remaining balance. |
 | **Add a subscription** | Opens a Quick add draft with the service name and optional amount. |
 | **Log a payment** | Opens the payment editor. A unique matching service can be preselected. |
 
@@ -121,7 +121,7 @@ Already recorded the refund? Open that entry and use **Choose original payment**
 
 ## Review a month of payments
 
-Choose a month in the six-month trend in **Overview** or open **Calendar → Payment history**. Each transaction keeps its original currency, and the net total uses your Overview currency. **Compare months** opens with two full months when you select a completed month.
+Choose a month in the six-month trend in **Overview** or open **Calendar → Payment history**. Each transaction keeps its original currency, and the net total uses your main currency. **Compare months** opens with two full months when you select a completed month.
 
 To review one subscription across all months, open its card and tap **View all** under **Payment history**. Choose a month to compare just that subscription with the month before. Search by service, currency code or payment method, or filter for payments or refunds. Editing a transaction keeps your filters in place.
 
@@ -131,7 +131,7 @@ Tap the Share icon (**Export PDF**) to save or share the matching entries. Orbid
 
 Swipe through the 12 animated Orbit covers on the first screen and tap **Quick add** to use your selection. Return to **My subscriptions ▾ → Cover gallery** and tap **Add with this cover** to open the full editor.
 
-Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
+Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. If the provider bills later, set the charge date separately. Check the trial deadline and the next charge on the card.
 
 On an active recurring plan with a standard cycle and no scheduled price changes, edit the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
 
@@ -141,15 +141,15 @@ Open a card and look under **Billing and reminders**. For eligible bills due tod
 
 Tap the document icon in **Calendar** to open **Expected bills**. Tap **Bills to review** to narrow the list to charges that need attention. For example, if you paid $5 toward a $12 bill last month, choose **Past bills** and use **Log payment** to record the remaining $7 against that bill.
 
-Tap **View calendar** to jump to the date on the card. Switch between **Month view** and **Timeline**. Service icons and activity markers highlight busy days. A paid badge requires a linked payment. Clear filters to compare the full monthly forecast with your budget. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
+Tap **View calendar** to jump to the date on the card. Switch between **Month view** and **Timeline**. Service icons and activity markers highlight busy days. A paid badge requires a linked payment. Clear filters to compare expected net spending with your combined budget. Swipe across the month grid to move between months. Calendar remembers the 31st across February and finds bills by either the plan currency or the currency recorded in **Bill review**.
 
 ## Explore this month’s spending
 
-**Overview** highlights three amounts. A priority item or the coming week’s schedule appears when relevant. Tap the forecast or remaining balance to see each category’s share in **Spending orbit**.
+**Expected net spending this month** adds **Net paid this month** and **Still due this month**. If you paid $10.99, received a $5 refund and have $20 left to pay, Overview and Calendar show $25.99. Each refund reduces spending in the month it arrives. The original schedule stays available in **Spending orbit**.
 
 | Tap in Overview | What you’ll see |
 | --- | --- |
-| **Projected total this month** | **Planned** compares this month’s scheduled charges with last month’s. It includes paid bills and excludes trial endings. |
+| **Expected net spending this month** | **Planned** compares the original schedule with last month’s. Paid bills still count here. Trial endings and refunds do not change the plan. |
 | **Net paid this month** | The monthly statement lists recorded payments and refunds. |
 | **Still due this month** | **Remaining** shows unpaid balances due from today through the last day of the month, after linked prepayments. |
 
@@ -182,9 +182,20 @@ Open **Subscriptions** to see upcoming renewals and trial endings. Slide along t
 
 ## See one monthly total
 
-Tap **This month’s forecast** on the Orbit timeline to open **Overview**. Both show one total for all planned charges, even when subscriptions bill in different currencies. Overview uses the same conversion for your combined budget, net payments, remaining charges and spending trends.
+Choose **Settings → App language** to use **System default** or one of 13 languages. Changing the language changes the interface and date and number formats. Your currency choices stay in place.
 
-In **Settings → Rates and conversion**, choose a fixed Overview currency or follow the app language and iPhone region. For example, Simplified Chinese selects CNY, English selects USD and French selects EUR. **System default** uses your iPhone’s region. Original prices, payments and refunds retain their currencies.
+Under **Settings → Currencies & exchange rates**, choose how to handle amounts.
+
+| Setting | Effect |
+| --- | --- |
+| **Main currency** | Combines amounts in Overview, Analytics, the Renewal map, Year in review and Future spending. Orbidue also converts and adds your monthly budgets. |
+| **Default for new subscriptions** | Choose **Use main currency** or a separate currency for new entries. Existing subscriptions keep their original prices and currencies. |
+| **Show conversions on cards** | On by default. Foreign prices show an approximate amount in your main currency below the original charge. |
+| **Rates and conversion** | Review rates, refresh the reference table or check estimates for older payments. |
+
+For example, use a Chinese interface, view totals in CNY and start new subscriptions in USD. In **Analytics**, **All · Converted to CNY** combines all currencies. Choose the **CNY** filter for only original CNY amounts, or **USD** for original USD amounts. Switching to English leaves those choices intact.
+
+On upgrade, Orbidue keeps your previous display currency. On a new installation, the initial currency comes from your iPhone’s region when supported.
 
 - **Planned charges** use the current reference table. When rates are missing, the affected total and category shares are unavailable. You can still review individual bills.
 - **Recorded transactions** can retain a dated quote with **Lock quote** or the exact amount from a statement with **Bank amount**. That conversion stays fixed for its settlement currency. Other display currencies use reference rates.
@@ -252,13 +263,13 @@ Save a separate **recovery point** before a large change. Automatic sync leaves 
 
 Local automatic backups, manual JSON exports and password-protected files remain available without iCloud. Use CSV for spreadsheet analysis. To transfer a ledger, use an Orbidue backup.
 
-**Backup compatibility.** Orbidue 1.29 writes v8 ledgers and accepts v1–v8 files through **Settings → Data and backups → Import backup from file**. Keep an original backup before upgrading. Earlier app versions cannot read v8 ledgers. Update each iPhone before sharing the same iCloud ledger.
+**Backup compatibility.** Orbidue 1.30 writes v8 ledgers and accepts v1–v8 files through **Settings → Data and backups → Import backup from file**. Keep an original backup before upgrading. Versions before 1.29 cannot read v8 ledgers. Update each iPhone before sharing the same iCloud ledger.
 
 [Manage Apple subscriptions](https://support.apple.com/en-us/118428) · [Privacy policy](Docs/privacy.html) · [Support](Docs/support.html)
 
 ## Run on iPhone
 
-Orbidue **1.29.0 (build 49)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
+Orbidue **1.30.0 (build 50)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
 
 1. Open `SubLedger.xcodeproj` in Xcode, choose the `SubLedger` scheme and select an iPhone simulator.
 2. Press **⌘R**. Add a sample subscription with a future renewal and tap **View calendar** on its card.

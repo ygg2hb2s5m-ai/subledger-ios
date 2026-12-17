@@ -11,11 +11,10 @@ enum CalendarActivity {
         }
     }
 
-    static func budget(totals: [String: Decimal], budgets: [String: Decimal], rates: LedgerExchangeRates,
+    static func budget(expectedNet: Decimal?, budgets: [String: Decimal], rates: LedgerExchangeRates,
                        currency: String) -> Budget? {
-        guard let limit = rates.total(budgets, in: currency), limit > 0,
-              let planned = rates.total(totals, in: currency) else { return nil }
-        return Budget(forecast: planned, limit: limit)
+        guard let net = expectedNet, let limit = rates.total(budgets, in: currency), limit > 0 else { return nil }
+        return Budget(forecast: net, limit: limit)
     }
 
     static func days(in month: LedgerMonth?, snapshot: LedgerSnapshot, today: Date, calendar: Calendar,

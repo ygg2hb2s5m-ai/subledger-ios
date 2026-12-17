@@ -75,7 +75,7 @@ struct LedgerCommand: Identifiable {
             let totals = LedgerCombinedOverview(report: report, snapshot: snapshot, on: now, calendar: calendar,
                                                 rates: rates, currency: currency)
             let net = report.currentMonthActual.isEmpty ? LedgerLocalization.text("暂无记录") : money(totals.paid)
-            return [("本月预计", money(totals.forecast)), ("净支出", net), ("尚待支付", money(totals.remaining))]
+            return [("预计净支出", money(totals.forecast)), ("净支出", net), ("尚待支付", money(totals.remaining))]
                 .map { LedgerLocalization.text($0.0) + " · " + $0.1 }.joined(separator: "\n")
         case .add, .payment:
             return nil

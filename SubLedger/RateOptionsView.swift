@@ -19,7 +19,7 @@ import SwiftUI
 
     var body: some View {
         Form {
-            RatePreferences(book: book, currency: currency)
+            RatePreferences(book: book)
             Section(header: Text(featureText("Older transactions", "历史交易")),
                     footer: Text(featureText("Review estimates before applying. Existing settlements and the original amounts never change. A saved conversion applies only to its target currency.", "先预览再确认。不会更改原始金额或已有结算。锁定结果只用于对应的汇总币种。"))) {
                 Button { prepare() } label: {
@@ -75,21 +75,17 @@ import SwiftUI
 /// Shared by Settings and the reference-rate sheet in Overview.
 struct RatePreferences: View {
     @ObservedObject var book: LedgerRateBook
-    let currency: String
-    @AppStorage("overviewCurrencyOverride") private var overrideCode = ""
+    @AppStorage(LedgerCurrencyPreferences.mainKey) private var mainCode = LedgerCurrencyPreferences.main()
     @AppStorage(LedgerRatePolicy.automaticKey) private var automatic = false
 
     var body: some View {
-        Section(header: Text("统计币种"), footer: Text(featureText("Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available.", "可单独选择汇总币种，或跟随应用语言和 iPhone 地区。计划使用参考汇率，交易优先使用同币种的已锁定结算。"))) {
-            NavigationLink(destination: SubscriptionCurrencyPicker(selection: $overrideCode)) {
+        Section(header: Text("货币与汇率"), footer: Text("更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。")) {
+            NavigationLink(destination: SubscriptionCurrencyPicker(selection: $mainCode)) {
                 HStack {
-                    Text(featureText("Overview currency", "概览币种"))
+                    Text("主显示币种")
                     Spacer(minLength: 8)
-                    Text(verbatim: overrideCode.isEmpty ? currency : overrideCode).font(.headline)
+                    Text(verbatim: mainCode).font(.headline)
                 }
-            }
-            if !overrideCode.isEmpty {
-                Button(featureText("Follow language and region", "跟随语言与地区")) { overrideCode = "" }
             }
         }
         Section(header: Text(LedgerLocalization.format("参考汇率 · %@", book.rates.date)),

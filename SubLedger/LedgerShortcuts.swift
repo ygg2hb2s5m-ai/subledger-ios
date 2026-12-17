@@ -30,10 +30,7 @@ private enum ShortcutReply {
         // Do not initialize the store here. In particular, a read shortcut
         // must never schedule alerts, update widgets or initiate cloud sync.
         guard !defaults.bool(forKey: "ledgerLocalAuthentication") else { return blocked }
-        let currency = LedgerExchangeRates.selectedCurrency(
-            override: defaults.string(forKey: "overviewCurrencyOverride") ?? "",
-            preference: defaults.string(forKey: LedgerLocalization.preferenceKey) ?? "",
-            systemLocale: .current)
+        let currency = LedgerCurrencyPreferences.main(defaults: defaults)
         guard let ledger = try? LedgerStorage().load(),
               let summary = LedgerCommand(kind).answer(in: ledger, rates: LedgerRateBook().rates, currency: currency)
         else { return featureText("Open Orbidue to check your ledger.", "请打开星回查看账本。") }

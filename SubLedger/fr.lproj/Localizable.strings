@@ -368,7 +368,6 @@
 "按下次扣费排序" = "Trier par prochaine déduction";
 "按名称排序" = "Trier par nom";
 "按已确认的账单填写实际金额和日期。" = "Remplissez le montant réel et la date selon la facture confirmée.";
-"按币种分别设置预算。总览会用该币种的本月预计扣费与预算对比。" = "Définissez un budget par devise. L’aperçu affiche le budget total après conversion. Les analyses comparent les dépenses à chaque budget dans sa devise d’origine.";
 "按录入的付款减去退款。— 表示没有记录。" = "Le paiement est inscrit moins le remboursement. - signifie qu'il n'y a aucun enregistrement.";
 "按所选扣费周期估算。" = "Estimé en fonction de la période de déduction sélectionnée.";
 "按日期估算" = "Estimation par date";
@@ -761,8 +760,8 @@
 "设置备份密码" = "Définir le mot de passe de sauvegarde";
 "设置币种预算" = "Définir le budget en devise";
 "试用" = "Essai";
-"试用即将结束" = "Le procès est sur le point de se terminer";
-"试用后 · " = "Après le procès · ";
+"试用即将结束" = "L’essai se termine bientôt";
+"试用后 · " = "Après l’essai · ";
 "试用后 · %@" = "Après l’essai · %@";
 "试用后预计费用" = "Coût estimé après essai";
 "试用后下笔待付" = "Prochain montant dû après l’essai";
@@ -772,7 +771,7 @@
 "试用期间已记录净额" = "Montant net enregistré pendant la période d'essai";
 "试用期间已记录净额 · %@" = "Montant net enregistré pendant la période d'essai · %@";
 "试用结束" = "Fin de l’essai";
-"试用结束 %@" = "Essai terminé %@";
+"试用结束 %@" = "Fin de l’essai le %@";
 "试用结束前可核对续费安排。" = "Les modalités de renouvellement peuvent être vérifiées avant la fin de l’essai.";
 "提前显示试用到期待办" = "Afficher les tâches de fin d’essai";
 "试用结束日" = "Date de fin d'essai";
@@ -997,7 +996,6 @@
 "本月预计总支出 · %@" = "Total prévu ce mois-ci · %@";
 "参考汇率 · %@" = "Taux de référence · %@";
 "汇率与换算" = "Taux de change et conversion";
-"显示币种随应用语言切换。跟随系统时使用设备地区的货币。" = "La devise affichée dépend de la langue de l’app. Avec « Selon le système », elle dépend de la région de l’appareil.";
 "所有月份使用同一份参考汇率，实际扣款以账单为准。" = "Les mêmes taux de référence s’appliquent à tous les mois. Consultez votre relevé pour connaître les débits réels.";
 "合计预算" = "Budget total";
 "更新汇率" = "Actualiser les taux";
@@ -1007,7 +1005,6 @@
 "缺少汇率 · %@" = "Taux manquants · %@";
 "总额暂不可用" = "Total indisponible";
 "汇率已更新。" = "Taux actualisés.";
-"概览将各币种的预算换算后相加。分析仍按原币种比较。" = "L’aperçu convertit et additionne les budgets. Les analyses comparent toujours les dépenses dans chaque devise d’origine.";
 "重播启动动画" = "Revoir l’animation de lancement";
 "重播封面动画" = "Revoir l’animation de couverture";
 
@@ -1219,7 +1216,6 @@
 "Check the settlement amount and currency." = "Vérifiez le montant et la devise du règlement.";
 "Checking iCloud…" = "Vérification d’iCloud…";
 "Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged." = "Une copie temporaire permet de tester le chargement du registre, la restauration de la sauvegarde et son annulation. Votre registre reste intact.";
-"Choose a fixed currency or follow the app language and iPhone region. Plans use current quotes. Transactions use their saved settlement for that currency when available." = "Fixez une devise ou suivez la langue de l’app et la région de l’iPhone. Les prévisions utilisent le taux actuel, les opérations le règlement enregistré dans cette devise s’il existe.";
 "Choose at least one month." = "Choisissez au moins un mois.";
 "Choose one image from Photos" = "Choisir une image dans Photos";
 "Choose up to four days per event. Times follow your local time zone. Changes apply when you save the subscription." = "Choisissez jusqu’à quatre jours par événement. Les horaires suivent votre fuseau horaire. Les modifications s’appliquent à l’enregistrement de l’abonnement.";
@@ -1257,7 +1253,6 @@
 "Every N months" = "Tous les N mois";
 "Find a subscription" = "Rechercher un abonnement";
 "First alert outside the queue" = "Première alerte hors de la file d’attente";
-"Follow language and region" = "Suivre la langue et la région";
 "Follow-ups" = "Suivi";
 "How often?" = "Fréquence";
 "How to cancel" = "Comment résilier";
@@ -1505,3 +1500,17 @@
 "Use distinct names of up to 40 characters." = "Utilisez des noms différents de 40 caractères maximum.";
 "Year in review" = "Bilan annuel";
 "You pay the provider. Record reimbursements here. No money is sent and the full charge stays in Overview." = "Vous payez le fournisseur. Notez ici les remboursements reçus. Aucun argent n’est transféré et le récapitulatif indique le montant total.";
+
+/* Display preferences and net spending */
+"货币与汇率" = "Devises et taux de change";
+"主显示币种" = "Devise principale";
+"新增订阅默认币种" = "Devise par défaut des nouveaux abonnements";
+"跟随主显示币种" = "Utiliser la devise principale";
+"卡片显示折算金额" = "Afficher les montants convertis sur les cartes";
+"更改语言不会更改币种。原始扣款金额和已保存的结算保持不变。" = "Changer de langue ne modifie pas les devises. Les montants facturés et les règlements enregistrés restent inchangés.";
+"各币种预算会折算为主显示币种后合计。" = "Les budgets sont convertis dans votre devise principale, puis additionnés.";
+"扣费 %@" = "Débit le %@";
+"本月预计净支出 · %@" = "Dépenses nettes prévues ce mois-ci · %@";
+"预计净支出" = "Dépenses nettes prévues";
+"全部 · 折算为 %@" = "Tout · En %@";
+"预计净支出为实付净额加尚待支付。支出星图按原计划分类。" = "Les dépenses nettes prévues correspondent aux paiements nets plus le solde restant dû. L’orbite des dépenses utilise les catégories du plan initial.";

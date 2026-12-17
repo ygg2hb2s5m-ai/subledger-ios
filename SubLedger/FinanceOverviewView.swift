@@ -145,7 +145,7 @@ struct FinanceOverviewView: View {
                           wide: Bool, compact: Bool) -> some View {
         let totals = LedgerCombinedOverview(report: report, snapshot: snapshot, on: today, calendar: calendar,
                                             rates: rateBook.rates, currency: currency)
-        let summary = monthSummary(totals, hasPayments: !report.currentMonthActual.isEmpty, compact: compact)
+        let summary = monthSummary(totals, compact: compact)
         let details = moreFigures(totals, activeCount: report.activeCount, calendar: calendar)
         let task = actions.priority.first ?? actions.bills.first
         let updates = VStack(alignment: .leading, spacing: 18) {
@@ -215,8 +215,8 @@ struct FinanceOverviewView: View {
         value.map { money($0, currency: currency) } ?? LedgerLocalization.text("总额暂不可用")
     }
 
-    private func monthSummary(_ totals: LedgerCombinedOverview, hasPayments: Bool, compact: Bool) -> some View {
-        let net = hasPayments ? formatted(totals.paid) : LedgerLocalization.text("暂无记录")
+    private func monthSummary(_ totals: LedgerCombinedOverview, compact: Bool) -> some View {
+        let net = formatted(totals.paid)
         let due = formatted(totals.remaining)
         let paid = Button { onPayments(today) } label: {
             metric("本月已确认净支付", amount: net)
@@ -264,12 +264,12 @@ struct FinanceOverviewView: View {
     }
 
     private func forecastLink(_ amount: Decimal?, compact: Bool) -> some View {
-        let title = Text(LedgerLocalization.format("本月预计总支出 · %@", currency))
+        let title = Text(LedgerLocalization.format("本月预计净支出 · %@", currency))
             .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
         let link = HStack(spacing: 5) {
             SpendOrbitMark().frame(width: 19, height: 19)
-            Text("支出星图").font(.footnote.weight(.semibold))
+            Text("本月计划").font(.footnote.weight(.semibold))
             Image(systemName: layoutDirection.ledgerForwardChevron).font(.caption2.bold())
         }
         .foregroundColor(LedgerPalette.rgb(0xFFE5BE))
@@ -302,7 +302,7 @@ struct FinanceOverviewView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LedgerCapsulePressStyle())
-        .accessibilityLabel(Text(LedgerLocalization.format("本月预计总支出 · %@", currency)))
+        .accessibilityLabel(Text(LedgerLocalization.format("本月预计净支出 · %@", currency)))
         .accessibilityValue(Text(value))
         .accessibilityHint(Text("按分类查看本月支出"))
     }
@@ -411,7 +411,8 @@ struct FinanceOverviewView: View {
     private func moreFigures(_ totals: LedgerCombinedOverview, activeCount: Int, calendar: Calendar) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
-                if let forecast = totals.forecast, let previous = totals.previous {
+                FinanceMetric(label: LedgerLocalization.text("本月计划"), value: formatted(totals.plan))
+                if let forecast = totals.plan, let previous = totals.previous {
                     Text(comparison(forecast, previous: previous, currency: currency))
                         .font(.subheadline.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
@@ -427,10 +428,8 @@ struct FinanceOverviewView: View {
                 Text("本月与上月均按当前订阅计划估算。")
                     .font(.footnote)
                     .foregroundColor(LedgerPalette.muted)
-                if snapshot.budgets.count > 1 {
-                    Text("概览将各币种的预算换算后相加。分析仍按原币种比较。")
-                        .font(.footnote).foregroundColor(LedgerPalette.muted)
-                }
+                Text("预计净支出为实付净额加尚待支付。支出星图按原计划分类。")
+                    .font(.footnote).foregroundColor(LedgerPalette.muted)
                 if totals.trend.contains(where: { $0.hasRecords }) {
                     Divider().accessibilityHidden(true)
                     trendSection(totals.trend, calendar: calendar)
@@ -882,7 +881,7 @@ private struct ExchangeRateSheet: View {
     var body: some View {
         LedgerSheetNavigation {
             Form {
-                RatePreferences(book: book, currency: currency)
+                RatePreferences(book: book)
                 if !sources.isEmpty {
                     Section(header: Text(featureText("Current reference rates", "当前参考汇率"))) {
                         ForEach(sources, id: \.self) { code in

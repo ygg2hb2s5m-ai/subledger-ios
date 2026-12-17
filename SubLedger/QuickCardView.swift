@@ -40,7 +40,7 @@ struct QuickCardView: View {
                 Section(header: Text("订阅名称")) {
                     TextField("订阅名称，例如 iCloud+", text: $name).disableAutocorrection(true)
                     if !suggestions.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
+                        ScrollView(.horizontal, showsIndicators: true) {
                             HStack(spacing: 12) {
                                 ForEach(suggestions) { service in
                                     Button { name = service.displayName } label: {
@@ -51,6 +51,8 @@ struct QuickCardView: View {
                                     }.buttonStyle(BorderlessButtonStyle())
                                 }
                             }
+                            .padding(.trailing, 24)
+                            .padding(.bottom, 4)
                         }
                     }
                     if !trimmed.isEmpty && snapshot.subscriptions.contains(where: {

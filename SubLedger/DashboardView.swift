@@ -52,33 +52,45 @@ struct DashboardView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var today = Date()
     @State private var reportCurrency: String?
+    @Environment(\.overviewCurrency) private var overviewCurrency
+    @EnvironmentObject private var rateBook: LedgerRateBook
 
     var body: some View {
         dashboard
             .background(LedgerCanvas().ignoresSafeArea())
             .onAppear { today = Date() }
+            .onChange(of: overviewCurrency) { _ in reportCurrency = nil }
             .onReceive(LedgerPlatform.dateChanges) { _ in today = Date() }
     }
 
     private var dashboard: some View {
         let calendar = LedgerCalendar.current
         let firstDay = calendar.startOfDay(for: today)
-        let month = calendar.dateInterval(of: .month, for: firstDay)
+        let month = LedgerAnalytics.month(snapshot, containing: firstDay, calendar: calendar)
+        let outlook = month.map { LedgerMonthlyOutlook(month: $0, snapshot: snapshot, on: firstDay, calendar: calendar) }
+        let currencies = Set(snapshot.subscriptions.map(\.currencyCode)).union(snapshot.budgets.keys)
+            .union(outlook?.originalAmounts.keys.map { $0 } ?? []).sorted()
+        let selection = LedgerAnalysisCurrency(source: currencies.first { $0 == reportCurrency },
+                                               display: overviewCurrency, rates: rateBook.rates)
         let lastDay = calendar.date(byAdding: .day, value: LedgerForecastCard.longestRange - 1, to: firstDay) ?? firstDay
-        // Use the same projected occurrences for this month's categories, budgets and the forward view.
-        let charges = LedgerAnalytics.renewals(snapshot, from: month?.start ?? firstDay, through: lastDay, calendar: calendar)
-        let monthCharges = charges.filter { $0.date < (month?.end ?? firstDay) }
-        let monthForecast = LedgerAnalytics.expenses(for: monthCharges)
-        let spending = LedgerAnalytics.totals(snapshot, on: firstDay, calendar: calendar).filter { $0.yearly != 0 }
-        let upcoming = Array(LedgerAnalytics.upcoming(snapshot, on: firstDay, calendar: calendar).prefix(6))
+        let charges = LedgerAnalytics.renewals(snapshot, from: firstDay, through: lastDay, calendar: calendar)
+            .filter { selection.includes($0.subscription.currencyCode) }
+        let monthCharges = (month?.events ?? []).filter { $0.kind == .charge }.map {
+            UpcomingRenewal(subscription: $0.subscription, date: $0.date, isOverdue: false, calendar: calendar)
+        }
+        let spending = LedgerAnalytics.totals(snapshot, on: firstDay, calendar: calendar)
+            .filter { $0.yearly != 0 && selection.includes($0.currencyCode) }
+        let upcoming = LedgerAnalytics.upcoming(snapshot, on: firstDay, calendar: calendar)
+            .filter { selection.includes($0.subscription.currencyCode) }
         let trials = LedgerTrialEnd.upcoming(in: snapshot, on: firstDay, calendar: calendar)
+            .filter { selection.includes($0.subscription.currencyCode) }
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 LedgerScreenHeader(title: LedgerLocalization.text("支出分析"), onAdd: onAdd, onYearOrbit: onYearOrbit)
 
                 AnalysisDestinations(onAnnual: onAnnual, onFuture: onFuture)
-                if snapshot.subscriptions.isEmpty && snapshot.budgets.isEmpty {
+                if currencies.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         LedgerSectionHeader(title: LedgerLocalization.text("开始记录订阅"),
                                             actionTitle: LedgerLocalization.text("查看全部"), action: onShowAll)
@@ -88,12 +100,13 @@ struct DashboardView: View {
                     }
                     .ledgerPanel()
                 } else {
-                    LedgerForecastCard(snapshot: snapshot, charges: charges.filter { $0.date >= firstDay },
+                    currencyFilters(currencies, selected: selection.source)
+                    LedgerForecastCard(snapshot: snapshot, charges: charges, selection: selection,
                                        firstDay: firstDay, calendar: calendar, onEdit: onEdit)
-                    categoryReport(monthCharges, currencyTotals: monthForecast)
-                    budgetCard(monthForecast)
-                    spendingCard(spending)
-                    upcomingSection(upcoming, today: today)
+                    categoryReport(monthCharges, selection: selection)
+                    budgetCard(outlook, selection: selection)
+                    spendingCard(spending, selection: selection)
+                    upcomingSection(Array(upcoming.prefix(6)), today: today)
                     if !trials.isEmpty { trialSection(trials) }
                 }
             }
@@ -105,8 +118,45 @@ struct DashboardView: View {
         }
     }
 
-    private func spendingCard(_ totals: [CurrencyTotals]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func currencyFilters(_ currencies: [String], selected: String?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                currencyPill(nil, selected: selected)
+                ForEach(currencies, id: \.self) { code in
+                    currencyPill(code, selected: selected)
+                }
+            }
+            .padding(.trailing, 16)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("统计币种"))
+    }
+
+    private func currencyPill(_ code: String?, selected: String?) -> some View {
+        let active = code == selected
+        let title = code ?? LedgerLocalization.format("全部 · 折算为 %@", overviewCurrency)
+        return Button { reportCurrency = code } label: {
+            HStack(spacing: 5) {
+                if active { Image(systemName: "checkmark").accessibilityHidden(true) }
+                Text(verbatim: title)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(active ? LedgerPalette.heroForeground : LedgerPalette.ink)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(active ? LedgerPalette.heroBackground : LedgerPalette.panel))
+        }
+        .buttonStyle(LedgerCapsulePressStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func spendingCard(_ totals: [CurrencyTotals], selection: LedgerAnalysisCurrency) -> some View {
+        func value(_ key: KeyPath<CurrencyTotals, Decimal>) -> String {
+            let amounts = Dictionary(uniqueKeysWithValues: totals.map { ($0.currencyCode, $0[keyPath: key]) })
+            return selection.total(amounts).map { LedgerFormatting.amount($0, currencyCode: selection.currency) }
+                ?? LedgerLocalization.text("总额暂不可用")
+        }
+        return VStack(alignment: .leading, spacing: 14) {
             Label("定期扣费", systemImage: "repeat")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
@@ -117,21 +167,8 @@ struct DashboardView: View {
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ForEach(totals) { total in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(total.currencyCode)
-                            .font(.caption.weight(.bold))
-                            .foregroundColor(LedgerPalette.accent)
-                        LedgerMetric(label: LedgerLocalization.text("月均支出"),
-                                     value: LedgerFormatting.amount(total.monthly, currencyCode: total.currencyCode),
-                                     muted: LedgerPalette.muted)
-                        LedgerMetric(label: LedgerLocalization.text("年均支出"),
-                                     value: LedgerFormatting.amount(total.yearly, currencyCode: total.currencyCode),
-                                     muted: LedgerPalette.muted)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-
+                LedgerMetric(label: LedgerLocalization.text("月均支出"), value: value(\.monthly), muted: LedgerPalette.muted)
+                LedgerMetric(label: LedgerLocalization.text("年均支出"), value: value(\.yearly), muted: LedgerPalette.muted)
                 Text("按有效的定期订阅估算")
                     .font(.footnote)
                     .foregroundColor(LedgerPalette.muted)
@@ -140,87 +177,60 @@ struct DashboardView: View {
         .ledgerPanel()
     }
 
-    private func budgetCard(_ forecast: [String: Decimal]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func budgetCard(_ outlook: LedgerMonthlyOutlook?, selection: LedgerAnalysisCurrency) -> some View {
+        let limits = snapshot.budgets.filter { selection.includes($0.key) }
+        let net = outlook.flatMap { selection.expectedNet($0) }
+        return VStack(alignment: .leading, spacing: 14) {
             Label("每月预算", systemImage: "target")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            if snapshot.budgets.isEmpty {
+            if limits.isEmpty {
+                LedgerMetric(label: LedgerLocalization.text("预计净支出"),
+                             value: net.map { LedgerFormatting.amount($0, currencyCode: selection.currency) }
+                                ?? LedgerLocalization.text("总额暂不可用"), muted: LedgerPalette.muted)
                 Text("可在设置中按币种添加预算。")
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("本月预计扣费 / 预算")
+            } else if let limit = selection.total(limits), let forecast = net {
+                Text(LedgerLocalization.text("预计净支出") + " / " + LedgerLocalization.text("每月预算"))
                     .font(.subheadline)
                     .foregroundColor(LedgerPalette.muted)
-            }
-
-            ForEach(snapshot.budgets.keys.sorted(), id: \.self) { code in
-                if let limit = snapshot.budgets[code] {
-                    LedgerBudgetRow(currencyCode: code, forecast: forecast[code, default: 0], limit: limit)
-                }
+                LedgerBudgetRow(currencyCode: selection.currency, forecast: forecast, limit: limit)
+            } else {
+                Text("总额暂不可用").foregroundColor(LedgerPalette.muted)
             }
         }
         .ledgerPanel()
     }
 
-    private func categoryReport(_ charges: [UpcomingRenewal], currencyTotals: [String: Decimal]) -> some View {
-        let currencies = currencyTotals.keys.sorted()
-        let currency = currencies.first { $0 == reportCurrency }
-            ?? currencies.first { $0 == Locale.current.currencyCode }
-            ?? currencies.first { $0 == "CNY" }
-            ?? currencies.first
-
+    private func categoryReport(_ charges: [UpcomingRenewal], selection: LedgerAnalysisCurrency) -> some View {
+        let result = selection.categories(charges)
         return VStack(alignment: .leading, spacing: 14) {
             Label("本月分类支出", systemImage: "chart.bar")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            if let currency = currency {
-                if currencies.count > 1 {
-                    Menu {
-                        ForEach(currencies, id: \.self) { code in
-                            Button {
-                                reportCurrency = code
-                            } label: {
-                                if code == currency {
-                                    Label(code, systemImage: "checkmark")
-                                } else {
-                                    Text(code)
-                                }
-                            }
-                        }
-                    } label: {
-                        LedgerMenuLabel(title: currency)
-                    }
-                    .accessibilityLabel(Text("分类支出币种"))
-                    .accessibilityValue(Text(currency))
+            if let total = result.total {
+                if result.amounts.isEmpty {
+                    Text("本月没有预计扣费。")
+                        .font(.subheadline)
+                        .foregroundColor(LedgerPalette.muted)
+                } else {
+                    LedgerMetric(label: LedgerLocalization.text("本月计划"),
+                                 value: LedgerFormatting.amount(total, currencyCode: selection.currency),
+                                 muted: LedgerPalette.muted)
+                    categoryRows(result.amounts, currency: selection.currency)
                 }
-
-                LedgerMetric(
-                    label: LedgerLocalization.format("预计扣费合计（%@）", currency),
-                    value: LedgerFormatting.amount(currencyTotals[currency, default: 0], currencyCode: currency),
-                    muted: LedgerPalette.muted
-                )
-                categoryRows(charges, currency: currency)
             } else {
-                Text("本月没有预计扣费。")
-                    .font(.subheadline)
-                    .foregroundColor(LedgerPalette.muted)
+                Text("总额暂不可用").foregroundColor(LedgerPalette.muted)
             }
         }
         .ledgerPanel()
     }
 
-    private func categoryRows(_ charges: [UpcomingRenewal], currency: String) -> some View {
-        let totals = charges.reduce(into: [SubscriptionCategory: Decimal]()) { totals, charge in
-            let subscription = charge.subscription
-            if subscription.currencyCode == currency {
-                totals[subscription.category, default: 0] += charge.planAmount
-            }
-        }
+    private func categoryRows(_ totals: [SubscriptionCategory: Decimal], currency: String) -> some View {
         let categories = totals.keys.sorted { first, second in
             let firstAmount = totals[first, default: 0]
             let secondAmount = totals[second, default: 0]
@@ -334,6 +344,7 @@ private struct LedgerForecastCard: View {
 
     let snapshot: LedgerSnapshot
     let charges: [UpcomingRenewal]
+    let selection: LedgerAnalysisCurrency
     let firstDay: Date
     let calendar: Calendar
     let onEdit: (Subscription) -> Void
@@ -342,7 +353,6 @@ private struct LedgerForecastCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var forecastDays = 30
-    @State private var selectedCurrency: String?
     @State private var visibleCount = 6
     @State private var showsCharges = false
     @State private var showsSavings = false
@@ -352,41 +362,26 @@ private struct LedgerForecastCard: View {
         let lastDay = calendar.date(byAdding: .day, value: forecastDays - 1, to: firstDay) ?? firstDay
         let scheduled = charges.filter { $0.date <= lastDay }
         let totals = LedgerAnalytics.expenses(for: scheduled)
-        let currencies = Set(charges.map(\.subscription.currencyCode)).sorted()
-        let available = totals.keys.sorted()
-        let currency = currencies.first { $0 == selectedCurrency }
-            ?? available.first { $0 == Locale.current.currencyCode }
-            ?? available.first { $0 == "CNY" }
-            ?? available.first
-            ?? currencies.first
-        let selected = scheduled.filter { $0.subscription.currencyCode == currency }
+        let currency = selection.currency
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("续费预测")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            if sizeCategory.isAccessibilityCategory {
-                VStack(alignment: .leading, spacing: 6) {
-                    rangeMenu(currency: currency)
-                    currencyControl(currency, currencies: currencies, totals: totals)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    rangeMenu(currency: currency)
-                    Spacer(minLength: 0)
-                    currencyControl(currency, currencies: currencies, totals: totals)
-                }
-            }
+            rangeMenu()
 
-            if let currency = currency, let amount = totals[currency] {
+            if !scheduled.isEmpty, let amount = selection.total(totals) {
                 Text(LedgerFormatting.amount(amount, currencyCode: currency))
                     .font(.system(size: numberSize, weight: .semibold, design: .rounded).monospacedDigit())
                     .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 1)
                     .minimumScaleFactor(0.5)
                     .fixedSize(horizontal: false, vertical: true)
 
-                dailyBars(selected, lastDay: lastDay)
-                chargeDetails(selected)
+                dailyBars(scheduled, lastDay: lastDay)
+                chargeDetails(scheduled)
+            } else if !scheduled.isEmpty {
+                Text("总额暂不可用")
+                chargeDetails(scheduled)
             } else {
                 Text("没有计划扣费")
                     .font(.title3.weight(.semibold))
@@ -410,6 +405,7 @@ private struct LedgerForecastCard: View {
         .foregroundColor(LedgerPalette.heroForeground)
         .accentColor(LedgerPalette.heroForeground)
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LedgerPalette.heroBackground))
+        .onChange(of: selection.source) { _ in visibleCount = 6 }
         .sheet(isPresented: $showsSavings) {
             LedgerSavingsPreview(
                 options: LedgerAnalytics.savingsOptions(snapshot, on: firstDay, calendar: calendar),
@@ -424,14 +420,13 @@ private struct LedgerForecastCard: View {
         #endif
     }
 
-    private func rangeMenu(currency: String?) -> some View {
+    private func rangeMenu() -> some View {
         let title = LedgerLocalization.format("未来 %lld 天", forecastDays)
         return Menu {
             ForEach([7, 14, 30, Self.longestRange], id: \.self) { days in
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
                         forecastDays = days
-                        selectedCurrency = currency
                         visibleCount = 6
                     }
                 } label: {
@@ -449,36 +444,6 @@ private struct LedgerForecastCard: View {
         .accessibilityValue(Text(title))
     }
 
-    @ViewBuilder
-    private func currencyControl(_ currency: String?, currencies: [String], totals: [String: Decimal]) -> some View {
-        if let currency = currency {
-            if currencies.count == 1 {
-                Text(currency)
-                    .font(.subheadline.weight(.semibold))
-            } else {
-                Menu {
-                    ForEach(currencies, id: \.self) { code in
-                        let amount = LedgerFormatting.amount(totals[code, default: 0], currencyCode: code)
-                        let title = "\(code) · \(amount)"
-                        Button {
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
-                                selectedCurrency = code
-                                visibleCount = 6
-                            }
-                        } label: {
-                            if code == currency { Label(title, systemImage: "checkmark") }
-                            else { Text(title) }
-                        }
-                    }
-                } label: {
-                    menuLabel(currency)
-                }
-                .accessibilityLabel(Text("统计币种"))
-                .accessibilityValue(Text(currency))
-            }
-        }
-    }
-
     private func menuLabel(_ title: String) -> some View {
         HStack(spacing: 6) {
             Text(title).fixedSize(horizontal: false, vertical: true)
@@ -493,9 +458,8 @@ private struct LedgerForecastCard: View {
     }
 
     private func dailyBars(_ charges: [UpcomingRenewal], lastDay: Date) -> some View {
-        let byDay = charges.reduce(into: [Date: Decimal]()) { sums, charge in
-            sums[calendar.startOfDay(for: charge.date), default: 0] += charge.planAmount
-        }
+        let byDay = Dictionary(grouping: charges) { calendar.startOfDay(for: $0.date) }
+            .compactMapValues { selection.total(LedgerAnalytics.expenses(for: $0)) }
         let peak = byDay.values.max() ?? 0
         let days = (0..<forecastDays).compactMap { offset in
             calendar.date(byAdding: .day, value: offset, to: firstDay).map { calendar.startOfDay(for: $0) }
@@ -1258,7 +1222,7 @@ private struct LedgerMenuLabel: View {
     }
 }
 
-private struct LedgerMetric: View {
+struct LedgerMetric: View {
     let label: String
     let value: String
     let muted: Color

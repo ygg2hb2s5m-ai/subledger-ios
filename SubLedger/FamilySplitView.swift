@@ -127,6 +127,7 @@ struct FamilySplitView: View {
                         history(scroll)
                     }
                 }
+                .padding(.bottom, 12)
             }
             .navigationTitle(FamilyLabels.title).ledgerInlineTitle()
             .toolbar {
@@ -416,6 +417,7 @@ private struct FamilyProfileEditor: View {
                 }
                 if let issue = issue { Text(issue).font(.footnote).foregroundColor(LedgerPalette.warning) }
             }
+            .padding(.bottom, 12)
             .navigationTitle(FamilyLabels.members).ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -466,6 +468,7 @@ private struct FamilyReceiptEditor: View {
                 }
                 if let issue = issue { Text(issue).font(.footnote).foregroundColor(LedgerPalette.warning) }
             }
+            .padding(.bottom, 12)
             .navigationTitle(FamilyLabels.received).ledgerInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
