@@ -18,7 +18,7 @@ See which subscriptions renew next, how much you still owe and what you could sa
 - **Review renewals.** Check trials, possible price increases and overlapping plans together. Record how often you use a service and compare potential savings over 12 months.
 - **Follow up on a cancellation.** Find the provider’s management page and set a date to verify that billing stopped.
 - **Handle unusual schedules.** Enter a day or month interval, pick specific dates or switch to a different billing cycle later. Schedule a discount and the price that follows it.
-- **See what’s due.** Explore the next seven days, find your peak month and see how your forecast compares with your budget. Use one overview currency while keeping each original charge.
+- **See what’s due.** Explore the next seven days, find your peak month and see how your forecast compares with your budget. Choose your main currency independently of your language. Each charge keeps its original currency.
 - **Keep the amount you actually paid.** Enter the converted amount from your statement or save a dated estimate. Link prepayments and refunds to the right bills, compare months and export a PDF statement.
 - **Split shared subscriptions.** Divide a bill evenly or give each person a different share. Record the amounts you receive and see who still owes you money.
 - **Compare your options.** Look back at a year of payments, refunds and discounts. Try changing several plans together and compare projected costs over one, three and five years.
@@ -31,12 +31,11 @@ Orbidue works offline for local tracking. You select the receipts or enter your 
 
 ## What's new in 1.30.0
 
-- Start with a screenshot, quick entry or a saved backup.
-- See this month’s forecast, net payments and remaining charges together. Switch Calendar between a month grid and a timeline, with service icons, payment status and budget progress.
-- Catch a moving card and reverse direction. Each of the 12 Orbit covers has its own motion and opens into a matching detail view.
-- Review your year, compare future plans and keep track of family reimbursements.
-- Use Siri and Shortcuts to check your ledger or start an entry.
-- Improved support for large text, VoiceOver, right-to-left layouts and Reduce Motion.
+- Choose a language, a currency for totals and a default currency for new subscriptions separately.
+- See the original price and an optional conversion on each foreign-currency card. Check trial end dates separately from scheduled charges.
+- See refunds reflected in expected net spending across Overview and Calendar. You can still review the original plan.
+- Compare all currencies together in Analytics or filter by the original currency.
+- Read card details and family split controls more easily.
 
 ## App Review notes
 
@@ -76,7 +75,7 @@ Edit an active recurring plan priced at $10 a month. Enter $96 and switch to yea
 
 ### Backup, sync and recovery
 
-1. Import sample ledgers in formats v1 through v7. The new format is **v8**. Preserve the original files for older builds. Add two scheduled prices, a custom cycle, reminder times, linked refunds, a saved settlement, a family split with a partial reimbursement and a follow-up. Export both JSON and password-protected v8 backups. Verify that the split, payment history and member balances survive both round trips. Verify the base price and the scheduled changes in the subscription CSV.
+1. Import sample ledgers in formats v1 through v8. Exports use **v8**. Preserve the original files for older builds. Add two scheduled prices, a custom cycle, reminder times, linked refunds, a saved settlement, a family split with a partial reimbursement and a follow-up. Export both JSON and password-protected v8 backups. Verify that the split, payment history and member balances survive both round trips. Verify the base price and the scheduled changes in the subscription CSV.
 2. Open both backups in turn from **Settings → Data and backups**. Compare the local and incoming record counts, changed cards and order. Choose **Test restore** to load, replace and undo in a temporary directory. Verify the live ledger remains unchanged. Try an incorrect password, a damaged file, an unsupported version and insufficient storage. Confirm a valid replacement, then undo before another edit. File restore and undo turn off automatic cloud sync.
 3. Use two signed iPhones with the same test iCloud account and the same CloudKit environment. In **Data and backups → iCloud & recovery**, enable sync with a sample ledger on one phone and an empty ledger on the other. Reopen the app and compare records. Make an offline edit, reconnect and check convergence. Exercise account changes, missing entitlements, a full quota and loss of network connectivity.
 4. Make independent edits offline on both phones from a common synced copy. After reconnecting, review the conflict before choosing a version or combining independent changes. Repeat with competing changes to the same subscription and verify that combining is unavailable. Change the server copy after previewing and confirm that a stale decision cannot overwrite it. Try a missing server record after a successful sync.
@@ -92,11 +91,16 @@ Open the saved card and tap **View calendar** under **Billing and reminders**. C
 
 Turn on **Settings → Ledger → Hide ledger in the App Switcher**. With a card open, switch apps and inspect Orbidue’s preview for the icon. Repeat with a payment draft open. Return to the app and check that the draft is intact. With app lock disabled, this switch protects only the preview. Notification privacy remains a separate choice.
 
+### Independent language and currency settings
+
+1. Open **Settings → App language**. Choose Simplified Chinese. Under **Currencies & exchange rates**, set **Main currency** to CNY and **Default for new subscriptions** to USD. Create a USD subscription and a EUR subscription due today. Confirm the new entry starts in USD and changing the second draft leaves the first card untouched.
+2. Verify that both cards show their original prices and approximate CNY conversions. Turn **Show conversions on cards** off and back on. Check that the original prices and the combined total stay unchanged.
+3. Switch to English, then Traditional Chinese. Confirm both currency choices persist. Set the main currency to TWD and check for NT$ in Overview, the Renewal map, Year in review and Future spending with suitable sample data. In Analytics compare the converted total with the separate original-currency filters. Verify that a new draft still starts in USD. Choose **Use main currency** and check that the next draft starts in TWD.
+4. Verify that the main currency, new subscription and budget pickers offer the same currencies. Check the distinct symbols for TWD, HKD, CAD, AUD and USD. Set a trial end date before the first charge and verify the dates on the card. Open details and scroll through the bottom actions. Check for obscured text in both appearances.
+
 ### Spending orbit and payments
 
-Set the overview currency to **Follow language and region**. In **Subscriptions**, add two monthly subscriptions due today in different categories, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Check that both cards retain their original prices, then switch back to English.
-
-In **Overview**, tap **Projected total this month**. Check the **Planned** total and comparison with last month in **Spending orbit**. Select a category on the ring, slide to the other category, then try the list. Tap the center to restore all bills. Tap a bill to open its subscription or its date to open **Calendar**.
+In **Overview**, tap **Expected net spending this month**. Check the **Planned** total and comparison with last month in **Spending orbit**. Select a category on the ring, slide to the other category, then try the list. Tap the center to restore all bills. Tap a bill to open its subscription or its date to open **Calendar**.
 
 Choose **Subscriptions → Next 7 days**. Check that both bills appear with their original currencies. Tap one subscription to open its card. Under **Billing and reminders**, choose **Log payment**. Check the linked date and currency, then save a partial payment. Reopen **Log payment** to check the balance and cancel. All transactions are manual ledger entries.
 
@@ -104,9 +108,11 @@ Tap **Overview → Still due this month**. Verify that **Remaining** matches Ove
 
 Conversion works offline. Manual rate updates and optional daily updates when active download the full USD table over HTTPS from jsDelivr. The request omits ledger data and the selected currency. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
 
-Choose a fixed overview currency and switch languages again. Check that the currency stays fixed. Compare a transaction using **Bank amount**, one using **Lock quote** and one using **No lock** after a rate update. A saved settlement applies to its target currency. Check the original amounts and statement totals after switching back. For an older payment, review the dated quotes and the warning when no earlier table exists. The rate history holds up to 30 earlier tables on this phone.
+Compare a transaction using **Bank amount**, one using **Lock quote** and one using **No lock** after a rate update. A saved settlement applies to its target currency. Check the original amounts and statement totals after switching back. For an older payment, review the dated quotes and the warning when no earlier table exists. The rate history holds up to 30 earlier tables on this phone.
 
 ### Bills to review and linked refunds
+
+Use an isolated USD ledger with a $10.99 charge paid today and $20 still due this month. Log a $5 refund today. Check for $5.99 net paid and $25.99 expected net spending in Overview. Compare the net total with Calendar and Analytics with all currencies selected. Confirm the original plan stays at $30.99. Repeat with a foreign main currency and verify the displayed net paid and remaining amounts add up to the displayed total. Check that editing and deleting the refund update all three views.
 
 Using sample data, open **Calendar → Expected bills**, choose **Upcoming** and tap **Bills to review**. Find an unconfirmed $12 bill due today. Tap **Log payment**, enter $5 and save. Reopen the draft to check the $7 balance. Record the remaining $7. The bill should leave the filtered list and remain in the full list.
 
@@ -218,7 +224,7 @@ The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/wor
 ## Publisher checklist
 
 1. Confirm availability of the localized display names, the registered bundle identifier, app record, supported devices, and available build number. [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
-2. Verify the Home Screen icon, launch screen and display name in each language. Simplified and Traditional Chinese share the same localized name. Test in-place updates from Duefold and Orbidue 1.28 on small and large iPhones. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
+2. Verify the Home Screen icon, launch screen and display name in each language. Simplified and Traditional Chinese share the same localized name. Test in-place updates from Duefold and Orbidue 1.28 and 1.29 on small and large iPhones. Verify that the previous display currency survives the upgrade, including when it previously followed the app language. Check first launch, card editing and reordering, bill review, savings calculations, partial payments, refunds, notification actions, accessibility, and restoring older backups.
 3. Build and sign the distribution archive with the required toolchain. Upload it, review the processed metadata, and distribute to internal TestFlight testers. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 4. Publish `privacy.html`, `support.html`, and `support.css` together on a public HTTPS site. Add the publisher's support and privacy contact details. Set the Privacy Policy and Support URLs in App Store Connect.
 5. Complete the age rating, export compliance, privacy details, and review contact fields. Review the optional rate request and jsDelivr’s data practices when completing the [app privacy details](https://developer.apple.com/app-store/app-privacy-details/).

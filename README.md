@@ -193,7 +193,7 @@ Under **Settings → Currencies & exchange rates**, choose how to handle amounts
 | **Show conversions on cards** | On by default. Foreign prices show an approximate amount in your main currency below the original charge. |
 | **Rates and conversion** | Review rates, refresh the reference table or check estimates for older payments. |
 
-For example, use a Chinese interface, view totals in CNY and start new subscriptions in USD. In **Analytics**, **All · Converted to CNY** combines all currencies. Choose the **CNY** filter for only original CNY amounts, or **USD** for original USD amounts. Switching to English leaves those choices intact.
+For example, use a Chinese interface, view totals in CNY and start new subscriptions in USD. In **Analytics**, **All · Converted to CNY** combines all currencies. Choose the **CNY** filter for only original CNY amounts, or **USD** for original USD amounts. Switching to English keeps CNY for totals and USD for new entries.
 
 On upgrade, Orbidue keeps your previous display currency. On a new installation, the initial currency comes from your iPhone’s region when supported.
 
