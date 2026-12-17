@@ -7,7 +7,7 @@
 "%@ · 今天结束" = "%@ · Termina hoy";
 "%@ · 剩余 %lld 天" = "%@ · Días restantes: %lld";
 "%@ · 已归档" = "%@ · En el archivo";
-"%@ · 账单金额 %@ %@" = "%@·Monto de la factura %@ %@";
+"%@ · 账单金额 %@" = "%@ · Monto de la factura %@";
 "%@ · 预计今天结束" = "%@ · Fin previsto para hoy";
 "%@ · 预计剩余 %lld 天" = "%@ · Días restantes estimados: %lld";
 "%@ 预算预计超支" = "%@ Se espera que se sobrepase el presupuesto";

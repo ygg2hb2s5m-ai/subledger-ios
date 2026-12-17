@@ -7,7 +7,7 @@
 "%@ · 今天结束" = "%@ · Berakhir hari ini";
 "%@ · 剩余 %lld 天" = "%@ · Sisa hari: %lld";
 "%@ · 已归档" = "%@ · Diarsipkan";
-"%@ · 账单金额 %@ %@" = "%@·Jumlah tagihan %@ %@";
+"%@ · 账单金额 %@" = "%@ · Jumlah tagihan %@";
 "%@ · 预计今天结束" = "%@ · Diperkirakan berakhir hari ini";
 "%@ · 预计剩余 %lld 天" = "%@ · Perkiraan sisa hari: %lld";
 "%@ 预算预计超支" = "Anggaran %@ diperkirakan akan dibanjiri";

@@ -273,10 +273,14 @@ struct FinanceOverviewView: View {
             Image(systemName: layoutDirection.ledgerForwardChevron).font(.caption2.bold())
         }
         .foregroundColor(LedgerPalette.rgb(0xFFE5BE))
-        let price = Text(formatted(amount))
+        // Keep a localized price together at accessibility sizes. A line break
+        // inside a digit group (e.g. Rp723.824,88) changes how the value reads.
+        // Let unavailable-rate messages and exceptional totals flow freely.
+        let value = formatted(amount)
+        let price = Text(value)
             .font(.system(size: amountSize, weight: .semibold, design: .rounded).monospacedDigit())
-            .lineLimit(stacked || formatted(amount).count > 16 ? nil : 1)
-            .minimumScaleFactor(0.50)
+            .lineLimit(amount != nil && value.count <= 16 ? 1 : nil)
+            .minimumScaleFactor(min(1, 20 / amountSize))
             .fixedSize(horizontal: false, vertical: true)
         return Button { onSpendOrbit(false) } label: {
             VStack(alignment: .leading, spacing: 9) {
@@ -299,7 +303,7 @@ struct FinanceOverviewView: View {
         }
         .buttonStyle(LedgerCapsulePressStyle())
         .accessibilityLabel(Text(LedgerLocalization.format("本月预计总支出 · %@", currency)))
-        .accessibilityValue(Text(formatted(amount)))
+        .accessibilityValue(Text(value))
         .accessibilityHint(Text("按分类查看本月支出"))
     }
 
@@ -315,8 +319,8 @@ struct FinanceOverviewView: View {
             Text(amount)
                 .font(.system(.title2, design: .rounded).weight(.semibold).monospacedDigit())
                 .foregroundColor(LedgerPalette.ink)
-                .lineLimit(stacked || amount.count > 12 ? nil : 1)
-                .minimumScaleFactor(0.65)
+                .lineLimit(amount.count <= 12 && amount.contains(where: { $0.isNumber }) ? 1 : nil)
+                .minimumScaleFactor(0.50)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.leading)

@@ -7,7 +7,7 @@
 "%@ · 今天结束" = "%@ · Ends today";
 "%@ · 剩余 %lld 天" = "%@ · Days left · %lld";
 "%@ · 已归档" = "%@ · Archived";
-"%@ · 账单金额 %@ %@" = "%@ · Billed amount %@ %@";
+"%@ · 账单金额 %@" = "%@ · Billed amount %@";
 "%@ · 预计今天结束" = "%@ · Expected to end today";
 "%@ · 预计剩余 %lld 天" = "%@ · Estimated days left · %lld";
 "%@ 预算预计超支" = "%@ spending may exceed budget";

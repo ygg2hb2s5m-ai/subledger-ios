@@ -133,7 +133,7 @@ struct LedgerActionTask: Identifiable {
         case .text(let text): return text
         case let .bill(state, currency, amount):
             let quoted = LedgerFormatting.amount(amount, currencyCode: currency)
-            return LedgerLocalization.format("%@ · 账单金额 %@ %@", state.title, currency, quoted)
+            return LedgerLocalization.format("%@ · 账单金额 %@", state.title, quoted)
         case let .budget(currency, excess):
             return LedgerLocalization.format("当月计划扣费预计超出 %@。", LedgerFormatting.amount(excess, currencyCode: currency))
         }

@@ -7,7 +7,7 @@
 "%@ · 今天结束" = "%@ · Endet heute";
 "%@ · 剩余 %lld 天" = "%@ · Verbleibende Tage: %lld";
 "%@ · 已归档" = "%@ · Archiviert";
-"%@ · 账单金额 %@ %@" = "%@·Rechnungsbetrag %@ %@";
+"%@ · 账单金额 %@" = "%@ · Rechnungsbetrag %@";
 "%@ · 预计今天结束" = "%@ · Endet voraussichtlich heute";
 "%@ · 预计剩余 %lld 天" = "%@ · Voraussichtlich noch %lld Tage";
 "%@ 预算预计超支" = "%@ Das Budget wird voraussichtlich überschritten";

@@ -2016,6 +2016,9 @@ struct CoreTests {
         try expect(open.count == 1 && open.first?.date == due &&
                    LedgerAnalytics.expectedBills(snapshot, from: today, through: today, asOf: today, calendar: zone).isEmpty,
                    "A partial installment survives the task lookback without leaking into a selected calendar range")
+        let fullQuote = LedgerFormatting.amount(120, currencyCode: "USD")
+        try expect(open.first?.detail == LedgerLocalization.format("%@ · 账单金额 %@", LedgerBillingSummary.State.partiallyPaid.title, fullQuote),
+                   "Action rows use the localized bill amount without a second currency prefix")
         snapshot.billingReviews = [LedgerBillingReview(subscriptionID: plan.id, date: due, amount: 120,
                                                         currencyCode: "USD", calendar: zone)]
         try expect(actions().map(\.id) == open.map(\.id), "A pinned price does not add a second task")
