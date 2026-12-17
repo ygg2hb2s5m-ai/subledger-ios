@@ -9,7 +9,7 @@ import UIKit
     @Published private(set) var locked = UserDefaults.standard.bool(forKey: LedgerAccess.enabledKey)
     @Published private(set) var busy = false
     @Published private(set) var message: String?
-    private var challenge: LAContext?
+    private var challenge: (id: UUID, context: LAContext)?
     private var curtain: UIWindow?
     private var awaySince: Date?
     private var attempted = false
@@ -31,7 +31,7 @@ import UIKit
     func background() {
         guard awaySince == nil else { return }
         awaySince = Date()
-        challenge?.invalidate()
+        challenge?.context.invalidate()
         challenge = nil
         busy = false
         attempted = false
@@ -82,13 +82,15 @@ import UIKit
             return
         }
         message = nil
-        challenge = context
+        // Keep LAContext on the main actor and ignore stale replies after a relock.
+        let requestID = UUID()
+        challenge = (requestID, context)
         busy = true
         let reason = locked ? featureText("Unlock your subscription ledger.", "解锁你的订阅账本。")
                             : featureText("Confirm changes to your app lock.", "确认更改应用锁设置。")
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] ok, error in
             DispatchQueue.main.async {
-                guard let self = self, self.challenge === context else { return }
+                guard let self = self, self.challenge?.id == requestID else { return }
                 self.challenge = nil
                 self.busy = false
                 if ok { success() } else { self.message = error?.localizedDescription }

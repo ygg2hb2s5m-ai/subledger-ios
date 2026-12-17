@@ -433,8 +433,8 @@ private enum ReceiptScanner {
             reported = true
             let process = ProcessInfo.processInfo
             let record = ["pid": String(process.processIdentifier), "status": status, "detail": detail]
-            if let path = process.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
-                let url = URL(fileURLWithPath: path + ".vision.json")
+            if let marker = LedgerSimulatorSmoke.markerURL {
+                let url = marker.appendingPathExtension("vision.json")
                 do {
                     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try JSONEncoder().encode(record).write(to: url, options: .atomic)

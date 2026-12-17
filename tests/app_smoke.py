@@ -866,9 +866,10 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
                 if '--service-vision-smoke' in arguments:
                     diagnostic = read_marker(Path(str(marker) + '.vision.json'))
                     if not diagnostic or diagnostic.get('pid') != visible.get('pid'):
-                        print('Vision diagnostic unverified (missing or outdated result)')
-                    else:
-                        print('Vision diagnostic', diagnostic.get('status'), diagnostic.get('detail'))
+                        raise RuntimeError('Missing or stale Vision diagnostic for the current launch')
+                    print('Vision diagnostic', diagnostic.get('status'), diagnostic.get('detail'))
+                    if diagnostic.get('status') not in ('verified', 'timeout', 'unavailable'):
+                        raise RuntimeError('Unexpected result from the Vision sample')
                 if suffix == '-cards-swipe':
                     time.sleep(5)
                 else:

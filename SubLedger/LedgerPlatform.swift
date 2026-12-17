@@ -488,18 +488,19 @@ enum LedgerSimulatorSmoke {
         return LedgerStorage()
     }
 
+    static var markerURL: URL? {
+        guard arguments.contains("--verify-smoke") else { return nil }
+        if let path = ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
+            return URL(fileURLWithPath: path)
+        }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("SubLedger-smoke.json")
+    }
+
     static func mark(_ route: String, presentation: String? = nil, subscriptionID: UUID? = nil,
                      date: String? = nil, orbitTurn: Double? = nil) {
-        guard arguments.contains("--verify-smoke") else { return }
+        guard let fileURL = markerURL else { return }
         FileHandle.standardError.write(Data("SubLedger smoke presenting \(route)\n".utf8))
-        let fileURL: URL
-        if let path = ProcessInfo.processInfo.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
-            fileURL = URL(fileURLWithPath: path)
-        } else if let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
-            fileURL = cache.appendingPathComponent("SubLedger-smoke.json")
-        } else {
-            return
-        }
         let localization = LedgerLocalization.current
         var value = [
             "route": route,
