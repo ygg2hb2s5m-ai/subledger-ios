@@ -43,8 +43,8 @@ jobs:
 
   build:
     name: Build and archive
-    # Switch host pools on a second attempt when Apple silicon capacity is exhausted.
-    runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
+    # Build both simulator architectures. Switch pools on retry if a host is unavailable.
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 45
 
     steps:
@@ -159,9 +159,8 @@ jobs:
       fail-fast: false
       matrix:
         group: [ledger, overview, wallet]
-    # Switch host pools on a second attempt when Apple silicon capacity is exhausted.
-    runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 35
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v6
@@ -174,7 +173,7 @@ jobs:
 
       - name: Launch and capture the app
         # Reserve time for uploading diagnostics even on a slow Simulator.
-        timeout-minutes: 32
+        timeout-minutes: 42
         env:
           SMOKE_GROUP: ${{ matrix.group }}
           RECORD_VIDEO: ${{ github.event_name == 'workflow_dispatch' && inputs.record_video == true }}

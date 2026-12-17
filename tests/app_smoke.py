@@ -424,6 +424,27 @@ def verify_date_rail(rows, direction):
         raise RuntimeError(f'Expected a leading {direction} date rail, got {separated} inset and {labels} label rows')
 
 
+def verify_widget_preview(rows):
+    # The widget faces keep their night sky on a light sheet. Look for
+    # three separate tiles, with a narrow first tile and a taller last one.
+    spans = []
+    run = []
+    for row in [*rows, []]:
+        dark = sum(level < 145 for level in row) / len(rows[0])
+        if dark > 0.24:
+            run.append(dark)
+        else:
+            if len(run) >= len(rows) * 0.08:
+                spans.append((len(run), sorted(run)[len(run) // 2]))
+            run = []
+    if len(spans) != 3:
+        raise RuntimeError(f'Expected three distinct widget tiles, got {spans}')
+    (small, narrow), (medium, wide), (large, full) = spans
+    if not (narrow < 0.58 and min(wide, full) > 0.62 and 0.7 < small / medium < 1.3 and large > medium * 1.35):
+        raise RuntimeError(f'Unexpected small, medium and large widget layout: {spans}')
+    print(f'Verified small, medium and large widget previews: {spans}')
+
+
 def verify_screenshot_content(screenshot, sample, appearance, *, sample_card_gutters=False, detail=False,
                               launch=False, deck_direction=None):
     # Keep Simulator's status bars outside the sampled region. A valid PNG can still be a blank frame.
@@ -849,7 +870,8 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
         else:
             arguments = [*arguments, '-ledgerAppearance', 'system']
             captured_appearance = appearance
-        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit', 'spending-orbit')
+        sample_card_gutters = route in ('deck', 'deck-search', 'finance', 'analytics', 'renewal-map', 'year-orbit',
+                                        'spending-orbit', 'widgets')
         print(f'Launching SubLedger on {selected["name"]} for {route} with {capture_language}'
               f' in {captured_appearance} appearance')
         screenshot = screenshots / f'iPhone{suffix}.png'
@@ -892,6 +914,10 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
                     with tempfile.TemporaryDirectory(dir=screenshots) as folder:
                         rows = screenshot_luminance(screenshot, Path(folder) / 'orbit.bmp', size=384)
                     verify_orbit_beacon(rows, float(visible['orbitTurn']))
+                if route == 'widgets':
+                    with tempfile.TemporaryDirectory(dir=screenshots) as folder:
+                        rows = screenshot_luminance(screenshot, Path(folder) / 'widgets.bmp', size=192)
+                    verify_widget_preview(rows)
                 if suffix == '-cards-swipe':
                     verify_swipe_corners(screenshot, screenshots / 'iPhone-cards.png')
                 if suffix == '-cards-live':
