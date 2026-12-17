@@ -28,10 +28,24 @@ permissions:
   contents: read
 
 jobs:
+  sdk-check:
+    name: Type-check iOS 14 app and widget
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check both modules against the iPhone SDK
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          flags=(-typecheck -parse-as-library -swift-version 5 -sdk "$sdk" -target arm64-apple-ios14.0-simulator)
+          xcrun swiftc "${flags[@]}" -module-name OrbitWidget -application-extension SubLedger/OrbitDigest.swift OrbitWidget/OrbitWidget.swift
+          xcrun swiftc "${flags[@]}" -module-name SubLedger -D DEBUG SubLedger/*.swift
+
   build:
     name: Build and archive
-    runs-on: macos-26
-    timeout-minutes: 30
+    # Switch host pools on a second attempt when Apple silicon capacity is exhausted.
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v6
@@ -145,7 +159,8 @@ jobs:
       fail-fast: false
       matrix:
         group: [ledger, overview, wallet]
-    runs-on: macos-26
+    # Switch host pools on a second attempt when Apple silicon capacity is exhausted.
+    runs-on: ${{ github.run_attempt == 2 && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 35
 
     steps:
