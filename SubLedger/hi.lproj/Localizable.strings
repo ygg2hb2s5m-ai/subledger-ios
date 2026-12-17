@@ -1376,7 +1376,7 @@
 "Settled" = "निपटान हुआ";
 "Settlement" = "निपटान";
 "Shorter months use the last day, then return to the original day." = "अगर किसी महीने में चुनी हुई तारीख नहीं है, तो उस महीने के आखिरी दिन शुल्क लगेगा। उसके बाद फिर मूल तारीख लागू होगी।";
-"Show amounts on widgets" = "विजेट में राशि दिखाएँ";
+"Show names, dates and amounts on widgets" = "विजेट में सदस्यता के नाम, तारीखें और रकम दिखाएँ";
 "Sign in to iCloud on this iPhone." = "इस iPhone पर iCloud में साइन इन करें।";
 "Similar features" = "मिलती-जुलती सुविधाएँ";
 "Sometimes" = "कभी-कभी";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "पहले सिंक का इंतज़ार है";
 "Waiting for the first subscription" = "पहली सदस्यता का इंतज़ार है";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "इसे चालू करने पर ऐप के सक्रिय रहते आपकी खाता-बही, नोट, भुगतान और कवर फ़ोटो आपके iCloud खाते के ज़रिए सिंक होंगे। iCloud की डेटा सुरक्षा पासवर्ड वाले एक्सपोर्ट से अलग है। सिंक बंद करने पर भी iCloud की प्रति बनी रहेगी।";
+"Widget preview" = "विजेट प्रीव्यू";
 "Widget sharing requires an App Group on this build." = "इस संस्करण में विजेट के साथ डेटा साझा करने के लिए App Group सेट करना ज़रूरी है।";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "जब तक आप iCloud नहीं चुनते या कॉपी एक्सपोर्ट नहीं करते, आपका रिकॉर्ड इसी iPhone पर रहता है। टेक्स्ट की पहचान डिवाइस पर होती है। वैकल्पिक विनिमय दर अपडेट सिर्फ़ सार्वजनिक तालिका डाउनलोड करता है और आपका रिकॉर्ड नहीं भेजता।";
 "Your usage" = "आपका इस्तेमाल";

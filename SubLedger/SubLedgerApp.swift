@@ -48,7 +48,7 @@ extension EnvironmentValues {
                 .opacity(access.locked ? 0 : 1)
                 .allowsHitTesting(!access.locked)
                 .accessibilityHidden(access.locked)
-                .background(LedgerPrivacyShield())
+                .background(LedgerPrivacyShield(access: access))
                 .overlay(Group {
                     if access.locked {
                         UnlockLedger(access: access)
@@ -185,7 +185,7 @@ private struct LedgerRootView: View {
     @State private var launchedSheetSmoke = false
 
     private var verifiesSheet: Bool {
-        !Set(LedgerSimulatorSmoke.arguments).isDisjoint(with: ["--service-smoke", "--advisor-smoke", "--batch-smoke"])
+        !Set(LedgerSimulatorSmoke.arguments).isDisjoint(with: ["--service-smoke", "--advisor-smoke", "--batch-smoke", "--feature-smoke"])
             || verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesStatement
             || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance
     }
@@ -260,6 +260,10 @@ private struct LedgerRootView: View {
                 case .renewalMap(let annual):
                     RenewalMapView(snapshot: store.snapshot, annual: annual,
                                    onCalendar: openMapDate, onSubscription: openMapCard)
+                #if DEBUG
+                case .fixture(let feature, let sample):
+                    FeatureFixture(store: store, feature: feature, sample: sample)
+                #endif
                 case .services:
                     ServiceImportView(store: store, onSave: saveSubscription)
                 case .advisor:
@@ -696,7 +700,9 @@ private struct LedgerRootView: View {
         launchedSheetSmoke = true
         DispatchQueue.main.async {
             let args = LedgerSimulatorSmoke.arguments
-            if args.contains("--service-smoke") { sheet = .services }
+            if let index = args.firstIndex(of: "--feature-smoke"), args.indices.contains(index + 1) {
+                sheet = .fixture(args[index + 1], sample)
+            } else if args.contains("--service-smoke") { sheet = .services }
             else if args.contains("--advisor-smoke") { sheet = .advisor }
             else if args.contains("--batch-smoke") { sheet = .batch }
             else if LedgerSimulatorSmoke.verifiesStatement {
@@ -732,6 +738,9 @@ private struct LedgerActionError: Identifiable {
 
 
 private enum LedgerSheet: Identifiable {
+    #if DEBUG
+    case fixture(String, Subscription)
+    #endif
     case gallery, services, advisor, batch
     case renewalMap(annual: Bool)
     case spendOrbit(remaining: Bool)
@@ -745,6 +754,9 @@ private enum LedgerSheet: Identifiable {
 
     var id: String {
         switch self {
+        #if DEBUG
+        case .fixture(let feature, _): return "fixture-" + feature
+        #endif
         case .services: return "services"
         case .advisor: return "advisor"
         case .batch: return "batch"
@@ -762,3 +774,42 @@ private enum LedgerSheet: Identifiable {
         }
     }
 }
+
+#if DEBUG
+/// Open the production controls with deterministic drafts. Never request access
+/// to the developer's iCloud, notification settings or photos during CI.
+private struct FeatureFixture: View {
+    @ObservedObject var store: LedgerStore
+    let feature: String
+    let sample: Subscription
+    @State private var days: Int? = 7
+    @State private var stages: [ReminderStage]? = [
+        ReminderStage(days: 7, minutes: 540), ReminderStage(days: 3, minutes: 1080),
+        ReminderStage(days: 1), ReminderStage(days: 0, minutes: 480)
+    ]
+    @State private var rule: LedgerCustomSchedule? = LedgerCustomSchedule(kind: .dayInterval, interval: 28)
+
+    var body: some View {
+        Group {
+            if feature == "widgets" {
+                OrbitWidgetPreview(store: store)
+            } else if feature == "cloud" {
+                CloudCenterView(store: store)
+            } else {
+                LedgerSheetNavigation {
+                    Group {
+                        if feature == "stages" {
+                            ReminderStagesEditor(days: $days, stages: $stages)
+                        } else if feature == "cycle" {
+                            CustomScheduleView(plan: sample, customSchedule: $rule)
+                        } else if feature == "rates" {
+                            RateOptionsView(store: store)
+                        }
+                    }
+                }
+            }
+        }
+        .ledgerSmokeVisibility(feature != "widgets") { LedgerSimulatorSmoke.mark(feature) }
+    }
+}
+#endif

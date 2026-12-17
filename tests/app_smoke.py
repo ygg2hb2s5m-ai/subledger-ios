@@ -214,9 +214,14 @@ def smoke_routes(subscription_id, trial_id):
          {'route': 'linked-refund'}),
         ('-zh-service', 'zh-Hans', [*overview[0], '--service-smoke'],
          {'route': 'service-import', 'presentation': 'directory'}),
-        ('-zh-scan', 'zh-Hans', [*overview[0], '--service-smoke', '--service-results-smoke'],
+        ('-zh-scan', 'zh-Hans', [*overview[0], '--service-smoke', '--service-results-smoke', '--service-vision-smoke'],
          {'route': 'service-import', 'presentation': 'review'}),
         ('-zh-advisor', 'zh-Hans', [*overview[0], '--advisor-smoke'], {'route': 'advisor'}),
+        ('-zh-widgets', 'zh-Hans', [*overview[0], '--feature-smoke', 'widgets', '--widgets-smoke'], {'route': 'widgets'}),
+        ('-zh-cycle', 'zh-Hans', [*overview[0], '--feature-smoke', 'cycle'], {'route': 'cycle'}),
+        ('-zh-rates', 'zh-Hans', [*overview[0], '--feature-smoke', 'rates'], {'route': 'rates'}),
+        ('-zh-stages', 'zh-Hans', [*overview[0], '--feature-smoke', 'stages'], {'route': 'stages'}),
+        ('-zh-cloud', 'zh-Hans', [*overview[0], '--feature-smoke', 'cloud'], {'route': 'cloud'}),
         ('-zh-batch', 'zh-Hans', [*overview[0], '--batch-smoke'], {'route': 'batch'}),
         ('-zh-plan', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke'],
          {'route': 'subscription-editor', 'presentation': 'price-schedule'}),
@@ -265,7 +270,7 @@ def route_group(expected):
     # Screenshots that reference another frame must run on the same device.
     if expected['route'] in {'deck', 'deck-search', 'detail', 'appearance', 'first-card', 'subscription-editor'}:
         return 'wallet'
-    if expected['route'] in {'service-import', 'batch', 'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
+    if expected['route'] in {'service-import', 'batch', 'stages', 'cloud', 'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
                              'statement-pdf', 'statement-entry', 'refund-origin', 'linked-refund', 'detail-payment'}:
         return 'ledger'
     return 'overview'
@@ -858,6 +863,12 @@ def simulator_smoke(app, bundle_id, screenshots, *, record_video=False, group='a
                     landing.unlink(missing_ok=True)
                 visible = launch_simulator_route(device, bundle_id, arguments, expected, capture_language, marker,
                                                  cold=position == 0)
+                if '--service-vision-smoke' in arguments:
+                    diagnostic = read_marker(Path(str(marker) + '.vision.json'))
+                    if not diagnostic or diagnostic.get('pid') != visible.get('pid'):
+                        print('Vision diagnostic unverified (missing or outdated result)')
+                    else:
+                        print('Vision diagnostic', diagnostic.get('status'), diagnostic.get('detail'))
                 if suffix == '-cards-swipe':
                     time.sleep(5)
                 else:

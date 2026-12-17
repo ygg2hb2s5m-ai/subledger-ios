@@ -204,7 +204,7 @@ New installations open to Subscriptions in dark mode. Change the start screen or
 
 - **App lock.** In **Settings → Privacy & widgets**, enable Face ID, Touch ID or device passcode authentication. Choose immediate locking or a delay of 1, 5 or 15 minutes after leaving the app. **Lock now** protects an open draft.
 - **Notification privacy.** Turn on **Hide notification details** separately. **Hide ledger in the App Switcher** covers the app preview even if you choose to keep the app unlocked.
-- **Home Screen widgets.** Enable **Show amounts on widgets** and add a small, medium or large Orbidue widget. The widget can display the monthly forecast, upcoming service names, amounts and dates, and the budget balance on larger sizes. The extension receives a limited summary. Open Orbidue to refresh after a time-zone change or when the summary expires after 30 days. App lock turns off widget sharing.
+- **Home Screen widgets.** Tap **Widget preview** to see all three sizes locally, even on an unsigned build. To share data, enable **Show names, dates and amounts on widgets** and add a small, medium or large Orbidue widget. The widget can display the monthly forecast, upcoming service names, amounts and dates, and the budget balance on larger sizes. The extension receives a limited summary. Open Orbidue to refresh after a time-zone change or when the summary expires after 30 days. App lock turns off widget sharing.
 
 ## Sync and recover your ledger
 

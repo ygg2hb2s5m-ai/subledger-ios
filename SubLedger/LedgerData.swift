@@ -1069,3 +1069,12 @@ struct LedgerPriceProjection {
         return cursor
     }
 }
+
+/// Wall time includes deep sleep. Clock rollback and unknown preferences
+/// must never prolong an authenticated session.
+enum LedgerLockPolicy {
+    static func requiresAuthentication(leftAt: Date, now: Date, seconds: Int) -> Bool {
+        let elapsed = now.timeIntervalSince(leftAt)
+        return ![60, 300, 900].contains(seconds) || elapsed < 0 || elapsed >= Double(seconds)
+    }
+}

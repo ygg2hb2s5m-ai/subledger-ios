@@ -1376,7 +1376,7 @@
 "Settled" = "تمت التسوية";
 "Settlement" = "التسوية";
 "Shorter months use the last day, then return to the original day." = "إذا لم يتوفر اليوم المحدد في أحد الأشهر، يتم الخصم في آخر يوم من الشهر، ثم يعود إلى اليوم الأصلي.";
-"Show amounts on widgets" = "إظهار المبالغ في الأدوات";
+"Show names, dates and amounts on widgets" = "عرض أسماء الاشتراكات والتواريخ والمبالغ في الأدوات";
 "Sign in to iCloud on this iPhone." = "سجّل الدخول إلى iCloud على هذا الـ iPhone.";
 "Similar features" = "ميزات مشابهة";
 "Sometimes" = "أحيانًا";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "في انتظار المزامنة الأولى";
 "Waiting for the first subscription" = "في انتظار إضافة أول اشتراك";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "عند التفعيل، تتم مزامنة السجل بما فيه الملاحظات والمدفوعات وصور الغلاف عبر حساب iCloud أثناء نشاط التطبيق. تحمي iCloud هذه البيانات بشكل مستقل عن الصادرات المحمية بكلمة سر. تبقى نسخة iCloud عند إيقاف المزامنة.";
+"Widget preview" = "معاينة الأدوات";
 "Widget sharing requires an App Group on this build." = "يتطلب هذا الإصدار إعداد App Group لمشاركة البيانات مع الأدوات.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "يبقى سجلك على هذا الـ iPhone ما لم تختر iCloud أو تصدّر نسخة. تتم قراءة النص على الجهاز. عند اختيار تحديث أسعار الصرف، يُنزَّل جدول عام من دون إرسال سجلك.";
 "Your usage" = "استخدامك";

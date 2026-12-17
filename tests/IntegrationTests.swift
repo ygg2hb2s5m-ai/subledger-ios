@@ -2,6 +2,15 @@ import Foundation
 
 enum IntegrationTests {
     static func run() throws {
+        let left = Date(timeIntervalSinceReferenceDate: 1_000)
+        for delay in [60, 300, 900] {
+            for elapsed in [-1, 0, delay - 1, delay, delay + 1, 86400] {
+                let lock = LedgerLockPolicy.requiresAuthentication(leftAt: left, now: left.addingTimeInterval(Double(elapsed)), seconds: delay)
+                precondition(lock == (elapsed < 0 || elapsed >= delay))
+            }
+        }
+        precondition(LedgerLockPolicy.requiresAuthentication(leftAt: left, now: left, seconds: 0))
+        precondition(LedgerLockPolicy.requiresAuthentication(leftAt: left, now: left, seconds: 99999))
         for zone in ["UTC", "Australia/Lord_Howe", "America/Los_Angeles", "Asia/Taipei"] {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: zone)!

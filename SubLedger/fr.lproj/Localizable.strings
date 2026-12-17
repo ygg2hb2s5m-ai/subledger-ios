@@ -1376,7 +1376,7 @@
 "Settled" = "Réglé";
 "Settlement" = "Règlement";
 "Shorter months use the last day, then return to the original day." = "Si le jour choisi n’existe pas ce mois-ci, le prélèvement a lieu le dernier jour du mois. Le jour initial s’applique à nouveau ensuite.";
-"Show amounts on widgets" = "Afficher les montants dans les widgets";
+"Show names, dates and amounts on widgets" = "Afficher les noms, les dates et les montants dans les widgets";
 "Sign in to iCloud on this iPhone." = "Connectez-vous à iCloud sur cet iPhone.";
 "Similar features" = "Fonctions similaires";
 "Sometimes" = "Parfois";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "En attente de la première synchronisation";
 "Waiting for the first subscription" = "En attente du premier abonnement";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "Lorsque cette option est activée, le registre, y compris les notes, paiements et photos de couverture, est synchronisé via votre compte iCloud quand l’app est active. iCloud protège les données indépendamment des exports par mot de passe. La désactivation de la synchronisation conserve la copie iCloud.";
+"Widget preview" = "Aperçu des widgets";
 "Widget sharing requires an App Group on this build." = "Cette version nécessite un App Group pour partager des données avec les widgets.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "Votre registre reste sur cet iPhone, sauf si vous choisissez iCloud ou exportez une copie. La reconnaissance se fait sur l’appareil. La mise à jour facultative des taux télécharge une table publique sans transmettre votre registre.";
 "Your usage" = "Votre utilisation";

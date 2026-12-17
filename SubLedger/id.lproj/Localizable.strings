@@ -1376,7 +1376,7 @@
 "Settled" = "Terselesaikan";
 "Settlement" = "Penyelesaian";
 "Shorter months use the last day, then return to the original day." = "Jika tanggal yang dipilih tidak ada pada bulan tertentu, tagihan jatuh pada hari terakhir bulan itu, lalu kembali ke tanggal awal.";
-"Show amounts on widgets" = "Tampilkan jumlah di widget";
+"Show names, dates and amounts on widgets" = "Tampilkan nama langganan, tanggal, dan jumlah di widget";
 "Sign in to iCloud on this iPhone." = "Masuk ke iCloud di iPhone ini.";
 "Similar features" = "Fitur serupa";
 "Sometimes" = "Kadang";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "Menunggu penyelarasan pertama";
 "Waiting for the first subscription" = "Menunggu langganan pertama";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "Saat diaktifkan, buku catatan beserta catatan, pembayaran, dan foto sampul diselaraskan melalui akun iCloud saat app aktif. Perlindungan iCloud terpisah dari ekspor bersandi. Salinan iCloud tetap ada saat penyelarasan dimatikan.";
+"Widget preview" = "Pratinjau widget";
 "Widget sharing requires an App Group on this build." = "Versi ini memerlukan App Group untuk berbagi data dengan widget.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "Catatan tersimpan di iPhone ini kecuali Anda memilih iCloud atau mengekspor salinan. Pengenalan teks diproses di perangkat. Pembaruan kurs opsional mengunduh tabel publik tanpa mengirim catatan Anda.";
 "Your usage" = "Penggunaan Anda";

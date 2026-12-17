@@ -21,6 +21,9 @@ struct ServiceImportView: View {
     @State private var issue: String?
     @State private var closeAfterSave = false
     @State private var currencyConfirmed: ServiceDraft?
+    #if DEBUG
+    @State private var visionProbeStarted = false
+    #endif
 
     init(store: LedgerStore, onSave: ((Subscription) throws -> Void)? = nil) {
         self.store = store
@@ -118,12 +121,23 @@ struct ServiceImportView: View {
         #if DEBUG
         .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--service-smoke")
                                 || LedgerSimulatorSmoke.arguments.contains("--service-results-smoke")) {
+            let screen: String
             if LedgerSimulatorSmoke.arguments.contains("--service-results-smoke") {
                 guard suggestions.count == 2, suggestions.first?.price == Decimal(1099) / 100,
                       suggestions.last?.currency == "TWD", suggestions.last?.firstCharge != nil else { return }
-                LedgerSimulatorSmoke.mark("service-import", presentation: "review")
-            } else if ServiceCatalog.all.count >= 100 {
-                LedgerSimulatorSmoke.mark("service-import", presentation: "directory")
+                screen = "review"
+            } else {
+                guard ServiceCatalog.all.count >= 100 else { return }
+                screen = "directory"
+            }
+            let markScreen = { LedgerSimulatorSmoke.mark("service-import", presentation: screen) }
+            if LedgerSimulatorSmoke.arguments.contains("--verify-smoke"),
+               LedgerSimulatorSmoke.arguments.contains("--service-vision-smoke") {
+                guard !visionProbeStarted else { return }
+                visionProbeStarted = true
+                ReceiptScanner.probeVision(then: markScreen)
+            } else {
+                markScreen()
             }
         }
         #endif
@@ -389,6 +403,73 @@ private enum ReceiptScanner {
     private static let maximumBytes = 20 * 1_024 * 1_024
     private static let maximumDimension = 2_400
     typealias Completion = (Result<[ServiceDraft], Error>) -> Void
+
+    #if DEBUG
+    /// Run the production image decoder, Vision request and parser independently
+    /// from the deterministic review screen. Only the sidecar reports OCR status.
+    @MainActor static func probeVision(then finish: @escaping () -> Void) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let frame = CGRect(x: 0, y: 0, width: 1220, height: 510)
+        let png = UIGraphicsImageRenderer(bounds: frame, format: format).pngData { renderer in
+            renderer.cgContext.setFillColor(UIColor.white.cgColor)
+            renderer.cgContext.fill(frame)
+            let lines = ["Spotify", "Monthly USD 12.50", "Renews 2028-03-15"]
+            for (index, line) in lines.enumerated() {
+                let point = CGPoint(x: 75, y: 55 + CGFloat(index) * 150)
+                (line as NSString).draw(at: point, withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 72, weight: .medium),
+                    .foregroundColor: UIColor.black
+                ])
+            }
+        }
+
+        // Both callbacks run on the main queue. A slow Vision result must not
+        // overwrite a timeout, or a following launch's marker.
+        var reported = false
+        func report(_ status: String, _ detail: String) {
+            guard !reported else { return }
+            reported = true
+            let process = ProcessInfo.processInfo
+            let record = ["pid": String(process.processIdentifier), "status": status, "detail": detail]
+            if let path = process.environment["SUBLEDGER_SMOKE_MARKER"], path.first == "/" {
+                let url = URL(fileURLWithPath: path + ".vision.json")
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try JSONEncoder().encode(record).write(to: url, options: .atomic)
+                } catch {
+                    NSLog("Orbidue Vision smoke could not write diagnostic")
+                }
+            }
+            NSLog("Orbidue Vision smoke %@ (%@)", status, detail)
+            finish()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+            report("timeout", "Vision did not finish within 15 seconds")
+        }
+        enqueue({ result in
+            switch result {
+            case .success(let items):
+                guard items.count == 1, let item = items.first, item.service?.id == "Spotify",
+                      item.price == Decimal(1250) / 100, item.currency == "USD",
+                      item.cycle == .monthly, !item.requiresCurrencyChoice,
+                      let due = item.firstCharge,
+                      BillingDay(due, calendar: LedgerCalendar.current).isoString == "2028-03-15" else {
+                    report("mismatch", "Synthetic receipt did not match all expected fields")
+                    return
+                }
+                report("verified", "Synthetic PNG matched service, amount, currency, cycle and date")
+            case .failure(let error):
+                if let issue = error as? Issue, case .empty = issue {
+                    report("mismatch", "No subscription detected in synthetic PNG")
+                } else {
+                    report("unavailable", "Image recognition failed with code \((error as NSError).code)")
+                }
+            }
+        }, read: { png })
+    }
+    #endif
 
     static func scanPhoto(_ provider: NSItemProvider, completion: @escaping Completion) {
         let kind = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }

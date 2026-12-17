@@ -127,7 +127,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                         }.buttonStyle(PlainButtonStyle())
                     }
                 }
-                AccessSettings()
+                AccessSettings(store: store)
                 accountSection
                 backupEntrySection
                 privacySection

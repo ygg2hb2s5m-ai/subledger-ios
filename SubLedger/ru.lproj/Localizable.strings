@@ -1376,7 +1376,7 @@
 "Settled" = "Проведено";
 "Settlement" = "Расчёт";
 "Shorter months use the last day, then return to the original day." = "Если в месяце нет выбранного числа, списание приходится на последний день месяца. Затем снова действует исходная дата.";
-"Show amounts on widgets" = "Показывать суммы в виджетах";
+"Show names, dates and amounts on widgets" = "Показывать названия подписок, даты и суммы в виджетах";
 "Sign in to iCloud on this iPhone." = "Войдите в iCloud на этом iPhone.";
 "Similar features" = "Похожие функции";
 "Sometimes" = "Иногда";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "Ожидание первой синхронизации";
 "Waiting for the first subscription" = "Ожидание первой подписки";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "При включении этой функции во время работы приложения журнал, включая заметки, платежи и обложки, синхронизируется через вашу учётную запись iCloud. Защита данных в iCloud не зависит от экспорта с паролем. При отключении синхронизации копия в iCloud сохраняется.";
+"Widget preview" = "Просмотр виджетов";
 "Widget sharing requires an App Group on this build." = "В этой сборке для передачи данных виджетам требуется настройка App Group.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "Журнал хранится на этом iPhone, пока вы не выберете iCloud или не экспортируете копию. Распознавание выполняется на устройстве. При обновлении курсов загружается общедоступная таблица без отправки журнала.";
 "Your usage" = "Использование";

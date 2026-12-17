@@ -167,14 +167,21 @@ struct LedgerSheetNavigation<Content: View>: View {
 struct LedgerPrivacyShield: UIViewControllerRepresentable {
     static let preferenceKey = "hideLedgerInAppSwitcher"
 
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+    let access: LedgerAccess
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.access = access
+        return controller
+    }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.access = access }
 
     static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
         controller.detach()
     }
 
     final class Controller: UIViewController {
+        weak var access: LedgerAccess?
         private weak var host: UIWindow?
         private var cover: UIView?
         private let events = [UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification,
@@ -202,7 +209,16 @@ struct LedgerPrivacyShield: UIViewControllerRepresentable {
 
         @objc private func sceneChanged(_ notification: Notification) {
             switch notification.name {
-            case UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification: conceal()
+            case UIScene.willDeactivateNotification:
+                conceal()
+            case UIScene.didEnterBackgroundNotification:
+                conceal()
+                access?.background()
+            case UIScene.didActivateNotification:
+                // Evaluate the lock before exposing any already-presented editor.
+                // A root SwiftUI overlay alone cannot cover a modal.
+                access?.activate(in: host?.windowScene)
+                reveal()
             default: reveal()
             }
         }

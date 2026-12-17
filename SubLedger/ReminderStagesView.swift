@@ -45,7 +45,7 @@ struct ReminderStagesLink: View {
     }
 }
 
-private struct ReminderStagesEditor: View {
+struct ReminderStagesEditor: View {
     @Binding var days: Int?
     @Binding var stages: [ReminderStage]?
     @State private var previous: [ReminderStage] = []

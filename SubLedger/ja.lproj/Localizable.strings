@@ -1376,7 +1376,7 @@
 "Settled" = "精算済み";
 "Settlement" = "決済額";
 "Shorter months use the last day, then return to the original day." = "指定の日がない月は月末に請求し、次の月から元の日付に戻ります。";
-"Show amounts on widgets" = "ウィジェットに金額を表示";
+"Show names, dates and amounts on widgets" = "ウィジェットに登録名・日付・金額を表示";
 "Sign in to iCloud on this iPhone." = "このiPhoneでiCloudにサインインしてください。";
 "Similar features" = "類似の機能";
 "Sometimes" = "ときどき使う";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "初回の同期を待機中";
 "Waiting for the first subscription" = "最初のサブスクリプションをお待ちしています";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "有効にすると、アプリの使用中にメモ、支払い、カバー写真を含む台帳がiCloudアカウント経由で同期されます。iCloudは書き出し用パスワードとは別にデータを保護します。同期をオフにしてもiCloudのコピーは残ります。";
+"Widget preview" = "ウィジェットのプレビュー";
 "Widget sharing requires an App Group on this build." = "このビルドでウィジェットとデータを共有するには App Group の設定が必要です。";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "iCloud を選ぶかコピーを書き出さない限り、台帳はこの iPhone 内に保存されます。文字認識は端末上で行います。任意の為替レート更新では公開レート表だけをダウンロードし、台帳は送信しません。";
 "Your usage" = "利用状況";

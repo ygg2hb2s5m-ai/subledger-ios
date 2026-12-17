@@ -1376,7 +1376,7 @@
 "Settled" = "Abgerechnet";
 "Settlement" = "Abrechnung";
 "Shorter months use the last day, then return to the original day." = "Fehlt der gewählte Tag in einem Monat, gilt der letzte Tag des Monats. Danach gilt wieder der ursprüngliche Tag.";
-"Show amounts on widgets" = "Beträge in Widgets anzeigen";
+"Show names, dates and amounts on widgets" = "Abonamen, Termine und Beträge in Widgets zeigen";
 "Sign in to iCloud on this iPhone." = "Melde dich auf diesem iPhone bei iCloud an.";
 "Similar features" = "Ähnliche Funktionen";
 "Sometimes" = "Manchmal";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "Erste Synchronisierung steht aus";
 "Waiting for the first subscription" = "Erstes Abo steht aus";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "Wenn aktiviert, wird das Buch samt Notizen, Zahlungen und Titelbildern bei aktiver App über deinen iCloud-Account synchronisiert. Der iCloud-Datenschutz ist unabhängig von passwortgeschützten Exporten. Beim Ausschalten der Synchronisierung bleibt die Kopie in iCloud erhalten.";
+"Widget preview" = "Widget-Vorschau";
 "Widget sharing requires an App Group on this build." = "Für die Datenfreigabe an Widgets muss in dieser Version eine App Group eingerichtet sein.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "Deine Daten bleiben auf diesem iPhone, sofern du weder iCloud verwendest noch eine Kopie exportierst. Die Erkennung erfolgt auf dem Gerät. Bei optionalen Kursaktualisierungen wird eine öffentliche Tabelle heruntergeladen, ohne deine Daten zu senden.";
 "Your usage" = "Deine Nutzung";

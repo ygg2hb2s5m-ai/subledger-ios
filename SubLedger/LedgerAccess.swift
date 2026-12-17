@@ -11,7 +11,7 @@ import UIKit
     @Published private(set) var message: String?
     private var challenge: LAContext?
     private var curtain: UIWindow?
-    private var awaySince: TimeInterval?
+    private var awaySince: Date?
     private var attempted = false
     private weak var primary: UIWindow?
 
@@ -30,7 +30,7 @@ import UIKit
 
     func background() {
         guard awaySince == nil else { return }
-        awaySince = ProcessInfo.processInfo.systemUptime
+        awaySince = Date()
         challenge?.invalidate()
         challenge = nil
         busy = false
@@ -40,15 +40,16 @@ import UIKit
         }
     }
 
-    func activate() {
+    func activate(in scene: UIWindowScene? = nil) {
         defer { awaySince = nil }
         guard enabled else { return }
-        if let away = awaySince,
-           ProcessInfo.processInfo.systemUptime - away >= Double(UserDefaults.standard.integer(forKey: "ledgerGracePeriod")) {
-            lock()
+        if let away = awaySince, LedgerLockPolicy.requiresAuthentication(
+            leftAt: away, now: Date(), seconds: UserDefaults.standard.integer(forKey: "ledgerGracePeriod")
+        ) {
+            locked = true
         }
         guard locked else { return }
-        showCurtain()
+        showCurtain(in: scene)
         if !attempted { unlock() }
     }
 
@@ -95,15 +96,22 @@ import UIKit
         }
     }
 
-    private func showCurtain() {
+    private func showCurtain(in preferred: UIWindowScene? = nil) {
         guard curtain == nil,
-              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+              let scene = preferred ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }) else { return }
         primary = scene.windows.first(where: { $0.isKeyWindow })
         primary?.endEditing(true)
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
-        let host = UIHostingController(rootView: UnlockLedger(access: self))
+        let locale = LedgerLocalization.current
+        let preference = UserDefaults.standard.string(forKey: LedgerAppearance.preferenceKey)
+        let style = LedgerAppearance(rawValue: preference ?? "") ?? .dark
+        let face = UnlockLedger(access: self)
+            .environment(\.locale, locale.locale)
+            .environment(\.layoutDirection, locale.language.isRightToLeft ? .rightToLeft : .leftToRight)
+            .preferredColorScheme(style.colorScheme)
+        let host = UIHostingController(rootView: face)
         host.view.accessibilityViewIsModal = true
         window.rootViewController = host
         curtain = window
@@ -139,7 +147,9 @@ struct UnlockLedger: View {
 }
 
 struct AccessSettings: View {
+    @ObservedObject var store: LedgerStore
     @EnvironmentObject var access: LedgerAccess
+    @State private var preview = false
     @AppStorage("ledgerGracePeriod") private var grace = 0
     @AppStorage(WidgetBridge.optIn) private var widget = false
     var body: some View {
@@ -162,13 +172,18 @@ struct AccessSettings: View {
                 }
                 Divider()
                 Toggle(isOn: $widget) {
-                    Label(featureText("Show amounts on widgets", "在小组件显示金额"), systemImage: "square.grid.2x2")
+                    Label(featureText("Show names, dates and amounts on widgets", "在小组件显示订阅名称、日期和金额"), systemImage: "square.grid.2x2")
                 }.disabled(access.enabled || !WidgetBridge.available)
                 Text(WidgetBridge.available
                     ? featureText("App lock uses Face ID, Touch ID or your passcode. It disables widget sharing. Configure alert privacy separately.",
                                   "应用锁可用面容、指纹或锁屏密码解锁。开启后会关闭小组件共享，通知隐私需另行设置。")
                     : featureText("Widget sharing requires an App Group on this build.", "此构建需要配置 App Group 才能共享小组件数据。"))
                     .font(.footnote).foregroundColor(LedgerPalette.muted)
+                Button { preview = true } label: {
+                    Label(featureText("Widget preview", "小组件预览"), systemImage: "rectangle.on.rectangle")
+                        .font(.body.weight(.medium)).frame(minHeight: 44)
+                }
+                .sheet(isPresented: $preview) { OrbitWidgetPreview(store: store) }
                 if let message = access.message { Text(message).font(.footnote).foregroundColor(LedgerPalette.warning) }
             }.padding(16).background(LedgerPalette.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

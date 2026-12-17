@@ -1376,7 +1376,7 @@
 "Settled" = "Settled";
 "Settlement" = "Settlement";
 "Shorter months use the last day, then return to the original day." = "Shorter months use the last day, then return to the original day.";
-"Show amounts on widgets" = "Show amounts on widgets";
+"Show names, dates and amounts on widgets" = "Show names, dates and amounts on widgets";
 "Sign in to iCloud on this iPhone." = "Sign in to iCloud on this iPhone.";
 "Similar features" = "Similar features";
 "Sometimes" = "Sometimes";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "Waiting for first sync";
 "Waiting for the first subscription" = "Waiting for the first subscription";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place.";
+"Widget preview" = "Widget preview";
 "Widget sharing requires an App Group on this build." = "Widget sharing requires an App Group on this build.";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger.";
 "Your usage" = "Your usage";

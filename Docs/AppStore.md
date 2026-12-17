@@ -146,7 +146,7 @@ Edit a subscription with four reminders, seven days, three days, one day and the
 ### App lock and widgets
 
 1. On separate Face ID and Touch ID iPhones, open **Settings → Privacy & widgets**. Enable app lock, test passcode fallback, cancel authentication and verify that the ledger stays hidden. Exercise **Lock now**, immediate lock and the timed grace periods with a modal editor open. Test cold launch, app switching and tapping a reminder while locked. Confirm that lock changes require authentication. Check notification privacy independently.
-2. On a signed build with the shared App Group, disable app lock and opt in to **Show amounts on widgets**. Add small, medium and large Orbidue widgets. Check names, dates, amounts, forecast and budget where applicable. Record a payment, cross a month boundary, change time zone, reopen the app and compare the refreshed summary. Test missing rates, empty data and stale data.
+2. On a signed build with the shared App Group, disable app lock and opt in to **Show names, dates and amounts on widgets**. Add small, medium and large Orbidue widgets. Check names, dates, amounts, forecast and budget where applicable. Record a payment, cross a month boundary, change time zone, reopen the app and compare the refreshed summary. Test missing rates, empty data and stale data.
 3. Turn off sharing and check that the shared summary is erased. Enable sharing again, then enable app lock. Check the shared file is removed and WidgetKit is asked to reload. Verify the rendered widget after iOS refreshes its cached timeline. Check that the widget has no access to the full ledger.
 
 ## Signing and capability setup

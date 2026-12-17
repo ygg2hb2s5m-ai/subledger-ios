@@ -1376,7 +1376,7 @@
 "Settled" = "已結算";
 "Settlement" = "結算金額";
 "Shorter months use the last day, then return to the original day." = "若當月沒有原定日期，會改在月底扣款，之後恢復原定日期。";
-"Show amounts on widgets" = "在小工具中顯示金額";
+"Show names, dates and amounts on widgets" = "在小工具顯示訂閱名稱、日期與金額";
 "Sign in to iCloud on this iPhone." = "請在這部 iPhone 上登入 iCloud。";
 "Similar features" = "功能相近";
 "Sometimes" = "偶爾使用";
@@ -1431,6 +1431,7 @@
 "Waiting for first sync" = "等待首次同步";
 "Waiting for the first subscription" = "等待加入第一個訂閱";
 "When enabled, your ledger, including notes, payments and cover photos, syncs through your iCloud account while the app is active. iCloud protects this data separately from password exports. Turning sync off leaves the iCloud copy in place." = "啟用後，帳本、備註、付款與封面照片會在 App 於前景執行時透過 iCloud 帳號同步。iCloud 提供資料保護，不使用匯出備份的密碼。關閉同步會保留 iCloud 中的副本。";
+"Widget preview" = "小工具預覽";
 "Widget sharing requires an App Group on this build." = "此版本須設定 App Group 才能與小工具共享資料。";
 "Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger." = "除非你選擇使用 iCloud 或匯出副本，否則帳本會保留在這部 iPhone 上。辨識在裝置上完成。選用的匯率更新只會下載公開匯率表，不會傳送帳本。";
 "Your usage" = "使用情況";
