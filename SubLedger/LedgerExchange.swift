@@ -1,10 +1,22 @@
 import Foundation
 
-/// A single dated set of quotes for all periods. Never rewrite a ledger entry
-/// or combine amounts that were converted using different snapshots.
+/// A dated reference table for projections and unlocked transactions.
+/// Locked payments retain their own immutable quote or bank settlement.
 struct LedgerExchangeRates {
     let date: String
     let unitsPerUSD: [String: Decimal]
+
+    static func selectedCurrency(override: String, preference: String, systemLocale: Locale) -> String {
+        LedgerValidation.currencyCodes.contains(override) ? override :
+            displayCurrency(preference: preference, systemLocale: systemLocale)
+    }
+
+    func lock(from source: String, to currency: String) -> LedgerPayment.Settlement? {
+        guard source != currency, let day = BillingDay(isoString: date),
+              let from = unitsPerUSD[source], from > 0, let to = unitsPerUSD[currency], to > 0 else { return nil }
+        return LedgerPayment.Settlement(source: source, currency: currency,
+            reference: .init(day: day, fromUnits: from, toUnits: to), actual: nil)
+    }
 
     static func displayCurrency(preference: String, systemLocale: Locale) -> String {
         guard let language = LedgerLanguage(rawValue: preference) else {
@@ -28,9 +40,17 @@ struct LedgerExchangeRates {
 
     // Both the bundled subset and the optional full download use the public
     // @fawazahmed0/currency-api USD format. Ignore non-ledger assets.
-    private struct Quotes: Decodable {
+    private struct Quotes: Codable {
         let date: String
         let usd: [String: Decimal]
+    }
+
+    /// Persist only recognized currencies. Earlier cache entries are tiny,
+    /// bounded and held to the same integrity checks as a fresh download.
+    var archiveData: Data? {
+        let pairs = unitsPerUSD.map { ($0.key.lowercased(), $0.value) }
+        let values = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        return try? JSONEncoder().encode(Quotes(date: date, usd: values))
     }
 
     static func decode(_ data: Data) -> Self? {
@@ -72,7 +92,7 @@ struct LedgerExchangeRates {
         return rounded
     }
 
-    private func subtotal(_ amounts: [String: Decimal], in currency: String) -> (amount: Decimal, converted: Bool)? {
+    fileprivate func subtotal(_ amounts: [String: Decimal], in currency: String) -> (amount: Decimal, converted: Bool)? {
         var sum = Decimal.zero
         var converted = false
         for code in amounts.keys.sorted() {
@@ -132,6 +152,148 @@ struct LedgerExchangeRates {
         case "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND": return 3
         case "CLF", "UYW": return 4
         default: return 2
+        }
+    }
+}
+
+/// At most one automatic refresh per local day, including failed attempts.
+/// Returning from a long stay across the date line cannot disable updates.
+enum LedgerRatePolicy {
+    static let automaticKey = "refreshOverviewQuotesDaily"
+    static let lastAttemptKey = "lastOverviewQuotesAttempt"
+
+    static func shouldRefresh(enabled: Bool, last: Date?, now: Date, calendar: Calendar) -> Bool {
+        guard enabled else { return false }
+        guard let last = last else { return true }
+        return !calendar.isDate(last, inSameDayAs: now)
+    }
+}
+
+/// Shared by Overview, statements, the PDF and date scrubbing. Only the
+/// settlement's own target benefits from the lock. A third display currency
+/// is independently estimated from the original transaction.
+private struct LedgerCashConversions {
+    let currency: String
+    private(set) var unlocked: [String: LedgerActualAmounts] = [:]
+    private(set) var locked = LedgerActualAmounts()
+    private(set) var lockSources: Set<String> = []
+    private var quotedPaid = false
+    private var quotedRefund = false
+
+    init(currency: String) { self.currency = currency }
+
+    mutating func record(_ payment: LedgerPayment) {
+        if let fx = payment.settlement, fx.currency == currency, fx.source == payment.currencyCode,
+           let value = fx.value(for: payment.amount) {
+            lockSources.insert(fx.source)
+            var item = payment
+            item.amount = value
+            locked.record(item)
+            if fx.reference != nil {
+                if item.kind == .paid { quotedPaid = true } else { quotedRefund = true }
+            }
+        } else {
+            unlocked[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
+        }
+    }
+
+    var liveSources: Set<String> {
+        Set(unlocked.compactMap { code, entry in
+            code != currency && (entry.paid != 0 || entry.refunded != 0) ? code : nil
+        })
+    }
+
+    var usesEstimates: Bool { quotedPaid || quotedRefund || !liveSources.isEmpty }
+
+    func total(_ rates: LedgerExchangeRates, kind: LedgerPayment.Kind? = nil) -> Decimal? {
+        let field: KeyPath<LedgerActualAmounts, Decimal>
+        let quoted: Bool
+        switch kind {
+        case .paid: field = \.paid; quoted = quotedPaid
+        case .refund: field = \.refunded; quoted = quotedRefund
+        case nil: field = \.net; quoted = quotedPaid || quotedRefund
+        }
+        guard let sum = rates.subtotal(unlocked.mapValues { $0[keyPath: field] }, in: currency) else { return nil }
+        var result = sum.amount + locked[keyPath: field]
+        guard !result.isNaN else { return nil }
+        guard sum.converted || quoted else { return result }
+        var rounded = Decimal.zero
+        NSDecimalRound(&rounded, &result, LedgerExchangeRates.minorUnits(currency), .plain)
+        return rounded
+    }
+}
+
+/// Local quote history is optional. A saved payment never depends on it
+/// after creation. For missing historical days expose the chosen table's
+/// real date rather than representing today's data as the past market price.
+struct LedgerRateHistory {
+    let current: LedgerExchangeRates
+    private let samples: [LedgerExchangeRates]
+
+    init(current: LedgerExchangeRates, earlier: [LedgerExchangeRates] = []) {
+        self.current = current
+        samples = earlier.filter { $0.date < current.date }.sorted { $0.date > $1.date }
+    }
+
+    func table(on day: BillingDay) -> LedgerExchangeRates {
+        let date = day.isoString
+        guard date < current.date else { return current }
+        return samples.first(where: { $0.date <= date }) ?? current
+    }
+
+    func changes(for payments: [LedgerPayment], target: String, today: Date, calendar: Calendar)
+        -> [UUID: LedgerPayment.Settlement] {
+        var updates: [UUID: LedgerPayment.Settlement] = [:]
+        var cached: [BillingDay: LedgerExchangeRates] = [:]
+        let limit = calendar.startOfDay(for: today)
+        for row in payments where row.settlement == nil && row.currencyCode != target && row.amount > 0 {
+            guard let date = row.transactionDate(in: calendar), date <= limit else { continue }
+            let rates = cached[row.transactionDay] ?? table(on: row.transactionDay)
+            cached[row.transactionDay] = rates
+            updates[row.id] = rates.lock(from: row.currencyCode, to: target)
+        }
+        return updates
+    }
+}
+
+/// An existing row is never revalued merely by editing its label or
+/// attaching a refund. Corrections to a locked amount require a decision.
+struct LedgerSettlementDraft: Equatable {
+    enum Choice: Hashable { case keep, reference, actual, floating }
+    var choice: Choice
+    var text: String
+
+    init(payment: LedgerPayment?) {
+        choice = payment == nil ? .reference : payment?.settlement == nil ? .floating : .keep
+        text = ""
+    }
+
+    enum Issue: LocalizedError {
+        case revise, invalid
+        var errorDescription: String? {
+            switch self {
+            case .revise:
+                return featureText("The transaction changed. Choose a new conversion or remove the saved settlement.", "交易已更改。请重新选择换算方式，或移除已锁定的结算。")
+            case .invalid:
+                return featureText("Enter the actual statement amount in the Overview currency.", "请用概览币种填写实际结算金额。")
+            }
+        }
+    }
+
+    func resolve(original: LedgerPayment?, day: BillingDay, amount: Decimal, kind: LedgerPayment.Kind,
+                 source: String, target: String, rates: LedgerExchangeRates) throws -> LedgerPayment.Settlement? {
+        switch choice {
+        case .keep:
+            guard let entry = original, entry.amount == amount, entry.currencyCode == source,
+                  entry.kind == kind, entry.transactionDay == day else { throw Issue.revise }
+            return entry.settlement
+        case .reference:
+            guard amount > 0 else { return nil }
+            return rates.lock(from: source, to: target)
+        case .actual:
+            guard source != target, amount > 0, let value = LedgerValidation.parseAmount(text) else { throw Issue.invalid }
+            return LedgerPayment.Settlement(source: source, currency: target, reference: nil, actual: value)
+        case .floating: return nil
         }
     }
 }
@@ -242,6 +404,7 @@ struct LedgerCombinedOverview {
     let trend: [Month]
     let sources: [String]
     let missing: [String]
+    let hasLockedPayments: Bool
 
     struct Month: Identifiable {
         var id: Date { date }
@@ -260,18 +423,37 @@ struct LedgerCombinedOverview {
         }
         forecast = sum(report.currentMonth.totals)
         previous = sum(report.previousMonth.totals)
-        paid = report.currentMonthActual.isEmpty ? nil : sum(report.currentMonthActual.mapValues(\.net))
         remaining = sum(report.remainingMonth)
         budget = snapshot.budgets.isEmpty ? nil : sum(snapshot.budgets)
         nextYear = sum(report.nextTwelveMonths)
         let started = snapshot.subscriptions.filter { $0.hasStarted(on: date, calendar: calendar) }
         let costs = LedgerAnalytics.totals(LedgerSnapshot(subscriptions: started), on: date, calendar: calendar)
         monthlyCost = sum(Dictionary(uniqueKeysWithValues: costs.map { ($0.currencyCode, $0.monthly) }))
-        trend = report.recentMonthlyTrend.map { month in
+        var actual: [Int: LedgerCashConversions] = [:]
+        func key(_ day: BillingDay) -> Int { day.year * 12 + day.month }
+        if snapshot.payments.contains(where: { $0.settlement?.currency == currency }) {
+            let cutoff = BillingDay(date, calendar: calendar)
+            let last = key(cutoff)
+            for payment in snapshot.payments {
+                let day = payment.transactionDay
+                let stamp = key(day)
+                guard (last - 5...last).contains(stamp), stamp < last || day.day <= cutoff.day,
+                      day.date(in: calendar) != nil else { continue }
+                actual[stamp, default: LedgerCashConversions(currency: currency)].record(payment)
+            }
+        }
+        hasLockedPayments = actual.values.contains { !$0.lockSources.isEmpty }
+        let months = report.recentMonthlyTrend.map { month -> Month in
             let recorded = !month.amounts.isEmpty
+            if let entries = actual[key(BillingDay(month.interval.start, calendar: calendar))] {
+                codes.formUnion(entries.liveSources)
+                return Month(date: month.interval.start, hasRecords: recorded, net: entries.total(rates))
+            }
             return Month(date: month.interval.start, hasRecords: recorded,
                          net: recorded ? sum(month.amounts.mapValues(\.net)) : nil)
         }
+        trend = months
+        paid = months.last?.net
         sources = codes.sorted()
         missing = sources.filter { rates.quote(from: $0, to: currency) == nil }
     }
@@ -296,6 +478,11 @@ struct LedgerStatement {
     let sources: [String]
     let missing: [String]
     let converted: Bool
+    let usesEstimates: Bool
+    let hasLockedPayments: Bool
+    let hasLockedComparison: Bool
+    let hasLivePayments: Bool
+    let hasLiveComparison: Bool
     let isFiltered: Bool
     let isScoped: Bool
     let isFutureMonth: Bool
@@ -341,7 +528,8 @@ struct LedgerStatement {
         var earlier: [Entry] = []
         var future: [Entry] = []
         var totals: [String: LedgerActualAmounts] = [:]
-        var prior: [String: LedgerActualAmounts] = [:]
+        var cash = LedgerCashConversions(currency: currency)
+        var prior = LedgerCashConversions(currency: currency)
         // Search runs while typing. Discard unrelated months before doing
         // calendar work, then resolve each distinct civil day just once.
         var resolved: [BillingDay: Date] = [:]
@@ -370,9 +558,10 @@ struct LedgerStatement {
                 if month == nil { future.append(entry) }
             } else if let start = start, day < start {
                 earlier.append(entry)
-                prior[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
+                prior.record(payment)
             } else {
                 current.append(entry)
+                cash.record(payment)
                 totals[payment.currencyCode, default: LedgerActualAmounts()].record(payment)
             }
         }
@@ -388,23 +577,28 @@ struct LedgerStatement {
         paidCount = totals.values.reduce(0) { $0 + $1.paidCount }
         refundCount = totals.values.reduce(0) { $0 + $1.refundCount }
 
-        let balance = current.isEmpty ? nil : rates.total(totals.mapValues(\.net), in: currency)
-        let comparison = balance == nil || prior.isEmpty ? nil : rates.total(prior.mapValues(\.net), in: currency)
+        let balance = current.isEmpty ? nil : cash.total(rates)
+        let comparison = balance == nil || earlier.isEmpty ? nil : prior.total(rates)
         net = balance
         previousNet = comparison
-        var codes = Set(totals.compactMap { code, value in
-            code != currency && (value.paid != 0 || value.refunded != 0) ? code : nil
-        })
+        var codes = cash.liveSources
         let unavailable = codes.filter { rates.quote(from: $0, to: currency) == nil }
-        converted = codes.count > unavailable.count
+        hasLockedPayments = !cash.lockSources.isEmpty
+        hasLockedComparison = !prior.lockSources.isEmpty
+        hasLivePayments = !codes.isEmpty
+        hasLiveComparison = !prior.liveSources.isEmpty
+        usesEstimates = cash.usesEstimates
+        converted = codes.count > unavailable.count || hasLockedPayments
         missing = unavailable.sorted()
+        codes.formUnion(cash.lockSources)
         if comparison != nil {
-            for (code, value) in prior where code != currency && value.net != 0 { codes.insert(code) }
+            codes.formUnion(prior.lockSources)
+            codes.formUnion(prior.liveSources)
         }
         sources = codes.sorted()
 
-        paid = current.isEmpty ? nil : rates.total(totals.mapValues(\.paid), in: currency)
-        refunded = current.isEmpty ? nil : rates.total(totals.mapValues(\.refunded), in: currency)
+        paid = current.isEmpty ? nil : cash.total(rates, kind: .paid)
+        refunded = current.isEmpty ? nil : cash.total(rates, kind: .refund)
     }
 
     static func month(byAdding offset: Int, to date: Date, calendar: Calendar) -> Date? {
@@ -572,19 +766,20 @@ struct LedgerMonthComparison {
 
         init(_ rows: [LedgerPayment], rates: LedgerExchangeRates, currency: String) {
             self.rows = rows
-            var amounts: [String: LedgerActualAmounts] = [:]
+            var amounts = LedgerCashConversions(currency: currency)
             var missing: Set<String> = []
             var checked: Set<String> = [currency]
             for index in rows.indices.reversed() {
                 let entry = rows[index]
                 let code = entry.currencyCode
                 let day = entry.transactionDay.day
-                if entry.amount != 0 && checked.insert(code).inserted && rates.quote(from: code, to: currency) == nil {
+                if entry.amount != 0 && entry.settlement?.currency != currency &&
+                    checked.insert(code).inserted && rates.quote(from: code, to: currency) == nil {
                     missing.insert(code)
                 }
-                amounts[code, default: LedgerActualAmounts()].record(entry)
+                amounts.record(entry)
                 if index == 0 || rows[index - 1].transactionDay.day != day {
-                    let amount = rates.total(amounts.mapValues(\.net), in: currency)
+                    let amount = amounts.total(rates)
                     totals.append(Total(day: day, count: rows.count - index, amount: amount, missing: missing))
                 }
             }

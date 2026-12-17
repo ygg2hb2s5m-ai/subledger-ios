@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Orbidue";
 "CFBundleName" = "Orbidue";
+"NSFaceIDUsageDescription" = "استخدم بصمة الوجه لحماية سجل اشتراكاتك.";

@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Orbidue";
 "CFBundleName" = "Orbidue";
+"NSFaceIDUsageDescription" = "Face ID でサブスクリプションの台帳を保護します。";

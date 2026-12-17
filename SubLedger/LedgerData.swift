@@ -1,6 +1,6 @@
 import Foundation
 
-private struct LedgerIssue: LocalizedError {
+struct LedgerIssue: LocalizedError {
     let message: String
 
     init(_ message: String) {
@@ -49,7 +49,10 @@ enum LedgerValidation {
         guard subscription.managementURL.isEmpty || parseManagementURL(subscription.managementURL) != nil else {
             throw LedgerIssue("请输入以 https:// 或 http:// 开头的有效管理网址。")
         }
-        guard subscription.reminderDays.map({ (0...30).contains($0) }) ?? true else {
+        guard subscription.hasValidCustomSchedule else {
+            throw LedgerIssue(featureText("Review the billing schedule and its dates.", "请检查扣费周期和日期。"))
+        }
+        guard ReminderStage.isValid(subscription), subscription.reminderDays.map({ (0...30).contains($0) }) ?? true else {
             throw LedgerIssue("请将提醒设为扣费当天或提前至多 30 天。")
         }
         guard subscription.hasValidDates else {
@@ -71,6 +74,9 @@ enum LedgerValidation {
             throw LedgerIssue("请填写有效的交易日期。")
         }
         try validateAmount(payment.amount, currencyCode: payment.currencyCode)
+        guard payment.hasValidSettlement else {
+            throw LedgerIssue(featureText("Check the settlement amount and currency.", "请检查结算金额和币种。"))
+        }
         try validatePaymentMethod(payment.paymentMethod)
         if let sourceID = payment.refundOf {
             guard payment.kind == .refund, sourceID != payment.id else {
@@ -733,7 +739,7 @@ struct LedgerStorage {
         if schedules { header.append("调价记录") }
         let records = snapshot.subscriptions.map { record in
             var fields = [record.name, NSDecimalNumber(decimal: record.amount).stringValue, record.currencyCode,
-                          record.category.titleKey, record.cycle.titleKey, record.renewalDateText, record.status.titleKey,
+                          record.category.titleKey, record.scheduleDescription, record.renewalDateText, record.status.titleKey,
                           record.reminderDays.map(String.init) ?? "", record.trialEndDateText ?? "", record.managementURL, record.notes]
             if schedules {
                 let schedule = (record.priceChanges ?? []).map { change in

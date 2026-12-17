@@ -227,3 +227,13 @@ extension LedgerLifecycleEvent.Kind {
         return fields.joined(separator: separator)
     }
 }
+
+/// Resolve release additions through the selected bundle with a readable
+/// fallback for older language packs and command-line tools.
+func featureText(_ english: String, _ simplified: String) -> String {
+    let language = LedgerLocalization.current.language
+    if language == .simplifiedChinese { return simplified }
+    let localized = LedgerLocalization.text(english, language: language)
+    if language == .traditionalChinese && localized == english { return simplified }
+    return localized
+}

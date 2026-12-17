@@ -32,6 +32,8 @@ struct SubscriptionEditorView: View {
     private var trialLength: Int? { schedule.length }
     @State private var status: SubscriptionStatus
     @State private var reminderDays: Int?
+    @State private var reminderStages: [ReminderStage]?
+    @State private var customSchedule: LedgerCustomSchedule?
     @State private var startsOn: Date?
     @State private var planName: String
     @State private var paymentMethod: String
@@ -51,7 +53,8 @@ struct SubscriptionEditorView: View {
         existingSubscriptions: [Subscription],
         notificationsDisabled: Bool = false,
         onSave: @escaping (Subscription) throws -> Void,
-        onDelete: ((Subscription.ID) throws -> Void)? = nil
+        onDelete: ((Subscription.ID) throws -> Void)? = nil,
+        serviceDraft: ServiceDraft? = nil
     ) {
         self.notificationsDisabled = notificationsDisabled
         self.original = subscription
@@ -59,7 +62,7 @@ struct SubscriptionEditorView: View {
         self.onSave = onSave
         self.onDelete = onDelete
 
-        let initial = subscription ?? Subscription(
+        let initial = subscription ?? serviceDraft?.subscription ?? Subscription(
             name: "",
             amount: 0,
             currencyCode: Locale.current.currencyCode.flatMap { code in
@@ -70,7 +73,7 @@ struct SubscriptionEditorView: View {
         )
         _initialDraft = State(initialValue: initial)
         _name = State(initialValue: initial.name)
-        _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? "")
+        _amountText = State(initialValue: subscription.map { LedgerAmountInput.format($0.amount) } ?? serviceDraft?.price.map { LedgerAmountInput.format($0) } ?? "")
         _priceChanges = State(initialValue: initial.priceChanges ?? [])
         _currencyCode = State(initialValue: initial.currencyCode)
         _category = State(initialValue: initial.category)
@@ -78,6 +81,8 @@ struct SubscriptionEditorView: View {
         _schedule = State(initialValue: LedgerDraftSchedule(charge: initial.renewalDate, end: initial.trialEndDate))
         _status = State(initialValue: initial.status)
         _reminderDays = State(initialValue: initial.reminderDays)
+        _reminderStages = State(initialValue: initial.reminderStages)
+        _customSchedule = State(initialValue: initial.customSchedule)
         _startsOn = State(initialValue: initial.startsOn)
         _planName = State(initialValue: initial.planName ?? "")
         _paymentMethod = State(initialValue: initial.paymentMethod ?? "")
@@ -112,6 +117,7 @@ struct SubscriptionEditorView: View {
             || name != initialDraft.name || amountText != initialAmountText
             || currencyCode != initialDraft.currencyCode || category != initialDraft.category || cycle != initialDraft.cycle
             || !calendar.isDate(renewalDate, inSameDayAs: initialDraft.renewalDate) || status != initialDraft.status
+            || customSchedule != initialDraft.customSchedule || reminderStages != initialDraft.reminderStages
             || reminderDays != initialDraft.reminderDays || trialEndDate.map { calendar.startOfDay(for: $0) } != initialDraft.trialEndDate
             || startsOn.map { calendar.startOfDay(for: $0) } != initialDraft.startsOn
             || planName != (initialDraft.planName ?? "") || paymentMethod != (initialDraft.paymentMethod ?? "")
@@ -268,7 +274,7 @@ struct SubscriptionEditorView: View {
                 } else {
                     Text("输入金额").font(.headline).foregroundColor(ink.secondary)
                 }
-                Text(cycle.title)
+                Text(schedulePreview().billingCycleTitle)
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(ink.secondary)
                     .minimumScaleFactor(0.75)
@@ -362,7 +368,7 @@ struct SubscriptionEditorView: View {
             .id(EditorField.amount)
             fieldIssueRow(.amount)
             if subscriptionID != nil, let price = LedgerValidation.parseAmount(amountText) {
-                if priceChanges.isEmpty, initialDraft.priceChanges?.isEmpty != false, fieldIssue(.trial) == nil,
+                if customSchedule == nil, initialDraft.customSchedule == nil, priceChanges.isEmpty, initialDraft.priceChanges?.isEmpty != false, fieldIssue(.trial) == nil,
                    let change = DraftAnnualCostChange(from: initialDraft, to: schedulePreview(amount: price)) {
                     priceComparison(change)
                 }
@@ -511,8 +517,20 @@ struct SubscriptionEditorView: View {
     private var scheduleSection: some View {
         Section(header: Text("扣费与提醒"), footer: scheduleFooter) {
             Picker("扣费周期", selection: $cycle) {
-                ForEach(BillingCycle.allCases.filter { $0 != .once || priceChanges.isEmpty }) { cycle in
+                ForEach(BillingCycle.allCases.filter { $0 != .once || (priceChanges.isEmpty && customSchedule == nil) }) { cycle in
                     Text(cycle.title).tag(cycle)
+                }
+            }
+            .disabled(customSchedule?.overridesBaseCycle == true)
+            if cycle != .once {
+                NavigationLink(destination: CustomScheduleView(plan: schedulePreview(), customSchedule: $customSchedule)) {
+                    HStack {
+                        Text(featureText("Custom schedule", "自定义周期"))
+                        Spacer()
+                        if customSchedule != nil {
+                            Text(schedulePreview().billingCycleTitle).font(.subheadline).foregroundColor(.secondary)
+                        }
+                    }
                 }
             }
             DatePicker("扣费日期", selection: Binding(
@@ -525,12 +543,7 @@ struct SubscriptionEditorView: View {
                 upcomingCharges
             }
             trialControls
-            Picker("到期提醒", selection: $reminderDays) {
-                Text("已关闭").tag(nil as Int?)
-                ForEach(0...30, id: \.self) { day in
-                    Text(day == 0 ? LedgerLocalization.text("扣费当天") : LedgerLocalization.format("提前 %lld 天", day)).tag(Optional(day))
-                }
-            }
+            ReminderStagesLink(days: $reminderDays, stages: $reminderStages)
         }
     }
 
@@ -539,13 +552,13 @@ struct SubscriptionEditorView: View {
             id: draftID, name: "", amount: amount, currencyCode: currencyCode,
             cycle: cycle, renewalDate: renewalDate, status: status, trialEndDate: trialEndDate,
             startsOn: startsOn, autoRenew: autoRenew, lifecycle: savedLifecycle,
-            priceChanges: priceChanges.isEmpty ? nil : priceChanges
+            customSchedule: customSchedule, priceChanges: priceChanges.isEmpty ? nil : priceChanges
         )
     }
 
     @ViewBuilder
     private var estimateSection: some View {
-        if status == .active, cycle != .once, !priceChanges.isEmpty, let amount = LedgerValidation.parseAmount(amountText) {
+        if status == .active, cycle != .once, customSchedule != nil || !priceChanges.isEmpty, let amount = LedgerValidation.parseAmount(amountText) {
             let estimate = LedgerPriceProjection(plan: schedulePreview(amount: amount), on: Date(), calendar: LedgerCalendar.current)
             Section(header: Text(LedgerLocalization.format("费用估算 · %@", currencyCode)),
                     footer: Text("从今天算到第 12 个月末，按计划价估算，不扣除预付款。")) {
@@ -580,13 +593,10 @@ struct SubscriptionEditorView: View {
                 Text("已暂停提醒")
             } else if status == .cancelled || status == .completed {
                 Text(LedgerLocalization.text("到期提醒") + " · " + LedgerLocalization.text("未开启"))
-            } else if reminderDays != nil {
+            } else if reminderDays != nil, reminderStages == nil {
                 Text(LedgerLocalization.text("提醒时间") + " · " + RenewalNotifications.timeLabel)
-                Text(cycle == .once
-                    ? LedgerLocalization.text("一次性扣费可在支付后标为已完成。提醒时间为当地时间上午 9:00。")
-                    : LedgerLocalization.text("提醒时间为当地时间上午 9:00。"))
             }
-            if !notificationsDisabled, let notice = reminderTimingNotice {
+            if reminderStages == nil, !notificationsDisabled, let notice = reminderTimingNotice {
                 Text(notice)
             }
         }
@@ -595,7 +605,7 @@ struct SubscriptionEditorView: View {
     private var reminderTimingNotice: String? {
         guard status == .active, savedLifecycle?.trackingPaused != true, let lead = reminderDays else { return nil }
         let calendar = LedgerCalendar.current
-        if !isCopying, let original = original, original.status == status, original.cycle == cycle,
+        if !isCopying, let original = original, original.status == status, original.cycle == cycle, original.customSchedule == customSchedule,
            original.reminderDays == lead, original.trialEndDate == trialEndDate,
            original.autoRenew == autoRenew, original.startsOn == startsOn,
            calendar.isDate(original.renewalDate, inSameDayAs: renewalDate) { return nil }
@@ -834,7 +844,7 @@ struct SubscriptionEditorView: View {
             cycle: cycle,
             renewalDate: renewalDate,
             status: status,
-            reminderDays: reminderDays,
+            reminderDays: reminderDays, reminderStages: reminderStages,
             trialEndDate: trialEndDate,
             managementURL: trimmedLink,
             notes: notes,
@@ -845,7 +855,8 @@ struct SubscriptionEditorView: View {
             lifecycle: savedLifecycle,
             cardTheme: original?.cardTheme,
             appearance: appearance,
-            priceChanges: priceChanges.isEmpty ? nil : priceChanges
+            customSchedule: customSchedule, priceChanges: priceChanges.isEmpty ? nil : priceChanges,
+            advisory: isCopying ? nil : original?.advisory
         )
 
         do {

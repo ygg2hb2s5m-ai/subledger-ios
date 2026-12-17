@@ -6,6 +6,9 @@ struct SubscriptionDeckView: View {
     let onAdd: () -> Void
     let onAddCover: (String) -> Void
     let onGallery: () -> Void
+    let onServices: () -> Void
+    let onAdvisor: () -> Void
+    let onBatch: () -> Void
     let onRestoreBackup: () -> Void
     let onEdit: (Subscription) -> Void
     let onMove: (UUID, UUID, [UUID]?) throws -> Void
@@ -198,7 +201,7 @@ struct SubscriptionDeckView: View {
             let state = projection.states[subscription.id] ?? LedgerAnalytics.lifecycleState(for: subscription, in: snapshot, on: today)
             let fields = [subscription.name, subscription.notes, subscription.currencyCode, subscription.managementURL,
                           subscription.category.title, subscription.status.title, state.phase.title, state.primaryTitle,
-                          state.renewalMode.title, state.billing?.state.title ?? "", subscription.cycle.title,
+                          state.renewalMode.title, state.billing?.state.title ?? "", subscription.billingCycleTitle,
                           subscription.planName ?? "", subscription.paymentMethod ?? ""]
             return tokens.allSatisfy { token in fields.contains { $0.localizedStandardContains(token) } }
         }
@@ -468,6 +471,15 @@ struct SubscriptionDeckView: View {
                     Button { switchArchive(!showsArchive) } label: {
                         Label(showsArchive ? LedgerLocalization.text("返回卡片") : LedgerLocalization.text("归档"), systemImage: "archivebox")
                     }
+                    Button(action: onAdvisor) {
+                        let count = SubscriptionAdvisor.pendingFollowUps(in: snapshot)
+                        Label(featureText("Subscription review", "订阅体检") + (count > 0 ? " (\(count))" : ""), systemImage: "sparkles")
+                    }
+                    if !snapshot.subscriptions.isEmpty {
+                        Button(action: onBatch) {
+                            Label(featureText("Edit multiple", "批量管理"), systemImage: "checkmark.circle")
+                        }
+                    }
                     Button(action: onGallery) { Label("封面画廊", systemImage: "rectangle.stack") }
                     if let onFilters = onFilters {
                         Button(action: onFilters) { Label("高级筛选", systemImage: "line.horizontal.3.decrease.circle") }
@@ -583,7 +595,12 @@ struct SubscriptionDeckView: View {
     }
 
     private func addControl(labeled: Bool) -> some View {
-        Button(action: onAdd) {
+        Menu {
+            Button(action: onAdd) { Label(featureText("Enter manually", "手动添加"), systemImage: "plus") }
+            Button(action: onServices) {
+                Label(featureText("Scan or find a service", "识别账单或查找服务"), systemImage: "doc.text.viewfinder")
+            }
+        } label: {
             Group {
                 if labeled {
                     Label("添加订阅", systemImage: "plus")

@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SwiftUI
+import UIKit
 
 enum CardBackgroundGroup: String, CaseIterable, Identifiable {
     case category, solid, landscape, abstract, metal, tech, texture, gradient, dynamic
@@ -209,13 +210,18 @@ struct CardBackgroundInk {
     fileprivate let needsStrongScrim: Bool
 
     init(preset: CardBackgroundPreset, appearance: CardAppearance?) {
+        self.init(preset: preset, appearance: appearance,
+                  photoBrightness: appearance?.imageData.flatMap(CardCoverCache.cover)?.brightness)
+    }
+
+    fileprivate init(preset: CardBackgroundPreset, appearance: CardAppearance?, photoBrightness: Double?) {
         let hasImage = appearance?.imageData != nil
         let overlayOpacity = appearance?.overlayOpacity ?? 0
         let hasStrongOverlay = overlayOpacity >= 0.46
         let isLightOverlay = appearance?.overlay == "light"
         let automaticDark: Bool
-        if let data = appearance?.imageData, let cover = CardCoverCache.cover(data) {
-            let brightness = min(1, max(0, cover.brightness + (appearance?.brightness ?? 0)))
+        if let photoBrightness = photoBrightness {
+            let brightness = min(1, max(0, photoBrightness + (appearance?.brightness ?? 0)))
             let tinted = brightness * (1 - overlayOpacity) + (isLightOverlay ? overlayOpacity : 0)
             automaticDark = tinted > 0.57
         } else {
@@ -271,8 +277,7 @@ struct CardBackgroundView: View {
     @AppStorage("cardDynamicBackgrounds") private var dynamicBackgrounds = true
     @AppStorage("cardGloss") private var gloss = true
     @AppStorage("cardReduceOnLowPower") private var reduceOnLowPower = true
-    @State private var visible = false
-    @State private var lowPower = false
+    @State private var motionBudget: LedgerMotionBudget?
 
     private var motionKey: String { preset.id + ":" + identitySeed }
 
@@ -282,9 +287,14 @@ struct CardBackgroundView: View {
         }
     }
 
-    private var isLive: Bool {
+    private var eligible: Bool {
         deckMotionEnabled && allowsMotion && appearance?.imageData == nil && dynamicBackgrounds
-            && visible && scenePhase == .active && !reduceMotion && !(reduceOnLowPower && lowPower)
+            && scenePhase == .active && !reduceMotion
+    }
+
+    private var isLive: Bool {
+        guard eligible, let budget = motionBudget else { return false }
+        return !budget.hot && !(reduceOnLowPower && budget.lowPower)
     }
 
     @ViewBuilder private var highlights: some View {
@@ -299,30 +309,18 @@ struct CardBackgroundView: View {
     var body: some View {
         artwork
             .background(powerObserver)
-            .onAppear {
-                lowPower = Self.currentLowPowerMode
-                visible = true
-            }
-            .onDisappear { visible = false }
-            .onChange(of: scenePhase) { phase in
-                if phase == .active {
-                    lowPower = Self.currentLowPowerMode
-                }
-            }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
     @ViewBuilder private var powerObserver: some View {
-        if protectsText {
-            Color.clear.onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-                lowPower = Self.currentLowPowerMode
-            }
+        // Static thumbnails and the collapsed cards never subscribe.
+        if eligible {
+            Color.clear
+                .onAppear { motionBudget = .current }
+                .onDisappear { motionBudget = nil }
+                .onReceive(LedgerMotionBudget.changes) { motionBudget = $0 }
         }
-    }
-
-    private static var currentLowPowerMode: Bool {
-        ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     @ViewBuilder private var presetArtwork: some View {
@@ -335,8 +333,8 @@ struct CardBackgroundView: View {
     }
 
     private var artwork: some View {
-        let ink = CardBackgroundInk(preset: preset, appearance: appearance)
         let cover = appearance?.imageData.flatMap(CardCoverCache.cover)
+        let ink = CardBackgroundInk(preset: preset, appearance: appearance, photoBrightness: cover?.brightness)
         return GeometryReader { proxy in
             ZStack {
                 Group {
@@ -594,13 +592,24 @@ private enum CardCoverCache {
 
     private static let cache: NSCache<NSData, Cover> = {
         let cache = NSCache<NSData, Cover>()
-        cache.totalCostLimit = 18 * 1_024 * 1_024
-        cache.countLimit = 12
+        let compact = ProcessInfo.processInfo.physicalMemory < 3 * 1_024 * 1_024 * 1_024
+        cache.totalCostLimit = (compact ? 10 : 18) * 1_024 * 1_024
+        cache.countLimit = compact ? 6 : 12
         return cache
+    }()
+
+    // Keep decoded photographs out of a suspended process when possible.
+    // Visible views retain their own CGImage until SwiftUI releases them.
+    private static let pressureObserver: AnyCancellable = {
+        let center = NotificationCenter.default
+        return center.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .merge(with: center.publisher(for: UIApplication.didEnterBackgroundNotification))
+            .sink { _ in cache.removeAllObjects() }
     }()
 
     static func cover(_ data: Data) -> Cover? {
         guard data.count <= CardAppearance.maximumImageBytes else { return nil }
+        _ = pressureObserver
         let key = data as NSData
         if let cover = cache.object(forKey: key) { return cover }
         let settings: [CFString: Any] = [

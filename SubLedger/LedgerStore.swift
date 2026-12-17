@@ -28,7 +28,7 @@ final class LedgerStore: ObservableObject {
     }
 
     private let storage: LedgerStorage
-    private let reminders = RenewalNotifications()
+    private let reminders = RenewalNotifications.shared
     private var checkingCheckpoints = false
     private var checkpointRefreshPending = false
 
@@ -79,7 +79,8 @@ final class LedgerStore: ObservableObject {
         if updated != snapshot { try apply(updated, reason: reason, editing: previous) }
         if subscription.status != .cancelled, subscription.status != .completed,
            subscription.reminderDays != nil, !subscription.isTrackingPaused,
-           previous?.reminderDays != subscription.reminderDays || previous?.isTrackingPaused == true
+           previous?.reminderDays != subscription.reminderDays || previous?.reminderStages != subscription.reminderStages
+               || previous?.advisory?.followUp != subscription.advisory?.followUp || previous?.isTrackingPaused == true
                || previous?.status == .completed || previous?.status == .cancelled {
             requestNotificationAccess()
         }
@@ -212,6 +213,28 @@ final class LedgerStore: ObservableObject {
         lifecycle.trackingPaused = paused ? true : nil
         subscription.lifecycle = lifecycle.isEmpty ? nil : lifecycle
         try saveLifecycle(subscription, nil)
+    }
+
+    func applyBatch(_ change: LedgerBatch, selected: [Subscription]) throws {
+        let updated = try change.applying(selected, to: snapshot)
+        guard updated != snapshot else { return }
+        try apply(updated)
+        if case .reminders(let days, _) = change, days != nil { requestNotificationAccess() }
+        if case .trackingPaused(false) = change, selected.contains(where: { $0.reminderDays != nil }) {
+            requestNotificationAccess()
+        }
+    }
+
+    func saveSettlements(_ changes: [UUID: LedgerPayment.Settlement], expected: [LedgerPayment]) throws {
+        guard snapshot.payments == expected else { throw StoreError.changedSincePreview }
+        var next = snapshot
+        for index in next.payments.indices where next.payments[index].settlement == nil {
+            if let value = changes[next.payments[index].id] {
+                next.payments[index].settlement = value
+                try LedgerValidation.validate(next.payments[index])
+            }
+        }
+        if next != snapshot { try apply(next) }
     }
 
     func savePayment(_ payment: LedgerPayment) throws {

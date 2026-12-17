@@ -38,6 +38,34 @@ enum LedgerPlatform {
 typealias LedgerDisplayHost = UIView
 private typealias LedgerDisplayWindow = UIWindow
 
+// Read the system budget only at attachment and when a setting changes.
+// There is no recurring timer or per-frame hardware query.
+struct LedgerMotionBudget: Equatable {
+    let lowPower: Bool
+    let hot: Bool
+
+    static var current: Self {
+        let process = ProcessInfo.processInfo
+        let temperature = process.thermalState
+        return Self(lowPower: process.isLowPowerModeEnabled,
+                    hot: temperature == .serious || temperature == .critical)
+    }
+
+    static var changes: AnyPublisher<LedgerMotionBudget, Never> {
+        let center = NotificationCenter.default
+        return center.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .merge(with: center.publisher(for: ProcessInfo.thermalStateDidChangeNotification))
+            .receive(on: DispatchQueue.main)
+            .map { _ in Self.current }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    func peak(for maximum: Int) -> Int {
+        min(maximum > 0 ? maximum : 60, hot ? 30 : (lowPower ? 60 : 120))
+    }
+}
+
 @MainActor
 final class LedgerDisplayClock {
     private weak var host: LedgerDisplayHost?
@@ -61,8 +89,9 @@ final class LedgerDisplayClock {
         let selector = #selector(LedgerDisplayTarget.advance(_:))
         let link = screen.displayLink(withTarget: target, selector: selector)
             ?? CADisplayLink(target: target, selector: selector)
-        let maximum = screen.maximumFramesPerSecond
-        configure(link, peak: maximum > 0 ? min(120, maximum) : 60)
+        target.attach(link, to: window, maximum: screen.maximumFramesPerSecond)
+        link.add(to: .main, forMode: .common)
+        cancelDriver = { link.invalidate() }
     }
 
     func stop() {
@@ -78,6 +107,33 @@ final class LedgerDisplayClock {
     private func makeTarget() -> LedgerDisplayTarget {
         LedgerDisplayTarget { [weak self] timestamp in self?.onFrame?(timestamp) }
     }
+}
+
+@MainActor
+private final class LedgerDisplayTarget: NSObject {
+    private let onFrame: (TimeInterval) -> Void
+    private var budgetObserver: AnyCancellable?
+
+    init(onFrame: @escaping (TimeInterval) -> Void) { self.onFrame = onFrame }
+
+    func attach(_ link: CADisplayLink, to window: UIWindow, maximum: Int) {
+        configure(link, peak: LedgerMotionBudget.current.peak(for: maximum))
+        budgetObserver = LedgerMotionBudget.changes.sink { [weak self, weak link] budget in
+            guard let link = link else { return }
+            self?.configure(link, peak: budget.peak(for: maximum))
+        }
+        if let scene = window.windowScene {
+            driver = link
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(pause), name: UIScene.willDeactivateNotification, object: scene)
+            center.addObserver(self, selector: #selector(resume), name: UIScene.didActivateNotification, object: scene)
+            link.isPaused = scene.activationState != .foregroundActive
+        }
+    }
+
+    private weak var driver: CADisplayLink?
+    @objc private func pause() { driver?.isPaused = true }
+    @objc private func resume() { driver?.isPaused = false }
 
     private func configure(_ link: CADisplayLink, peak: Int) {
         if #available(iOS 15, *) {
@@ -86,17 +142,7 @@ final class LedgerDisplayClock {
         } else {
             link.preferredFramesPerSecond = peak
         }
-        link.add(to: .main, forMode: .common)
-        cancelDriver = { link.invalidate() }
     }
-
-}
-
-@MainActor
-private final class LedgerDisplayTarget: NSObject {
-    let onFrame: (TimeInterval) -> Void
-
-    init(onFrame: @escaping (TimeInterval) -> Void) { self.onFrame = onFrame }
 
     @objc func advance(_ link: CADisplayLink) {
         onFrame(link.targetTimestamp)
@@ -164,7 +210,7 @@ struct LedgerPrivacyShield: UIViewControllerRepresentable {
         private func conceal() {
             // Read the current setting even if SwiftUI has not rendered the
             // last switch change yet. Re-front the same cover on background.
-            guard let window = host, UserDefaults.standard.bool(forKey: LedgerPrivacyShield.preferenceKey) else {
+            guard let window = host, UserDefaults.standard.bool(forKey: LedgerPrivacyShield.preferenceKey) || UserDefaults.standard.bool(forKey: LedgerAccess.enabledKey) else {
                 reveal()
                 return
             }

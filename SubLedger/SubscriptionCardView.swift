@@ -285,7 +285,7 @@ struct SubscriptionPresentation {
         }
         let differs = quote.currencyCode != subscription.currencyCode || quote.amount != planPrice
         return (LedgerFormatting.amount(quote.amount, currencyCode: quote.currencyCode), quote.currencyCode,
-                differs ? LedgerLocalization.text("账单报价") : subscription.cycle.title)
+                differs ? LedgerLocalization.text("账单报价") : subscription.billingCycleTitle)
     }
 
     func priceLabel(for subscription: Subscription, compact: Bool) -> (amount: String, caption: String) {
@@ -309,7 +309,7 @@ struct SubscriptionPresentation {
         }
         let label = LedgerLocalization.text("付费套餐参考价")
         let amount = LedgerFormatting.amount(referencePrice(for: subscription), currencyCode: subscription.currencyCode)
-        return "\(label) \(amount) · \(subscription.cycle.title)"
+        return "\(label) \(amount) · \(subscription.billingCycleTitle)"
     }
 
     func compactDetailPrice(for subscription: Subscription) -> String {

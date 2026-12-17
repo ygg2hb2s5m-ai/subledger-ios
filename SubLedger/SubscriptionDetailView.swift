@@ -120,7 +120,7 @@ struct SubscriptionDetailView: View {
             : "\(state.entitlement.title) · \(state.verification.title)"
         var facts = [SubscriptionDetailFact("订阅阶段", phase)]
         if let plan = subscription.planName { facts.append(.init("订阅套餐", plan)) }
-        facts += [.init("计费周期", subscription.cycle.title), .init("服务权益", rights)]
+        facts += [.init("计费周期", subscription.billingCycleTitle), .init("服务权益", rights)]
         if let expiry = subscription.lifecycle?.endsOn {
             facts.append(.init("权益结束", entitlementEnd(expiry)))
         } else if state.renewalMode == .disabled {

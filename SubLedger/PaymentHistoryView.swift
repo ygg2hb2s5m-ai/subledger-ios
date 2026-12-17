@@ -341,7 +341,7 @@ struct PaymentHistoryView: View {
                 .font(.footnote)
                 .foregroundColor(LedgerPalette.warning)
         } else if report.showsRateDate {
-            Label(LedgerLocalization.format("参考汇率 · %@", report.rateDate), systemImage: "info.circle")
+            Label(report.conversionCaption(includingComparison: true), systemImage: "info.circle")
                 .font(.footnote.monospacedDigit()).foregroundColor(LedgerPalette.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
@@ -455,6 +455,10 @@ struct StatementTransactionRow: View {
                     .foregroundColor(LedgerPalette.muted)
                     .font(.footnote)
                     .lineLimit(sizeCategory.isAccessibilityCategory ? nil : 2)
+                if let saved = payment.settlement {
+                    Label(saved.caption(amount: payment.amount), systemImage: "lock.fill")
+                        .font(.caption.monospacedDigit()).foregroundColor(LedgerPalette.muted)
+                }
                 if let billed = payment.billingDate, !LedgerCalendar.current.isDate(billed, inSameDayAs: payment.date) {
                     Text(LedgerLocalization.text("关联账单") + " · " + LedgerLocalization.date(billed))
                         .font(.caption).foregroundColor(LedgerPalette.muted)
@@ -642,6 +646,7 @@ struct PaymentEntryView: View {
         let currencyCode: String
         let method: String
         let refundOf: UUID?
+        let settlement: LedgerSettlementDraft
     }
 
     let payment: LedgerPayment?
@@ -671,6 +676,9 @@ struct PaymentEntryView: View {
     @State private var initialDraft: Draft?
     @State private var alert: PaymentEntryAlert?
     @State private var didSubmit = false
+    @State private var settlement: LedgerSettlementDraft
+    @Environment(\.overviewCurrency) private var overviewCurrency
+    @EnvironmentObject private var rateBook: LedgerRateBook
 
     init(
         payment: LedgerPayment?, selected: Subscription?, subscriptions: [Subscription],
@@ -680,6 +688,7 @@ struct PaymentEntryView: View {
         onSave: @escaping (LedgerPayment) throws -> Void, onDelete: @escaping (UUID) throws -> Void
     ) {
         self.payment = payment
+        _settlement = State(initialValue: LedgerSettlementDraft(payment: payment))
         self.original = original
         let fixedID = payment?.subscriptionID ?? original?.subscriptionID ?? selected?.id
         let history = fixedID.map { id in payments.filter { $0.subscriptionID == id } } ?? payments
@@ -721,7 +730,8 @@ struct PaymentEntryView: View {
         return Draft(subscriptionID: subscriptionID, kind: kind,
                      date: BillingDay(date, calendar: calendar),
                      billingDate: billingDate.map { BillingDay($0, calendar: calendar) },
-                     amount: amount, currencyCode: currencyCode, method: method, refundOf: source?.id)
+                     amount: amount, currencyCode: currencyCode, method: method, refundOf: source?.id,
+                     settlement: settlement)
     }
 
     private var hasChanges: Bool {
@@ -768,6 +778,12 @@ struct PaymentEntryView: View {
                         invalid: date < paid.date || hasFutureDate || (!amount.isEmpty && (entered ?? 0) <= 0))
             }
             transactionFields(index, locked: !linked.isEmpty)
+            if (source?.currencyCode ?? currencyCode) != overviewCurrency || payment?.settlement != nil ||
+                settlement.choice == .actual {
+                SettlementFields(draft: $settlement, original: payment, amount: LedgerValidation.parseAmount(amount),
+                                 source: source?.currencyCode ?? currencyCode, target: overviewCurrency, kind: kind,
+                                 day: currentDraft.date, rates: rateBook.history.table(on: currentDraft.date))
+            }
             Section(header: Text("支付方式"), footer: Text("例如 Apple 账户或工作用卡。")) {
                 TextField("支付方式简称（选填）", text: $method)
                     .accessibilityLabel(Text("支付方式简称"))
@@ -1121,7 +1137,7 @@ struct PaymentEntryView: View {
     }
 
     private func subscriptionChoice(_ record: Subscription) -> String {
-        let description = record.planName ?? record.cycle.title
+        let description = record.planName ?? record.billingCycleTitle
         let price = LedgerFormatting.amount(record.price(on: billingDate ?? date), currencyCode: record.currencyCode)
         return "\(record.name) · \(description) · \(price)"
     }
@@ -1162,11 +1178,21 @@ struct PaymentEntryView: View {
             }
         }
         let paymentMethod = method.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fx: LedgerPayment.Settlement?
+        do {
+            let day = currentDraft.date
+            fx = try settlement.resolve(original: payment, day: day, amount: amount, kind: kind,
+                                        source: paid?.currencyCode ?? currencyCode, target: overviewCurrency,
+                                        rates: rateBook.history.table(on: day))
+        } catch {
+            alert = .error(error.localizedDescription)
+            return
+        }
         let entry = LedgerPayment(
             id: payment?.id ?? calendarDraft?.id ?? entryID, subscriptionID: id, subscriptionName: name,
             date: date, amount: amount, currencyCode: paid?.currencyCode ?? currencyCode, kind: kind,
             paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod,
-            billingDate: paid == nil ? billingDate : paid?.billingDate, refundOf: paid?.id
+            billingDate: paid == nil ? billingDate : paid?.billingDate, refundOf: paid?.id, settlement: fx
         )
 
         if entry.needsDuplicateCheck(in: localPayments) {
@@ -1239,6 +1265,106 @@ struct PaymentEntryView: View {
             case .discard: return 2
             case .duplicate: return 3
             }
+        }
+    }
+}
+
+private extension LedgerPayment.Settlement {
+    func caption(amount: Decimal) -> String {
+        guard let displayed = value(for: amount) else { return currency }
+        let formatted = LedgerFormatting.amount(displayed, currencyCode: currency)
+        if let quote = reference { return "≈ " + formatted + " · " + quote.day.isoString }
+        return featureText("Settled", "实际结算") + " · " + formatted
+    }
+}
+
+private struct SettlementFields: View {
+    @Binding var draft: LedgerSettlementDraft
+    let original: LedgerPayment?
+    let amount: Decimal?
+    let source: String
+    let target: String
+    let kind: LedgerPayment.Kind
+    let day: BillingDay
+    let rates: LedgerExchangeRates
+
+    private var keepAllowed: Bool {
+        guard let original = original else { return false }
+        return day == original.transactionDay && kind == original.kind &&
+            amount == original.amount && original.currencyCode == source
+    }
+
+    private var explanation: String {
+        switch draft.choice {
+        case .keep:
+            return featureText("The saved value applies in its settlement currency. Other currencies use reference rates.", "原结算只用于对应币种，其他汇总币种按参考汇率换算。")
+        case .reference:
+            return featureText("The dated rate will stay with this transaction even after a rate update.", "当前显示的汇率将随交易保存。以后更新汇率也不会改变这笔结算。")
+        case .actual:
+            return featureText("Enter the positive amount on your bank statement, including fees. The original amount stays in its own currency.", "按银行账单填写含手续费的实际金额，无需输入负号。原始金额仍按原币种保留。")
+        case .floating:
+            return featureText("Only the original amount is saved. Converted totals can change when rates update.", "只保存原币金额，换算合计可能随汇率更新而变化。")
+        }
+    }
+
+    var body: some View {
+        Section(header: Text(featureText("Settlement", "结算金额")), footer: Text(explanation)) {
+            if let saved = original?.settlement, let recorded = original?.amount {
+                Label(saved.caption(amount: recorded), systemImage: "lock.fill")
+                    .font(.subheadline.monospacedDigit())
+            }
+            Picker(selection: $draft.choice, label: Text(featureText("Conversion", "换算方式"))) {
+                if original?.settlement != nil {
+                    Text(featureText("Keep saved", "保留原结算")).tag(LedgerSettlementDraft.Choice.keep)
+                }
+                if source != target || draft.choice == .reference {
+                    Text(featureText("Lock quote", "锁定参考汇率")).tag(LedgerSettlementDraft.Choice.reference)
+                }
+                if source != target || draft.choice == .actual {
+                    Text(featureText("Bank amount", "银行实际金额")).tag(LedgerSettlementDraft.Choice.actual)
+                }
+                Text(featureText("No lock", "不锁定")).tag(LedgerSettlementDraft.Choice.floating)
+            }
+            .pickerStyle(MenuPickerStyle())
+            options
+        }
+    }
+
+    @ViewBuilder private var options: some View {
+        switch draft.choice {
+        case .actual:
+            if source == target {
+                Text(featureText("The original currency matches Overview. Choose No lock.", "原币与概览币种相同，请选择「不锁定」。"))
+                    .foregroundColor(LedgerPalette.warning)
+            } else {
+                HStack {
+                    Text(verbatim: target).font(.subheadline).foregroundColor(.secondary)
+                    TextField(LedgerAmountInput.format(0), text: $draft.text)
+                        .multilineTextAlignment(.trailing)
+                        .ledgerDecimalInput()
+                        .accessibilityLabel(Text(featureText("Bank amount", "银行实际金额") + " · " + target))
+                }
+            }
+        case .reference:
+            if let quote = rates.lock(from: source, to: target) {
+                if let price = amount, price > 0 {
+                    Text(quote.caption(amount: price)).font(.subheadline.monospacedDigit())
+                }
+                if rates.date > day.isoString {
+                    Text(featureText("No earlier rate is saved. This quote is newer than your transaction.", "本机没有更早的汇率。该参考汇率晚于交易日。"))
+                        .font(.footnote).foregroundColor(LedgerPalette.warning)
+                }
+            } else if source != target {
+                Text(featureText("No reference rate is available. Enter the bank amount or save the original amount without a lock.", "暂无参考汇率。可填写银行实际金额，或仅保存原币金额。"))
+                    .font(.footnote).foregroundColor(LedgerPalette.warning)
+            }
+        case .keep:
+            if !keepAllowed {
+                Text(LedgerSettlementDraft.Issue.revise.localizedDescription)
+                    .font(.footnote).foregroundColor(LedgerPalette.warning)
+            }
+        case .floating:
+            EmptyView()
         }
     }
 }

@@ -1038,7 +1038,7 @@ struct SubscriptionListView: View {
         return snapshot.subscriptions.filter { subscription in
             (status == nil || subscription.status == status)
                 && (category == nil || subscription.category == category)
-                && (cycle == nil || subscription.cycle == cycle)
+                && (cycle == nil || subscription.effectiveBillingCycle(on: today) == cycle)
                 && (currency == nil || subscription.currencyCode == currency)
                 && (kind?.matches(subscription) ?? true)
                 && matchesSearch(subscription, tokens: tokens)
@@ -1056,7 +1056,7 @@ struct SubscriptionListView: View {
             subscription.planName ?? "", subscription.paymentMethod ?? "",
             subscription.category.title, subscription.category.rawValue,
             subscription.status.title, subscription.status.rawValue,
-            subscription.cycle.title, subscription.cycle.rawValue,
+            subscription.billingCycleTitle, subscription.effectiveBillingCycle(on: today)?.rawValue ?? featureText("Custom schedule", "自定义周期"),
         ]
         return tokens.allSatisfy { token in
             fields.contains { $0.localizedStandardContains(token) }
@@ -1482,7 +1482,7 @@ private struct LedgerSubscriptionRow: View {
     }
 
     private var classification: String {
-        let details = "\(subscription.category.title) · \(subscription.cycle.title) · \(subscription.currencyCode)"
+        let details = "\(subscription.category.title) · \(subscription.billingCycleTitle) · \(subscription.currencyCode)"
         return subscription.isArchived ? LedgerLocalization.format("%@ · 已归档", details) : details
     }
 

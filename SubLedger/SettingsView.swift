@@ -28,6 +28,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
     @Environment(\.openURL) private var openURL
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var store: LedgerStore
+    @State private var showRates = false
     let onEditBudget: (String?) -> Void
     let onReplayLaunch: () -> Void
     @AppStorage(LedgerTab.launchPreferenceKey) private var preferredLaunchPage = ""
@@ -118,7 +119,15 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                     #if DEBUG && targetEnvironment(simulator)
                     .id("reminder-settings")
                     #endif
-                budgetSection
+                VStack(alignment: .leading, spacing: 12) {
+                    budgetSection
+                    settingsCard {
+                        Button { showRates = true } label: {
+                            SettingsRow(title: "汇率与换算", symbol: "dollarsign.circle", accessory: "chevron.right")
+                        }.buttonStyle(PlainButtonStyle())
+                    }
+                }
+                AccessSettings()
                 accountSection
                 backupEntrySection
                 privacySection
@@ -131,6 +140,14 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
         }
         .clipped()
         .background(LedgerCanvas().ignoresSafeArea())
+        .sheet(isPresented: $showRates) {
+            LedgerSheetNavigation {
+                RateOptionsView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("完成") { showRates = false } }
+                    }
+            }
+        }
     }
 
     private var launchSection: some View {
@@ -280,7 +297,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
                 .opacity(canReceiveNotifications ? 1 : 0.55)
             }
             settingsFootnote(notificationSummary)
-            settingsFootnote("提醒在当地时间 09:00 发送。暂停追踪会停用该订阅的提醒，预计扣费仍按计费规则计算。")
+            ReminderCoverageView(store: store)
         }
     }
 
@@ -360,7 +377,7 @@ enum LedgerAppearance: String, CaseIterable, Identifiable {
             settingsCard {
                 DisclosureGroup(isExpanded: $showPrivacy) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("订阅账本无需注册。订阅、预算和备注保存在设备的应用存储中，可能随系统备份保存。开发者不会收集或追踪这些数据。")
+                        Text(featureText("Your ledger stays on this iPhone unless you choose iCloud or export a copy. Recognition runs on device. Optional rate updates download a public table without sending your ledger.", "账本默认保存在这部 iPhone，支持自选 iCloud 或导出副本。识别在本机完成。可选汇率更新只下载公开汇率表，不发送账本。"))
                         Text("通知由设备安排。你可在系统设置中控制通知；导出的文件会保存到你选择的位置。打开 Apple 或商家链接后，适用对方的隐私政策。")
                         Text("你可以删除记录，也可以通过 iOS 的“删除 App”移除本机账本。已导出的副本由你在文件存放位置管理。")
                     }

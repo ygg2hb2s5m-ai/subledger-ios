@@ -10,40 +10,51 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Privacy policy</h1>
-    <p>This policy covers Orbidue 1.27.0 (build 47) for iPhone.</p>
+    <p>This policy covers Orbidue 1.28.0 (build 48) for iPhone and its Home Screen widgets.</p>
+    <p>Orbidue works offline without an Orbidue account, advertising or usage tracking. The developer does not receive your ledger. You control iCloud sync, cloud recovery, widgets, local alerts, rate downloads and file sharing separately.</p>
 
-    <h2>Ledger data</h2>
-    <p>Orbidue stores the subscriptions, plans, budgets, payment method labels, payments, and refunds you enter or import on your iPhone. It also saves card order, archive status, bill reviews, and subscription history. Orbidue animates built-in covers on your iPhone. Personal photos stay still. The app resizes imported card images and removes their original metadata before saving them to the ledger. Both regular and password-protected backups include these images.</p>
-    <p>Service shortcuts, duplicate name checks and charge previews work on your iPhone. Choosing a service does not contact the provider or access your account.</p>
-    <p>Orbidue stores scheduled prices and their effective dates in your ledger and uses them to calculate forecasts on your iPhone. Saving a price change never sends a request to your provider. JSON backups, password-protected backups and subscription CSV exports include these schedules.</p>
-    <p>Orbidue calculates spending, outstanding balances and savings estimates on your iPhone, including the category breakdown in <strong>Spending orbit</strong>. Selections in <strong>Savings preview</strong> are temporary. Closing the Renewal map clears your <strong>Year Orbit</strong> savings selections.</p>
-    <p>When you link a refund to a payment, Orbidue stores the payment’s local identifier with the refund to calculate the remaining balance. JSON and password-protected backups include this link. Payment CSVs and statement PDFs omit it. Logging a payment or refund updates your ledger only when you save. Orbidue never sends payment instructions, refund requests or cancellations to a provider.</p>
-    <p>The app works without an account, advertising, or usage tracking. The developer does not collect your ledger data. Your data can leave your iPhone if you export it or use a system backup.</p>
+    <h2>What your ledger contains</h2>
+    <p>Orbidue stores the records you enter or import on your iPhone. These can include service names, prices, billing schedules, trial and renewal dates, reminder settings, budgets, notes, management links, payment method labels, payments, refunds, currency settlements and bill reviews. The ledger also holds card order, archive status, subscription history, usage answers and cancellation follow-ups.</p>
+    <p>Built-in covers animate on your iPhone. Personal cover photos stay still. The app resizes imported cover images and removes their original metadata before saving them in the ledger. Ledger backups include those images.</p>
+    <p>When you link a refund to a payment, Orbidue stores the payment’s local identifier with the refund to calculate the remaining balance. JSON and password-protected backups preserve this link. Payment CSVs and statement PDFs omit it.</p>
 
-    <h2>Exchange rates</h2>
-    <p>Orbidue converts totals on your iPhone using an offline table of reference rates. It checks for updates only when you tap <strong>Update rates</strong> in Overview. It never refreshes rates in the background.</p>
-    <p>Each update requests the complete rate table from jsDelivr over HTTPS. The service receives standard network information such as your IP address. Orbidue sends no ledger data, app identifiers or list of the currencies you use. It saves the updated table on your iPhone and keeps the previous table if the download fails.</p>
+    <h2>Scans and subscription suggestions</h2>
+    <p>You choose an individual photo or file in the iOS picker. Orbidue reads the selected image or PDF on your iPhone to suggest subscription details. It does not modify the original, upload it for recognition or add the source document to the ledger. A file provider may download the selected file to your device. Review the suggested fields before saving. Saved fields become part of your ledger.</p>
+    <p>The service directory, price comparisons, possible overlaps, trial reviews and savings estimates run on your iPhone. Usage suggestions depend on your own answers. Orbidue cannot inspect activity in other apps or retrieve your Apple purchase history. Choosing a service in the directory does not contact its provider.</p>
+    <p>Orbidue uses local records to calculate balances, spending, forecasts and savings. Closing the Renewal map clears the temporary savings selection. Recording a payment, changing a price or tracking a cancellation does not send instructions to your bank, Apple or a provider.</p>
 
-    <h2>App Switcher preview</h2>
-    <p>Under <strong>Settings → Ledger</strong>, you can turn on <strong>Hide ledger in the App Switcher</strong>. Orbidue covers the app preview with its icon when you switch apps. The ledger reappears when you return. This option is off by default and covers only the preview. The app stays unlocked and notification settings remain unchanged.</p>
+    <h2>iCloud and recovery</h2>
+    <p>Automatic sync is optional and off by default. If enabled, Orbidue exchanges copies of your ledger with the app’s private CloudKit database in your iCloud account while the app is active. This includes notes, personal cover images and financial records. You can separately ask Orbidue to save or retrieve one independent recovery point in the same private database. Saving a new recovery point replaces the previous one. Automatic sync leaves it unchanged.</p>
+    <p>Orbidue uses an account-specific CloudKit identifier to detect account changes. It keeps local sync metadata and a protected copy of the last synchronized ledger to compare changes. It checks file integrity before restoring a cloud copy. Apple’s iCloud protections apply to cloud data. A password used for an exported file does not protect CloudKit records.</p>
+    <p>Turning off sync stops automatic transfers and leaves existing cloud copies in place. A recovery copy can still contain earlier records. Manage your iCloud storage and system backups in iPhone settings. System backups can include app data independently of Orbidue’s sync setting.</p>
+
+    <h2>App lock and previews</h2>
+    <p>When you enable <strong>App lock</strong>, iOS verifies your identity with Face ID, Touch ID or your device passcode. Orbidue receives the result without receiving your biometric data or passcode. The delay you choose determines when the app locks after you leave. App lock controls access on this iPhone. Exported files, recovery copies and notifications have separate protections.</p>
+    <p>Under <strong>Settings → Ledger</strong>, you can enable <strong>Hide ledger in the App Switcher</strong> to cover the app preview with the Orbidue icon. This setting controls only the preview.</p>
+
+    <h2>Home Screen widgets</h2>
+    <p><strong>Show amounts on widgets</strong> is off by default. If you turn it on, Orbidue saves a limited summary in a shared App Group on this iPhone. The widget can display subscription names, dates, prices, monthly forecasts and budget balances. The summary includes time zone and display information. It omits ledger identifiers, notes, payment details and artwork.</p>
+    <p>Anyone who sees the widget may read this information. Turning off sharing or enabling App lock removes the shared summary and requests a widget refresh. iOS controls refresh timing and may temporarily show a cached image.</p>
 
     <h2>Notifications</h2>
-    <p>With your permission, Orbidue schedules local reminders at your chosen time. Notifications can include the subscription name, event type, and date. Turn on <strong>Hide notification details</strong> in Settings to replace those details with generic wording in pending and future reminders. You can also control notification previews in iPhone settings.</p>
-    <p>Orbidue uses a local subscription identifier, event type and relevant dates to open the matching subscription, select the original bill when applicable and retire outdated alerts. Choosing <strong>Remind me in an hour</strong> schedules a local notification with generic wording. Test notifications also use generic text. When you hide details, the app requests removal of earlier alerts with visible details from Notification Center. This cannot undo information someone has already seen.</p>
+    <p>With permission, Orbidue schedules local notifications. They may reveal service names, events and dates. It uses local identifiers and event dates to open the right bill and retire obsolete alerts. iOS can allow a background task to replenish pending reminders. Orbidue needs no notification server for this.</p>
+    <p>Turn on <strong>Hide notification details</strong> to use generic wording for pending and future alerts. Snoozes and tests already use generic text. Orbidue requests removal of previous alerts with visible details from Notification Center when you hide details. This cannot undo information someone has already seen. Control notification previews and permissions in iPhone settings.</p>
 
-    <h2>Statements and PDF sharing</h2>
-    <p>Orbidue searches your payment history, compares months and creates statement PDFs on your iPhone. The comparison uses local subscription identifiers to group payments and refunds. Exploring dates and subscriptions on the chart leaves your records and the entries selected for PDF export unchanged.</p>
-    <p>The PDF shows spending totals and lists each matching payment or refund with its service name, date, amount and currency. It omits subscription IDs, notes, payment method labels and the search query.</p>
-    <p>A statement can reveal which services you use and how much you spend. You choose where to save it or whom to share it with in the iOS share sheet. Editing or deleting ledger entries leaves previously exported copies unchanged.</p>
+    <h2>Exchange rates</h2>
+    <p>Orbidue converts totals on your iPhone using a local reference table. Manual updates and optional daily updates while the app is active request the complete USD rate table from jsDelivr over HTTPS. The service receives standard network information such as your IP address. Orbidue sends no ledger data, app identifiers or list of the currencies you use.</p>
+    <p>Orbidue keeps the latest table and up to 30 earlier tables on this device. When you lock a conversion, it saves the dated currency pair or actual bank amount with the transaction. These values travel with ledger backups and optional iCloud copies.</p>
 
-    <h2>Files and external services</h2>
-    <p>You choose where to save exported CSV, JSON, and calendar files and whether to share them. Calendar exports and forecast CSVs include subscription names and scheduled dates. Diagnostic reports contain summary information such as the app version, storage status, and record counts. External sites, cloud storage providers, Apple system backup, and Apple subscription management handle data under their own privacy policies.</p>
+    <h2>Exports and external links</h2>
+    <p>You choose where to save or share CSV, calendar, JSON, password-protected backup and PDF files. Plain JSON can contain your complete ledger. Keep exported files private. A restore test uses a temporary copy on your device. Diagnostic reports include summary information such as app version, storage status and record counts.</p>
+    <p>Orbidue searches transactions, compares months and prepares statement PDFs locally. A PDF shows spending totals and matching payments and refunds with service names, dates, amounts and currencies. It omits subscription identifiers, notes, payment method labels and search text. Calendar files and forecast CSVs can reveal subscription names and scheduled dates.</p>
+    <p>If you open a management link, the destination may receive standard connection information. Apple, subscription providers, file providers and external websites handle information under their respective privacy policies. Check the destination before sharing a file or signing in.</p>
 
     <h2>Deleting records</h2>
-    <p>You can restore a deleted subscription from <strong>Recently Deleted</strong> for 30 days or remove it there sooner. Payment, refund, and subscription history remain in your ledger. In <strong>Payment history</strong>, you can edit or delete individual payments and refunds. Before deleting an original payment, delete any refunds linked to it. Older snapshots and exported backups may still contain previous records. To remove an exported copy, delete it from the location where you saved it.</p>
+    <p>You can restore a deleted subscription from <strong>Recently Deleted</strong> for 30 days or remove it there sooner. Payment, refund and subscription history remain in your ledger. In <strong>Payment history</strong>, you can edit or delete individual payments and refunds. Before deleting an original payment, delete any refunds linked to it.</p>
+    <p>Sync can propagate ledger deletions to other devices. Older snapshots, independent recovery points and shared or exported copies may still contain earlier records. Remove exported copies from the locations where you saved them.</p>
 
-    <h2>Contact</h2>
-    <p>See the help page for information about your ledger data and privacy. <a href="support.html">Orbidue help</a></p>
+    <h2>Help</h2>
+    <p><a href="support.html">Manage your privacy settings, ledger and backups</a></p>
   </main>
 </body>
 </html>

@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Orbidue";
 "CFBundleName" = "Orbidue";
+"NSFaceIDUsageDescription" = "Usa Face ID para proteger tu registro de suscripciones.";

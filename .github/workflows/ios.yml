@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - 'SubLedger/**'
+      - 'OrbitWidget/**'
       - 'SubLedger.xcodeproj/**'
       - 'tests/**'
       - '.github/workflows/ios.yml'
   pull_request:
     paths:
       - 'SubLedger/**'
+      - 'OrbitWidget/**'
       - 'SubLedger.xcodeproj/**'
       - 'tests/**'
       - '.github/workflows/ios.yml'
@@ -42,14 +44,7 @@ jobs:
 
       - name: Test subscription logic
         run: |
-          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/OrbitDissolve.swift SubLedger/OrbitEntrance.swift SubLedger/LedgerExchange.swift \
-            SubLedger/OrbitScene.swift SubLedger/OrbitWeather.swift SubLedger/CoverMaterial.swift tests/CoreTests.swift \
-            -o "$RUNNER_TEMP/subledger-core-tests"
-          "$RUNNER_TEMP/subledger-core-tests"
-
-          swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift SubLedger/LedgerActions.swift SubLedger/LedgerData.swift \
-            SubLedger/LedgerBackupEncryption.swift tests/BackupEncryptionTests.swift -o "$RUNNER_TEMP/subledger-encryption-tests"
-          "$RUNNER_TEMP/subledger-encryption-tests"
+          bash tests/run_tests.sh
 
       - name: Build the iPhone simulator app for both architectures
         run: |
@@ -82,6 +77,14 @@ jobs:
               info = plistlib.load(info_file)
           assert info['MinimumOSVersion'] == '14.0', info['MinimumOSVersion']
           assert info['UIDeviceFamily'] == [1], info['UIDeviceFamily']
+          widget_path = info_path.parent / 'PlugIns/OrbitWidget.appex'
+          widget = plistlib.loads((widget_path / 'Info.plist').read_bytes())
+          assert widget['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
+          assert widget['OrbitGroup'] == info['OrbitGroup'] == 'group.' + info['CFBundleIdentifier']
+          assert widget['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.widget'
+          assert widget['MinimumOSVersion'] == info['MinimumOSVersion']
+          assert info['BGTaskSchedulerPermittedIdentifiers'] == [info['CFBundleIdentifier'] + '.reminders']
+          assert info['NSFaceIDUsageDescription'] and (widget_path / widget['CFBundleExecutable']).is_file()
           assert info['CFBundleDisplayName'] == '星回'
           assert info['CFBundleName'] == 'Orbidue'
           assert info.get('CADisableMinimumFrameDurationOnPhone') is True, 'High refresh rate opt-in is missing'

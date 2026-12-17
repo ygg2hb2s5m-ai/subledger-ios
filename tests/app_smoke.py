@@ -99,7 +99,7 @@ def seed_ledger(ledger):
     })
     # Only seed a fresh simulator container.
     with ledger.open('x', encoding='utf-8') as fixture:
-        json.dump({'version': 6, 'subscriptions': subscriptions, 'payments': payments,
+        json.dump({'version': 7, 'subscriptions': subscriptions, 'payments': payments,
                    'billingReviews': billing_reviews, 'lifecycleEvents': lifecycle_events,
                    'budgets': {'CNY': 360, 'USD': 120}}, fixture, ensure_ascii=False)
     return reviewed['id'], trial['id']
@@ -212,6 +212,12 @@ def smoke_routes(subscription_id, trial_id):
          {'route': 'linked-refund'}),
         ('-ar-refund', 'ar', [*overview[0], '--statement-smoke', '--refund-smoke'],
          {'route': 'linked-refund'}),
+        ('-zh-service', 'zh-Hans', [*overview[0], '--service-smoke'],
+         {'route': 'service-import', 'presentation': 'directory'}),
+        ('-zh-scan', 'zh-Hans', [*overview[0], '--service-smoke', '--service-results-smoke'],
+         {'route': 'service-import', 'presentation': 'review'}),
+        ('-zh-advisor', 'zh-Hans', [*overview[0], '--advisor-smoke'], {'route': 'advisor'}),
+        ('-zh-batch', 'zh-Hans', [*overview[0], '--batch-smoke'], {'route': 'batch'}),
         ('-zh-plan', 'zh-Hans', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke'],
          {'route': 'subscription-editor', 'presentation': 'price-schedule'}),
         ('-ar-plan', 'ar', [*overview[0], '--editor-smoke', '--reprice-smoke', '--price-schedule-smoke'],
@@ -259,7 +265,7 @@ def route_group(expected):
     # Screenshots that reference another frame must run on the same device.
     if expected['route'] in {'deck', 'deck-search', 'detail', 'appearance', 'first-card', 'subscription-editor'}:
         return 'wallet'
-    if expected['route'] in {'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
+    if expected['route'] in {'service-import', 'batch', 'calendar', 'calendar-payment', 'lifecycle', 'bills', 'statement', 'compare',
                              'statement-pdf', 'statement-entry', 'refund-origin', 'linked-refund', 'detail-payment'}:
         return 'ledger'
     return 'overview'

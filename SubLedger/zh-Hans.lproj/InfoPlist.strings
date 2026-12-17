@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "星回";
 "CFBundleName" = "星回";
+"NSFaceIDUsageDescription" = "使用面容 ID 保护你的订阅账本。";

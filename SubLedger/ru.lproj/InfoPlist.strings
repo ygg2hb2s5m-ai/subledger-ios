@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Orbidue";
 "CFBundleName" = "Orbidue";
+"NSFaceIDUsageDescription" = "Используйте Face ID для защиты журнала подписок.";

@@ -454,7 +454,7 @@ struct RenewalAgenda: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: subscription.name).font(.body.weight(.semibold))
                         .lineLimit(isLarge ? nil : 2)
-                    Text(item.balance == nil ? LedgerLocalization.text("试用结束") : subscription.cycle.title)
+                    Text(item.balance == nil ? LedgerLocalization.text("试用结束") : subscription.billingCycleTitle)
                         .font(.footnote).foregroundColor(LedgerPalette.muted)
                     if isLarge { price(item) }
                 }

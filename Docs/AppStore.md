@@ -1,6 +1,6 @@
 # Orbidue App Store handoff
 
-Orbidue 1.27.0 (build 47) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
+Orbidue 1.28.0 (build 48) targets iPhone. The project sets the minimum OS to iOS 14.0. The publishing team handles distribution signing, TestFlight, and App Store submission.
 
 ## English store listing
 
@@ -11,39 +11,47 @@ Orbidue 1.27.0 (build 47) targets iPhone. The project sets the minimum OS to iOS
 | Subtitle | Renewals, budgets & reminders |
 | Category | Finance |
 | Keywords | renewal,reminders,expenses,budget,trial,billing,calendar,membership,payment,recurring,ledger |
-| Version | 1.27.0 |
+| Version | 1.28.0 |
 
-Track your subscriptions in one place, from App Store purchases to memberships billed directly by a provider. Add a card with the price, billing cycle, and next charge date. Orbidue works offline and keeps your ledger on your iPhone.
+See which subscriptions renew next, how much you still owe and what you could save by changing a plan. Start with one card, a service from the directory or a receipt you select. Orbidue reads images and PDF bills on your iPhone and lets you check the details before saving.
 
-- **Plan a trial.** Choose 7, 14 or 30 days and check when your first payment is due. Preview up to three scheduled charges before saving.
-- **Schedule price changes.** Enter a price increase or a temporary discount and see how much it changes your planned spending.
-- **Compare plans.** For a plan with a fixed price, compare monthly and yearly billing before you save.
-- **Explore your spending.** See how much each category contributes to this month’s forecast. Tap a category to review its bills or see what’s left to pay.
-- **Plan the week.** See the amount still due over the next seven days in the Renewal map. Slide across the dates to review each day’s bills and trial endings.
-- **Find your peak month.** Explore this month and the next eleven in Year Orbit. See which renewals account for the largest monthly balance.
-- **Check your budget.** See one monthly forecast across currencies and compare it with your combined budget. Link prepayments to the correct bill to see the balance still due.
-- **Preview savings.** Select recurring subscriptions in Analytics to estimate how much you could save over the next 12 months and see the effect on this month's budget.
-- **Record payments.** Start from a card or Calendar. Review the balance, record a full or partial payment and keep the history even after deleting a card.
-- **Track refunds.** Match each refund to the original payment. See how much you’ve received back and how much remains.
-- **Compare months.** Slide across a chart to compare spending through the same day last month. Tap a subscription to see which payments or refunds explain the change.
-- **Save monthly statements.** Search your payment history, filter for refunds and export a PDF of the matching transactions.
-- **Set reminders.** Pick a local reminder time. Open a reminder to review the subscription or ask for another alert in an hour.
-- **Organize your cards.** Swipe through 12 animated Orbit covers or use a photo. Search, reorder and archive cards. Choose from 13 languages and light or dark appearance.
-- **Keep your preview private.** Cover your ledger with the Orbidue icon in the App Switcher. Control notification details separately.
-- **Keep a copy.** Export a password-protected backup, save payment history as CSV, or export the next 90 days of events to a calendar file.
+- **Review renewals.** Check trials, possible price increases and overlapping plans together. Record how often you use a service and compare potential savings over 12 months.
+- **Follow up on a cancellation.** Find the provider’s management page and set a date to verify that billing stopped.
+- **Handle unusual schedules.** Enter a day or month interval, pick specific dates or switch to a different billing cycle later. Schedule a discount and the price that follows it.
+- **See what’s due.** Explore the next seven days, find your peak month and see how your forecast compares with your budget. Use one overview currency while keeping each original charge.
+- **Keep the amount you actually paid.** Enter the converted amount from your statement or save a dated estimate. Link prepayments and refunds to the right bills, compare months and export a PDF statement.
+- **Make reminders yours.** Pick up to four alert days and customize the time for each. Check upcoming renewals on a Home Screen widget if you choose to share a summary.
+- **Organize your cards.** Choose an animated cover, search the deck or update several cards together. Explore 13 languages and light and dark appearances.
+- **Protect your records.** Lock the app with iPhone authentication. Keep a local ledger, export a password-protected backup or enable iCloud sync. Preview a backup and test restoring it before replacing anything.
 
-You enter or import your subscriptions. To change or cancel a subscription, use Apple's subscription settings or contact the provider. Orbidue never initiates payments or cancels a service.
+Orbidue works offline for local tracking. You select the receipts or enter your subscription details. Apple and your service providers handle billing, changes and cancellations.
 
-## What's new in 1.27.0
+## What's new in 1.28.0
 
-- Enter the date your new price takes effect. For a promotion, add a second date when the regular price returns.
-- Check your next renewals and see how much you’ll pay compared with keeping the base price.
-- Forecasts and savings estimates now follow each renewal’s price. Recorded payments and refunds keep their original amounts.
-- Backups and subscription CSV exports include your scheduled prices and dates.
+- Review subscription details from a selected screenshot or PDF on your iPhone.
+- Check trials, possible overlaps and higher charges. Save a cancellation follow-up date.
+- Add flexible billing rules, edit multiple cards and choose several reminder times.
+- Fix your overview currency, save settlement amounts and review older rates.
+- Choose a Home Screen widget or enable app lock to keep the ledger private.
+- Sync through your own iCloud account, save an independent recovery point and test a restore before applying it.
 
 ## App Review notes
 
-No account or purchase is required. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
+No Orbidue account or purchase is required. Optional iCloud features use the Apple Account signed in on the test device. Use sample data throughout. Choose **Settings → Replay launch animation** to review the opening sequence. Test with Reduce Motion on and off.
+
+### Import and review
+
+1. In **Subscriptions**, open the add menu and choose **Scan or find a service**. Find a service in the directory, verify the billing link and enter a sample price. Cancel before saving and confirm the card count stays the same.
+2. Select a clear screenshot with a service name, currency, price, renewal date and cycle. Check the proposed values, correct one and save a single card. Try a second image with an ambiguous currency or missing date. Check all proposed fields before saving, including the default cycle and date. The system picker grants access to selected items only.
+3. Repeat with a PDF invoice, a scanned image in a PDF, a locked PDF, a file over 20 MB and a PDF longer than eight pages. Check errors and cancellation without creating records. Test on an older phone with airplane mode enabled and a locally available file.
+4. From **My subscriptions ▾ → Subscription review**, open **Trials**. Check the first unpaid amount and suggested review day against a sample trial, including a prepayment. Confirm the deadline with the provider. Mark an active service as rarely used, revisit the review and check the savings estimate. Use two similarly named plans and a possible bundle overlap. Verify that neither is removed automatically.
+5. On a $10 monthly plan without future price changes, record a single $12 payment against today’s bill. Review the potential increase, verify the impact and discard the proposed price change. Repeat with installments, a linked refund and a different currency. Check that those transactions do not generate the same proposal.
+6. Check Apple and direct-provider cancellation guidance. Save a follow-up date, then choose to keep the plan. In a separate test, record a confirmed end date. These actions update the ledger. No test requires canceling an actual subscription.
+
+### Flexible schedules and batch edits
+
+- In **Custom schedule**, compare a 28-day cycle with a monthly plan starting January 31. Check leap day, March 31, selected months, a nonrepeating date list and a switch to annual billing. Check overlapping trial and pause periods, price changes on the switch date and the next three dates. Compare Calendar, Year Orbit and alerts.
+- Choose **My subscriptions ▾ → Edit multiple**. Filter by name, select visible cards and check the selection count before applying. Try category, cover, archive, reminders and tracking changes on test cards. Confirm the warning when replacing a personal photo or custom reminder times. Cancel a batch and verify nothing changed. Tracking pauses affect alerts while charges remain in projections.
 
 ### First launch and subscription editor
 
@@ -61,17 +69,23 @@ Edit an active recurring plan priced at $10 a month. Enter $96 and switch to yea
 4. Record $5 against today’s $12 bill. Add a price change to $14 effective today and save. Check that the original bill still shows $7 due and the statement still shows the $5 payment. The price preview shows plan amounts before prepayments.
 5. Repeat with Simplified Chinese and Arabic. Check the order of dates, currency symbols and signed differences at large text sizes, with VoiceOver and Reduce Motion. Confirm the Arabic layout mirrors the controls and preserves which amounts belong to each date.
 
-Import a sample v5 ledger. Add two price changes and restore both a JSON and a password-protected v6 backup in turn. Check the dates, prices and any linked bill quotes. In the subscription CSV, check that the original price column holds the base price and the final column lists the changes. Keep the original v5 file for testing earlier releases.
+### Backup, sync and recovery
+
+1. Import sample ledgers in formats v1 through v6. The new format is **v7**. Preserve the original files for older builds. Add two scheduled prices, a custom cycle, reminder times, linked refunds, a saved settlement and a follow-up. Export both JSON and password-protected v7 backups. Verify the base price and the scheduled changes in the subscription CSV.
+2. Open both backups in turn from **Settings → Data and backups**. Compare the local and incoming record counts, changed cards and order. Choose **Test restore** to load, replace and undo in a temporary directory. Verify the live ledger remains unchanged. Try an incorrect password, a damaged file, an unsupported version and insufficient storage. Confirm a valid replacement, then undo before another edit. File restore and undo turn off automatic cloud sync.
+3. Use two signed iPhones with the same test iCloud account and the same CloudKit environment. In **Data and backups → iCloud & recovery**, enable sync with a sample ledger on one phone and an empty ledger on the other. Reopen the app and compare records. Make an offline edit, reconnect and check convergence. Exercise account changes, missing entitlements, a full quota and loss of network connectivity.
+4. Make independent edits offline on both phones from a common synced copy. After reconnecting, review the conflict before choosing a version or combining independent changes. Repeat with competing changes to the same subscription and verify that combining is unavailable. Change the server copy after previewing and confirm that a stale decision cannot overwrite it. Try a missing server record after a successful sync.
+5. Save a separate iCloud recovery point, edit a card and sync. Check that **Review recovery point** still shows the prior version and **Review synced ledger** shows the current one. Test and restore the separate point. Confirm automatic sync is off and the synchronized copy is intact. Verify that disabling sync alone leaves iCloud data in place.
 
 ### Calendar and privacy
 
 Open the saved card and tap **View calendar** under **Billing and reminders**. Compare the selected day with the card. Select January 31, advance through February and check that March 31 is selected. Repeat in Arabic with the swipe direction reversed. For a USD plan with a bill reviewed in EUR, check that either filter finds the charge. Open **Expected bills** and choose **Back to calendar** to check that the day and filter are unchanged.
 
-Turn on **Settings → Ledger → Hide ledger in the App Switcher**. With a card open, switch apps and inspect Orbidue’s preview for the icon. Repeat with a payment draft open. Return to the app and check that the draft is intact. The switch defaults to off and covers only the preview. It leaves the app unlocked and notification settings unchanged.
+Turn on **Settings → Ledger → Hide ledger in the App Switcher**. With a card open, switch apps and inspect Orbidue’s preview for the icon. Repeat with a payment draft open. Return to the app and check that the draft is intact. With app lock disabled, this switch protects only the preview. Notification privacy remains a separate choice.
 
 ### Spending orbit and payments
 
-In **Subscriptions**, add two monthly subscriptions due today in different categories, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Check that both cards retain their original prices, then switch back to English.
+Set the overview currency to **Follow language and region**. In **Subscriptions**, add two monthly subscriptions due today in different categories, one in USD and one in EUR. Check that the Orbit forecast matches the total in **Overview**. Switch **Settings → App language** from English to French to see the total change from USD to EUR. Check that both cards retain their original prices, then switch back to English.
 
 In **Overview**, tap **Projected total this month**. Check the **Planned** total and comparison with last month in **Spending orbit**. Select a category on the ring, slide to the other category, then try the list. Tap the center to restore all bills. Tap a bill to open its subscription or its date to open **Calendar**.
 
@@ -79,7 +93,9 @@ Choose **Subscriptions → Next 7 days**. Check that both bills appear with thei
 
 Tap **Overview → Due through month-end**. Verify that **Remaining** matches Overview after the partial payment and **Planned** still includes the full bill. Edit the payment in **Payment history**, change the amount and tap **Cancel**. Choose **Discard changes** and check that the original amount remains. Log the rest against the same bill in Calendar. It should disappear from Remaining and stay in Planned. Trial endings should appear in neither mode.
 
-Conversion works offline. The optional **Update rates** button in Overview downloads a complete rate table over HTTPS from jsDelivr. The app sends no ledger data. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
+Conversion works offline. Manual rate updates and optional daily updates when active download the full USD table over HTTPS from jsDelivr. The request omits ledger data and the selected currency. If the update fails, the existing rates remain available. If a required rate is missing, check that the affected total and ring proportions are unavailable and each bill retains its original amount.
+
+Choose a fixed overview currency and switch languages again. Check that the currency stays fixed. Compare a transaction using **Bank amount**, one using **Lock quote** and one using **No lock** after a rate update. A saved settlement applies to its target currency. Check the original amounts and statement totals after switching back. For an older payment, review the dated quotes and the warning when no earlier table exists. The rate history holds up to 30 earlier tables on this phone.
 
 ### Bills to review and linked refunds
 
@@ -125,14 +141,44 @@ For reminders, choose a future charge and set **Due date reminder** while editin
 
 On a physical iPhone, tap a current charge reminder and check **Selected bill** in **Subscription settings**. For an unpaid bill due today, use **Log payment** to check the balance. Cancel without saving. For a bill retry or grace period alert, verify that the selected date is the original due date. A trial reminder should open the subscription without selecting a bill. Repeat while editing a draft and check that opening the reminder preserves your edits until you save or cancel.
 
+Edit a subscription with four reminders, seven days, three days, one day and the billing day. Give one alert a custom time. Repeat across daylight saving transitions and after changing time zones. Create more than 60 candidate alerts. In Settings, check the last scheduled alert and the first event waiting for capacity. Test a snooze and a generic notification with the queue full. Orbidue reserves space for these actions. Test with Background App Refresh disabled, then launch the app and check that it replenishes alerts. iOS decides when background refresh runs and when alerts appear.
+
+### App lock and widgets
+
+1. On separate Face ID and Touch ID iPhones, open **Settings → Privacy & widgets**. Enable app lock, test passcode fallback, cancel authentication and verify that the ledger stays hidden. Exercise **Lock now**, immediate lock and the timed grace periods with a modal editor open. Test cold launch, app switching and tapping a reminder while locked. Confirm that lock changes require authentication. Check notification privacy independently.
+2. On a signed build with the shared App Group, disable app lock and opt in to **Show amounts on widgets**. Add small, medium and large Orbidue widgets. Check names, dates, amounts, forecast and budget where applicable. Record a payment, cross a month boundary, change time zone, reopen the app and compare the refreshed summary. Test missing rates, empty data and stale data.
+3. Turn off sharing and check that the shared summary is erased. Enable sharing again, then enable app lock. Check the shared file is removed and WidgetKit is asked to reload. Verify the rendered widget after iOS refreshes its cached timeline. Check that the widget has no access to the full ledger.
+
+## Signing and capability setup
+
+The repository builds unsigned artifacts for inspection. The publisher must produce a fresh signed archive with matching profiles and verify its entitlements before TestFlight.
+
+| Setting or capability | Publisher action |
+| --- | --- |
+| App identifier | Set the project-level `ORBIT_APP_IDENTIFIER` to the registered app ID in both configurations. Keep the existing identifier for an update. |
+| Widget identifier | Register `$(ORBIT_APP_IDENTIFIER).widget` for the same team. Confirm `PlugIns/OrbitWidget.appex` is embedded, signed and uses the same release and build numbers. |
+| App Groups | Register the group named by `ORBIT_GROUP`. The archive checks expect `group.$(ORBIT_APP_IDENTIFIER)`. Assign this group to the app and widget. Verify that both `OrbitGroup` plist entries and both signed `com.apple.security.application-groups` values resolve to it. |
+| iCloud and CloudKit | Enable CloudKit on the app ID and attach `iCloud.$(ORBIT_APP_IDENTIFIER)`. The widget reads only the App Group summary. Keep its profile free of CloudKit access. |
+| Background Modes | Enable background fetch for the app. Match the permitted BG task identifier `$(PRODUCT_BUNDLE_IDENTIFIER).reminders` to the registered task. Local alerts and foreground iCloud sync require no push service. |
+
+In CloudKit Console, create the **OrbidueLedger** record type in development with fields **payload** (Asset) and **sha256** (String). Use the private database’s default zone. The app reads known record IDs `billing-ledger-v1` and `billing-recovery-v1` directly. These are stable storage names independent of the v7 ledger format. Test creation, updates, competing writes and restores, then deploy the schema to production. TestFlight uses production CloudKit. Verify using a separate test account before release. [CloudKit schema deployment](https://developer.apple.com/documentation/cloudkit/deploying-an-icloud-container-s-schema)
+
+### Privacy and purpose strings
+
+- Confirm the localized `NSFaceIDUsageDescription` prompt on a physical iPhone in all supported languages. Authentication uses LocalAuthentication and the system passcode fallback. The app receives the authentication result.
+- Verify that photo selection and Files imports use the system pickers, recognition runs locally, and the original invoice or screenshot is not added to a cloud record. A personal cover photo saved in a card does travel with the ledger. This build does not need broad photo library access, camera access or direct Calendar access to export a file.
+- Review the app and extension privacy reports from the signed archive, including required-reason APIs, optional CloudKit storage, user-selected exports, shared widget data and the IP address visible to jsDelivr on rate updates. Compare the live privacy policy and App Store Connect disclosures with the distributed build. Never describe a CloudKit copy as a password-encrypted export.
+- During review, check a generic notification with sensitive details hidden, launch into a locked ledger, inspect App Switcher previews and remove widget sharing. Use fictional financial data in all review screenshots.
+
 ## Build and device compatibility
 
-The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encryption tests, builds the simulator app, and checks the unsigned archive. It verifies the version, deployment target, iPhone device family, and 13 localizations. Download `SubLedger-unsigned-archive` for release handoff and `SubLedger-iPhone-screenshot` for simulator captures. The workflow checks **Compare months** in Simplified Chinese and expands a subscription in Arabic. Automatic runs capture still images only.
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encryption tests, builds the simulator app, and checks the unsigned archive. It checks the version, deployment target, iPhone device family, embedded widget and 13 app localizations. Download `SubLedger-unsigned-archive` for release handoff and `SubLedger-iPhone-screenshot` for simulator captures. The workflow checks **Compare months** in Simplified Chinese and expands a subscription in Arabic. Automatic runs capture still images only. Keep the optional manual recording input off unless a recording is requested. Simulator tests cannot establish CloudKit provisioning, biometric behavior, notification delivery or real-device performance.
 
+- **Device matrix.** Run the signed build on the oldest supported small-screen iPhone available, an iPhone SE, a current 60 Hz iPhone and a ProMotion iPhone. Check launch time, frame pacing, memory and thermal behavior with Instruments while scrolling hundreds of cards, switching covers, dissolving a card, scanning a PDF, syncing a photo-heavy ledger and restoring a large backup. Repeat with Low Power Mode, Reduce Motion, landscape, Dynamic Type, VoiceOver and Arabic layout. Record device, OS and measurements. The high refresh setting only requests support from eligible hardware.
 - **Device family.** The `SubLedger` scheme sets `TARGETED_DEVICE_FAMILY = 1`. An iPhone app can still run on iPad in compatibility mode. Test that experience before submission. [App Review Guidelines §2.4.1](https://developer.apple.com/app-store/review/guidelines/#hardware-compatibility)
 - **Existing listing.** Check the device families of the last published build in App Store Connect. If it supported iPad natively, Apple may reject an update that removes that family. Resolve this with the publisher before uploading. [Apple's archived QA1623](https://developer.apple.com/library/archive/qa/qa1623/_index.html) · [View build metadata](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata/)
 - **Deployment target.** Confirm iOS 14.0 on actual hardware. Apple's published Xcode 26 deployment range starts at iOS 15. An archive reporting 14.0 alone cannot establish runtime compatibility. [Xcode support](https://developer.apple.com/xcode/system-requirements/)
-- **Upload requirements.** Apple currently requires Xcode 26 or later and the iOS 26 SDK or later. Apple says uploads starting in April 2027 will require the iOS 27 SDK or later and a deployment target of iOS 15 or later. Recheck before submission and resolve any minimum OS conflict with the publisher. [Current requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [App Store submission](https://developer.apple.com/app-store/submitting/)
+- **Upload requirements.** The workflow builds with Xcode 26 or later and the iOS 26 SDK or later. Recheck Apple’s current SDK and deployment requirements on the submission date. Resolve any conflict with iOS 14 support before uploading. [Current requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) · [App Store submission](https://developer.apple.com/app-store/submitting/)
 
 ## Publisher checklist
 

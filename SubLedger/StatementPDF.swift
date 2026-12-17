@@ -90,7 +90,7 @@ private struct StatementPrinter {
         var lines: [String] = []
         if statement.isPartial { lines.append(t("仅显示符合筛选条件的记录")) }
         if statement.converted {
-            lines.append(String(format: t("参考汇率 · %@"), locale: localization.locale, statement.rateDate))
+            lines.append(statement.conversionCaption(includingComparison: false, localization: localization))
         }
         if let adjustment = statement.adjustmentText(localization: localization) {
             lines.append(adjustment)
@@ -192,7 +192,7 @@ private struct StatementPrinter {
 
     private func total(_ value: Decimal?) -> String {
         guard let value = value else { return "—" }
-        let prefix = statement.converted ? "≈ " : ""
+        let prefix = statement.usesEstimates ? "≈ " : ""
         return prefix + LedgerFormatting.amount(value, currencyCode: statement.currency, locale: localization.locale)
     }
 

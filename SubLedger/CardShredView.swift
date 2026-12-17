@@ -268,7 +268,9 @@ private struct ShredScene {
         self.style = style
         var random = ShredRandom(seed: UInt64(image.width) &* 9_701 &+ UInt64(image.height))
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        let capacity = cores <= 4 ? 112 : (cores <= 8 ? 176 : 252)
+        let budget = LedgerMotionBudget.current
+        let compact = ProcessInfo.processInfo.physicalMemory < 3 * 1_024 * 1_024 * 1_024
+        let capacity = budget.hot ? 88 : (compact || budget.lowPower || cores <= 4 ? 112 : (cores <= 8 ? 176 : 252))
         dissolve = style == .shred ? ShredDissolve(image: image, profile: profile, count: capacity * 56, random: &random) : nil
         switch style {
         case .pixels: fragments = Self.tiles(in: image, count: capacity, paper: false, random: &random)
@@ -520,6 +522,8 @@ private enum ShredDissolveTiming {
 }
 
 private final class ShredDissolve {
+    private static let maximumLifetime: CGFloat = 0.39
+
     private struct Grain {
         let origin: CGPoint
         let birth: CGFloat
@@ -532,7 +536,7 @@ private final class ShredDissolve {
         init(x: CGFloat, y: CGFloat, birth: CGFloat, alpha: Int, spark: Bool, profile: OrbitDissolve, random: inout ShredRandom) {
             origin = CGPoint(x: x, y: y)
             self.birth = birth
-            rate = 1 / min(0.995 - birth, random.between(0.25, 0.39))
+            rate = 1 / min(0.995 - birth, random.between(0.25, ShredDissolve.maximumLifetime))
             opacity = CGFloat(alpha) / 255 * random.between(0.70, 1)
             size = spark ? 0.84 : random.between(0.42, 0.86)
             glint = spark ? random.between(0.17, 0.66) : 0
@@ -553,6 +557,21 @@ private final class ShredDissolve {
             self.green += CGFloat(green)
             self.blue += CGFloat(blue)
             grains.append(grain)
+        }
+
+        // A color bucket is sorted by birth. Discard only the prefix that
+        // cannot still be alive, even for the longest-lived grains. Derive
+        // this per frame so deterministic sampling can also rewind.
+        func candidates(at progress: CGFloat) -> ArraySlice<Grain> {
+            let cutoff = progress - ShredDissolve.maximumLifetime
+            var lower = 0, upper = grains.count
+            if let first = grains.first, first.birth < cutoff {
+                while lower < upper {
+                    let middle = lower + (upper - lower) / 2
+                    if grains[middle].birth < cutoff { lower = middle + 1 } else { upper = middle }
+                }
+            }
+            return grains[lower...]
         }
 
         mutating func prepare() {
@@ -664,7 +683,7 @@ private final class ShredDissolve {
         let displayScale = min(1.08, max(0.88, card.width / 255))
         // The sample colors are sorted once. Reuse the alpha buckets in the same drawing order each frame.
         for color in grainColors {
-            for grain in color.grains {
+            for grain in color.candidates(at: progress) {
                 if grain.birth >= progress { break }
                 let age = (progress - grain.birth) * grain.rate
                 guard age < 1 else { continue }

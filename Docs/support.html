@@ -10,11 +10,19 @@
   <main>
     <p class="brand">Orbidue</p>
     <h1>Help</h1>
-    <p>Orbidue 1.27.0 (build 47) for iPhone · iOS 14.0 or later</p>
+    <p>Orbidue 1.28.0 (build 48) for iPhone · iOS 14.0 or later</p>
 
     <h2>Choose your first card</h2>
     <p>On first launch, swipe through the 12 animated Orbit covers and tap <strong>Add with this cover</strong>. If you have an existing ledger, tap <strong>Restore from backup</strong> and review the backup before confirming.</p>
-    <p>To use the gallery again, open <strong>My subscriptions ▾ → Cover gallery</strong>. To go straight to the editor, tap <strong>+</strong> in <strong>Subscriptions</strong> or <strong>Overview</strong>.</p>
+    <p>Open <strong>My subscriptions ▾ → Cover gallery</strong> to revisit the gallery. To enter a plan yourself, choose <strong>Subscriptions → + → Enter manually</strong>. You can also start in <strong>Overview</strong>.</p>
+
+    <h2 id="scan">Scan a bill or find a service</h2>
+    <ol>
+      <li>In <strong>Subscriptions</strong>, tap <strong>+ → Scan or find a service</strong>. Select a single screenshot from Photos, or choose an image or PDF in Files. For a long or locked PDF, take a screenshot of the relevant section. The file limit is 20 MB and the PDF limit is eight pages.</li>
+      <li>Tap a result under <strong>Review each result</strong>. Choose the currency if prompted. Check the name, amount, currency, billing cycle and next charge date against your bill. A missing cycle or date can default to monthly or today.</li>
+      <li>Tap <strong>Save</strong> in the editor to add the subscription. Check for duplicates first. A scan creates a draft and never records a payment.</li>
+    </ol>
+    <p>If recognition misses a charge, crop the image to a single subscription or search the <strong>Service directory</strong> by name or category. Enter the price from your own bill. Orbidue has no access to your Apple purchase history or provider accounts.</p>
 
     <h2>Add a subscription</h2>
     <ol>
@@ -23,6 +31,10 @@
       <li>For a trial, turn on <strong>Includes a trial</strong>. Choose 7, 14 or 30 days to set the first charge to the trial end date. If your provider bills you later, adjust the billing date.</li>
       <li>Review up to three upcoming charge dates. If you see a matching name, check whether you already track this subscription. Tap <strong>Save</strong> to keep the card.</li>
     </ol>
+    <h2 id="cycles">Set an irregular billing schedule</h2>
+    <p>In the subscription editor choose <strong>Custom schedule</strong>. Enter an interval in days or months, choose the months when a plan renews, or list up to 96 individual charge dates. A list of specific dates ends at its last entry. A monthly charge on the 31st moves to the last day of a shorter month and returns to the 31st when possible.</p>
+    <p>For a future change, such as moving from monthly to yearly billing, turn on <strong>Switch cycle on a date</strong> and set the first date of the new cycle. Check the upcoming charges before saving. Confirm any actual plan change with the provider.</p>
+
     <h2 id="prices">Schedule a price change or discount</h2>
     <ol>
       <li>Add or edit a recurring subscription. Enter the price that applies before the first change, choose its currency and open <strong>Price schedule</strong>.</li>
@@ -35,7 +47,7 @@
     <p>Changing the base price affects planned charges before the first scheduled change. Existing bill quotes, payments and refunds keep their original amounts. Orbidue never changes the price you pay your provider.</p>
 
     <h2>Compare monthly and yearly prices</h2>
-    <p>Open an active recurring subscription with no scheduled price changes. Edit its price or billing cycle to see the annual cost as you type. For example, $10 a month works out to $120 a year. Switching to $96 a year would save $24 at those rates. Orbidue shows a difference only for prices in the same currency.</p>
+    <p>Open an active recurring subscription with a standard cycle and no scheduled price changes. Edit its price or billing cycle to see the annual cost as you type. For example, $10 a month works out to $120 a year. Switching to $96 a year would save $24 at those rates. Orbidue shows a difference only for prices in the same currency.</p>
     <p>The comparison assumes each price and cycle stays in effect for a full year. Actual charges depend on billing dates, trials and pauses. To model a change that begins on a particular date, use the <a href="#prices">price schedule</a>.</p>
 
     <h2>Replay the launch animation</h2>
@@ -72,6 +84,10 @@
     <p>Clear the search field and choose <strong>My subscriptions → Reorder</strong>. Drag a handle or use <strong>Move up</strong> and <strong>Move down</strong>. Moving a card turns off <strong>Automatically sort by date</strong>. Turn it back on in the same menu to restore date order.</p>
     <p>Choose <strong>Archive card</strong> to move a record to <strong>Archive</strong>. Use <strong>Unarchive card</strong> to bring it back. An archived subscription still contributes to budgets, calendar entries, and reminders according to its status. You can pause tracking for an individual subscription to stop its reminders and keep its forecast and history. To stop a real renewal, use Apple or the provider's subscription settings.</p>
 
+    <h2 id="bulk">Edit several subscriptions together</h2>
+    <p>Choose <strong>My subscriptions ▾ → Edit multiple</strong>. Search, select cards individually or choose <strong>Select all visible</strong>, then check the total selection count. You can archive or unarchive cards, change their category, replace covers or reminders, and pause or resume tracking.</p>
+    <p>Review the action and selection before tapping <strong>Apply</strong>. A cover change replaces personal photos on the selected cards. A reminder change replaces their existing schedules. Pausing tracking leaves expected charges in the forecast. None of these actions changes billing with a provider.</p>
+
     <h2>Play or replay a cover</h2>
     <p>Tap a compact card in <strong>Subscriptions</strong>. Only the focused card plays. Tap the expanded card to open details, then tap the artwork to replay it. With VoiceOver, focus on the artwork and double-tap to replay. The hint is <strong>Replay cover animation</strong>.</p>
     <p>In details, choose <strong>More actions → Change card theme</strong>. Set <strong>Gallery category</strong> to <strong>Orbit</strong> to try the 12 space scenes. Tap any tile to play its animation in the preview. Tap the same tile or the large preview to replay. Tap <strong>Done</strong> to save your choice.</p>
@@ -81,6 +97,15 @@
     <h2>Preview a card’s dissolve</h2>
     <p>Tap <strong>Preview effect</strong> to see how the selected Orbit cover dissolves without saving changes or deleting the card. When Reduce Motion or the Low Power Mode motion setting limits playback, the editor shows the effect name only.</p>
     <p>By default, deleting a card plays the effect for its Orbit cover. If you previously chose a different animation, that choice still applies. To switch back, select <strong>Settings → Cards and animations → Deletion animation → Cover effects</strong>.</p>
+
+    <h2 id="review">Review trials, price increases and possible savings</h2>
+    <p>Open <strong>My subscriptions ▾ → Subscription review</strong>. Choose a plan to see its next unpaid charge and the possible savings from stopping renewals. Estimates deduct payments already linked to bills.</p>
+    <ul>
+      <li><strong>Trials</strong> shows upcoming trial endings and available post-trial balances. The suggested review date is two days before expiry when possible. The provider sets the actual cancellation deadline.</li>
+      <li><strong>Overlap</strong> suggests similar services, family coverage and potential bundle overlaps. Check the accounts and benefits yourself before cancelling anything.</li>
+      <li><strong>Price alerts</strong> compares eligible recorded amounts or reviewed bill quotes with the plan price. Open <strong>Review price change</strong> to inspect the higher amount, proposed effective date and estimated 12-month impact. Confirm the price with the provider before saving. A one-time fee may look like a price increase.</li>
+      <li>Under <strong>All plans</strong>, choose a plan, record how often you use it and tap <strong>Save usage</strong>. Refresh your answer after 90 days to continue receiving low-use suggestions. Orbidue never measures time spent in other apps.</li>
+    </ul>
 
     <h2>Manage renewal status and service access</h2>
     <p>Open a card to review its renewal method, bill status, service access, and upcoming dates. Tap <strong>View and manage</strong> to open <strong>Subscription settings</strong>. Enter known trial, access end, pause, or grace period dates. The app uses those dates to estimate events and indicates whether you have confirmed them with the provider.</p>
@@ -129,10 +154,12 @@
     <p>The PDF leaves out payment method labels, notes and subscription IDs. Service names and spending amounts are visible, so check the recipient before sharing. To save a complete copy of your ledger for later recovery, use <strong>Settings → Data and backups</strong>.</p>
 
     <h2>How currency conversion works</h2>
-    <p>Choose <strong>Settings → App language</strong> to change the currency used for totals. Simplified Chinese uses CNY, Traditional Chinese uses TWD, English uses USD, and French, German and Spanish use EUR. Choose <strong>System default</strong> to use your iPhone’s region. Cards, calendar entries and payment history keep their original currencies.</p>
-    <p>Overview uses one rate table for all periods, including the comparison with last month, the six-month trend and the next 12 months of projected charges. Your bank’s rates and fees may differ. Refreshing rates can change earlier estimates while leaving your records intact.</p>
+    <p>Open <strong>Settings → Rates and conversion → Overview currency</strong> to choose a fixed currency. Choose <strong>Follow language and region</strong> to return to language-based defaults. When the app follows the system language, totals use your iPhone’s region. Cards and transaction details keep their original currencies.</p>
+    <p>Plans and budgets use current reference rates. When recording a foreign payment or refund, choose <strong>Lock quote</strong> to keep the displayed rate. Choose <strong>Bank amount</strong> to enter the amount from your statement, including fees, in the Overview currency. Use a positive amount even for a refund. Choose <strong>No lock</strong> to let the converted value change with future updates.</p>
+    <p>A saved settlement applies in its target currency only. Switching the Overview currency recalculates other estimates from the original amounts. Switch back to use saved values again. To lock eligible older payments and refunds, open <strong>Rates and conversion → Review unconverted payments</strong>. Check how many would use a later rate before confirming.</p>
+    <p>Orbidue retains up to 30 earlier rate tables on your iPhone. For a new estimate it uses the most recent saved table on or before the transaction date. When none qualifies, it displays the current reference date and warns if the quote is newer than the transaction. Your bank’s exchange rate and fees may differ.</p>
     <p>After conversion, Orbidue rounds the payment total, refund total and net spending separately. If subtracting refunds from payments gives a slightly different result from net spending, both the monthly statement and its PDF show the difference as an <strong>FX rounding adjustment</strong>.</p>
-    <p>The app includes offline rates dated December 13, 2026. Tap the rate date in Overview and choose <strong>Update rates</strong> to download the latest table from jsDelivr. If the download fails, the previous table stays in use.</p>
+    <p>Use <strong>Update rates</strong> for a manual download or enable <strong>Update daily when active</strong> for up to one automatic attempt per local day when the app becomes active. Both fetch the full USD table over HTTPS from jsDelivr. If a download fails, Orbidue keeps the previous rates. You can work offline with the built-in or most recently saved table.</p>
     <p>If a required rate is missing, Orbidue marks the affected total unavailable. Spending orbit hides the corresponding category shares. Bills still show their original amounts and currencies.</p>
 
     <h2>Compare savings by currency</h2>
@@ -159,28 +186,45 @@
     <h2>Check a bill or cancel a subscription</h2>
     <p>For subscriptions purchased through the App Store, choose <strong>Manage Apple subscriptions</strong> in Settings. For subscriptions purchased through other channels, contact the provider. Editing a card, previewing savings, or deleting a record in Orbidue never cancels a subscription. <a href="https://support.apple.com/en-us/118428">Apple subscription help</a></p>
 
+    <h2 id="follow-up">Follow up on a cancellation</h2>
+    <p>Choose a plan in <strong>Subscription review → All plans</strong>. Under <strong>How to cancel</strong>, open Apple’s subscription settings or your provider’s site. Confirm the account and web address before signing in. Complete cancellation there and keep the confirmation.</p>
+    <p>Choose <strong>Track cancellation</strong> and a check date. Return to <strong>Follow-ups</strong> to review the result. Choose <strong>Provider confirmed nonrenewal</strong> only after confirmation, or <strong>Keep this plan</strong> to clear the check. These actions update your ledger. They cannot stop a charge.</p>
+
+    <h2 id="lock">Protect the ledger on your iPhone</h2>
+    <p>Set a device passcode first. Under <strong>Settings → Privacy &amp; widgets</strong>, enable <strong>App lock</strong> and authenticate with Face ID, Touch ID or your iPhone passcode. Choose immediate locking or a delay of 1, 5 or 15 minutes after leaving. Use <strong>Lock now</strong> before handing your phone to someone else.</p>
+    <p>App lock turns off widget sharing. For discreet alerts, set <strong>Hide notification details</strong> separately. An exported file has its own protection settings.</p>
+
+    <h2 id="widgets">Add a Home Screen widget</h2>
+    <p>With App lock off, enable <strong>Show amounts on widgets</strong> in <strong>Settings → Privacy &amp; widgets</strong>. Press and hold your Home Screen, open the widget gallery and search for Orbidue. Choose a small, medium or large widget. Depending on size and available data, it can show the month’s forecast, remaining budget and upcoming charges.</p>
+    <p>Anyone who can see the widget may see names, dates and amounts. iOS controls refresh timing and can retain a previous image. Reopen Orbidue after a time zone change or if a widget asks for a refresh. Sharing requires a build with the widget and its App Group enabled.</p>
+
     <h2>Hide the App Switcher preview</h2>
-    <p>In <strong>Settings</strong>, find <strong>Ledger</strong> and turn on <strong>Hide ledger in the App Switcher</strong>. Orbidue covers the preview with its icon when you switch apps and shows the ledger again when you return. The switch is off by default. The app stays unlocked, and notification details have a separate setting.</p>
+    <p>In <strong>Settings → Ledger</strong>, enable <strong>Hide ledger in the App Switcher</strong> to cover the preview with the Orbidue icon. This option is off by default. It controls the preview independently of App lock and notification privacy.</p>
 
     <h2>Set renewal and trial reminders</h2>
     <p>The trial window in <strong>Task rules</strong> changes when a task appears in the list. It does not schedule a notification.</p>
-    <p>When editing a subscription, use <strong>Due date reminder</strong> to choose how many days ahead to receive a notification. In <strong>Settings → Renewal reminders</strong>, choose <strong>Reminder time</strong>. The default is 9 a.m. local time. Turn on <strong>Hide notification details</strong> to keep subscription names and dates out of upcoming notifications.</p>
+    <p>In a subscription, open <strong>Due date reminder</strong> to choose up to four reminder days per event. For example, set alerts seven days, three days and one day before renewal, plus one on the due date. Choose an individual time for each alert or keep the default under <strong>Settings → Renewal reminders → Reminder time</strong>. The default is 9 a.m. local time. Save the subscription to apply your changes. Turn on <strong>Hide notification details</strong> for generic alerts.</p>
     <p>Tap a reminder to open <strong>Subscription settings</strong> for that service. For a current bill, check the date and amount under <strong>Selected bill</strong>. When <strong>Log payment</strong> appears, you can record what you paid without leaving the bill. Finish any edits to the subscription first.</p>
     <p>Retry and grace period reminders linked to a bill show its original due date. A trial reminder or an alert that no longer matches a bill leaves the bill unselected.</p>
     <p>Touch and hold the notification for <strong>Review subscription</strong> or <strong>Remind me in an hour</strong>. Snoozing leaves your regular reminder time unchanged. If you change the time during that hour, the snooze takes priority over any overlapping alert for the same event.</p>
-    <p>Each snooze follows one event. Paying a bill in full, skipping it, or changing its date clears the old bill reminder and its snooze. An independent trial reminder can still be active. When deadlines coincide, Orbidue schedules one alert per subscription for that event date. Snoozes from older versions without a linked event are cleared on the first schedule refresh.</p>
+    <p>Each snooze follows one event. Paying a bill in full, skipping it, or changing its date clears the old bill reminder and its snooze. An independent trial reminder can still be active. Coinciding deadlines may share an alert. Distinct reminder days remain separate. Snoozes from older versions without a linked event are cleared on the first schedule refresh.</p>
     <p>Retry and bill grace reminders use the event day when the usual advance warning would fall on or before the original bill date. The same applies if you first record the bill review after the warning time. If that time has passed, Orbidue leaves the expired alert out.</p>
     <h2>Check notification delivery</h2>
     <p>Open <strong>Settings → Renewal reminders → System notifications</strong> and allow notifications. Tap <strong>Send test notification</strong> for a generic alert in about five seconds. Open a subscription card to see its next reminder, including a snooze. Settings shows the earliest reminder across all subscriptions. Both use the alerts accepted by iOS. The test leaves that schedule unchanged.</p>
     <p>Check Notification Center, Focus, Scheduled Summary, and the alert styles enabled for Orbidue if you do not see a banner. iOS controls when an alert appears. If no reminder is scheduled, check the subscription's reminder days and tracking status. Choose a shorter lead time if the next alert time has already passed.</p>
-    <p>Orbidue schedules up to 60 regular reminders locally. It refreshes the schedule when you open the ledger or save changes. Snoozes take priority over later reminders when the queue fills. If the queue is full, try the test again after an alert arrives.</p>
+    <p>Orbidue schedules up to 60 upcoming regular alerts and reserves room for snoozes and tests. In <strong>Renewal reminders</strong>, check the last scheduled alert and the first one outside the queue. Open the app again before that date to refill the queue. Use <strong>Check schedule again</strong> after travelling or changing your clock. iOS may delay or skip background refresh.</p>
+
+    <h2 id="icloud">Sync with iCloud and keep a recovery point</h2>
+    <p>Sign in to iCloud on each iPhone. Open <strong>Settings → Data and backups → iCloud &amp; recovery</strong> and enable <strong>Sync automatically</strong>. This feature requires a build with CloudKit enabled. The ledger syncs while Orbidue is active. Offline edits stay on your iPhone. Check <strong>Last sync</strong> or use <strong>Sync now</strong> after reconnecting.</p>
+    <p>If two copies differ, compare them before proceeding. Choose the copy to keep, or <strong>Combine independent edits</strong> when available. A merge can propagate deletions. If you want to keep both versions, export your local ledger before replacing it. After changing iCloud accounts, check the account before reconnecting.</p>
+    <p><strong>Save a recovery point</strong> keeps one separate copy in iCloud. Saving another replaces that point. Normal sync leaves it untouched. Choose <strong>Review recovery point</strong> or <strong>Review synced ledger</strong> to preview a copy. Restoring to this iPhone replaces its ledger and turns off automatic sync. Turning sync off leaves cloud copies in place.</p>
 
     <h2>Back up your ledger and move to a new device</h2>
     <p>Updating from Duefold? Look for <strong>Orbidue</strong> on your Home Screen. Its icon shows a star on an orbital loop. Updating the app preserves your ledger, reminders and card settings. You can keep using your existing backups.</p>
     <p>On your old device, go to <strong>Settings → Data and backups</strong> and choose <strong>Export JSON backup</strong>. On the new device, open the same screen and choose <strong>Import backup from file</strong>. Compare the two ledgers before confirming the replacement. You can choose <strong>Undo last restore</strong> until you make another ledger change. Use <strong>Export subscriptions (CSV)</strong> to open subscription records in a spreadsheet.</p>
-    <p>Orbidue 1.27 saves v6 ledgers and upgrades v1 through v5 files on import. Older versions of the app cannot read v6 files. Keep the original backup if another iPhone still uses an older version.</p>
+    <p>Orbidue 1.28 writes v7 ledgers and upgrades v1 through v6 backups on import. Older app versions cannot read v7 files. Keep the original backup until you have verified the result on each device.</p>
     <p>JSON and password-protected backups preserve price schedules, card images and links between payments and refunds. A payment CSV or statement PDF leaves out these links. If any subscription has scheduled changes, the subscription CSV keeps the base price in its usual column and lists each change by date and amount in an extra column at the end.</p>
-    <p>In <strong>Data and backups</strong>, you can also check ledger integrity, create and restore snapshots, and recover cards deleted within the past 30 days.</p>
+    <p>Use <strong>Test restore</strong> in a backup preview to check a restore and undo on a temporary copy. Review changed subscriptions and record counts before replacing your ledger. A restore disables automatic sync. In <strong>Data and backups</strong>, you can also check ledger integrity, create local snapshots and recover cards deleted within the past 30 days.</p>
     <p>If the app cannot read the ledger file, save a copy of the original from Settings before restoring a backup. You can also export a diagnostic report with the app version, storage status, and other summary information.</p>
 
     <p><a href="privacy.html">Privacy policy</a></p>

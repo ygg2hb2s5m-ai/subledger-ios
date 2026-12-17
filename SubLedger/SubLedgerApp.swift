@@ -15,7 +15,19 @@ extension EnvironmentValues {
 }
 
 @main
-struct SubLedgerApp: App {
+@MainActor struct SubLedgerApp: App {
+    @StateObject private var cloud = LedgerCloudSync()
+    @StateObject private var access = LedgerAccess()
+    @StateObject private var widgets = WidgetBridge()
+    @AppStorage("overviewCurrencyOverride") private var overviewOverride = ""
+    @AppStorage(WidgetBridge.optIn) private var shareWidget = false
+
+    init() { RenewalNotifications.registerBackgroundRefresh() }
+
+    private var currency: String {
+        LedgerExchangeRates.selectedCurrency(override: overviewOverride, preference: preferredLanguage, systemLocale: systemLocale)
+    }
+
     #if DEBUG
     @StateObject private var store = LedgerStore(storage: LedgerSimulatorSmoke.storage)
     #else
@@ -33,9 +45,14 @@ struct SubLedgerApp: App {
         WindowGroup("订阅账本") {
             LedgerRootView(store: store, language: localization.language, opening: opening,
                            onReplayLaunch: { opening = LedgerLaunchTargets() })
+                .opacity(access.locked ? 0 : 1)
+                .allowsHitTesting(!access.locked)
+                .accessibilityHidden(access.locked)
                 .background(LedgerPrivacyShield())
                 .overlay(Group {
-                    if let targets = opening {
+                    if access.locked {
+                        UnlockLedger(access: access)
+                    } else if let targets = opening {
                         LedgerLaunchTransition(targets: targets) {
                             if opening === targets { opening = nil }
                         }
@@ -44,20 +61,36 @@ struct SubLedgerApp: App {
                     }
                 })
                 .environmentObject(rateBook)
-                .environment(\.overviewCurrency, LedgerExchangeRates.displayCurrency(preference: preferredLanguage, systemLocale: systemLocale))
+                .environmentObject(cloud)
+                .environmentObject(access)
+                .environment(\.overviewCurrency, currency)
                 .environment(\.locale, localization.locale)
                 .environment(\.calendar, localization.calendar)
                 .environment(\.layoutDirection, localization.language.isRightToLeft ? .rightToLeft : .leftToRight)
                 .preferredColorScheme(appearance.colorScheme)
-                .onAppear(perform: refreshLocalServices)
+                .onAppear {
+                    if scenePhase == .active { access.activate() }
+                    refreshLocalServices()
+                }
+                .onReceive(store.$snapshot.receive(on: RunLoop.main)) { _ in updateWidget() }
+                .onReceive(store.$loadError.receive(on: RunLoop.main)) { _ in updateWidget() }
+                .onReceive(rateBook.$rates.receive(on: RunLoop.main)) { _ in updateWidget() }
+                .onChange(of: currency) { _ in updateWidget() }
+                .onChange(of: shareWidget) { enabled in
+                    if !enabled { WidgetBridge.erase() }
+                    updateWidget()
+                }
                 .onChange(of: scenePhase) { phase in
+                    if phase == .background { access.background() }
                     if phase == .active {
+                        access.activate()
                         systemLocale = .current
                         refreshLocalServices()
                     }
                 }
                 .onChange(of: localization.language) { _ in
                     store.refreshNotifications()
+                    updateWidget()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
                     systemLocale = .current
@@ -68,7 +101,14 @@ struct SubLedgerApp: App {
         }
     }
 
+    private func updateWidget() {
+        widgets.update(store.readableSnapshot, rates: rateBook.rates, currency: currency)
+    }
+
     private func refreshLocalServices() {
+        rateBook.refreshIfNeeded()
+        cloud.activate(store: store)
+        updateWidget()
         store.refreshNotifications()
         store.refreshAutomaticBackups()
     }
@@ -145,7 +185,8 @@ private struct LedgerRootView: View {
     @State private var launchedSheetSmoke = false
 
     private var verifiesSheet: Bool {
-        verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesStatement
+        !Set(LedgerSimulatorSmoke.arguments).isDisjoint(with: ["--service-smoke", "--advisor-smoke", "--batch-smoke"])
+            || verifiesMap || LedgerSimulatorSmoke.verifiesEditor || LedgerSimulatorSmoke.verifiesStatement
             || LedgerSimulatorSmoke.verifiesLifecycle || LedgerSimulatorSmoke.verifiesAppearance
     }
 
@@ -219,6 +260,17 @@ private struct LedgerRootView: View {
                 case .renewalMap(let annual):
                     RenewalMapView(snapshot: store.snapshot, annual: annual,
                                    onCalendar: openMapDate, onSubscription: openMapCard)
+                case .services:
+                    ServiceImportView(store: store, onSave: saveSubscription)
+                case .advisor:
+                    AdvisorView(store: store)
+                case .batch:
+                    BatchView(store: store)
+                        #if DEBUG
+                        .ledgerSmokeVisibility(LedgerSimulatorSmoke.arguments.contains("--batch-smoke")) {
+                            LedgerSimulatorSmoke.mark("batch")
+                        }
+                        #endif
                 case .gallery:
                     gallery
                 case .subscription(let subscription, let renewalDate, let copy):
@@ -398,6 +450,9 @@ private struct LedgerRootView: View {
                     onAdd: add,
                     onAddCover: { openGallery($0) },
                     onGallery: { openGallery(nil) },
+                    onServices: { sheet = .services },
+                    onAdvisor: { sheet = .advisor },
+                    onBatch: { sheet = .batch },
                     onRestoreBackup: openBackup,
                     onEdit: edit,
                     onMove: { try store.moveCard($0, to: $1, startingOrder: $2) },
@@ -640,7 +695,11 @@ private struct LedgerRootView: View {
               let sample = store.snapshot.subscriptions.first(where: { $0.lifecycle != nil }) else { return }
         launchedSheetSmoke = true
         DispatchQueue.main.async {
-            if LedgerSimulatorSmoke.verifiesStatement {
+            let args = LedgerSimulatorSmoke.arguments
+            if args.contains("--service-smoke") { sheet = .services }
+            else if args.contains("--advisor-smoke") { sheet = .advisor }
+            else if args.contains("--batch-smoke") { sheet = .batch }
+            else if LedgerSimulatorSmoke.verifiesStatement {
                 showPayments(month: Date())
             } else if LedgerSimulatorSmoke.verifiesEditor {
                 if LedgerSimulatorSmoke.arguments.contains("--reprice-smoke") { edit(sample) }
@@ -673,7 +732,7 @@ private struct LedgerActionError: Identifiable {
 
 
 private enum LedgerSheet: Identifiable {
-    case gallery
+    case gallery, services, advisor, batch
     case renewalMap(annual: Bool)
     case spendOrbit(remaining: Bool)
     case subscription(Subscription?, renewalDate: Date?, copy: Bool)
@@ -686,6 +745,9 @@ private enum LedgerSheet: Identifiable {
 
     var id: String {
         switch self {
+        case .services: return "services"
+        case .advisor: return "advisor"
+        case .batch: return "batch"
         case .gallery: return "gallery"
         case .subscription(let subscription, _, let copy):
             return "\(copy ? "copy" : "subscription")-\(subscription?.id.uuidString ?? "new")"

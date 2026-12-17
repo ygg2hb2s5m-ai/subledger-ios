@@ -169,6 +169,15 @@ struct CoreTests {
     }
 
     static func main() throws {
+        #if LEDGER_INTEGRATION
+        ServiceTests.main()
+        try CloudTests.main()
+        try AdvisorTests.main()
+        try RateTests.main()
+        try CycleTests.main()
+        try ReminderTests.main()
+        try IntegrationTests.run()
+        #endif
         try appLanguageResolution()
         try localReminderTiming()
         try reminderEventsAndSnoozes()
@@ -2258,7 +2267,7 @@ struct CoreTests {
         let ledger = LedgerSnapshot(subscriptions: [plan])
         let restored = try LedgerStorage.decodeBackup(LedgerStorage.encodeBackup(ledger))
         let remote = calendar("Pacific/Kiritimati")
-        try expect(restored == ledger && restored.version == 6 &&
+        try expect(restored == ledger && restored.version == LedgerSnapshot.formatVersion &&
                    restored.subscriptions[0].price(on: day(2024, 2, 29, in: remote), calendar: remote) == rate,
                    "Dated prices preserve exact decimals and civil dates across devices")
         let csv = String(decoding: LedgerStorage.exportCSV(ledger), as: UTF8.self)
@@ -2296,16 +2305,16 @@ struct CoreTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("ledger.json")
         let store = LedgerStorage(fileURL: file)
-        for version in 1...5 {
+        for version in 1...6 {
             object["version"] = version
             let data = try JSONSerialization.data(withJSONObject: object)
             try expect(try LedgerStorage.decodeBackup(data) == old, "An older ledger has a flat price until edited")
-            if version == 5 { try data.write(to: file) }
+            if version == 6 { try data.write(to: file) }
         }
         try store.save(ledger, replacing: old)
         let updates = try store.checkpoints().filter { $0.kind == .update }
         try expect(try updates.count == 1 && store.checkpointSnapshot(updates[0]) == old && store.load() == ledger,
-                   "The first write on v5 retains a recoverable copy of the original ledger")
+                   "The first write on v6 retains a recoverable copy of the original ledger")
     }
 
     private static func occurrenceReviewsAndTimeline() throws {

@@ -128,7 +128,7 @@ struct MonthComparisonView: View {
                 .accessibilityAddTraits(.isHeader)
             Text("按金额变化排序，点开可看原始记录。").font(.footnote).foregroundColor(LedgerPalette.muted)
             if statement.showsRateDate || statement.previousRows.contains(where: { $0.currencyCode != index.currency }) {
-                Text(LedgerLocalization.format("参考汇率 · %@", statement.rateDate))
+                Text(statement.conversionCaption(includingComparison: true))
                     .font(.footnote.monospacedDigit()).foregroundColor(LedgerPalette.muted)
             }
         }

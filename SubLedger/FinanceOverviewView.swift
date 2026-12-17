@@ -171,11 +171,11 @@ struct FinanceOverviewView: View {
                         .font(.footnote.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !totals.sources.isEmpty {
+                if !totals.sources.isEmpty || totals.hasLockedPayments {
                     ratesButton(totals)
                 }
                 budgetButton(totals)
-                    .padding(.top, totals.sources.isEmpty ? 10 : 0)
+                    .padding(.top, totals.sources.isEmpty && !totals.hasLockedPayments ? 10 : 0)
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
@@ -268,13 +268,21 @@ struct FinanceOverviewView: View {
     }
 
     private func ratesButton(_ totals: LedgerCombinedOverview) -> some View {
-        let label = totals.missing.isEmpty
-            ? LedgerLocalization.format("参考汇率 · %@", rateBook.rates.date)
-            : LedgerLocalization.format("缺少汇率 · %@", totals.missing.joined(separator: ", "))
+        let label: String
+        if totals.sources.isEmpty {
+            label = featureText("Saved settlements", "已锁定结算")
+        } else if totals.missing.isEmpty {
+            label = LedgerLocalization.format("参考汇率 · %@", rateBook.rates.date)
+        } else {
+            label = LedgerLocalization.format("缺少汇率 · %@", totals.missing.joined(separator: ", "))
+        }
         return Button { showingRates = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: totals.missing.isEmpty ? "info.circle" : "exclamationmark.triangle")
                 Text(label).fixedSize(horizontal: false, vertical: true)
+                if totals.hasLockedPayments {
+                    Image(systemName: "lock.fill").accessibilityLabel(Text(featureText("Includes saved settlements", "含已锁定结算")))
+                }
             }
             .font(.footnote)
             .frame(minHeight: 44, alignment: .leading)
@@ -761,23 +769,59 @@ private extension View {
     }
 }
 
-// The app stays offline until the user asks for a new public table.
+// The application only refreshes on request or with an explicit daily opt-in.
 // Neither the request nor the cache includes any ledger or language fields.
 final class LedgerRateBook: ObservableObject {
     private static let cacheKey = "overviewUSDQuotes.v1"
+    private static let archiveKey = "earlierOverviewQuotes.v1"
+    private static let capacity = 30
     @Published private(set) var rates: LedgerExchangeRates
     @Published private(set) var updating = false
     @Published private(set) var result: String?
+
+    // Defer decoding up to thirty tables until a transaction needs them.
+    // The wallet's cold launch only needs the latest reference table.
+    private var alternateAtLaunch: LedgerExchangeRates?
+    private lazy var earlier: [LedgerExchangeRates] = {
+        let data = UserDefaults.standard.array(forKey: Self.archiveKey) as? [Data] ?? []
+        var rows = data.prefix(Self.capacity).compactMap(LedgerExchangeRates.decode).filter { $0.date < rates.date }
+        if let older = alternateAtLaunch, !rows.contains(where: { $0.date == older.date }) {
+            rows.append(older)
+            rows.sort { $0.date > $1.date }
+        }
+        return Array(rows.prefix(Self.capacity))
+    }()
+
+    var history: LedgerRateHistory { LedgerRateHistory(current: rates, earlier: earlier) }
+    var savedDates: [String] { earlier.map(\.date) }
 
     init() {
         let bundled = Bundle.main.url(forResource: "ExchangeRates", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }.flatMap(LedgerExchangeRates.decode)
         let initial = bundled ?? LedgerExchangeRates(date: "", unitsPerUSD: ["USD": 1])
-        if let data = UserDefaults.standard.data(forKey: Self.cacheKey),
-           let cached = LedgerExchangeRates.decode(data), initial.accepts(cached) {
-            rates = cached
-        } else {
-            rates = initial
+        let previous = UserDefaults.standard.data(forKey: Self.cacheKey).flatMap(LedgerExchangeRates.decode)
+        rates = previous.flatMap { initial.accepts($0) ? $0 : nil } ?? initial
+        if let old = previous, old.date < rates.date {
+            alternateAtLaunch = old
+        } else if initial.date < rates.date && !initial.date.isEmpty {
+            alternateAtLaunch = initial
+        }
+    }
+
+    private func archive(_ table: LedgerExchangeRates) {
+        guard !table.date.isEmpty, !earlier.contains(where: { $0.date == table.date }) else { return }
+        earlier.append(table)
+        earlier.sort { $0.date > $1.date }
+        earlier = Array(earlier.prefix(Self.capacity))
+        UserDefaults.standard.set(earlier.compactMap(\.archiveData), forKey: Self.archiveKey)
+    }
+
+    func refreshIfNeeded() {
+        let defaults = UserDefaults.standard
+        let last = defaults.object(forKey: LedgerRatePolicy.lastAttemptKey) as? Date
+        if LedgerRatePolicy.shouldRefresh(enabled: defaults.bool(forKey: LedgerRatePolicy.automaticKey),
+                                          last: last, now: Date(), calendar: LedgerCalendar.current) {
+            refresh()
         }
     }
 
@@ -785,6 +829,7 @@ final class LedgerRateBook: ObservableObject {
         guard !updating,
               let url = URL(string: "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json")
         else { return }
+        UserDefaults.standard.set(Date(), forKey: LedgerRatePolicy.lastAttemptKey)
         updating = true
         result = nil
         let config = URLSessionConfiguration.ephemeral
@@ -811,6 +856,7 @@ final class LedgerRateBook: ObservableObject {
                     return
                 }
                 UserDefaults.standard.set(data, forKey: Self.cacheKey)
+                if self.rates.date != next.date { self.archive(self.rates) }
                 self.rates = next
                 self.result = "汇率已更新。"
             }
@@ -828,28 +874,14 @@ private struct ExchangeRateSheet: View {
     var body: some View {
         LedgerSheetNavigation {
             Form {
-                Section(header: Text("统计币种"), footer: Text("显示币种随应用语言切换。跟随系统时使用设备地区的货币。")) {
-                    Text(verbatim: currency).font(.headline)
-                }
-                Section(header: Text(LedgerLocalization.format("参考汇率 · %@", book.rates.date)),
-                        footer: Text("所有月份使用同一份参考汇率，实际扣款以账单为准。")) {
-                    ForEach(sources, id: \.self) { code in
-                        Text(verbatim: line(for: code))
-                            .font(.body.monospacedDigit())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Section(footer: Text("仅在点按更新时从 jsDelivr 下载完整汇率表，不会发送账本数据。")) {
-                    Button(action: book.refresh) {
-                        HStack {
-                            Label("更新汇率", systemImage: "arrow.clockwise")
-                            Spacer()
-                            if book.updating { ProgressView() }
+                RatePreferences(book: book, currency: currency)
+                if !sources.isEmpty {
+                    Section(header: Text(featureText("Current reference rates", "当前参考汇率"))) {
+                        ForEach(sources, id: \.self) { code in
+                            Text(verbatim: line(for: code))
+                                .font(.body.monospacedDigit())
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                    }
-                    .disabled(book.updating)
-                    if let result = book.result {
-                        Text(LedgerLocalization.text(result)).font(.footnote).foregroundColor(LedgerPalette.muted)
                     }
                 }
             }

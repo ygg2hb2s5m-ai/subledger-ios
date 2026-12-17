@@ -38,7 +38,7 @@ struct CoverLightView: UIViewRepresentable {
 // paths. Only this transparent sublayer moves, below the card label and scrim.
 final class CoverLightSurface: UIView {
     private var request: (key: String, replay: Int, speed: String)?
-    private var pending: OrbitScene?
+    private var pending: (() -> OrbitScene)?
     private var stage: CALayer?
     private var cleanup: DispatchWorkItem?
 
@@ -50,15 +50,20 @@ final class CoverLightSurface: UIView {
         isOpaque = false
         clipsToBounds = true
         backgroundColor = .clear
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(discardLighting),
+                           name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        center.addObserver(self, selector: #selector(discardLighting),
+                           name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { return nil }
 
-    func configure(key: String, replay: Int, speed: String, build: () -> OrbitScene) {
+    func configure(key: String, replay: Int, speed: String, build: @escaping () -> OrbitScene) {
         if let last = request, last.key == key, last.replay == replay, last.speed == speed { return }
         clear()
         request = (key, replay, speed)
-        pending = build()
+        pending = build
         setNeedsLayout()
     }
 
@@ -72,10 +77,16 @@ final class CoverLightSurface: UIView {
     }
 
     func clear() {
+        request = nil
+        discardLighting()
+    }
+
+    // Keep the request identity under pressure to avoid rebuilding on the
+    // next unrelated SwiftUI update. A deliberate replay still works.
+    @objc private func discardLighting() {
         cleanup?.cancel()
         cleanup = nil
         pending = nil
-        request = nil
         stage?.removeFromSuperlayer()
         stage = nil
     }
@@ -86,8 +97,11 @@ final class CoverLightSurface: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        if let scene = pending {
+        if let build = pending {
             pending = nil
+            let budget = LedgerMotionBudget.current
+            guard !budget.hot else { return }
+            let scene = build()
             let canvas = CALayer()
             canvas.anchorPoint = .zero
             canvas.bounds = CGRect(x: 0, y: 0, width: 900, height: 540)
@@ -99,7 +113,7 @@ final class CoverLightSurface: UIView {
             case "immersive": speed = 0.88
             default: speed = 1
             }
-            var painter = OrbitPainter(screen: window.screen)
+            var painter = OrbitPainter(peak: budget.peak(for: window.screen.maximumFramesPerSecond))
             canvas.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
             canvas.speed = speed
             #if DEBUG && targetEnvironment(simulator)
@@ -128,12 +142,12 @@ final class CoverLightSurface: UIView {
 }
 
 private struct OrbitPainter {
-    let screen: UIScreen
+    let peak: Int
     // The layer retains the bitmap. Particles of one colour share the same
     // texture, and the dictionary itself is only needed during setup.
     private var sprites: [String: CGImage] = [:]
 
-    init(screen: UIScreen) { self.screen = screen }
+    init(peak: Int) { self.peak = peak }
 
     mutating func draw(_ track: OrbitTrack, on canvas: CALayer) {
         let color = ink(track.color)
@@ -210,7 +224,7 @@ private struct OrbitPainter {
         // every layer shares the same origin including on a paused timebase.
         group.beginTime = max(0.0001, track.start)
         if #available(iOS 15.0, *) {
-            let hz = Float(screen.maximumFramesPerSecond)
+            let hz = Float(peak)
             group.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, hz), maximum: hz, preferred: hz)
         }
         layer.add(group, forKey: "cover")

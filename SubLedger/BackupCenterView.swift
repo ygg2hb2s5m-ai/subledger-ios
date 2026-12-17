@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
     @ObservedObject var store: LedgerStore
     let onBack: () -> Void
 
+    @EnvironmentObject private var cloud: LedgerCloudSync
+    @State private var showingCloud = false
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("automaticLedgerBackups") private var automaticBackups = true
     @AppStorage("ledgerBackupRetention") private var retentionCount = 15
@@ -35,9 +37,7 @@ import UniformTypeIdentifiers
         Group {
             if let preview = backupPreview {
                 BackupPreviewView(preview: preview, onCancel: { backupPreview = nil }) {
-                    try store.replaceWithBackup(preview.incoming, replacing: preview.current)
-                    backupPreview = nil
-                    integrity = nil
+                    alert = .restoreFile(preview)
                 }
             } else if let intent = passwordIntent {
                 BackupPasswordView(intent: intent, waiting: readingBackup || preparingExport != nil, issue: passwordError) {
@@ -54,6 +54,9 @@ import UniformTypeIdentifiers
         .onAppear { LedgerSimulatorSmoke.mark("backup") }
         #endif
         .onAppear(perform: refreshCheckpoints)
+        .sheet(isPresented: $showingCloud, onDismiss: refreshCheckpoints) {
+            CloudCenterView(store: store).environmentObject(cloud)
+        }
         .onReceive(store.$backupIssue.dropFirst()) { _ in
             if checkpointWork == nil { refreshCheckpoints() }
         }
@@ -93,6 +96,14 @@ import UniformTypeIdentifiers
                         .font(.largeTitle.weight(.bold))
                         .foregroundColor(LedgerPalette.ink)
                         .accessibilityAddTraits(.isHeader)
+                }
+                settingsCard {
+                    Button { showingCloud = true } label: {
+                        SettingsRow(title: featureText("iCloud & recovery", "iCloud 与恢复"),
+                                    detail: cloud.summary, symbol: "icloud")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .disabled(isWorking)
                 }
                 integritySection
                 automaticSection
@@ -563,12 +574,35 @@ import UniformTypeIdentifiers
         switch item {
         case .error(let title, let message):
             return Alert(title: Text(title), message: Text(message), dismissButton: .default(Text("知道了")))
+        case .restoreFile(let preview):
+            return Alert(
+                title: Text(LedgerLocalization.text("替换账本")),
+                message: Text(featureText("This replaces your ledger and pauses iCloud sync. Keep the original backup file until you verify the result.",
+                                          "本机账本将被替换，iCloud 自动同步将关闭。请先保留原始备份文件，核对无误后再处理。")),
+                primaryButton: .destructive(Text("替换账本")) {
+                    do {
+                        try store.replaceWithBackup(preview.incoming, replacing: preview.current)
+                        cloud.pauseForRestore()
+                        backupPreview = nil
+                        integrity = nil
+                        refreshCheckpoints()
+                    } catch {
+                        let message = error.localizedDescription
+                        DispatchQueue.main.async { alert = .error(LedgerLocalization.text("无法读取备份。请选择由订阅账本导出的 JSON 文件。"), message) }
+                    }
+                },
+                secondaryButton: .cancel(Text("取消"))
+            )
         case .undoImport(let recovery, let current):
             return Alert(
                 title: Text("撤销最近一次恢复？"),
-                message: Text(LedgerLocalization.format("当前账本有 %@。\n将恢复替换前的 %@。", counts(current), counts(recovery.snapshot))),
+                message: Text(LedgerLocalization.format("当前账本有 %@。\n将恢复替换前的 %@。", counts(current), counts(recovery.snapshot))
+                              + (cloud.enabled ? "\n" + featureText("Automatic iCloud sync will turn off.", "iCloud 自动同步将关闭。") : "")),
                 primaryButton: .destructive(Text("恢复替换前的账本")) {
-                    do { try store.undoImport(recovery.id, replacing: current) }
+                    do {
+                        try store.undoImport(recovery.id, replacing: current)
+                        cloud.pauseForRestore()
+                    }
                     catch {
                         let message = error.localizedDescription
                         DispatchQueue.main.async { alert = .error(LedgerLocalization.text("无法撤销恢复"), message) }
@@ -623,10 +657,10 @@ private struct BackupPreview {
 }
 
 private struct BackupPreviewView: View {
-    @State private var errorMessage: String?
+    @State private var canRestore = true
     let preview: BackupPreview
     let onCancel: () -> Void
-    let replace: () throws -> Void
+    let replace: () -> Void
 
     var body: some View {
         LedgerSheetNavigation {
@@ -644,21 +678,9 @@ private struct BackupPreviewView: View {
                     details(preview.incoming)
                 }
                 if let current = preview.current {
-                    Section(header: Text("恢复变更")) {
-                        ForEach(BackupDelta.comparing(current: current, incoming: preview.incoming)) { delta in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(LedgerLocalization.text(delta.label)).font(.body.weight(.medium))
-                                Text(LedgerLocalization.format("新增 %lld · 覆盖 %lld · 删除 %lld", delta.added, delta.updated, delta.removed))
-                                    .font(.subheadline)
-                                    .foregroundColor(delta.removed == 0 ? LedgerPalette.muted : LedgerPalette.warning)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
+                    LedgerChangeSummary(current: current, incoming: preview.incoming)
                 }
-                if let errorMessage = errorMessage {
-                    Section { Text(errorMessage).foregroundColor(.red) }
-                }
+                RestoreRehearsalView(incoming: preview.incoming, current: preview.current, canRestore: $canRestore)
             }
             .navigationTitle("恢复预览")
             .ledgerInlineTitle()
@@ -667,7 +689,7 @@ private struct BackupPreviewView: View {
                     Button("取消", action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("替换账本", action: confirm).foregroundColor(.red)
+                    Button("替换账本", action: replace).foregroundColor(.red).disabled(!canRestore)
                 }
             }
         }
@@ -690,13 +712,6 @@ private struct BackupPreviewView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func confirm() {
-        do {
-            try replace()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
 }
 
 private struct BackupDelta: Identifiable {
@@ -804,6 +819,7 @@ private struct BackupPasswordView: View {
 
 private enum SettingsAlert: Identifiable {
     case error(String, String)
+    case restoreFile(BackupPreview)
     case undoImport(LedgerImportRecovery, current: LedgerSnapshot)
     case restoreDeleted(UUID, String)
     case purgeDeleted(UUID, String)
@@ -812,6 +828,7 @@ private enum SettingsAlert: Identifiable {
     var id: String {
         switch self {
         case .error(let title, let message): return "\(title)-\(message)"
+        case .restoreFile: return "restoreFile"
         case .undoImport(let recovery, _): return recovery.id.uuidString
         case .restoreDeleted(let id, _): return "restore-\(id.uuidString)"
         case .purgeDeleted(let id, _): return "purge-\(id.uuidString)"
@@ -874,4 +891,101 @@ private struct LedgerDocument: FileDocument {
 
 private extension UTType {
     static let encryptedLedgerBackup = UTType(filenameExtension: "subledger", conformingTo: .json)
+}
+
+struct RestoreRehearsalView: View {
+    let incoming: LedgerSnapshot
+    let current: LedgerSnapshot?
+    @Binding var canRestore: Bool
+    @State private var running = false
+    @State private var result: String?
+
+    var body: some View {
+        Section(footer: Text(featureText("Checks a temporary copy by loading the ledger, restoring the backup and undoing the restore. Your ledger stays unchanged.",
+                                         "在临时副本上检查读写、恢复备份和撤销恢复。本机账本不会变更。"))) {
+            Button(action: rehearse) {
+                HStack {
+                    Label(featureText("Test restore", "恢复演练"), systemImage: "checkmark.shield")
+                    if running { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(running)
+            if let result = result {
+                Text(result).font(.subheadline).foregroundColor(canRestore ? LedgerPalette.muted : LedgerPalette.warning)
+            }
+        }
+    }
+
+    private func rehearse() {
+        guard !running else { return }
+        let candidate = incoming
+        let original = current
+        running = true
+        canRestore = false
+        result = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let success = (try? LedgerRecoveryDrill.run(incoming: candidate, current: original)) != nil
+            DispatchQueue.main.async {
+                running = false
+                canRestore = success
+                result = success
+                    ? featureText("Restore and undo verified.", "恢复与撤销验证通过。")
+                    : featureText("Test failed. Check available storage or try another backup.", "演练失败。请检查可用储存空间，或选择其他备份。")
+            }
+        }
+    }
+}
+
+struct LedgerChangeSummary: View {
+    let current: LedgerSnapshot
+    let incoming: LedgerSnapshot
+
+    private var details: [String] {
+        var rows: [String] = []
+        let currentCards = Dictionary(uniqueKeysWithValues: current.subscriptions.map { ($0.id, $0) })
+        let newCards = Dictionary(uniqueKeysWithValues: incoming.subscriptions.map { ($0.id, $0) })
+        func describe(_ item: Subscription) -> String {
+            item.name + " · " + LedgerFormatting.amount(item.amount, currencyCode: item.currencyCode) + " · " + item.cycle.title
+        }
+        for item in incoming.subscriptions {
+            if let old = currentCards[item.id] {
+                if old != item {
+                    let prior = describe(old), next = describe(item)
+                    rows.append("↻ " + (prior == next ? item.name : prior + " → " + next))
+                }
+            } else {
+                rows.append("+ " + describe(item))
+            }
+        }
+        for item in current.subscriptions where newCards[item.id] == nil {
+            rows.append("− " + describe(item))
+        }
+        let previous = Set(currentCards.keys).intersection(newCards.keys)
+        if current.subscriptions.map(\.id).filter(previous.contains) != incoming.subscriptions.map(\.id).filter(previous.contains) {
+            rows.append(featureText("Card order will change.", "卡片顺序将变更。"))
+        }
+        return rows
+    }
+
+    var body: some View {
+        let names = details
+        return Section(header: Text("恢复变更")) {
+            ForEach(BackupDelta.comparing(current: current, incoming: incoming)) { delta in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(LedgerLocalization.text(delta.label)).font(.body.weight(.medium))
+                    Text(LedgerLocalization.format("新增 %lld · 覆盖 %lld · 删除 %lld", delta.added, delta.updated, delta.removed))
+                        .font(.subheadline)
+                        .foregroundColor(delta.removed == 0 ? LedgerPalette.muted : LedgerPalette.warning)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !names.isEmpty {
+                DisclosureGroup(featureText("Changed subscriptions", "变更的订阅")) {
+                    ForEach(names.indices, id: \.self) { index in
+                        Text(names[index]).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
 }

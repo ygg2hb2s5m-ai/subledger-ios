@@ -2,7 +2,7 @@
   <img src="SubLedger/Assets.xcassets/AppIcon.appiconset/Icon-180.png" width="84" height="84" alt="Orbidue icon with a star on an orbital loop">
   <h1>Orbidue for iPhone</h1>
   <p><strong>Know what renews next and what you could save.</strong></p>
-  <p>Plan for price changes, review upcoming bills and track refunds on your iPhone.</p>
+  <p>Scan a receipt, plan for your next renewal and see what you could save over a year.</p>
   <p><a href="#run-on-iphone">Build the app</a> · <a href="Docs/support.html">User guide</a> · <a href="Docs/privacy.html">Privacy</a> · <a href="Docs/AppStore.md">Release handoff</a></p>
 </div>
 
@@ -15,6 +15,42 @@
 <p align="center">
   <a href="Docs/images/subscriptions.jpg">Light mode</a> · <a href="Docs/images/orbit-zh.jpg">Chinese</a> · <a href="Docs/images/cards-ar.jpg">Arabic</a> · <a href="Docs/images/overview.jpg">Overview</a> · <a href="Docs/images/calendar.jpg">Calendar</a> · <a href="Docs/images/calendar-payment.jpg">Payments</a> · <a href="Docs/images/analytics.jpg">Analytics</a> · <a href="Docs/images/savings.jpg">Savings</a>
 </p>
+
+## Get started with Orbidue 1.28
+
+Orbidue keeps an offline subscription ledger on your iPhone. It works without an Orbidue account. You choose which bills to add and whether to use iCloud. Apple and other providers control actual charges, cancellations and refunds.
+
+1. Open **Subscriptions → + → Scan or find a service**. Choose a screenshot from Photos, open an image or PDF, or search the built-in service directory. You can also choose **Enter manually**.
+2. Review each suggested entry before saving. Recognition runs on your iPhone. The ledger keeps the fields you confirm, without the original image or full text. Check the currency, price, cycle and renewal date carefully. Missing cycles default to monthly and missing dates to today.
+3. Open **My subscriptions ▾ → Subscription review** to check trials, possible overlaps, price alerts and cancellation follow-ups. To change several cards together, choose **Edit multiple** from the same menu.
+
+The directory includes over 100 services, with categories, symbols and provider links. Use your own bill for the plan price. File imports support images and unlocked PDFs up to 20 MB, with up to eight PDF pages. Orbidue has no automatic access to your App Store purchase history.
+
+[Billing schedules](#set-a-custom-billing-schedule) · [Subscription review](#review-your-subscriptions) · [Reminders](#schedule-renewal-reminders) · [Privacy and widgets](#keep-your-ledger-personal) · [Sync and recovery](#sync-and-recover-your-ledger)
+
+## Review your subscriptions
+
+| In Subscription review | What to check |
+| --- | --- |
+| **All plans** | Record how often you use a plan. Low-use suggestions use your answer for 90 days. Estimated savings cover unpaid renewals over the next 12 months, before cancellation fees. |
+| **Overlap** | Compare possible duplicates, family coverage, bundles and services with similar features. Check which accounts and benefits you actually need. |
+| **Trials** | Check the trial end date and next balance when available. Orbidue suggests reviewing two days early when possible. The provider sets the cancellation deadline. |
+| **Price alerts** | Compare a higher payment or bill quote with the scheduled price. Review the projected 12-month impact and confirm any change to future pricing. Check for taxes and one-time fees first. |
+| **Follow-ups** | Open Apple subscriptions or your provider’s management page. Set a date to verify cancellation. The plan stays in forecasts until you record the provider’s decision. Reminders require notification permission and an enabled plan reminder. |
+
+Orbidue uses your ledger and the usage you enter. It does not monitor other apps. Choose **Edit multiple** to archive or unarchive cards, change categories or covers, replace reminder times, or pause and resume tracking. Check the selected count before applying changes. Replacing a cover also replaces a personal photo. Pausing tracking keeps charges in forecasts.
+
+## Set a custom billing schedule
+
+In the subscription editor, choose **Billing and reminders → Custom schedule** for a recurring plan. Choose an interval of 1–3,650 days or 1–120 months, specific months of each year, or a list of up to 96 individual dates. A list ends after the last date. Monthly rules preserve the original day across short months.
+
+For a plan that switches from monthly to yearly on June 1, turn on **Switch cycle on a date**, choose June 1 and select the yearly cycle. The first annual charge falls on June 1. If the amount also changes, enter the new price separately in **Price schedule**. Check the upcoming dates, tap **Done** and save the subscription.
+
+## Schedule renewal reminders
+
+Choose up to four reminder days per event, each from 0 to 30 days before the due date. Keep the default local time or set individual times. The preset covers seven days before, three days before, one day before and the due date. Tap an alert to review the bill or snooze it for an hour.
+
+In **Settings**, check the last scheduled alert and the first one outside the queue, if shown. iOS limits pending notifications to 64. Orbidue schedules up to 60 regular alerts, reserving room for snoozes and tests. iOS controls background refresh and delivery. Open the app before the first unscheduled alert if refresh is delayed.
 
 ## Plan for a price change
 
@@ -60,7 +96,7 @@ Swipe through 12 animated Orbit covers on the first screen and tap **Add with th
 
 Choose a service or enter your own. Add the price, billing cycle and date. For a trial, choose **7, 14 or 30 days** to set the first charge to the day the trial ends. Check up to three upcoming dates before saving.
 
-On an active recurring plan with no scheduled price changes, edit the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
+On an active recurring plan with a standard cycle and no scheduled price changes, edit the price or billing cycle to compare annual costs before saving. Switching from $10 a month to $96 a year reduces the annualized cost by $24. Orbidue shows a difference only when both prices use the same currency.
 
 ## Follow a bill from your card to Calendar
 
@@ -110,9 +146,13 @@ Open **Subscriptions** to see upcoming renewals and trial endings. Slide along t
 
 Tap **This month’s forecast** on the Orbit timeline to open **Overview**. Both show one total for all planned charges, even when subscriptions bill in different currencies. Overview uses the same conversion for your combined budget, net payments, remaining charges and spending trends.
 
-The display currency follows **Settings → App language**. For example, choose Simplified Chinese for CNY, English for USD or French for EUR. **System default** uses your iPhone’s region. Cards, payments and refunds keep their original prices and currencies.
+In **Settings → Rates and conversion**, choose a fixed Overview currency or follow the app language and iPhone region. For example, Simplified Chinese selects CNY, English selects USD and French selects EUR. **System default** uses your iPhone’s region. Original prices, payments and refunds retain their currencies.
 
-Orbidue includes offline reference rates dated December 13, 2026, from [Exchange API](https://github.com/fawazahmed0/exchange-api). To refresh them, tap the rate date in Overview and choose **Update rates**. The app downloads the [full table from jsDelivr](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json) without sending any ledger data. All months use the same rates. If a required rate is missing, the affected total and category shares are unavailable. You can still review bills in their original currencies.
+- **Planned charges** use the current reference table. When rates are missing, the affected total and category shares are unavailable. You can still review individual bills.
+- **Recorded transactions** can retain a dated quote with **Lock quote** or the exact amount from a statement with **Bank amount**. That conversion stays fixed for its settlement currency. Other display currencies use reference rates.
+- **Older transactions** can be reviewed in **Rates and conversion → Review unconverted payments**. Check which estimates use a later quote before accepting. Orbidue keeps up to 30 earlier tables locally. When no saved table predates or matches the transaction, it uses the current dated reference as a fallback.
+
+The bundled [Exchange API](https://github.com/fawazahmed0/exchange-api) table is dated December 13, 2026. Refresh manually or enable **Update daily when active**. Updates download the [full USD rate table from jsDelivr](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json). The provider sees the network request and IP address. Your ledger and currency choices stay on the device during the request.
 
 ## Try the 12 Orbit covers
 
@@ -160,39 +200,52 @@ By default, **Cover effects** matches the deletion animation to the cover. To ch
 
 ## Keep your ledger personal
 
-New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Motion adapts to the display, up to 120 Hz on supported iPhones. Orbidue supports Dynamic Type, Reduce Motion and 13 languages including Arabic.
+New installations open to Subscriptions in dark mode. Change the start screen or appearance in **Settings**. You can also use a photo as a card background. Orbidue supports Dynamic Type, Reduce Motion and 13 app languages including Arabic. The animation clock requests up to 120 Hz on supported screens, up to 60 Hz in Low Power Mode and up to 30 Hz under serious thermal pressure. Actual frame rates depend on the device and iOS.
 
-Turn on **Settings → Ledger → Hide ledger in the App Switcher** to cover the preview with the Orbidue icon. The app stays unlocked. To hide names and dates in alerts, turn on **Hide notification details** separately.
+- **App lock.** In **Settings → Privacy & widgets**, enable Face ID, Touch ID or device passcode authentication. Choose immediate locking or a delay of 1, 5 or 15 minutes after leaving the app. **Lock now** protects an open draft.
+- **Notification privacy.** Turn on **Hide notification details** separately. **Hide ledger in the App Switcher** covers the app preview even if you choose to keep the app unlocked.
+- **Home Screen widgets.** Enable **Show amounts on widgets** and add a small, medium or large Orbidue widget. The widget can display the monthly forecast, upcoming service names, amounts and dates, and the budget balance on larger sizes. The extension receives a limited summary. Open Orbidue to refresh after a time-zone change or when the summary expires after 30 days. App lock turns off widget sharing.
 
-No account or server is required. JSON and password-protected backups preserve price schedules and links between payments and refunds. Export subscriptions or payment history to CSV for a spreadsheet.
+## Sync and recover your ledger
 
-**Backup compatibility.** Orbidue 1.27 writes v6 ledgers. Import v1–v5 files in **Settings → Data and backups → Import backup from file** to upgrade them. Earlier app versions cannot open v6 files. Keep your original backup if you still use an older version.
+Open **Settings → Data and backups → iCloud & recovery** on a configured device. **Sync automatically** uses your private CloudKit database while the app is active. It includes subscription details, notes, cover photos and transactions. Offline edits stay on your iPhone until sync can resume. If both copies change, review them before choosing one or combining independent edits when available.
 
-Subscriptions are entered manually or imported from a backup. Apple and each provider handle billing and cancellation. [Manage Apple subscriptions](https://support.apple.com/en-us/118428)
+Save a separate **recovery point** before a large change. Automatic sync leaves that point alone. Review the differences and use **Test restore** to exercise a restore and undo on a temporary copy. Restoring the recovery point to the iPhone turns off automatic sync and leaves the synchronized cloud copy in place.
+
+Local automatic backups, manual JSON exports and password-protected files remain available without iCloud. Use CSV for spreadsheet analysis. To transfer a ledger, use an Orbidue backup.
+
+**Backup compatibility.** Orbidue 1.28 writes v7 ledgers and accepts v1–v7 files through **Settings → Data and backups → Import backup from file**. Keep an original backup before upgrading. Earlier app versions cannot read v7 ledgers.
+
+[Manage Apple subscriptions](https://support.apple.com/en-us/118428) · [Privacy policy](Docs/privacy.html) · [Support](Docs/support.html)
 
 ## Run on iPhone
 
-Orbidue 1.27.0 (build 47) updates the app previously called Duefold and SubLedger. The Xcode project, scheme and bundle identifier are unchanged. An in-place update keeps your ledger, settings and backups.
+Orbidue **1.28.0 (build 48)** targets iPhone only, with iOS 14.0 as the deployment target. The app retains the `SubLedger` project and scheme from earlier releases.
 
-1. Open `SubLedger.xcodeproj` in Xcode and choose the `SubLedger` scheme.
-2. Select an iPhone simulator and press **⌘R**. For a physical iPhone, select your development team in Signing & Capabilities.
-3. Add a subscription with a future renewal. Open its card and tap **View calendar** to check the renewal date.
+1. Open `SubLedger.xcodeproj` in Xcode, choose the `SubLedger` scheme and select an iPhone simulator.
+2. Press **⌘R**. Add a sample subscription with a future renewal and tap **View calendar** on its card.
+3. For physical devices, select the development team for both targets and configure the matching identifiers, entitlements and provisioning profiles. Keep the existing app identifier for an in-place update.
 
-The app targets iOS 14.0 and uses iPhone device family 1. See the [release handoff](Docs/AppStore.md) for SDK and hardware verification notes.
+| Setting or capability | Project default |
+| --- | --- |
+| `ORBIT_APP_IDENTIFIER` | `io.github.ygg2hb2s5m-ai.subledger` |
+| `SubLedger` app bundle | `$(ORBIT_APP_IDENTIFIER)` |
+| `OrbitWidget` extension bundle | `$(ORBIT_APP_IDENTIFIER).widget` |
+| `ORBIT_GROUP` shared by both targets | `group.$(ORBIT_APP_IDENTIFIER)` |
+| CloudKit container on the app target | `iCloud.$(PRODUCT_BUNDLE_IDENTIFIER)` |
+
+The shared App Group enables widget data. The CloudKit container must be registered for the app’s iCloud capability. Verify the private `OrbidueLedger` record type and deploy the schema to production before distribution. See the [release handoff](Docs/AppStore.md) for device checks and signing requirements.
 
 ## Builds and checks
 
-The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) runs ledger and encrypted backup tests, builds a simulator app, verifies the unsigned release archive and captures screenshots, including both launch appearances. Automatic runs never record video. Use **Run workflow** and select **Record launch and card deletion videos** for an optional recording of the simulator with sample data. Download `SubLedger-unsigned-archive` from a successful run for signing and distribution.
-
-Run the core ledger tests from the repository root so they can load `SubLedger/ExchangeRates.json`.
+Run the Swift suites from the repository root with the Swift compiler on your path.
 
 ```sh
-swiftc -swift-version 5 SubLedger/LedgerLocalization.swift SubLedger/Models.swift \
-  SubLedger/LedgerActions.swift SubLedger/LedgerData.swift SubLedger/LedgerExchange.swift \
-  SubLedger/OrbitDissolve.swift SubLedger/OrbitEntrance.swift \
-  SubLedger/OrbitScene.swift SubLedger/OrbitWeather.swift SubLedger/CoverMaterial.swift tests/CoreTests.swift \
-  -o /tmp/subledger-core-tests
-/tmp/subledger-core-tests
+bash tests/run_tests.sh
 ```
 
-[Roadmap](Docs/Roadmap.md) · [Privacy policy](Docs/privacy.html) · [Support](Docs/support.html)
+The script covers ledger calculations, receipt parsing, sync decisions, subscription reviews, exchange rates, custom cycles, reminders, batch updates and widget summaries. On macOS it also exercises encrypted backups.
+
+The [iPhone workflow](https://github.com/ygg2hb2s5m-ai/subledger-ios/actions/workflows/ios.yml) builds the simulator app, checks the widget inside the unsigned archive, runs simulator scenarios and collects screenshots. Recording requires an explicit manual workflow choice. The `SubLedger-unsigned-archive` artifact needs distribution signing before installation.
+
+Real iCloud sync, Home Screen widget refresh, biometric prompts, notification delivery and sustained frame rates require device checks. See the [roadmap](Docs/Roadmap.md) for the remaining validation work.
