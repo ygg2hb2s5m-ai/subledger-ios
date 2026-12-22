@@ -13,24 +13,32 @@ def sim(*args, timeout=120):
 
 
 def build(scheme):
+    print("Compiling", scheme, flush=True)
     sp.run(["xcodebuild", "-quiet", "-project", "Orbidue.xcodeproj", "-scheme", scheme,
             "-configuration", "Debug", "-destination", "platform=iOS Simulator,id=" + device,
-            "-derivedDataPath", str(derived), "build"], check=True, timeout=480)
+            "-derivedDataPath", str(derived), "build"], check=True, timeout=900)
     app = derived / "Build/Products/Debug-iphonesimulator/Orbidue.app"
     info = plistlib.loads((app / "Info.plist").read_bytes())
     assert info["UIDeviceFamily"] == [1] and info["CFBundleVersion"] == "53"
     assert [f.name for f in (app / "Web").glob("*.html")] == ["index.html"]
     print("Built", scheme, info["CFBundleVersion"], "iPhone only")
-    sim("install", device, str(app))
+    for attempt in range(3):
+        try:
+            sim("install", device, str(app), timeout=180)
+            break
+        except (sp.CalledProcessError, sp.TimeoutExpired):
+            if attempt == 2:
+                raise
+            time.sleep(8)
     return info["CFBundleIdentifier"]
 
 
 def launch(args):
     sim("launch", "--terminate-running-process", device, bundle, "-SmokeTest", *args,
-        "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN")
+        "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", timeout=190)
 
 
-def wait_for(file, seconds=30):
+def wait_for(file, seconds=90):
     for _ in range(4 * seconds):
         if file.exists():
             return json.loads(file.read_text())
@@ -50,7 +58,11 @@ for key, ds in json.loads(sim("list", "devices", "available", "-j"))["devices"].
                                 d["name"], d["udid"]))
 major, minor, _, model, device = max(options)
 print("Simulator", model, "iOS", major, minor)
-sim("bootstatus", device, "-b", timeout=300)
+try:
+    sim("bootstatus", device, "-b", timeout=360)
+except (sp.CalledProcessError, sp.TimeoutExpired):
+    # First boot can still be completing system migration. Require install and launch.
+    print("Waiting for Simulator through the app installation check")
 derived = Path(os.environ["RUNNER_TEMP"]) / "DemoCheck"
 bundle = build("Orbidue Duo")
 box = Path(sim("get_app_container", device, bundle, "data"))
@@ -87,7 +99,7 @@ assert build("Orbidue") == bundle
 probe = Path(sim("get_app_container", device, bundle, "data")) / "tmp/navigation.json"
 probe.unlink(missing_ok=True)
 launch([])
-results["navigation"] = wait_for(probe, 65)
+results["navigation"] = wait_for(probe, 150)
 report.write_text(json.dumps(results, indent=2))
 print("iPhone → Duo → iPhone", results["navigation"])
 if results["navigation"].get("state") != "pass":
