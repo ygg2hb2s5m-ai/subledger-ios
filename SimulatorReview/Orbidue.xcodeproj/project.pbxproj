@@ -1,0 +1,344 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		3F977161856419C9F1E0F9D8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AppDelegate.swift;
+			sourceTree = "<group>";
+		};
+		F465208B4C2B40B06D2A38A9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = OrbidueController.swift;
+			sourceTree = "<group>";
+		};
+		C0D5EE2947E3253C1C177D0E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = OrbidueBridge.swift;
+			sourceTree = "<group>";
+		};
+		4E6121496868EAB240B7861F = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		D3589AC0F8171AFD592FF2FF = {
+			isa = PBXGroup;
+			path = App;
+			children = (
+				3F977161856419C9F1E0F9D8,
+				F465208B4C2B40B06D2A38A9,
+				C0D5EE2947E3253C1C177D0E,
+				4E6121496868EAB240B7861F,
+			);
+			sourceTree = "<group>";
+		};
+		4B13A4063124E697E1B1AE68 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Orbidue.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B2970DAA1F3481B011DC4575 = {
+			isa = PBXGroup;
+			children = (
+				4B13A4063124E697E1B1AE68,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		0E83FF6C9D92ED1799E26C2D = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			name = WebKit.framework;
+			path = System/Library/Frameworks/WebKit.framework;
+			sourceTree = SDKROOT;
+		};
+		ECA8BB92D7F89FA5C515DA87 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			name = UIKit.framework;
+			path = System/Library/Frameworks/UIKit.framework;
+			sourceTree = SDKROOT;
+		};
+		CD558B3D0E9139D0F31FBBB1 = {
+			isa = PBXGroup;
+			name = Frameworks;
+			children = (
+				0E83FF6C9D92ED1799E26C2D,
+				ECA8BB92D7F89FA5C515DA87,
+			);
+			sourceTree = "<group>";
+		};
+		CE41FB2737AD4B3D9F037FF4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Web;
+			sourceTree = "<group>";
+		};
+		E8F001A1A7AFDF9D32E624B1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = Assets.xcassets;
+			sourceTree = "<group>";
+		};
+		C736F7FD15DEC957FBE3EB41 = {
+			isa = PBXFileReference;
+			lastKnownFileType = net.daringfireball.markdown;
+			path = README.md;
+			sourceTree = "<group>";
+		};
+		5383EF3506070B0C30A983A3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = "Lucide-License.txt";
+			sourceTree = "<group>";
+		};
+		341C6CD5890B894AE4B0ACE2 = {
+			isa = PBXGroup;
+			children = (
+				D3589AC0F8171AFD592FF2FF,
+				CE41FB2737AD4B3D9F037FF4,
+				E8F001A1A7AFDF9D32E624B1,
+				C736F7FD15DEC957FBE3EB41,
+				5383EF3506070B0C30A983A3,
+				CD558B3D0E9139D0F31FBBB1,
+				B2970DAA1F3481B011DC4575,
+			);
+			sourceTree = "<group>";
+		};
+		0A5E58A0916C35C6C849038F = {
+			isa = PBXBuildFile;
+			fileRef = 3F977161856419C9F1E0F9D8;
+		};
+		500E318092D596ECCEB62D19 = {
+			isa = PBXBuildFile;
+			fileRef = F465208B4C2B40B06D2A38A9;
+		};
+		3DA5E71BC0DC4F32AE7DED82 = {
+			isa = PBXBuildFile;
+			fileRef = C0D5EE2947E3253C1C177D0E;
+		};
+		6E0F51D3CE4735840A4B9C03 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A5E58A0916C35C6C849038F,
+				500E318092D596ECCEB62D19,
+				3DA5E71BC0DC4F32AE7DED82,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00E7B8CF95F0715065D61F39 = {
+			isa = PBXBuildFile;
+			fileRef = ECA8BB92D7F89FA5C515DA87;
+		};
+		D489021C1D590D52C25C221D = {
+			isa = PBXBuildFile;
+			fileRef = 0E83FF6C9D92ED1799E26C2D;
+		};
+		A981CECE6E477F8C1A2DB31B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00E7B8CF95F0715065D61F39,
+				D489021C1D590D52C25C221D,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A2DF49E8DD141A4E1F2F26D = {
+			isa = PBXBuildFile;
+			fileRef = CE41FB2737AD4B3D9F037FF4;
+		};
+		890F23055E5D34F7DA39AAB4 = {
+			isa = PBXBuildFile;
+			fileRef = E8F001A1A7AFDF9D32E624B1;
+		};
+		6522FBFF6C6C2D9BBA341248 = {
+			isa = PBXBuildFile;
+			fileRef = 5383EF3506070B0C30A983A3;
+		};
+		9806ED507A666FCB1B48F1FF = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A2DF49E8DD141A4E1F2F26D,
+				890F23055E5D34F7DA39AAB4,
+				6522FBFF6C6C2D9BBA341248,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7E0F5DED61B96F13812697D6 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 53;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.orbidue.interactive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Debug;
+		};
+		B8D60AD5C1F4FFE11838951B = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 53;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.orbidue.interactive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Release;
+		};
+		0B13B3904EC95BDB044B8787 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E0F5DED61B96F13812697D6,
+				B8D60AD5C1F4FFE11838951B,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AE480BA406087437467093BD = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0B13B3904EC95BDB044B8787;
+			buildPhases = (
+				6E0F51D3CE4735840A4B9C03,
+				A981CECE6E477F8C1A2DB31B,
+				9806ED507A666FCB1B48F1FF,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Orbidue;
+			productName = Orbidue;
+			productReference = 4B13A4063124E697E1B1AE68;
+			productType = "com.apple.product-type.application";
+		};
+		4984C5FF9248FAC3A976A27E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Debug;
+		};
+		4E20F5740615AA6FF0A4C993 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Release;
+		};
+		48B901CAF38D20D522D4A3EC = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4984C5FF9248FAC3A976A27E,
+				4E20F5740615AA6FF0A4C993,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		48B9A681732A451C0DC6DD51 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1500;
+				LastSwiftUpdateCheck = 1500;
+				TargetAttributes = {
+					AE480BA406087437467093BD = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 48B901CAF38D20D522D4A3EC;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				"zh-Hant",
+				en,
+				Base,
+			);
+			mainGroup = 341C6CD5890B894AE4B0ACE2;
+			productRefGroup = B2970DAA1F3481B011DC4575;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AE480BA406087437467093BD,
+			);
+		};
+	};
+	rootObject = 48B9A681732A451C0DC6DD51;
+}

@@ -1,0 +1,32 @@
+/* The native viewport is pinned inside the real safe area and follows the keyboard.
+   The Duo device bezel remains part of the three-posture simulation. */
+html[data-app],html[data-app] body { margin:0; width:100%; height:100%; min-height:0; overflow:hidden; -webkit-text-size-adjust:100% }
+html[data-app=iPhone][data-focus] { --top62:0px; --pad50:12px; --high50:100dvh; color-scheme:light dark }
+html[data-app=iPhone][data-focus] body { display:block; padding:0; background:#0d0e13 }
+html[data-app=iPhone][data-focus][data-host-light] body { background:#f6f7fb }
+html[data-app=iPhone][data-focus] body>.sky50,
+html[data-app=iPhone][data-focus] body>:is(.brand50,.tools50,#context70),
+html[data-app=iPhone][data-focus] .status50,
+html[data-app=iPhone][data-focus] .case50::before,
+html[data-app=iPhone][data-focus] .case50::after,
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone::after { display:none!important }
+html[data-app=iPhone][data-focus] :is(.case50,.outer50,#duefold-orbit,#dc-phone) {
+  position:relative; width:100%!important; height:100%!important; min-height:0!important;
+  min-width:0; max-width:none; max-height:none; margin:0; padding:0;
+  border:0; border-radius:0!important; box-shadow:none!important
+}
+html[data-app=iPhone][data-focus] .case50,html[data-app=iPhone][data-focus] .outer50 {background:transparent}
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone[data-pose=standard] {
+  --tab-edge42:10px; --picker-top:10px; --picker-bottom:18px;
+}
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone[data-pose=standard] #dc-content {padding-top:0}
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone[data-pose=standard] #dc-view {padding-top:14px}
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone[data-pose=standard] #dc-tabs { margin-bottom:var(--tab-edge42) }
+html[data-app=iPhone][data-focus] #duefold-orbit #dc-phone[data-pose=standard] .dc-pop { max-height:calc(100% - var(--picker-top)) }
+html[data-app=Duo][data-focus] body {grid-template-rows:0 minmax(0,1fr) 0}
+html[data-app=Duo][data-focus] :is(.duo-bar,.duo-info) {visibility:hidden;pointer-events:none}
+html[data-app=Duo][data-focus] .duo-canvas {grid-row:2}
+html[data-app=Duo][data-focus] .duo-canvas {padding:0}
+html[data-app=Duo][data-focus] {--stage-top:0px;--stage-low:0px}
+
+html[data-app=Duo] .duo-canvas { touch-action:manipulation }

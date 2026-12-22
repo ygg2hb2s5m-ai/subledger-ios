@@ -1,0 +1,110 @@
+<!doctype html><html lang="zh-Hans" data-visualize-standalone>
+<head>
+<meta name="paired-orbidue-review" content="1"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070812">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="星回">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file:; connect-src https://api.web3forms.com/submit; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>星回 · Orbidue for iPhone &amp; Duo</title>
+<meta name="description" content="iPhone Duo 三态模拟器，免登录体验星回的多账本、72 款天体动态封面、支出星图、记账日历、家庭分摊与预支消费。账本仅保存在当前浏览器。">
+
+<link rel="icon" href="Icon.png" type="image/png"><link rel="apple-touch-icon" href="Icon.png">
+
+<link rel="stylesheet" id="css-iPhone" media="not all" href="iPhone.css">
+<link rel="stylesheet" id="css-Duo" media="not all" href="Duo.css">
+<script src="Boot.js"></script>
+<link rel="stylesheet" href="Host.css">
+</head>
+<body>
+<template id="shell-iPhone"><div class="sky50" aria-hidden="true"></div>
+<header class="brand50"><img src="Icon.png" alt=""><div class="brand62"><a id="model62" dir="ltr" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 6h15l-4-4m5 12H3l4 4"/></svg>iPhone Duo</a><span>星回<small>ORBIDUE</small></span></div></header>
+<nav class="tools50" aria-label="预览控制">
+<button id="lang-select" class="language53" type="button" aria-label="应用语言" aria-haspopup="dialog" aria-expanded="false"><i data-lucide="globe" aria-hidden="true"></i><span id="lang53">简中</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+<button type="button" id="day50" title="切换外观" aria-label="切换外观"><i data-lucide="sun"></i></button>
+<button type="button" id="again50" title="重播开场" aria-label="重播开场"><i data-lucide="rotate-ccw"></i></button>
+<button type="button" id="guide50" title="使用指南" aria-label="使用指南"><i data-lucide="circle-help"></i></button>
+</nav>
+<div class="case50"><div class="outer50">
+<div class="status50" aria-hidden="true">
+<time id="clock50">9:41</time><span class="lens50"></span>
+<svg viewBox="0 0 75 15" width="71" height="15" fill="currentColor">
+<rect x="1" y="9" width="3.4" height="4.4" rx="1"/><rect x="5.8" y="7" width="3.4" height="6.4" rx="1"/><rect x="10.6" y="4" width="3.4" height="9.4" rx="1"/><rect x="15.4" y="1.3" width="3.4" height="12.1" rx="1"/>
+<path d="M23 5Q31.8 -2.4 40.6 5l-1.8 2Q31.8 1.2 24.8 7ZM26 8.2Q31.8 3.3 37.6 8.2l-1.9 2Q31.8 7 27.9 10.2ZM29.2 11.5Q31.8 9.1 34.4 11.5L31.8 14.3Z"/>
+<rect x="46" y="1.7" width="25" height="11.8" rx="3.7" stroke="currentColor" fill="none" opacity=".58"/>
+<rect x="47.5" y="3.1" width="22" height="9" rx="2.3"/><path d="M72.6 5.6q3.2 2 0 4.2z" opacity=".64"/>
+</svg></div>
+<div id="duefold-orbit" class="viz-dotted-background" lang="zh-Hans">
+  <div id="dc-phone" aria-label="星回 iPhone 交互预览">
+    <div id="dc-content">
+      <div id="dc-notice" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <main id="dc-view"></main>
+      <nav aria-label="主导航" id="dc-tabs"></nav>
+    </div>
+    <div id="dc-layers"></div>
+  </div>
+</div>
+
+
+
+
+</div></div></template>
+<template id="shell-Duo"><div class="sky50" aria-hidden="true"></div>
+<header class="duo-bar">
+<div class="brand50"><img src="Icon.png" width="42" height="42" alt=""><div class="brand62"><a id="model62" dir="ltr" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 6h15l-4-4m5 12H3l4 4"/></svg>iPhone</a><span id="stage-brand">星回<small>ORBIDUE</small></span></div></div>
+<nav class="poses" aria-label="iPhone Duo">
+<button data-shape="compact" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="4"/><path d="M10 19h4"/></svg><span>合盖 5.4″ 外屏</span></button>
+<button data-shape="regular" type="button"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4"/><path d="M12 4v16"/></svg><span>展开 7.6″ 内屏</span></button>
+<button data-shape="table" type="button"><svg viewBox="0 0 24 24"><path d="M3 14.5V5q0-2 2-2h12q2 0 2 2v9.5M3 14.5h16l3 4.5q1 2-1 2H6q-1 0-1.6-1.8Z"/></svg><span>半折桌面模式</span></button>
+</nav>
+<nav class="tools50" aria-label="预览控制">
+<button id="lang-select" class="language53" type="button" aria-label="应用语言" aria-haspopup="dialog" aria-expanded="false"><i data-lucide="globe" aria-hidden="true"></i><span id="lang53">简中</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+<button type="button" id="day50" title="切换外观"><i data-lucide="sun"></i></button>
+<button type="button" id="guide50" title="使用指南"><i data-lucide="circle-help"></i></button>
+</nav>
+</header>
+<div class="duo-canvas"><div class="duo-boundary">
+<div class="case50"><div class="outer50">
+<div class="status50" aria-hidden="true">
+<time id="clock50">9:41</time><span class="lens50"></span>
+<svg class="signal46" viewBox="0 0 36 36" width="34" height="34" fill="currentColor" aria-hidden="true" focusable="false">
+<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+<circle cx="18" cy="18" r="16" opacity=".18"/>
+<circle class="battery46" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="81 100" transform="rotate(-90 18 18)"/>
+<path class="wifi46" d="M9 14Q18 6.3 27 14M12.6 17.4Q18 12.8 23.4 17.4"/>
+</g>
+<circle cx="18" cy="20.3" r="1.8"/>
+<g class="cellular46">
+<circle cx="11.4" cy="25.7" r="1.42"/><circle cx="15.8" cy="25.7" r="1.42"/>
+<circle cx="20.2" cy="25.7" r="1.42"/><circle cx="24.6" cy="25.7" r="1.42"/>
+</g>
+</svg></div>
+<div id="duefold-orbit" class="viz-dotted-background" lang="zh-Hans">
+  <div id="dc-phone" aria-label="星回 iPhone 交互预览">
+    <div id="dc-content">
+      <div id="dc-notice" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <main id="dc-view"></main>
+      <aside id="duo-side"></aside>
+      <nav aria-label="主导航" id="dc-tabs"></nav>
+    </div>
+    <div id="dc-layers"></div>
+  </div>
+</div>
+
+
+
+
+<div class="fold-shadow" aria-hidden="true"></div>
+</div></div>
+</div></div>
+<footer class="duo-info">
+<button id="again50" type="button"><i data-lucide="rotate-ccw" aria-hidden="true"></i><span>重播开场</span></button>
+<div><span>iPhone Duo</span><span id="hw53"></span></div>
+<button type="button" id="zoom53"><i data-lucide="maximize" aria-hidden="true"></i><span>实际大小</span></button>
+</footer></template>
+<script src="Icons.js"></script>
+<script src="Artwork.js"></script>
+<script src="Host.js"></script>
+<script src="Orbidue.js"></script>
+</body></html>

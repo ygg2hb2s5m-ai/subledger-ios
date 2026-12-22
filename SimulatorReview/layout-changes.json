@@ -1,0 +1,112 @@
+[
+  {
+    "start": 4,
+    "end": 5,
+    "new": "const isDuo=document.documentElement.dataset.app==='Duo';\n"
+  },
+  {
+    "start": 220,
+    "end": 221,
+    "new": "const settingsKey51='orbidue.simulator.preferences.v2';\n"
+  },
+  {
+    "start": 232,
+    "end": 233,
+    "new": "  const prefix='orbidue.simulator.1.29.',key=localStorage.getItem(prefix+'current')==='mine'?'mine':'demo';\n"
+  },
+  {
+    "start": 1130,
+    "end": 1131,
+    "new": "const vaultRoot='orbidue.simulator.1.29.'\n"
+  },
+  {
+    "start": 1224,
+    "end": 1225,
+    "new": "// first date, forecast or card is computed. Both layouts use the same library.\n"
+  },
+  {
+    "start": 1350,
+    "end": 1351,
+    "new": "// Preferences belong to this app. Never\n"
+  },
+  {
+    "start": 1823,
+    "end": 1823,
+    "new": " if (window.orbidueHost.shareCSV(a.download, content)) return;\n"
+  },
+  {
+    "start": 5882,
+    "end": 5884,
+    "new": "  const target=new URL('index.html',location.href);\n  target.searchParams.set('model',isDuo?'iPhone':'Duo');\n  target.searchParams.set('tab',data.tab);\n  target.searchParams.set('ledger',shelf);\n  model.href=target.href;\n  model.hidden=false\n"
+  },
+  {
+    "start": 10192,
+    "end": 10193,
+    "new": " return {page,present,sync,fit,reset,act,back,capture,\n  selectedGroup:()=>current,\n  restoreGroup(id){if(id && name(id))current=id}\n };\n"
+  },
+  {
+    "start": 10205,
+    "end": 10206,
+    "new": "const requestedPose = duoQuery.get('pose') || window.orbidueStartPose;\nlet duoPose=!isDuo?'standard':Object.hasOwn(duoHardware,requestedPose)?requestedPose:'regular';\n"
+  },
+  {
+    "start": 10226,
+    "end": 10226,
+    "new": " if(!isDuo)return el.getBoundingClientRect();\n"
+  },
+  {
+    "start": 11258,
+    "end": 11260,
+    "new": "if(isDuo){rail54.append(system54,tools54,tabs);phone.append(rail54)}\n"
+  },
+  {
+    "start": 11379,
+    "end": 11380,
+    "new": "if(isDuo)tabs.addEventListener('click',e=>{if(busy||layer.firstChild){e.stopImmediatePropagation();e.preventDefault()}},true);\n"
+  },
+  {
+    "start": 11432,
+    "end": 11432,
+    "new": "}\n\nfunction standardStart(){\n phone.dataset.pose=duoPose;\n document.getElementById('lang-select').onchange=e=>{if(!layer.firstChild)updatePrefs51('appLanguage',e.target.value)};\n const tab=new URLSearchParams(location.search).get('tab');\n if(Object.hasOwn(navigation,tab))data.tab=tab;\n if(window.ResizeObserver)new ResizeObserver(()=>{if(pickState56)placePick56()}).observe(phone);\n}\nfunction standardChrome(){\n if(data.tab==='prefs'&&!selected)settings31.present();\n phone.dataset.route=selected?'detail':data.tab;\n phone.dataset.tab=data.tab;\n const language=document.getElementById('lang-select');\n document.getElementById('lang53').textContent=duoText('简中','繁中',activeLanguage59().split('-')[0].toUpperCase());\n language.setAttribute('aria-label',duoText('应用语言','App 語言','App language'));\n language.value=preferences51.appLanguage;\n language.title=language.getAttribute('aria-label')+' · '+languages51()[language.value];\n const name=duoText('星回','星迴','Orbidue');\n document.title=name+' · iPhone';\n document.querySelector('meta[name=\"apple-mobile-web-app-title\"]').content=name;\n const brand=document.querySelector('.brand50 span');\n brand.firstChild.nodeValue=name;\n brand.querySelector('small').textContent=english51()?'IPHONE':'ORBIDUE';\n if(!selected&&data.tab==='deck'&&!layer.firstChild)playLive(view.querySelector('.dc-slot.is-hero .dc-ticket'));\n}\nfunction standardPickerFrame(world){\n const rect=phone.getBoundingClientRect();\n const w=phone.clientWidth||rect.width||Math.min(393,window.innerWidth);\n const h=phone.clientHeight||rect.height||window.innerHeight;\n // Computed padding resolves calc(env(safe-area-inset-*) + …) to pixels.\n const inset=getComputedStyle(world);\n const desktop=window.innerWidth>460;\n const top=parseFloat(inset.paddingTop)||(desktop?54:12);\n const bottom=parseFloat(inset.paddingBottom)||(desktop?26:16);\n return {w,h,top,bottom};\n"
+  },
+  {
+    "start": 12529,
+    "end": 12543,
+    "new": "const scopeWords70={\n \"it\": [\n  \"Valuta di addebito\",\n  \"Valuta dei totali\",\n  \"Tutto convertito in %\",\n  \"Solo pagamenti in %\",\n  \"Il filtro di fatturazione si applica solo ai prossimi 30 giorni. Altri rapporti includono tutti gli abbonamenti.\",\n  \"Data della dimostrazione\",\n  \"Data locale\",\n  \"Entrambe le viste condividono registri e impostazioni in questa app.\"\n ],\n \"nl\": [\n  \"Factuurvaluta\",\n  \"Valuta voor totalen\",\n  \"Alles omgerekend naar %\",\n  \"Alleen afschrijvingen in %\",\n  \"Het valutafilter geldt alleen voor de komende 30 dagen. Andere rapporten bevatten alle abonnementen.\",\n  \"Demodatum\",\n  \"Lokale datum\",\n  \"Beide weergaven gebruiken dezelfde kasboeken en instellingen in deze app.\"\n ],\n \"pl\": [\n  \"Waluta rozliczeniowa\",\n  \"Suma waluty\",\n  \"Wszystko przekonwertowane na %\",\n  \"Tylko płatności w %\",\n  \"Filtr rozliczeń dotyczy tylko kolejnych 30 dni. Inne raporty obejmują wszystkie subskrypcje.\",\n  \"Data demonstracji\",\n  \"Data lokalna\",\n  \"Oba widoki korzystają z tych samych ksiąg i ustawień w aplikacji.\"\n ],\n \"uk\": [\n  \"Валюта списання\",\n  \"Валюта підсумків\",\n  \"Усі суми в %\",\n  \"Лише списання в %\",\n  \"Фільтр за валютою списання діє лише для наступних 30 днів. Інші звіти охоплюють усі підписки.\",\n  \"Дата прикладу\",\n  \"Місцева дата\",\n  \"Обидва режими використовують ті самі рахунки й налаштування в цьому застосунку.\"\n ],\n \"tr\": [\n  \"Fatura para birimi\",\n  \"Toplam para birimi\",\n  \"Hepsi %'ye dönüştürüldü\",\n  \"Yalnızca % cinsinden ödemeler\",\n  \"Faturalandırma filtresi yalnızca sonraki 30 gün için geçerlidir. Diğer raporlar tüm abonelikleri içerir.\",\n  \"Demo tarihi\",\n  \"Yerel tarih\",\n  \"Her iki görünüm de bu uygulamadaki defterleri ve ayarları paylaşır.\"\n ],\n \"sv\": [\n  \"Debiteringsvaluta\",\n  \"Valuta för totalsummor\",\n  \"Alla omräknade till %\",\n  \"Bara debiteringar i %\",\n  \"Valutafiltret gäller bara för de kommande 30 dagarna. Övriga rapporter omfattar alla prenumerationer.\",\n  \"Demodatum\",\n  \"Lokalt datum\",\n  \"Båda vyerna använder samma kassaböcker och inställningar i appen.\"\n ],\n \"nb\": [\n  \"Faktureringsvaluta\",\n  \"Total valuta\",\n  \"Alle konvertert til %\",\n  \"Lader kun i %\",\n  \"Faktureringsfilteret gjelder kun for de neste 30 dagene. Andre rapporter inkluderer alle abonnementer.\",\n  \"Demo dato\",\n  \"Lokal dato\",\n  \"Begge visningene bruker de samme regnskapsbøkene og innstillingene i appen.\"\n ],\n \"da\": [\n  \"Faktureringsvaluta\",\n  \"Samlet valuta\",\n  \"Alt konverteret til %\",\n  \"Oplader kun i %\",\n  \"Faktureringsfilteret gælder kun for de næste 30 dage. Andre rapporter inkluderer alle abonnementer.\",\n  \"Demo dato\",\n  \"Lokal dato\",\n  \"Begge visninger bruger de samme regnskaber og indstillinger i appen.\"\n ],\n \"fi\": [\n  \"Laskutusvaluutta\",\n  \"Valuutta yhteensä\",\n  \"Kaikki muutettu muotoon %\",\n  \"Vain veloitukset %\",\n  \"Laskutussuodatin koskee vain seuraavat 30 päivää. Muut raportit sisältävät kaikki tilaukset.\",\n  \"Demon päivämäärä\",\n  \"Paikallinen päivämäärä\",\n  \"Molemmat näkymät käyttävät sovelluksen samoja tilikirjoja ja asetuksia.\"\n ],\n \"cs\": [\n  \"Měna platby\",\n  \"Celková měna\",\n  \"Vše převedeno na %\",\n  \"Účtuje se pouze v %\",\n  \"Fakturační filtr se vztahuje pouze na následujících 30 dní. Ostatní přehledy zahrnují všechna předplatná.\",\n  \"Datum demo\",\n  \"Místní datum\",\n  \"Obě zobrazení sdílejí účetní knihy a nastavení v této aplikaci.\"\n ],\n \"sk\": [\n  \"Mena platby\",\n  \"Celková mena\",\n  \"Všetko prevedené na %\",\n  \"Účtuje sa iba v %\",\n  \"Fakturačný filter sa vzťahuje len na nasledujúcich 30 dní. Ostatné prehľady zahŕňajú všetky odbery.\",\n  \"Dátum ukážky\",\n  \"Miestny dátum\",\n  \"Obe zobrazenia používajú rovnaké účtovné knihy a nastavenia aplikácie.\"\n ],\n \"el\": [\n  \"Νόμισμα χρέωσης\",\n  \"Νόμισμα συνόλων\",\n  \"Όλα μετατράπηκαν σε %\",\n  \"Χρεώσεις μόνο σε %\",\n  \"Το φίλτρο χρέωσης ισχύει μόνο για τις επόμενες 30 ημέρες. Άλλες αναφορές περιλαμβάνουν όλες τις συνδρομές.\",\n  \"Ημερομηνία επίδειξης\",\n  \"Τοπική ημερομηνία\",\n  \"Και οι δύο προβολές χρησιμοποιούν τα ίδια βιβλία και τις ίδιες ρυθμίσεις στην εφαρμογή.\"\n ],\n \"hu\": [\n  \"Számlázási pénznem\",\n  \"Összes pénznem\",\n  \"Minden %-re konvertálva\",\n  \"Csak %-ben kell fizetni\",\n  \"A számlázási szűrő csak a következő 30 napra vonatkozik. Az egyéb jelentések az összes előfizetést tartalmazzák.\",\n  \"Demo dátum\",\n  \"Helyi dátum\",\n  \"Mindkét nézet ugyanazokat a naplókat és beállításokat használja az alkalmazásban.\"\n ],\n \"ro\": [\n  \"Monedă de facturare\",\n  \"Moneda totală\",\n  \"Toate convertite în %\",\n  \"Se încarcă numai în %\",\n  \"Filtrul de facturare se aplică numai pentru următoarele 30 de zile. Alte rapoarte includ toate abonamentele.\",\n  \"Data demonstrației\",\n  \"Data locală\",\n  \"Ambele vizualizări folosesc aceleași registre și setări în aplicație.\"\n ],\n \"hr\": [\n  \"Valuta naplate\",\n  \"Ukupna valuta\",\n  \"Sve pretvoreno u %\",\n  \"Puni samo u %\",\n  \"Filtar za naplatu primjenjuje se samo na sljedećih 30 dana. Ostala izvješća uključuju sve pretplate.\",\n  \"Demo datum\",\n  \"Lokalni datum\",\n  \"Oba prikaza koriste iste knjige i postavke u aplikaciji.\"\n ],\n \"ca\": [\n  \"Moneda de facturació\",\n  \"Moneda totals\",\n  \"Tot convertit a %\",\n  \"Només es cobra a %\",\n  \"El filtre de facturació només s'aplica als propers 30 dies. Altres informes inclouen totes les subscripcions.\",\n  \"Data de demostració\",\n  \"Data local\",\n  \"Totes dues vistes comparteixen els llibres i la configuració de l’app.\"\n ],\n \"bg\": [\n  \"Валута на плащане\",\n  \"Обща валута\",\n  \"Всички преобразувани в %\",\n  \"Зарежда се само в %\",\n  \"Филтърът за таксуване се прилага само за следващите 30 дни. Другите отчети включват всички абонаменти.\",\n  \"Демо дата\",\n  \"Местна дата\",\n  \"И двата изгледа използват едни и същи счетоводни книги и настройки в приложението.\"\n ],\n \"vi\": [\n  \"Tiền tệ thanh toán\",\n  \"Tổng tiền tệ\",\n  \"Tất cả được chuyển đổi thành %\",\n  \"Chỉ thanh toán bằng %\",\n  \"Bộ lọc thanh toán chỉ áp dụng cho 30 ngày tiếp theo. Các báo cáo khác bao gồm tất cả các đăng ký.\",\n  \"Ngày demo\",\n  \"Ngày địa phương\",\n  \"Hai chế độ xem dùng chung sổ chi tiêu và cài đặt trong ứng dụng.\"\n ],\n \"th\": [\n  \"สกุลเงินที่เรียกเก็บ\",\n  \"สกุลเงินที่แสดงยอดรวม\",\n  \"แปลงทั้งหมดเป็น %\",\n  \"เฉพาะบิลที่เรียกเก็บเป็น %\",\n  \"ตัวกรองนี้ใช้กับ 30 วันข้างหน้าเท่านั้น รายงานอื่นยังรวมการสมัครสมาชิกทั้งหมด\",\n  \"วันที่จำลอง\",\n  \"วันที่ท้องถิ่น\",\n  \"ทั้งสองมุมมองใช้สมุดบัญชีและการตั้งค่าร่วมกันในแอปนี้\"\n ],\n \"ms\": [\n  \"Mata wang bil\",\n  \"Jumlah mata wang\",\n  \"Semua ditukar kepada %\",\n  \"Hanya caj dalam %\",\n  \"Penapis pengebilan digunakan untuk 30 hari seterusnya sahaja. Laporan lain termasuk semua langganan.\",\n  \"Tarikh demo\",\n  \"Tarikh tempatan\",\n  \"Kedua-dua paparan berkongsi lejar dan tetapan dalam aplikasi ini.\"\n ],\n \"fil\": [\n  \"Salapi sa pagsingil\",\n  \"Kabuuang pera\",\n  \"Lahat ay na-convert sa %\",\n  \"Mga pagbabayad lamang sa %\",\n  \"Nalalapat lang ang filter sa pagsingil sa susunod na 30 araw. Kasama sa iba pang mga ulat ang lahat ng mga subscription.\",\n  \"Petsa ng demo\",\n  \"Lokal na petsa\",\n  \"Iisa ang mga talaan at setting ng dalawang view sa app na ito.\"\n ],\n \"bn\": [\n  \"বিলের মুদ্রা\",\n  \"মোট মুদ্রা\",\n  \"সমস্ত % তে রূপান্তরিত হয়েছে৷\",\n  \"শুধুমাত্র % এ পেমেন্ট\",\n  \"বিলিং ফিল্টার শুধুমাত্র পরবর্তী 30 দিনের জন্য প্রযোজ্য। অন্যান্য রিপোর্ট সব সদস্যতা অন্তর্ভুক্ত.\",\n  \"ডেমো তারিখ\",\n  \"স্থানীয় তারিখ\",\n  \"এই অ্যাপের দুই ভিউতেই একই হিসাবের খাতা ও সেটিংস ব্যবহৃত হয়।\"\n ],\n \"ta\": [\n  \"கட்டண நாணயம்\",\n  \"மொத்த நாணயம்\",\n  \"அனைத்தும் % ஆக மாற்றப்பட்டது\",\n  \"% இல் பணம் செலுத்துதல் மட்டும்\",\n  \"பில்லிங் வடிகட்டி அடுத்த 30 நாட்களுக்கு மட்டுமே பொருந்தும். மற்ற அறிக்கைகளில் அனைத்து சந்தாக்களும் அடங்கும்.\",\n  \"டெமோ தேதி\",\n  \"உள்ளூர் தேதி\",\n  \"இந்தச் செயலியில் இரு காட்சிகளும் ஒரே கணக்குப் புத்தகங்களையும் அமைப்புகளையும் பயன்படுத்துகின்றன.\"\n ],\n \"he\": [\n  \"מטבע החיוב\",\n  \"מטבע הסיכום\",\n  \"הכול בהמרה ל־%\",\n  \"חיובים ב־% בלבד\",\n  \"הסינון לפי מטבע חיוב חל רק על 30 הימים הבאים. שאר הדוחות כוללים את כל המנויים.\",\n  \"תאריך ההדגמה\",\n  \"התאריך המקומי\",\n  \"שתי התצוגות משתמשות באותם ספרי חשבונות ובאותן הגדרות באפליקציה.\"\n ],\n \"fa\": [\n  \"ارز اصلی پرداخت\",\n  \"ارز نمایش مجموع\",\n  \"همه با تبدیل به %\",\n  \"فقط پرداخت‌های به ارز %\",\n  \"فیلتر ارز پرداخت فقط بر ۳۰ روز آینده اثر می‌گذارد. سایر گزارش‌ها همهٔ اشتراک‌ها را در بر می‌گیرند.\",\n  \"تاریخ آزمایشی\",\n  \"تاریخ محلی\",\n  \"هر دو نما از دفترهای حساب و تنظیمات یکسان در این برنامه استفاده می‌کنند.\"\n ],\n \"ur\": [\n  \"بل کی کرنسی\",\n  \"کل کرنسی\",\n  \"سبھی کو % میں تبدیل کر دیا گیا۔\",\n  \"صرف % میں ادائیگیاں\",\n  \"بلنگ فلٹر صرف اگلے 30 دنوں کے لیے لاگو ہوتا ہے۔ دیگر رپورٹس میں تمام سبسکرپشنز شامل ہیں۔\",\n  \"ڈیمو کی تاریخ\",\n  \"مقامی تاریخ\",\n  \"اس ایپ کے دونوں مناظر میں کھاتے اور ترتیبات مشترک ہیں۔\"\n ],\n \"sw\": [\n  \"Sarafu ya bili\",\n  \"Jumla ya fedha\",\n  \"Zote zimebadilishwa kuwa %\",\n  \"Malipo katika % pekee\",\n  \"Kichujio cha malipo kinatumika kwa siku 30 tu zinazofuata. Ripoti zingine ni pamoja na usajili wote.\",\n  \"Tarehe ya onyesho\",\n  \"Tarehe ya ndani\",\n  \"Mionekano yote miwili inatumia madaftari na mipangilio ileile katika programu hii.\"\n ],\n \"zh-Hans\": [\n  \"原扣费币种\",\n  \"汇总显示币种\",\n  \"全部，换算为 %\",\n  \"仅 % 原币\",\n  \"原币筛选仅用于未来 30 天。其他报表按全部订阅汇总。\",\n  \"模拟日期\",\n  \"本地日期\",\n  \"两种机型共用此 App 内的账本和设置。\"\n ],\n \"zh-Hant\": [\n  \"原扣款幣別\",\n  \"彙總顯示幣別\",\n  \"全部，換算為 %\",\n  \"僅 % 原幣\",\n  \"原幣篩選僅適用於未來 30 天。其他報表彙總全部訂閱。\",\n  \"模擬日期\",\n  \"當地日期\",\n  \"兩種機型共用此 App 內的帳本和設定。\"\n ],\n \"en\": [\n  \"Billing currency\",\n  \"Totals currency\",\n  \"All converted to %\",\n  \"% charges only\",\n  \"The billing filter applies to the next 30 days only. Other reports include all subscriptions.\",\n  \"Demo date\",\n  \"Local date\",\n  \"Both layouts share this app’s ledgers and settings.\"\n ],\n \"es\": [\n  \"Moneda de cobro\",\n  \"Moneda de los totales\",\n  \"Todo en %\",\n  \"Solo cobros en %\",\n  \"El filtro solo se aplica a los próximos 30 días. Los demás informes incluyen todas las suscripciones.\",\n  \"Fecha de prueba\",\n  \"Fecha local\",\n  \"Ambas vistas comparten los libros y ajustes de la app.\"\n ],\n \"fr\": [\n  \"Devise de facturation\",\n  \"Devise des totaux\",\n  \"Tout en %\",\n  \"Facturé en % uniquement\",\n  \"Le filtre ne concerne que les 30 prochains jours. Les autres rapports couvrent tous les abonnements.\",\n  \"Date de démo\",\n  \"Date locale\",\n  \"Les deux vues partagent les mêmes registres et réglages dans l’app.\"\n ],\n \"de\": [\n  \"Abrechnungswährung\",\n  \"Währung der Summen\",\n  \"Alle in %\",\n  \"Nur in % abgerechnet\",\n  \"Der Filter gilt nur für die nächsten 30 Tage. Andere Berichte umfassen alle Abos.\",\n  \"Demodatum\",\n  \"Ortsdatum\",\n  \"Beide Ansichten verwenden dieselben Haushaltsbücher und Einstellungen in dieser App.\"\n ],\n \"pt-BR\": [\n  \"Moeda de cobrança\",\n  \"Moeda dos totais\",\n  \"Tudo em %\",\n  \"Só cobranças em %\",\n  \"O filtro vale só para os próximos 30 dias. Os outros relatórios incluem todas as assinaturas.\",\n  \"Data de teste\",\n  \"Data local\",\n  \"As duas visualizações usam os mesmos livros e ajustes no app.\"\n ],\n \"ja\": [\n  \"請求通貨\",\n  \"集計通貨\",\n  \"すべて % に換算\",\n  \"% の請求のみ\",\n  \"絞り込みは今後30日間のみ有効です。他のレポートにはすべての契約が含まれます。\",\n  \"デモ日付\",\n  \"現地日付\",\n  \"どちらの表示でも、このアプリ内の帳簿と設定を共有します。\"\n ],\n \"ko\": [\n  \"청구 통화\",\n  \"합계 표시 통화\",\n  \"전체를 %로 환산\",\n  \"% 청구만\",\n  \"필터는 향후 30일에만 적용됩니다. 다른 보고서는 모든 구독을 포함합니다.\",\n  \"데모 날짜\",\n  \"현지 날짜\",\n  \"두 화면은 이 앱의 장부와 설정을 공유합니다.\"\n ],\n \"ar\": [\n  \"عملة الفوترة\",\n  \"عملة الإجماليات\",\n  \"الكل بعملة %\",\n  \"رسوم % فقط\",\n  \"ينطبق الفلتر على الثلاثين يومًا القادمة فقط. تشمل التقارير الأخرى جميع الاشتراكات.\",\n  \"تاريخ تجريبي\",\n  \"التاريخ المحلي\",\n  \"تستخدم طريقتا العرض الدفاتر والإعدادات نفسها داخل هذا التطبيق.\"\n ],\n \"hi\": [\n  \"बिल की मुद्रा\",\n  \"कुल की मुद्रा\",\n  \"सभी % में\",\n  \"केवल % वाले बिल\",\n  \"फ़िल्टर सिर्फ़ अगले 30 दिनों पर लागू है। बाकी रिपोर्ट में सभी सदस्यताएँ हैं।\",\n  \"डेमो तिथि\",\n  \"स्थानीय तिथि\",\n  \"दोनों व्यू इस ऐप के वही खाते और सेटिंग इस्तेमाल करते हैं।\"\n ],\n \"id\": [\n  \"Mata uang tagihan\",\n  \"Mata uang total\",\n  \"Semua dalam %\",\n  \"Hanya tagihan %\",\n  \"Filter hanya berlaku untuk 30 hari ke depan. Laporan lain mencakup semua langganan.\",\n  \"Tanggal demo\",\n  \"Tanggal lokal\",\n  \"Kedua tampilan menggunakan buku dan pengaturan yang sama di aplikasi ini.\"\n ],\n \"ru\": [\n  \"Валюта списания\",\n  \"Валюта итогов\",\n  \"Все в %\",\n  \"Только списания в %\",\n  \"Фильтр действует только на ближайшие 30 дней. Остальные отчёты включают все подписки.\",\n  \"Дата демо\",\n  \"Местная дата\",\n  \"В обоих режимах используются одни и те же счета и настройки приложения.\"\n ]\n"
+  },
+  {
+    "start": 12609,
+    "end": 12610,
+    "new": "const handoffKey70='orbidue.simulator.switch.v1';\nlet switchedShell53=false;\n"
+  },
+  {
+    "start": 12628,
+    "end": 12629,
+    "new": " model.addEventListener('click',event=>{\n  if(busy||phone.hasAttribute('data-dissolving')){\n   event.preventDefault();return;\n  }\n  // Never discard an open draft by navigating away from its WebKit document.\n  if(layer.querySelector('form') || document.querySelector('#fb50-form[aria-busy=true],#fb50-details:not(:placeholder-shown),#fb50-reply:not(:placeholder-shown)')){\n   event.preventDefault();\n   toast(duoText('请先完成或关闭当前表单','請先完成或關閉目前的表單','Finish or close the form first.'));\n   return;\n  }\n"
+  },
+  {
+    "start": 12631,
+    "end": 12632,
+    "new": "    at:Date.now(),duo:!isDuo,scopes:scopes37,only:analysisUnit51,selected:selected===duoAuto?\"\":selected,archived,group:settings31.selectedGroup()\n"
+  },
+  {
+    "start": 12638,
+    "end": 12639,
+    "new": "  if(!incomingLedger70||!transfer||transfer.duo!==isDuo||\n"
+  },
+  {
+    "start": 12640,
+    "end": 12642,
+    "new": "  switchedShell53=true;\n  if(data.tab==='prefs')settings31.restoreGroup(transfer.group);\n  for(const key of Object.keys(scopes37)){\n   const id=transfer.scopes?.[key];\n   if(id==='all'||library37.books.some(book=>book.id===id))scopes37[key]=id;\n  }\n  projectBooks37();\n  if(data.tab==='deck'){\n   archived=!!transfer.archived;\n   if(transfer.selected && data.items.some(entry=>entry.id===transfer.selected))selected=transfer.selected;\n  }\n"
+  },
+  {
+    "start": 14763,
+    "end": 14764,
+    "new": "if(isDuo)duoStart();else standardStart();\n"
+  },
+  {
+    "start": 14766,
+    "end": 14767,
+    "new": "if(!openStatement43()&&!orbit33.start()&&!sky32.start()&&!weekMotion30.start()&&!widget28.start()&&!reduced()&&!switchedShell53) playLaunch();\n"
+  }
+]

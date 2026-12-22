@@ -1,0 +1,32 @@
+name: Orbidue 53 on iPhone Simulator
+on:
+  push:
+    branches: [qa/orbidue-iphone-duo-53]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    name: Build and verify four layouts on iPhone
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare pinned public resources and verify the v53 bundle
+        working-directory: SimulatorReview
+        run: |
+          xcodebuild -version
+          cp -R ../SubLedger/Assets.xcassets/AppIcon.appiconset Assets.xcassets/
+          python3 -u assemble_web.py
+      - name: Compile, launch, capture and exercise WebKit
+        working-directory: SimulatorReview
+        run: python3 -u verify_simulator.py
+      - name: Save simulator screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Orbidue-v53-iPhone-Simulator
+          path: SimulatorReview/captures
+          retention-days: 7
+          if-no-files-found: warn
