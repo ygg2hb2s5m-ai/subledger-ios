@@ -1,4 +1,4 @@
-name: Orbidue 53 on iPhone Simulator
+name: Orbidue 53 on Apple Silicon
 on:
   push:
     branches: [qa/orbidue-iphone-duo-53]
@@ -6,27 +6,43 @@ permissions:
   contents: read
 jobs:
   simulator:
-    name: Build and verify four layouts on iPhone
-    runs-on: macos-26-intel
-    timeout-minutes: 40
+    name: iPhone Simulator on Apple Silicon
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: SimulatorReview
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Prepare pinned public resources and verify the v53 bundle
-        working-directory: SimulatorReview
+      - name: Require arm64 and verify the v53 bundle
         run: |
+          test "$(uname -m)" = arm64
           xcodebuild -version
           cp -R ../SubLedger/Assets.xcassets/AppIcon.appiconset Assets.xcassets/
           python3 -u assemble_web.py
-      - name: Compile, launch, capture and exercise WebKit
-        working-directory: SimulatorReview
-        run: python3 -u verify_simulator.py
+      - name: Build Orbidue Duo for arm64
+        run: python3 -u verify_simulator.py build
+      - name: Build separate instrumented Orbidue target for arm64
+        run: python3 -u verify_simulator.py probe-build
+      - name: Boot iOS and install baseline
+        run: python3 -u verify_simulator.py boot
+      - name: Verify Duo expanded on launch
+        run: python3 -u verify_simulator.py regular
+      - name: Verify Duo closed
+        run: python3 -u verify_simulator.py compact
+      - name: Verify Duo table mode
+        run: python3 -u verify_simulator.py table
+      - name: Verify standard iPhone
+        run: python3 -u verify_simulator.py standard
+      - name: Check saved entry across both layouts and every posture
+        run: python3 -u verify_simulator.py navigation
       - name: Save simulator screenshots and results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Orbidue-v53-iPhone-Simulator
+          name: Orbidue-v53-Apple-Silicon
           path: SimulatorReview/captures
           retention-days: 7
           if-no-files-found: warn
