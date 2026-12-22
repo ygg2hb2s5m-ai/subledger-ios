@@ -47,12 +47,32 @@ def launch(args):
         "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", timeout=190)
 
 
-def wait_for(file, seconds=90):
+def wait_for(file, seconds=180):
     for _ in range(4 * seconds):
         if file.exists():
             return json.loads(file.read_text())
         time.sleep(.25)
     return {"ready": False}
+
+
+def capture(name):
+    # Some hosted simctl processes stall after the PNG is already on disk.
+    # Keep only complete images. Never confuse a stale file with a fresh frame.
+    for attempt in range(2):
+        candidate = tmp / (name + "-" + str(attempt) + ".png")
+        candidate.unlink(missing_ok=True)
+        try:
+            sim("io", device, "screenshot", str(candidate), timeout=210)
+        except (sp.TimeoutExpired, sp.CalledProcessError) as exc:
+            print("Checking screenshot after simctl error:", exc)
+        raw = candidate.read_bytes() if candidate.is_file() else b""
+        if (len(raw) > 30000 and raw.startswith(b"\x89PNG\r\n\x1a\n")
+                and raw.endswith(b"IEND\xaeB`\x82")):
+            candidate.replace(dest / (name + ".png"))
+            print("Captured", name, len(raw), "bytes")
+            return
+        time.sleep(4)
+    raise RuntimeError("Missing or incomplete simulator screenshot: " + name)
 
 
 dest = Path("captures")
@@ -112,11 +132,11 @@ if phase in cases:
     receipt.unlink(missing_ok=True)
     launch(args)
     value = wait_for(receipt)
-    time.sleep(4)
-    sim("io", device, "screenshot", str(dest / (pose + ".png")))
     print("Layout", pose, value)
     results["layouts"][pose] = value
     report.write_text(json.dumps(results, indent=2))
+    time.sleep(4)
+    capture(pose)
     assert value.get("ready") and value["tabs"] == 5 and value["covers"] == 72 and value["pose"] == pose, (pose, value)
     sys.exit(0)
 
@@ -126,9 +146,9 @@ install("probe")
 probe = Path(sim("get_app_container", device, bundle, "data")) / "tmp/navigation.json"
 probe.unlink(missing_ok=True)
 launch([])
-results["navigation"] = wait_for(probe, 150)
+results["navigation"] = wait_for(probe, 240)
 report.write_text(json.dumps(results, indent=2))
 print("iPhone → Duo → iPhone", results["navigation"])
 if results["navigation"].get("state") != "pass":
-    sim("io", device, "screenshot", str(dest / "navigation-error.png"))
+    capture("navigation-error")
     raise RuntimeError("Interaction check failed or timed out")
