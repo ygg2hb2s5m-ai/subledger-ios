@@ -130,31 +130,6 @@ final class OrbidueController: UIViewController, WKNavigationDelegate, WKUIDeleg
         decisionHandler(allow ? .allow : .cancel)
     }
 
-    #if DEBUG
-    // Simulator branch only. Save the real rendered viewport, excluding the system status bar.
-    private func captureViewport(attempt: Int = 0) {
-        let directory = FileManager.default.temporaryDirectory
-        let landscape = ProcessInfo.processInfo.arguments.contains("-ReviewLandscape")
-        if web.bounds.isEmpty || (landscape && web.bounds.width <= web.bounds.height) {
-            if attempt < 10 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                    self?.captureViewport(attempt: attempt + 1)
-                }
-            }
-            return
-        }
-        web.takeSnapshot(with: nil) { [weak self] image, _ in
-            if let data = image?.pngData(), data.count > 30000 {
-                try? data.write(to: directory.appendingPathComponent("viewport.png"), options: .atomic)
-            } else if attempt < 3 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    self?.captureViewport(attempt: attempt + 1)
-                }
-            }
-        }
-    }
-    #endif
-
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         currentURL = webView.url ?? currentURL
         webView.evaluateJavaScript("window.orbidueHost?.readiness()") { [weak self] value, error in
@@ -166,14 +141,6 @@ final class OrbidueController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-SmokeTest") {
-                if ProcessInfo.processInfo.arguments.contains("-ReviewViewport") {
-                    if ProcessInfo.processInfo.arguments.contains("-ReviewLandscape") {
-                        self.view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                        self?.captureViewport()
-                    }
-                }
                 // Only UI readiness metrics. No ledger data is exported by this check.
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("orbidue-smoke.json")
                 do {

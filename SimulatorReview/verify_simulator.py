@@ -1,6 +1,6 @@
-"""Collect native WKWebView snapshots in the Apple Silicon Simulator, then verify navigation."""
-import sys
+"""Verify both arm64 builds, then drive the visible model controls in one app session."""
 import struct
+import sys
 import platform
 import shutil
 import json
@@ -43,34 +43,38 @@ def install(folder):
             time.sleep(8)
 
 
-def launch(args):
-    sim("launch", "--terminate-running-process", device, bundle, "-SmokeTest", *args,
-        "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", timeout=190)
 
-
-def wait_for(file, seconds=180):
-    for _ in range(4 * seconds):
-        if file.exists():
-            return json.loads(file.read_text())
-        time.sleep(.25)
-    return {"ready": False}
-
-
-def capture(name, source):
-    # Read only an atomically completed image from this launch. No simctl io dependency.
-    for _ in range(480):
-        if source.is_file():
-            raw = source.read_bytes()
-            assert raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82")
-            width, height = struct.unpack(">II", raw[16:24])
-            assert width >= 320 and height >= 280 and len(raw) > 30000
-            if name == "landscape":
-                assert width > height, (width, height)
-            (dest / (name + ".png")).write_bytes(raw)
-            print("WKWebView", name, width, height, len(raw))
-            return [width, height]
-        time.sleep(.25)
-    raise RuntimeError("Timeout waiting for the native viewport: " + name)
+def probe_build():
+    bridge = Path("App/OrbidueBridge.swift")
+    swift = bridge.read_text()
+    assert swift.count('case "appearance":') == 1
+    bridge.write_text(swift.replace('case "appearance":', '''case "reviewRotate":
+            owner.view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        case "reviewState":
+            guard let state = body["state"] as? String, state.count <= 128 else { return }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("navigation.json")
+            try? JSONSerialization.data(withJSONObject: ["state":state]).write(to: file, options: .atomic)
+        case "reviewPhoto":
+            guard let name = body["name"] as? String,
+                  ["compact","regular","table","standard","landscape"].contains(name),
+                  let pose = body["pose"] as? String,
+                  let tabs = body["tabs"] as? Int, let covers = body["covers"] as? Int,
+                  let browser = message.webView else { return }
+            let folder = FileManager.default.temporaryDirectory
+            browser.takeSnapshot(with: nil) { image, _ in
+                guard let bytes = image?.pngData() else { return }
+                do {
+                    let result: [String: Any] = ["pose":pose, "tabs":tabs, "covers":covers]
+                    try bytes.write(to: folder.appendingPathComponent(name + ".png"), options: .atomic)
+                    try JSONSerialization.data(withJSONObject: result).write(
+                        to: folder.appendingPathComponent(name + ".json"), options: .atomic)
+                    browser.evaluateJavaScript("window.reviewSaved = '" + name + "'")
+                } catch { print("Could not save screenshot:", error) }
+            }
+        case "appearance":'''))
+    with Path("Web/Orbidue.js").open("a") as script:
+        script.write("\n;" + Path("navigation.js").read_text())
+    assert build("Orbidue", "probe") == bundle
 
 
 dest = Path("captures")
@@ -78,79 +82,84 @@ dest.mkdir(exist_ok=True)
 assert platform.machine() == "arm64", "Apple Silicon runner required"
 tmp = Path(os.environ["RUNNER_TEMP"])
 derived = tmp / "DemoCheck"
-phase = sys.argv[1]
-report = dest / "results.json"
-options = []
-for key, ds in json.loads(sim("list", "devices", "available", "-j"))["devices"].items():
-    version = re.search(r"\.iOS-(\d+)-(\d+)", key)
-    if version and int(version[1]) >= 17:
-        for d in ds:
-            if d["name"].startswith("iPhone"):
-                options.append((int(version[1]), int(version[2]), d["name"] in ("iPhone 17 Pro", "iPhone 16 Pro"),
-                                d["name"], d["udid"]))
-major, minor, _, model, device = max(options)
-print("Simulator", model, "iOS", major, minor, platform.machine())
 bundle = "app.orbidue.interactive"
+phase = sys.argv[1]
+state = tmp / "orbidue-device.json"
+if phase == "build":
+    options = []
+    for key, ds in json.loads(sim("list", "devices", "available", "-j"))["devices"].items():
+        version = re.search(r"\.iOS-(\d+)-(\d+)", key)
+        if version and int(version[1]) >= 17:
+            for d in ds:
+                if d["name"].startswith("iPhone"):
+                    options.append((int(version[1]), int(version[2]), d["name"] in ("iPhone 17 Pro", "iPhone 16 Pro"),
+                                    d["name"], d["udid"]))
+    state.write_text(json.dumps(max(options)))
+
+major, minor, _, model, device = json.loads(state.read_text())
+print("Simulator", model, "iOS", major, minor, platform.machine())
 if phase == "build":
     assert build("Orbidue Duo", "baseline") == bundle
     sys.exit(0)
 if phase == "probe-build":
-    bridge = Path("App/OrbidueBridge.swift")
-    swift = bridge.read_text()
-    assert swift.count('case "appearance":') == 1
-    bridge.write_text(swift.replace('case "appearance":', '''case "layoutProbe":
-                guard let state = body["state"] as? String, ["pass", "fail"].contains(state) else { return }
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("navigation.json")
-                try? JSONSerialization.data(withJSONObject: ["state":state]).write(to: file, options: .atomic)
-            case "appearance":'''))
-    with Path("Web/Orbidue.js").open("a") as script:
-        script.write("\n;" + Path("navigation.js").read_text())
-    assert build("Orbidue", "probe") == bundle
+    probe_build()
     sys.exit(0)
 
-if phase == "boot":
+assert phase == "drive"
+results = {"model": model, "iOS": f"{major}.{minor}", "build": 53, "machine": platform.machine(),
+           "Xcode": sp.check_output(["xcodebuild", "-version"], text=True).strip(), "layouts": {},
+           "capture": "WKWebView.takeSnapshot", "navigation": "pending"}
+report = dest / "results.json"
+report.write_text(json.dumps(results, indent=2))
+cases = ["regular", "compact", "table", "standard", "landscape"]
+for attempt in range(2):
     try:
         sim("bootstatus", device, "-b", timeout=360)
     except (sp.CalledProcessError, sp.TimeoutExpired):
-        print("Waiting for Simulator through the app installation check")
-    install("baseline")
-    results = {"capture": "WKWebView.takeSnapshot", "model": model, "iOS": f"{major}.{minor}", "build": 53, "machine": platform.machine(),
-               "Xcode": sp.check_output(["xcodebuild", "-version"],text=True).strip(), "layouts": {}}
-    report.write_text(json.dumps(results, indent=2))
-    sys.exit(0)
+        print("Boot status check did not complete. Verifying installation directly.")
+    try:
+        install("probe")
+        folder = Path(sim("get_app_container", device, bundle, "data", timeout=210)) / "tmp"
+        for name in cases + ["navigation"]:
+            for ext in [".json",".png"]:
+                (folder / (name+ext)).unlink(missing_ok=True)
+        sim("launch", "--terminate-running-process", device, bundle, "-Duo", "-SmokeTest",
+            "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", timeout=240)
+        break
+    except (sp.CalledProcessError, sp.TimeoutExpired):
+        if attempt == 1:
+            raise
+        print("Retrying simulator boot and installation before test")
+        time.sleep(4)
 
-results = json.loads(report.read_text())
-box = Path(sim("get_app_container", device, bundle, "data"))
-receipt = box / "tmp/orbidue-smoke.json"
-cases = {"regular": ["-Duo"], "compact": ["-Duo", "-pose-compact"],
-         "table": ["-Duo", "-pose-table"], "standard": []}
-if phase == "landscape":
-    cases["landscape"] = ["-Duo", "-ReviewLandscape"]
-if phase in cases:
-    pose = phase
-    args = cases[pose]
-    receipt.unlink(missing_ok=True)
-    source = box / "tmp/viewport.png"
-    source.unlink(missing_ok=True)
-    launch(args + ["-ReviewViewport"])
-    value = wait_for(receipt)
-    print("Layout", pose, value)
-    results["layouts"][pose] = value
-    report.write_text(json.dumps(results, indent=2))
-    value["pixels"] = capture(pose, source)
-    report.write_text(json.dumps(results, indent=2))
-    expected = "regular" if pose == "landscape" else pose
-    assert value.get("ready") and value["tabs"] == 5 and value["covers"] == 72 and value["pose"] == expected, (pose, value)
-    sys.exit(0)
-
-assert phase == "navigation" and set(cases).issubset(results["layouts"])
-sim("terminate", device, bundle, timeout=240)
-install("probe")
-probe = Path(sim("get_app_container", device, bundle, "data")) / "tmp/navigation.json"
-probe.unlink(missing_ok=True)
-launch([])
-results["navigation"] = wait_for(probe, 240)
-report.write_text(json.dumps(results, indent=2))
-print("iPhone → Duo → iPhone", results["navigation"])
-if results["navigation"].get("state") != "pass":
-    raise RuntimeError("Interaction check failed or timed out")
+for _ in range(900):
+    for name in cases:
+        marker = folder / (name + ".json")
+        if name in results["layouts"] or not marker.is_file():
+            continue
+        value = json.loads(marker.read_text())
+        raw = (folder / (name + ".png")).read_bytes()
+        width, height = struct.unpack(">II", raw[16:24])
+        assert raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82")
+        assert len(raw) > 30000 and width >= 320 and height >= 280
+        assert (width > height) == (name == "landscape")
+        assert value["tabs"] == 5 and value["covers"] == 72
+        assert value["pose"] == ("regular" if name == "landscape" else name)
+        (dest / (name + ".png")).write_bytes(raw)
+        results["layouts"][name] = dict(value, ready=True, pixels=[width,height])
+        print("Layout",name,results["layouts"][name])
+        report.write_text(json.dumps(results, indent=2))
+    status = folder / "navigation.json"
+    if status.exists():
+        current = json.loads(status.read_text())["state"]
+        if results["navigation"] != current:
+            results["navigation"] = current
+            report.write_text(json.dumps(results, indent=2))
+            print("Navigation",current)
+        if current.startswith("fail"):
+            raise RuntimeError(current)
+        if current == "pass" and len(results["layouts"]) == len(cases):
+            break
+    time.sleep(.5)
+else:
+    raise RuntimeError("Timed out waiting for the UI probe")

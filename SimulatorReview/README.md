@@ -1,5 +1,5 @@
-# Orbidue v53 simulator review
+# Orbidue v53 Apple Silicon review
 
-The branch-only workflow assembles a temporary build using the public demo assets pinned in the manifest. It verifies the v53 Web directory against the project archive before disabling online feedback. The app and full artwork are not uploaded as artifacts.
+The branch-only workflow verifies public demo assets and the assembled web files against the original v53 archive, then disables feedback. It builds the unmodified Duo controller for arm64 and adds a test bridge to a separate standard-scheme build.
 
-The first build launches four layouts and requests a landscape rotation for the expanded layout. The Debug-only capture hook reads WKWebView images from the actual iOS Simulator without the system status bar. A separate test build drives the app controls inside WKWebView, saves one synthetic entry, switches between layouts and checks persistence. Screenshots are captured before test data is added.
+A single iPhone Simulator session exercises both layouts via their visible controls, checks the synthetic entry after the round trip, and requests a landscape rotation. Captures come from WKWebView on the simulator and exclude system chrome. The last view includes the test entry. No user data, application bundle or complete artwork library is uploaded as an artifact.

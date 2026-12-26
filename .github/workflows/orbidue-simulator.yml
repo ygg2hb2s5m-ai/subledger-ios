@@ -26,20 +26,8 @@ jobs:
         run: python3 -u verify_simulator.py build
       - name: Build separate instrumented Orbidue target for arm64
         run: python3 -u verify_simulator.py probe-build
-      - name: Boot iOS and install baseline
-        run: python3 -u verify_simulator.py boot
-      - name: Verify Duo expanded on launch
-        run: python3 -u verify_simulator.py regular
-      - name: Verify Duo closed
-        run: python3 -u verify_simulator.py compact
-      - name: Verify Duo table mode
-        run: python3 -u verify_simulator.py table
-      - name: Verify standard iPhone
-        run: python3 -u verify_simulator.py standard
-      - name: Verify Duo expanded in landscape
-        run: python3 -u verify_simulator.py landscape
-      - name: Check saved entry across both layouts and every posture
-        run: python3 -u verify_simulator.py navigation
+      - name: Verify four layouts, saved record handoff and landscape in one Simulator session
+        run: python3 -u verify_simulator.py drive
       - name: Save simulator screenshots and results
         if: always()
         uses: actions/upload-artifact@v7
