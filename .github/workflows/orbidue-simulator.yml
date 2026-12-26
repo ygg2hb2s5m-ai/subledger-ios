@@ -1,4 +1,4 @@
-name: Orbidue 53 on Apple Silicon
+name: Orbidue 53 on Apple Silicon with WebKit capture
 on:
   push:
     branches: [qa/orbidue-iphone-duo-53]
@@ -7,7 +7,7 @@ permissions:
 jobs:
   simulator:
     name: iPhone Simulator on Apple Silicon
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 55
     defaults:
       run:
@@ -36,13 +36,15 @@ jobs:
         run: python3 -u verify_simulator.py table
       - name: Verify standard iPhone
         run: python3 -u verify_simulator.py standard
+      - name: Verify Duo expanded in landscape
+        run: python3 -u verify_simulator.py landscape
       - name: Check saved entry across both layouts and every posture
         run: python3 -u verify_simulator.py navigation
       - name: Save simulator screenshots and results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Orbidue-v53-Apple-Silicon
+          name: Orbidue-v53-arm64-WebKit
           path: SimulatorReview/captures
           retention-days: 7
           if-no-files-found: warn

@@ -1,5 +1,6 @@
-"""Build the app as delivered, save four device captures, then run a separate navigation check."""
+"""Collect native WKWebView snapshots in the Apple Silicon Simulator, then verify navigation."""
 import sys
+import struct
 import platform
 import shutil
 import json
@@ -55,24 +56,21 @@ def wait_for(file, seconds=180):
     return {"ready": False}
 
 
-def capture(name):
-    # Some hosted simctl processes stall after the PNG is already on disk.
-    # Keep only complete images. Never confuse a stale file with a fresh frame.
-    for attempt in range(2):
-        candidate = tmp / (name + "-" + str(attempt) + ".png")
-        candidate.unlink(missing_ok=True)
-        try:
-            sim("io", device, "screenshot", str(candidate), timeout=210)
-        except (sp.TimeoutExpired, sp.CalledProcessError) as exc:
-            print("Checking screenshot after simctl error:", exc)
-        raw = candidate.read_bytes() if candidate.is_file() else b""
-        if (len(raw) > 30000 and raw.startswith(b"\x89PNG\r\n\x1a\n")
-                and raw.endswith(b"IEND\xaeB`\x82")):
-            candidate.replace(dest / (name + ".png"))
-            print("Captured", name, len(raw), "bytes")
-            return
-        time.sleep(4)
-    raise RuntimeError("Missing or incomplete simulator screenshot: " + name)
+def capture(name, source):
+    # Read only an atomically completed image from this launch. No simctl io dependency.
+    for _ in range(480):
+        if source.is_file():
+            raw = source.read_bytes()
+            assert raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82")
+            width, height = struct.unpack(">II", raw[16:24])
+            assert width >= 320 and height >= 280 and len(raw) > 30000
+            if name == "landscape":
+                assert width > height, (width, height)
+            (dest / (name + ".png")).write_bytes(raw)
+            print("WKWebView", name, width, height, len(raw))
+            return [width, height]
+        time.sleep(.25)
+    raise RuntimeError("Timeout waiting for the native viewport: " + name)
 
 
 dest = Path("captures")
@@ -116,7 +114,7 @@ if phase == "boot":
     except (sp.CalledProcessError, sp.TimeoutExpired):
         print("Waiting for Simulator through the app installation check")
     install("baseline")
-    results = {"model": model, "iOS": f"{major}.{minor}", "build": 53, "machine": platform.machine(),
+    results = {"capture": "WKWebView.takeSnapshot", "model": model, "iOS": f"{major}.{minor}", "build": 53, "machine": platform.machine(),
                "Xcode": sp.check_output(["xcodebuild", "-version"],text=True).strip(), "layouts": {}}
     report.write_text(json.dumps(results, indent=2))
     sys.exit(0)
@@ -126,22 +124,27 @@ box = Path(sim("get_app_container", device, bundle, "data"))
 receipt = box / "tmp/orbidue-smoke.json"
 cases = {"regular": ["-Duo"], "compact": ["-Duo", "-pose-compact"],
          "table": ["-Duo", "-pose-table"], "standard": []}
+if phase == "landscape":
+    cases["landscape"] = ["-Duo", "-ReviewLandscape"]
 if phase in cases:
     pose = phase
     args = cases[pose]
     receipt.unlink(missing_ok=True)
-    launch(args)
+    source = box / "tmp/viewport.png"
+    source.unlink(missing_ok=True)
+    launch(args + ["-ReviewViewport"])
     value = wait_for(receipt)
     print("Layout", pose, value)
     results["layouts"][pose] = value
     report.write_text(json.dumps(results, indent=2))
-    time.sleep(4)
-    capture(pose)
-    assert value.get("ready") and value["tabs"] == 5 and value["covers"] == 72 and value["pose"] == pose, (pose, value)
+    value["pixels"] = capture(pose, source)
+    report.write_text(json.dumps(results, indent=2))
+    expected = "regular" if pose == "landscape" else pose
+    assert value.get("ready") and value["tabs"] == 5 and value["covers"] == 72 and value["pose"] == expected, (pose, value)
     sys.exit(0)
 
-assert phase == "navigation" and set(results["layouts"]) == set(cases)
-sim("terminate", device, bundle)
+assert phase == "navigation" and set(cases).issubset(results["layouts"])
+sim("terminate", device, bundle, timeout=240)
 install("probe")
 probe = Path(sim("get_app_container", device, bundle, "data")) / "tmp/navigation.json"
 probe.unlink(missing_ok=True)
@@ -150,5 +153,4 @@ results["navigation"] = wait_for(probe, 240)
 report.write_text(json.dumps(results, indent=2))
 print("iPhone → Duo → iPhone", results["navigation"])
 if results["navigation"].get("state") != "pass":
-    capture("navigation-error")
     raise RuntimeError("Interaction check failed or timed out")
